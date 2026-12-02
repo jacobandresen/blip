@@ -41,15 +41,17 @@ pub(crate) fn draw(blip: &Blip, g: &Game) {
         }
         return;
     }
-    #[allow(unreachable_code)]
-    if g.poster { return draw_poster(blip, g); }
-    draw_screen(blip, g);
-    if g.demo {
-        stamp(blip, "DEMO", 64.0, 2.0, PALE);
-        if (g.now * 1.6) as i32 % 2 == 0 { stamp(blip, "PRESS PUNCH TO PLAY", 360.0, 3.0, BLIP_YELLOW); }
-    }
-    if g.fade > 0.0 {
-        blip.fill_rect(0.0, 0.0, WIN_W as f32, WIN_H as f32, BlipColor { a: (g.fade / FADE).min(1.0), ..BLIP_BLACK });
+    #[cfg(not(feature = "gallery"))]
+    {
+        if g.poster { return draw_poster(blip, g); }
+        draw_screen(blip, g);
+        if g.demo {
+            stamp(blip, "DEMO", 64.0, 2.0, PALE);
+            if blip::blink_at(g.now, 1.6) { stamp(blip, "PRESS PUNCH TO PLAY", 360.0, 3.0, BLIP_YELLOW); }
+        }
+        if g.fade > 0.0 {
+            blip.fill_rect(0.0, 0.0, WIN_W as f32, WIN_H as f32, BlipColor { a: (g.fade / FADE).min(1.0), ..BLIP_BLACK });
+        }
     }
 }
 

@@ -16,6 +16,7 @@ use macroquad::time::get_frame_time;
 use macroquad::window::{clear_background, get_internal_gl, next_frame, screen_height, screen_width, Conf};
 
 use crate::crt;
+use crate::wav::Rng;
 
 /// Create the macroquad window configuration. Pass the result to `#[macroquad::main(conf)]`.
 /// `width` and `height` set the *virtual* canvas size — the window is resizable and will
@@ -30,16 +31,6 @@ pub fn window_conf(title: &'static str, width: i32, height: i32) -> Conf {
     }
 }
 
-/// Lightweight LCG — no stdlib dependency, deterministic per-frame noise.
-struct Lcg(u32);
-impl Lcg {
-    #[inline]
-    fn next(&mut self) -> f32 {
-        self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        (self.0 >> 16) as f32 / 65_535.0
-    }
-}
-
 /// The main blip runtime. Create one at the start of `main` with `Blip::new(w, h)`,
 /// then call `blip.next_frame().await` at the end of every game loop iteration.
 /// Read `blip.delta_time` each frame to get the elapsed seconds since the last tick.
@@ -48,7 +39,7 @@ pub struct Blip {
     pub height:     i32,
     pub delta_time: f32,
     rt:             RenderTarget,
-    rng:            Lcg,
+    rng:            Rng,
     crt_look:       bool, // a CRT's picture, or a clean one (crate::web::crt)
     // ---- glitch: horizontal tear ----
     tear_cd:  f32, // cooldown to next tear event (seconds)
@@ -130,11 +121,11 @@ impl Blip {
         // A bot run draws the same numbers every time, so its result repeats.
         let seed = crate::bot::seed().unwrap_or((macroquad::miniquad::date::now() * 1000.0) as u64);
         macroquad::rand::srand(seed);
-        let mut rng = Lcg(0xdead_beef);
+        let mut rng = Rng(0xdead_beef);
         // Stagger initial cooldowns so effects don't all fire at once.
-        let tear_cd   = 90.0 + rng.next() * 90.0;
-        let roll_cd   = 240.0 + rng.next() * 240.0;
-        let chroma_cd = 60.0 + rng.next() * 60.0;
+        let tear_cd   = 90.0 + rng.next_f32() * 90.0;
+        let roll_cd   = 240.0 + rng.next_f32() * 240.0;
+        let chroma_cd = 60.0 + rng.next_f32() * 60.0;
 
         #[cfg(not(target_arch = "wasm32"))]
         let (screenshot_mode, screenshot_path, screenshot_frame_target) = {
@@ -180,16 +171,14 @@ impl Blip {
     }
 
     /// Point the camera at the render target so subsequent game draws land there.
-    fn apply_camera(&self) {
-        // No zoom.y flip: macroquad's Camera2D already handles RT vs screen
-        // inversion differences via its internal `invert_y` logic.
-        let mut cam = Camera2D::from_display_rect(
-            Rect::new(0.0, 0.0, self.width as f32, self.height as f32),
-        );
+    fn use_camera(&self, mut cam: Camera2D) {
         cam.render_target = Some(self.rt.clone());
         if crate::bot::unseen() { cam.viewport = Some((0, 0, 1, 1)); }
         set_camera(&cam);
     }
+
+    /// Point the camera at the full virtual canvas.
+    fn apply_camera(&self) { self.set_offset(0.0, 0.0); }
 
     /// Draw with `draw` shaken by `shake`, then the view restored.
     pub fn shaken(&self, shake: &crate::Shake, draw: impl FnOnce()) {
@@ -202,33 +191,14 @@ impl Blip {
     /// Shift everything drawn after this by `(dx, dy)` canvas pixels, for a
     /// screen shake; `set_offset(0.0, 0.0)` restores the normal view.
     pub fn set_offset(&self, dx: f32, dy: f32) {
-        let mut cam = Camera2D::from_display_rect(
-            Rect::new(-dx, -dy, self.width as f32, self.height as f32),
-        );
-        cam.render_target = Some(self.rt.clone());
-        if crate::bot::unseen() { cam.viewport = Some((0, 0, 1, 1)); }
-        set_camera(&cam);
+        // No zoom.y flip: macroquad's Camera2D handles RT vs screen inversion internally.
+        self.use_camera(Camera2D::from_display_rect(Rect::new(-dx, -dy, self.width as f32, self.height as f32)));
     }
 
     /// Draw the canvas region (`x`, `y`, `w`, `h`) over the whole canvas: a camera that pans and zooms.
     /// `set_offset(0.0, 0.0)` restores the normal view.
     pub fn set_view_rect(&self, x: f32, y: f32, w: f32, h: f32) {
-        let mut cam = Camera2D::from_display_rect(Rect::new(x, y, w, h));
-        cam.render_target = Some(self.rt.clone());
-        if crate::bot::unseen() { cam.viewport = Some((0, 0, 1, 1)); }
-        set_camera(&cam);
-    }
-
-    /// Turn everything drawn after this by `degrees` (clockwise) about the middle of the canvas, shifted by
-    /// (`dx`, `dy`): a camera swinging round a corner. `set_offset(0.0, 0.0)` restores the normal view.
-    pub fn set_view(&self, dx: f32, dy: f32, degrees: f32) {
-        let mut cam = Camera2D::from_display_rect(
-            Rect::new(-dx, -dy, self.width as f32, self.height as f32),
-        );
-        cam.rotation = degrees;
-        cam.render_target = Some(self.rt.clone());
-        if crate::bot::unseen() { cam.viewport = Some((0, 0, 1, 1)); }
-        set_camera(&cam);
+        self.use_camera(Camera2D::from_display_rect(Rect::new(x, y, w, h)));
     }
 
     /// Draw through a camera that turns the picture by `radians` (clockwise on screen) about `pivot`, a point in
@@ -243,10 +213,8 @@ impl Blip {
         let (s, c) = radians.sin_cos();
         let (vx, vy) = (to.0 - w / 2.0, to.1 - h / 2.0);
         let (rx, ry) = (vx * c + vy * s, -vx * s + vy * c);
-        cam.target = macroquad::math::vec2(pivot.0 - rx, pivot.1 - ry);
-        cam.render_target = Some(self.rt.clone());
-        if crate::bot::unseen() { cam.viewport = Some((0, 0, 1, 1)); }
-        set_camera(&cam);
+        cam.target = vec2(pivot.0 - rx, pivot.1 - ry);
+        self.use_camera(cam);
     }
 
     /// Letterboxed screen rect `(x, y, w, h)` for the current window size.
@@ -308,7 +276,7 @@ impl Blip {
         clear_background(macroquad::color::BLACK);
         if !crate::bot::unseen() { self.draw_post_process(); }
 
-        // Screenshot capture: save after frame 2 (title screen fully rendered) and exit.
+        // Screenshot capture: save after `screenshot_frame_target` frames (25 by default) and exit.
         #[cfg(not(target_arch = "wasm32"))]
         if self.screenshot_mode {
             self.screenshot_frame += 1;
@@ -343,11 +311,14 @@ impl Blip {
     fn update_fx_level(&mut self, raw_ft: f32) {
         // Dev / testing override: BLIP_FX=0|1|2 pins the level (native only).
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(v) = std::env::var_os("BLIP_FX")
-            .and_then(|s| s.to_string_lossy().trim().parse::<u8>().ok())
         {
-            self.fx_level = v.min(2);
-            return;
+            static PINNED: std::sync::OnceLock<Option<u8>> = std::sync::OnceLock::new();
+            if let Some(v) = *PINNED.get_or_init(|| {
+                std::env::var_os("BLIP_FX").and_then(|s| s.to_string_lossy().trim().parse::<u8>().ok())
+            }) {
+                self.fx_level = v.min(2);
+                return;
+            }
         }
 
         if self.fx_level >= 2 { return; }
@@ -398,10 +369,10 @@ impl Blip {
         } else {
             self.tear_cd -= dt;
             if self.tear_cd <= 0.0 {
-                self.tear_t  = 0.025 + self.rng.next() * 0.035;
-                self.tear_y  = 0.15 + self.rng.next() * 0.70;
-                self.tear_dx = (self.rng.next() - 0.5) * 3.0;
-                self.tear_cd = 150.0 + self.rng.next() * 150.0;
+                self.tear_t  = 0.025 + self.rng.next_f32() * 0.035;
+                self.tear_y  = 0.15 + self.rng.next_f32() * 0.70;
+                self.tear_dx = (self.rng.next_f32() - 0.5) * 3.0;
+                self.tear_cd = 150.0 + self.rng.next_f32() * 150.0;
             }
         }
 
@@ -412,10 +383,10 @@ impl Blip {
         } else {
             self.roll_cd -= dt;
             if self.roll_cd <= 0.0 {
-                self.roll_t   = 0.08 + self.rng.next() * 0.06;
-                self.roll_spd = 2.0 + self.rng.next() * 4.0;
+                self.roll_t   = 0.08 + self.rng.next_f32() * 0.06;
+                self.roll_spd = 2.0 + self.rng.next_f32() * 4.0;
                 self.roll_dy  = 0.0;
-                self.roll_cd  = 360.0 + self.rng.next() * 360.0;
+                self.roll_cd  = 360.0 + self.rng.next_f32() * 360.0;
             }
         }
 
@@ -425,9 +396,9 @@ impl Blip {
         } else {
             self.chroma_cd -= dt;
             if self.chroma_cd <= 0.0 {
-                self.chroma_t  = 0.025 + self.rng.next() * 0.05;
-                self.chroma_dx = 0.4 + self.rng.next() * 0.8;
-                self.chroma_cd = 120.0 + self.rng.next() * 120.0;
+                self.chroma_t  = 0.025 + self.rng.next_f32() * 0.05;
+                self.chroma_dx = 0.4 + self.rng.next_f32() * 0.8;
+                self.chroma_cd = 120.0 + self.rng.next_f32() * 120.0;
             }
         }
     }
@@ -593,9 +564,9 @@ impl Blip {
         // The glitch line is plain colour, not the scanline-shaded texture, so reset first (its own alpha needs
         // to blend normally; crt::SCANLINE_FRAGMENT doesn't handle that).
         if self.fx() < 2 && self.scanline.is_some() { gl_use_default_material(); }
-        let gw = vw * (0.2 + self.rng.next() * 0.3);
+        let gw = vw * (0.2 + self.rng.next_f32() * 0.3);
         let gh = 1.0;
-        let ga = 0.1 + self.rng.next() * 0.1;
+        let ga = 0.1 + self.rng.next_f32() * 0.1;
         draw_rectangle(vx, vy + split_vh - gh * 0.5, gw, gh, Color::new(1.0, 1.0, 1.0, ga));
     }
 
@@ -616,15 +587,13 @@ impl Blip {
     fn draw_noise(&mut self, vx: f32, vy: f32, vw: f32, vh: f32, scale: f32) {
         let pixel = scale.max(1.0);
         for _ in 0..48 {
-            let nx = vx + self.rng.next() * vw;
-            let ny = vy + self.rng.next() * vh;
-            let a  = 0.02 + self.rng.next() * 0.10;
-            let v  = self.rng.next();
+            let nx = vx + self.rng.next_f32() * vw;
+            let ny = vy + self.rng.next_f32() * vh;
+            let a  = 0.02 + self.rng.next_f32() * 0.10;
+            let v  = self.rng.next_f32();
             draw_rectangle(nx, ny, pixel, pixel, Color::new(v, v, v, a));
         }
     }
-
-    // ----- drawing helpers — see blip::draw and blip::font for full docs -----
 
     /// How bright the interlace's fading rows stay, 0.25 (the default: lines
     /// on black) to 0.76 (no interlace). Rows swap between this and 0.76

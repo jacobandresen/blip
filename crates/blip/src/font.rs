@@ -1,21 +1,17 @@
-//! 5×7 bitmap font for digits, case-insensitive A–Z, and `! : - . ( )`, drawn through `Blip`.
+//! 5×7 bitmap font for digits, case-insensitive A–Z, and punctuation (`glyphs.rs`), drawn through `Blip`.
 //! `sz` scales each pixel; at 2.0 each glyph is 10×14.
 
 use macroquad::color::Color;
 use macroquad::shapes::draw_rectangle;
 
 use crate::glyphs::{glyph_index, FONT};
+pub use crate::glyphs::text_width;
 use crate::Blip;
 
 const OUTLINE_OFFSETS: [(f32, f32); 8] = [
     (-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0),
     (-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0),
 ];
-
-/// Width of a string in pixels at size `sz` (a fixed 6-pixel cell).
-pub fn text_width(text: &str, sz: f32) -> f32 {
-    text.chars().count() as f32 * 6.0 * sz
-}
 
 impl Blip {
     /// Draw a single character at pixel position (`x`, `y`). Unknown characters are silently skipped.

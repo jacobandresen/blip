@@ -28,7 +28,7 @@ for (const engine of ['chromium']) {
             set(value) { type.set.call(this, value === 'image/webp' ? 'image/x-blip-unsupported' : value); },
           });
         });
-        await page.goto(`${origin}/index.html?room=full`);
+        await page.goto(`${origin}/index.html`);
         await page.waitForSelector('.card-focused[data-loop-ready]');
         const strip = page.locator('.card-focused .card-loop-strip');
         const selected = await strip.evaluate((image) => ({ src: image.currentSrc }));
@@ -60,7 +60,7 @@ for (const engine of ['chromium']) {
   test(`desktop focused screens keep playing with their overlay, hover and close view in ${engine}`, async (t) => {
     const { page, origin } = await openPage(t, engine, { viewport: DESKTOP });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto(`${origin}/index.html?room=full`);
+    await page.goto(`${origin}/index.html`);
     const games = await page.locator('#game-grid .card').evaluateAll((cards) => cards.map((card) => card.dataset.machine));
     const dir = new URL('artifacts/attract/', import.meta.url), report = [];
     await mkdir(dir, { recursive: true });
@@ -115,7 +115,7 @@ for (const engine of ['chromium']) {
   test(`every game's PNG fallback paints changing frames in both orientations in ${engine}`, async (t) => {
     const { page, origin } = await openPage(t, engine, { viewport: PHONE, hasTouch: true });
     await page.route('**/attract.webp', (route) => route.abort());
-    await page.goto(`${origin}/index.html?room=full`);
+    await page.goto(`${origin}/index.html`);
     const dir = new URL('artifacts/attract/', import.meta.url), report = [];
     const games = await page.locator('#game-grid .card').evaluateAll((cards) => cards.map((card) => card.dataset.machine));
     await mkdir(dir, { recursive: true });

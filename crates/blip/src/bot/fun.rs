@@ -20,16 +20,16 @@ use macroquad::input::KeyCode;
 use macroquad::texture::Image;
 
 /// Untouched controls for longer than this is time with nothing to do.
-pub const DEAD_SECS: f32 = 2.0;
+const DEAD_SECS: f32 = 2.0;
 /// Hit boxes closer than this, edge to edge in canvas pixels, are a pass.
-pub const NEAR: f32 = 16.0;
+const NEAR: f32 = 16.0;
 /// Frames saved per kind (near, hit) and run.
 const SHOTS: u32 = 8;
 /// A life lost this soon (seconds) after a hit is that hit, not another.
 const LIFE_AFTER_HIT: f32 = 3.0;
 /// A life lost this soon (seconds) after the one before is a quick death: respawn waits are 1 to 3 s, so this is a
 /// life that lasted under about 8 s of play.
-pub const QUICK_DEATH_SECS: f32 = 10.0;
+const QUICK_DEATH_SECS: f32 = 10.0;
 /// The variety grid's cells per side.
 const GRID: usize = 8;
 
@@ -131,16 +131,18 @@ impl Meter {
         self.boxes_seen = true;
         if let Some(m) = me.first() { self.at(m.x, m.y); }
         let gap_to = |h: &Mover| if h.weight > 0.0 { me.iter().map(|m| gap(m, h)).fold(f32::INFINITY, f32::min) } else { f32::INFINITY };
-        let gaps: Vec<f32> = hazards.iter().map(gap_to).collect();
-        let nearest = gaps.iter().enumerate().min_by(|a, b| a.1.total_cmp(b.1)).map(|(i, g)| (*g, i));
-        let closest = nearest.map_or(f32::INFINITY, |(g, _)| g);
-        if self.dir.is_some() {
+        let closest = if self.dir.is_some() {
+            let gaps: Vec<f32> = hazards.iter().map(gap_to).collect();
+            let nearest = gaps.iter().enumerate().min_by(|a, b| a.1.total_cmp(b.1)).map(|(i, g)| (*g, i));
             self.recent = me.iter().map(|m| (*m, Paint::Player)).collect();
             for (i, h) in hazards.iter().enumerate() {
                 if nearest.is_some_and(|(_, ni)| ni == i) { self.recent.push((*h, Paint::Nearest)); }
                 else if gaps[i] < NEAR * 4.0 { self.recent.push((*h, Paint::Other)); }
             }
-        }
+            nearest.map_or(f32::INFINITY, |(g, _)| g)
+        } else {
+            hazards.iter().map(gap_to).fold(f32::INFINITY, f32::min)
+        };
         if closest > 0.0 { self.touching = false; }
         if closest >= NEAR {
             self.after_hit = false;

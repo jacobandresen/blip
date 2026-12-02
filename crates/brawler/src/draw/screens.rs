@@ -585,7 +585,7 @@ pub(crate) fn draw_ending(blip: &Blip, g: &Game) {
     stamp(blip, &s, 126.0, 2.0, BLIP_WHITE);
     stamp(blip, ENDINGS[g.pick], 162.0, 1.0, BLIP_WHITE);
     stamp(blip, &run, 148.0, 1.0, if g.continues == 0 { BLIP_YELLOW } else { BlipColor { r: 0.8, g: 0.8, b: 0.86, a: 1.0 } });
-    if !g.phase.active() && (g.now * 2.0) as i32 % 2 == 0 {
+    if !g.phase.active() && blip::blink_at(g.now, 2.0) {
         stamp(blip, web::controls().pick("PRESS START", "PRESS START", "PRESS PUNCH"), 372.0, 2.0, BLIP_YELLOW);
     }
 }
@@ -684,7 +684,7 @@ pub(crate) fn draw_vs(blip: &Blip, g: &Game) {
             stroke(blip, V(x + 7.0, y0 + 7.0), V(x + cw - 7.0, y0 + cw - 7.0), 2.2, 2.2, red);
             stroke(blip, V(x + cw - 7.0, y0 + 7.0), V(x + 7.0, y0 + cw - 7.0), 2.2, 2.2, red);
         }
-        let lit = next && (g.now * 5.0) as i32 % 2 == 0;
+        let lit = next && blip::blink_at(g.now, 5.0);
         let frame = if lit { BLIP_YELLOW } else if next { BLIP_WHITE }
             else { BlipColor { r: 0.3, g: 0.3, b: 0.35, a: 1.0 } };
         blip.draw_rect(x, y0, cw, cw, frame);

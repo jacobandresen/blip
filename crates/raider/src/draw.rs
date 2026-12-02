@@ -153,7 +153,7 @@ pub(super) fn draw_islands(blip: &Blip, g: &Game, island_tex: &[Texture2D; 3]) {
         for k in 0..2 {
             let p = (t * 0.8 + k as f32 * 0.5).fract();
             let grow = 1.0 + 0.12 * p;
-            blip::macroquad::shapes::draw_ellipse_lines(cx, cy, w as f32 * 0.5 * grow, h as f32 * 0.5 * grow, 0.0, 2.5,
+            blip.draw_ellipse(cx, cy, w as f32 * 0.5 * grow, h as f32 * 0.5 * grow, 0.0, 2.5,
                 BlipColor { r: 0.88, g: 0.96, b: 1.0, a: 0.55 * (1.0 - p) });
         }
         blip.draw_texture(&island_tex[isl.size as usize], isl.x, isl.y, w as f32, h as f32);
@@ -430,7 +430,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         // The final boss flashes white-hot once enraged (below half health) —
         // a plain colour tint on the same sprite, no extra art needed.
         let enraged = g.boss.tier == BOSS_SPECS.len() - 1 && frac <= 0.5;
-        let tint = if enraged && ((g.boss.t * 8.0) as i32 % 2 == 0) {
+        let tint = if enraged && blip::blink_at(g.boss.t, 8.0) {
             BlipColor::new(1.6, 1.4, 1.2, 1.0)
         } else {
             BlipColor::new(1.0, 1.0, 1.0, 1.0)
@@ -533,7 +533,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         });
     } else if g.state == State::Play {
         // Blink the plane while the post-respawn grace period is active.
-        let blink = g.respawn_grace.active() && ((g.respawn_grace.remaining() * 12.0) as i32 % 2 == 0);
+        let blink = g.respawn_grace.active() && g.respawn_grace.blink(12.0);
         if g.airspeed < STALL_WARN && blip::blink(5.0) {
             blip.draw_text("STALL", g.player_x + PLAYER_W as f32 / 2.0 - 15.0, g.player_y - 14.0, 2.0, BLIP_RED);
         }

@@ -987,18 +987,15 @@ async fn main() {
             frame += 1;
             scene::tick(&mut g, frame);
         }
-        #[allow(unused_mut)]
-        let mut dt = blip.delta_time;
         #[cfg(not(target_arch = "wasm32"))]
-        if blip.screenshot_mode && std::env::var_os("WARLOCK_SCENE").is_some() {
-            dt = 1.0 / 60.0;
-        }
-        #[allow(unused_mut)]
-        let mut t = blip::now();
+        let dt = if blip.screenshot_mode && std::env::var_os("WARLOCK_SCENE").is_some() { 1.0 / 60.0 } else { blip.delta_time };
+        #[cfg(target_arch = "wasm32")]
+        let dt = blip.delta_time;
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(at) = std::env::var("WARLOCK_T").ok().and_then(|v| v.parse::<f32>().ok()) {
-            t = at + frame as f32 / 60.0;
-        }
+        let t = std::env::var("WARLOCK_T").ok().and_then(|v| v.parse::<f32>().ok())
+            .map_or_else(blip::now, |at| at + frame as f32 / 60.0);
+        #[cfg(target_arch = "wasm32")]
+        let t = blip::now();
 
         if blip::bot::active() {
             bot::drive(&g);

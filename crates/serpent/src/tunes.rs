@@ -7,7 +7,7 @@ use blip::song::{Groove, Song, H, R};
 // Original melodies only (user, 2026-11-27), short and hummable: one for the title and one for each stretch of levels,
 // rising in pace with the snake (main.rs, TUNE_FROM). Each is a hook of eight bars, looped: the tune on one instrument
 // over a plain bass and light drums, no arpeggio, fills or doubling voice. Synthesised on the device (see `song`).
-use blip::cosy::{self, Voice, H as HOLD};
+use blip::cosy::{self, Voice};
 use blip::Asset;
 use blip::song::chords::{AM, C, DM, E, F, G};
 
@@ -182,7 +182,7 @@ fn bonus_eat_sfx() -> Vec<u8> {
 /// Next level: a marimba phrase with a bell under it.
 fn level_sfx() -> Vec<u8> {
     cosy::jingle_with(
-        &[69, 72, 76, 81, HOLD, 76, 81, HOLD],
+        &[69, 72, 76, 81, H, 76, 81, H],
         0.09,
         Voice::Marimba,
         0,
@@ -194,7 +194,7 @@ fn level_sfx() -> Vec<u8> {
 fn game_over_sfx() -> Vec<u8> {
     cosy::jingle_with(
         &[
-            81, HOLD, 79, HOLD, 76, HOLD, 74, HOLD, 72, HOLD, 69, HOLD, HOLD, HOLD,
+            81, H, 79, H, 76, H, 74, H, 72, H, 69, H, H, H,
         ],
         0.12,
         Voice::Marimba,

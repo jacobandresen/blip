@@ -28,7 +28,7 @@ pub(super) fn draw_taunt(blip: &Blip, g: &Game) {
     if let Some((text, t)) = &g.banner {
         if *t > 0.0 {
             let k = (*t * 3.0).min(1.0);
-            let sz = if text.chars().count() * 18 <= WIN_W as usize - 16 { 3.0 } else { 2.0 };
+            let sz = if blip::text_width(text, 3.0) <= WIN_W as f32 - 16.0 { 3.0 } else { 2.0 };
             blip.draw_message(text, WIN_W as f32 / 2.0, (HUD_H + ROWS as i32 * CELL / 2) as f32, sz, RUNE_CLEAN, k);
         }
     }

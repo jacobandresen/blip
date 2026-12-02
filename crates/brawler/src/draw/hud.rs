@@ -53,7 +53,7 @@ pub(crate) fn draw_hud(blip: &Blip, g: &Game) {
         let gx = if i == 0 { fx - lost } else { fx + w };
         blip.fill_rect(gx, y, lost, bar_h, BlipColor { r: 1.0, g: 0.92, b: 0.86, a: 1.0 });
         // Nearly out, the bar beats.
-        let c = if frac <= 0.2 && (g.now * 6.0) as i32 % 2 == 0 { blend(c, BLIP_WHITE, 0.35) } else { c };
+        let c = if frac <= 0.2 && blip::blink_at(g.now, 6.0) { blend(c, BLIP_WHITE, 0.35) } else { c };
         blip.fill_rect(fx, y, w, bar_h, c);
         // A lit top edge and a shaded foot: a bar of enamel, not a rectangle.
         blip.fill_rect(fx, y, w, 3.0, blend(c, BLIP_WHITE, 0.45));
@@ -144,7 +144,7 @@ pub(crate) fn draw_banner(blip: &Blip, g: &Game) {
         State::Challenger => {
             blip.draw_panel(WIN_W as f32 * 0.1, cy - 30.0, WIN_W as f32 * 0.8, 130.0, 1.0);
             // It flashes, as it always has.
-            let c = if (g.now * 8.0) as i32 % 2 == 0 { BLIP_YELLOW } else { BLIP_WHITE };
+            let c = if blip::blink_at(g.now, 8.0) { BLIP_YELLOW } else { BLIP_WHITE };
             stamp(blip, "HERE COMES", cy - 12.0, 4.0, c);
             stamp(blip, "A NEW CHALLENGER", cy + 34.0, 4.0, c);
         }

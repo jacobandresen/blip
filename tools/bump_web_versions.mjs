@@ -33,7 +33,7 @@ for (const file of linkers) {
   let text = now;
   for (const name of names) {
     const pattern = new RegExp(`(${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\?v=)(\\d+)`, 'g');
-    text = text.replace(pattern, (whole, prefix, version, offset) => {
+    text = text.replace(pattern, (whole, prefix, version) => {
       // Bump a link only while it still carries its committed version.
       const old = before.match(new RegExp(`${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\d+)`));
       if (old && old[1] !== version) return whole;

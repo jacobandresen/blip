@@ -407,12 +407,11 @@ function updateCreditsDisplay() {
 updateCreditsDisplay(); // initialise dimming to match coins on page load
 
 // Start opens the selected machine; its credit is spent by the game after the first frame.
-var cardInFlight = false, pendingCard = null, focusArcadeCard = null, arcadeStepBack = null, arcadeStepIn = null, arcadeWalk = null, arcadeWalkOut = null;
+var cardInFlight = false, pendingCard = null, focusArcadeCard = null, arcadeStepBack = null, arcadeWalk = null, arcadeWalkOut = null;
 document.querySelectorAll('#game-grid .card').forEach(function(card){var tray=card.querySelector('.card-shot-wrap'),image=tray.querySelector('.card-shot'),rom=document.createElement('div');rom.className='game-rom';rom.append(image);tray.appendChild(rom);});
 document.querySelectorAll('#game-grid .card').forEach(function(card){
   var title=card.querySelector('.card-title'),slug=(card.getAttribute('data-game-url')||'').split('/')[0];
-  // Rally seats two at its own dials; the others that do say so in BLIP_GAMES.
-  var players=slug==='rally'||BLIP_GAMES[slug]&&BLIP_GAMES[slug].players===2?2:1,name=title?title.textContent.trim():'';
+  var players=blipTwoPlayer(slug)?2:1,name=title?title.textContent.trim():'';
   card.dataset.machine=slug;title.classList.add('machine-marquee');
   title.textContent='';var titleName=document.createElement('b');titleName.className='machine-marquee-name';titleName.textContent=name;title.appendChild(titleName);
   var screen=card.querySelector('.card-shot-wrap');
@@ -782,7 +781,6 @@ async function closeFieldManual() {
   playManualPaper(true);
   await window.blipMoveManual(manualOverlay,true);
   manualOverlay.hidden=true;
-  manualOverlay.classList.remove('manual-page-turning');
   document.body.classList.remove('manual-open');
   document.documentElement.style.overflow=manualPreviousOverflow;
   manualMoving=false;
@@ -1365,7 +1363,6 @@ document.getElementById('manual-book').addEventListener('click',function(event){
     if(steppedUp)setStepped(false);
   }
   arcadeStepBack=stepBack;
-  arcadeStepIn=function(){if(!steppedUp)setStepped(true);};
   // Walking up to a machine (or back from it): the eye moves through the room, so the machine, its neighbours, the
   // floor and the wall each grow as near things do, with a step's dip of the head. The walk ends where the machine's
   // screen covers the box 'to' (the game page's screen): #game-grid's eye is EYE out, level with 50% 38% of it,

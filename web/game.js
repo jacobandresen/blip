@@ -1082,9 +1082,8 @@ window.addEventListener('keydown', function (e) {
       if (pic && pic.w && pic.h) w = Math.min(cr.width, Math.round(cr.height * pic.w / pic.h));
       var left = cr.left + (cr.width - w) / 2;
       if (!blipLandscape()) {
-        var coin = bar.querySelector('.deck-coin-slot');
         var innerLeft = Math.max(cr.left, br.left + 12);
-        var innerRight = coin ? coin.getBoundingClientRect().left - 10 : br.right - 12;
+        var innerRight = br.right - 12;
         w = Math.min(w, Math.max(0, innerRight - innerLeft));
         left = Math.max(innerLeft, Math.min(left, innerRight - w));
       }
@@ -1555,10 +1554,6 @@ window.addEventListener('keydown', function (e) {
     else root.removeAttribute('data-versus');
     // Station two takes input on a title screen that seats a second player, and in a two-player match.
     if (game && game.players === 2) deck.toggleAttribute('solo', !open && !versus);
-    // The second station is on the panel either way; what changes is
-    // whether anybody is sitting at it.
-    Array.prototype.forEach.call(document.querySelectorAll('.deck-tag[data-second]'),
-      function (el) { el.textContent = versus ? '2P' : (open ? 'JOIN' : 'CPU'); });
     // This runs inside the game's frame: a key-up injected now re-enters
     // miniquad's event handler and panics, so let go once the frame returns.
     queueMicrotask(function () {
@@ -1596,10 +1591,8 @@ window.addEventListener('keydown', function (e) {
 
   // The deck is built: fit the picture to what it covers, and once more next
   // frame for the separately injected marquee.
-  if (typeof fillCanvas === 'function') {
-    fillCanvas();
-    requestAnimationFrame(fillCanvas);
-  }
+  fillCanvas();
+  requestAnimationFrame(fillCanvas);
 
 }());
 
@@ -1617,7 +1610,7 @@ window.addEventListener('keydown', function (e) {
     for (var k in attrs) e.setAttribute(k, attrs[k]);
     return e;
   }
-  try {root.toggleAttribute('data-credit',Number(sessionStorage.getItem('blip-coins'))>0);}catch(e){}
+  try { root.toggleAttribute('data-credit', blipPowered()); } catch (e) {}
   var lamp=el('span','deck-credit-lamp','P1',{'aria-label':'Player one credit'});
   var lamp2=el('span','deck-second-lamp','P2',{'aria-label':'Player two station'});
   var bar=panel.parentElement;panel.append(lamp,lamp2);

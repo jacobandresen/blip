@@ -4,7 +4,7 @@
 use super::*;
 
 pub(super) fn draw_ship(blip: &Blip, ship: &Ship, invuln_t: f32, level: i32, color: BlipColor) {
-    if invuln_t > 0.0 && (invuln_t * 10.0) as i32 % 2 == 0 { return; }
+    if invuln_t > 0.0 && blip::blink_at(invuln_t, 10.0) { return; }
     let a = ship.angle;
     let fwd = (a.sin(), -a.cos());
     let side = (a.cos(), a.sin());
@@ -291,7 +291,7 @@ pub(super) fn draw_saucer(blip: &Blip, s: &Saucer, level: i32) {
 
 /// A crystal: a turning diamond with a bright heart, blinking as it fades.
 pub(super) fn draw_crystal(blip: &Blip, c: &Crystal, t: f32) {
-    if c.ttl < CRYSTAL_WARN && (c.ttl * 8.0) as i32 % 2 == 0 { return; }
+    if c.ttl < CRYSTAL_WARN && blip::blink_at(c.ttl, 8.0) { return; }
     let k = (t * 2.0).cos();
     let pts: Vec<(f32, f32)> = [(0.0, -1.3), (1.0, 0.0), (0.0, 1.3), (-1.0, 0.0)].iter()
         .map(|&(x, y)| (c.x + (x * k * 0.6 + 0.4 * x) * CRYSTAL_R, c.y + y * CRYSTAL_R)).collect();

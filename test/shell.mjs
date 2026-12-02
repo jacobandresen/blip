@@ -13,7 +13,7 @@ import { createFileServer, listenOn, openBrowser } from './lib/harness.mjs';
 let ORIGIN;
 
 /** A fresh Playwright context for one shell case. */
-async function browser(t, port, { touch = false, width = 1280, height = 800 } = {}) {
+async function browser(t, { touch = false, width = 1280, height = 800 } = {}) {
   const { cdp } = await openBrowser(t, 'chromium', { hasTouch: touch, viewport: { width, height } });
   return cdp;
 }
@@ -51,7 +51,7 @@ test('the game shell', async (t) => {
   t.after(() => new Promise((ok) => server.close(ok)));
 
   await t.test('fullscreen on a PC is the top bar and the picture, and comes off again', async (t) => {
-    const cdp = await browser(t, 9402);
+    const cdp = await browser(t);
     await open(cdp, 'meteors/index.html', 17000);
     const state = `JSON.stringify((function(){var c=document.getElementById('glcanvas'),r=c.getBoundingClientRect();
       var topbar=document.getElementById('topbar');
@@ -75,7 +75,7 @@ test('the game shell', async (t) => {
   });
 
   await t.test('the choice carries to the next page, where the cabinet drops its deck', async (t) => {
-    const cdp = await browser(t, 9403, { width: 1920, height: 1080 });
+    const cdp = await browser(t, { width: 1920, height: 1080 });
     await open(cdp, 'index.html');
     await evaluate(cdp, "blipSetFullscreen(true); true");
     await sleep(400);
@@ -94,7 +94,7 @@ test('the game shell', async (t) => {
   });
 
   await t.test('on the cabinet, up steps up to the machine and up again plays it; down or a walk steps back', async (t) => {
-    const cdp = await browser(t, 9407);
+    const cdp = await browser(t);
     await open(cdp, 'index.html');
     const lit = "Array.prototype.findIndex.call(document.querySelectorAll('.card'), function (c) { return c.classList.contains('card-focused'); })";
     const up = "document.getElementById('game-grid').hasAttribute('data-stepped-up')";
@@ -123,7 +123,7 @@ test('the game shell', async (t) => {
   });
 
   await t.test('each machine wears its own marquee and starts from its own controls', async (t) => {
-    const cdp = await browser(t, 9410, { width: 1280, height: 800 });
+    const cdp = await browser(t, { width: 1280, height: 800 });
     await open(cdp, 'index.html');
     assert.equal(await evaluate(cdp, "document.querySelector('.top-marquee-bar').getBoundingClientRect().height"), 60,
       'the fascia keeps its height');
@@ -162,7 +162,7 @@ test('the game shell', async (t) => {
   });
 
   await t.test('mobile hides the game title and has no fascia utility buttons', async (t) => {
-    const cdp = await browser(t, 9408, { touch: true, width: 390, height: 844 });
+    const cdp = await browser(t, { touch: true, width: 390, height: 844 });
     for (const [width,height] of [[390,844],[320,700],[844,390]]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', {width,height,deviceScaleFactor:1,mobile:true});
       for (const page of ['index.html','about.html','controls.html','history.html','defender/index.html']) {
@@ -177,7 +177,7 @@ test('the game shell', async (t) => {
   });
 
   await t.test('a game that traps says so and goes back to the cabinet', async (t) => {
-    const cdp = await browser(t, 9410);
+    const cdp = await browser(t);
     await open(cdp, 'serpent/index.html', 5000);
     await evaluate(cdp, "window.dispatchEvent(new ErrorEvent('error', { error: new WebAssembly.RuntimeError('unreachable') })); true");
     assert.equal(await evaluate(cdp, "document.getElementById('status').textContent"), 'GAME STOPPED');
@@ -196,7 +196,7 @@ test('the game shell', async (t) => {
   });
 
   await t.test('no page is wider than a 360px phone', async (t) => {
-    const cdp = await browser(t, 9409, { touch: true, width: 360, height: 760 });
+    const cdp = await browser(t, { touch: true, width: 360, height: 760 });
     for (const page of ['index.html', 'controls.html', 'about.html', 'history.html', 'api.html']) {
       await open(cdp, page, 2500);
       // A page that overflows makes a phone lay it out wider and zoom out.
@@ -206,7 +206,7 @@ test('the game shell', async (t) => {
   });
 
   await t.test('M toggles sound and the choice carries to the next page', async (t) => {
-    const cdp = await browser(t, 9405);
+    const cdp = await browser(t);
     await open(cdp, 'meteors/index.html', 6000);
     const muted = "JSON.stringify([Howler._muted, document.documentElement.hasAttribute('data-muted'), localStorage.getItem('blip-mute')])";
     assert.equal(await evaluate(cdp, muted), '[false,false,null]');
@@ -223,7 +223,7 @@ test('the game shell', async (t) => {
   });
 
   await t.test('a PC arrives on the game with focus and a wall that says what to press', async (t) => {
-    const cdp = await browser(t, 9406);
+    const cdp = await browser(t);
     await open(cdp, 'meteors/index.html', 6000);
     assert.equal(await evaluate(cdp, "document.activeElement.id"), 'glcanvas', 'the game does not have focus');
     const shown = await evaluate(cdp, "[...document.querySelectorAll('#need-coin-overlay .nco-go span')].find((s) => s.offsetParent)?.textContent");
@@ -234,7 +234,7 @@ test('the game shell', async (t) => {
   });
 
   await t.test('coins need no mouse: fire at the wall, 5 at any time', async (t) => {
-    const cdp = await browser(t, 9404);
+    const cdp = await browser(t);
     await open(cdp, 'meteors/index.html', 6000);
     await evaluate(cdp, "document.getElementById('glcanvas').focus(); true");
     assert.equal(await evaluate(cdp, WALL), true, 'no coin wall on arrival with no credit');

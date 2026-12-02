@@ -125,10 +125,7 @@ svg { width: 320px; filter: drop-shadow(0 6px 10px rgba(120, 50, 0, .35)); }
   await page.goto(`${origin}/__guide.html`);
   for (const [file, size, maskable] of [['guide-icon-180.png', 180, false], ['guide-icon-192.png', 192, false], ['guide-icon-512.png', 512, false], ['guide-icon-maskable-512.png', 512, true]]) {
     await page.evaluate((m) => document.querySelector('.icon').classList.toggle('maskable', m), maskable);
-    const html = await page.content();
-    const shot = await context.browser().newPage({ viewport: { width: 512, height: 512 }, deviceScaleFactor: size / 512 });
-    await shot.route(`${origin}/__guide.html`, (route) => route.fulfill({ contentType: 'text/html', body: html }));
-    await shot.goto(`${origin}/__guide.html`);
+    const shot = await sized(context, size, page);
     await writeFile(path.join(WEB_DIR, file), await shot.screenshot());
     await shot.close();
   }

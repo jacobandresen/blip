@@ -471,7 +471,7 @@ fn fire_shot(g: &mut Game, dt: f32, sfx: &Sounds) {
 
 fn update_play(g: &mut Game, dt: f32, sfx: &mut Sounds, thrust_snd_t: &mut f32) {
     // At 0.6 volume: the chime comes often, and its jingle peaks as loud as a level clear.
-    if let Some(m) = g.streak.risen() { blip::audio::play_sfx_volume(&sfx.streak_up[(m as usize - 2).min(2)], 0.6); }
+    blip::play_streak(&mut g.streak, &sfx.streak_up, 0.6);
     let mut ship = Sweep { from: (g.ship.x, g.ship.y), delta: (0.0, 0.0), jumped: false };
     if g.ship_alive {
         ship.delta = fly_ship(g, dt, sfx, thrust_snd_t);

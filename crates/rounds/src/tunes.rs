@@ -4,7 +4,7 @@
 // ---- music: an accordion on a morning round ---------------------------------
 // A folk tune in G for the round, the same tune hurried for hard streets (market day, Sunday, every week after
 // the first), and a whistled tune for the Canal Run.
-use blip::cosy::{self, Tone, Voice, H as HOLD, SR};
+use blip::cosy::{self, Tone, Voice, SR};
 use blip::song::chords::{AM, C, D, DM, EM, F, G};
 use blip::song::{Groove, Song, H, R};
 use blip::wav::Rng;
@@ -245,12 +245,12 @@ fn accordion(notes: &[i32], step: f32, double: Voice) -> Vec<u8> {
 }
 
 /// The tunes: the day starting, the day done, a perfect day, a second rider, the end.
-fn day_start_sfx() -> Vec<u8> { accordion(&[67, 71, 74, 79, HOLD, 74, 79, HOLD], 0.1, Voice::Bell) }
-fn day_end_sfx() -> Vec<u8> { accordion(&[79, 78, 76, 74, 76, 79, HOLD, HOLD], 0.11, Voice::Bell) }
-fn perfect_sfx() -> Vec<u8> { accordion(&[74, 79, 83, 86, HOLD, 83, 86, 91, HOLD, HOLD], 0.09, Voice::Glock) }
-fn join_sfx() -> Vec<u8> { accordion(&[67, 74, 79, HOLD], 0.08, Voice::Bell) }
+fn day_start_sfx() -> Vec<u8> { accordion(&[67, 71, 74, 79, H, 74, 79, H], 0.1, Voice::Bell) }
+fn day_end_sfx() -> Vec<u8> { accordion(&[79, 78, 76, 74, 76, 79, H, H], 0.11, Voice::Bell) }
+fn perfect_sfx() -> Vec<u8> { accordion(&[74, 79, 83, 86, H, 83, 86, 91, H, H], 0.09, Voice::Glock) }
+fn join_sfx() -> Vec<u8> { accordion(&[67, 74, 79, H], 0.08, Voice::Bell) }
 fn game_over_sfx() -> Vec<u8> {
-    accordion(&[79, HOLD, 76, HOLD, 74, HOLD, 71, HOLD, 72, HOLD, 67, HOLD, HOLD, HOLD], 0.13, Voice::Bell)
+    accordion(&[79, H, 76, H, 74, H, 71, H, 72, H, 67, H, H, H], 0.13, Voice::Bell)
 }
 
 /// The effects, as `sounds/NAME.wav`.

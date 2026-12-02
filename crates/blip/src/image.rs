@@ -83,7 +83,6 @@ impl Image {
         [self.px[o], self.px[o + 1], self.px[o + 2], self.px[o + 3]]
     }
 
-    /// Composite an unpremultiplied color over the existing pixel.
     /// Paints every pixel from 3x3 samples of `colour` (RGB 0..1, `None` outside the shape): their mean, with the
     /// share inside as alpha, for antialiased edges.
     pub fn supersample(&mut self, colour: impl Fn(f32, f32) -> Option<(f32, f32, f32)>) {
@@ -108,6 +107,7 @@ impl Image {
         }
     }
 
+    /// Composite an unpremultiplied color over the existing pixel.
     pub fn blend(&mut self, x: i32, y: i32, color: [u8; 4]) {
         if x < 0 || y < 0 || x as u32 >= self.w || y as u32 >= self.h { return; }
         let offset = (y as usize * self.w as usize + x as usize) * 4;

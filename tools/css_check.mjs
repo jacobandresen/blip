@@ -316,8 +316,10 @@ function fold(file, write) {
       const indent = multi ? (original.match(/\n([ \t]*)\S/) || [, '  '])[1] : ' ';
       const movedText = target.flatMap((m) => m.moved).map((d) => d.text + ';');
       if (!movedText.length) continue;
-      const text = multi ? '\n' + movedText.map((t) => indent + t).join('\n') + original.replace(/^\s*\n?/, '\n').replace(/^\n/, '\n') : ' ' + movedText.join(' ') + ' ' + original.trim() + ' ';
-      edits.push({ from: R.open + 1, to: R.end - 1, text: multi ? '\n' + movedText.map((t) => indent + t).join('\n') + '\n' + original.replace(/^\s*\n/, '') : text });
+      const text = multi
+        ? '\n' + movedText.map((t) => indent + t).join('\n') + '\n' + original.replace(/^\s*\n/, '')
+        : ' ' + movedText.join(' ') + ' ' + original.trim() + ' ';
+      edits.push({ from: R.open + 1, to: R.end - 1, text });
     }
     edits.sort((x, y) => y.from - x.from);
     let out = css;

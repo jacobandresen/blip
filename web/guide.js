@@ -1,7 +1,8 @@
-/* The guide: the cabinet manual's chapters (controls.html, history.html,
- * about.html) read here and set as an iOS guide. The text has one home,
- * those pages; this file only chooses and restyles it. Anything marked
- * data-guide="cabinet" is about the cabinet alone and is left out. */
+/* The guide: the cabinet manual's chapters (controls.html, games.html,
+ * history.html, make.html, about.html) read here and set as an iOS guide. The
+ * text has one home, those pages; this file only chooses and restyles it.
+ * Anything marked data-guide="cabinet" is about the cabinet alone and is left
+ * out. */
 (function () {
 'use strict';
 
@@ -42,7 +43,7 @@ function convert(node) {
   if (node.nodeType !== 1) return null;
   var tag = node.tagName.toLowerCase();
   if (/^(script|style|aside)$/.test(tag) || (tag === 'figure' && !node.matches('.manual-photo, .manual-code')) || node.matches('.divider, [data-guide="cabinet"], .manual-tip')) return null;
-  if (node.matches('.section-label, .thoughts-label, .impl-label')) return el('h3', null, sentence(node.textContent));
+  if (node.matches('.section-label, .thoughts-label')) return el('h3', null, sentence(node.textContent));
   if (tag === 'table' && node.matches('.keytable')) {
     var ul = el('ul', 'group');
     Array.prototype.forEach.call(node.querySelectorAll('tr'), function (tr) {
@@ -65,20 +66,13 @@ function convert(node) {
     });
     return people;
   }
-  if (node.matches('.studio')) {
-    var frag = document.createDocumentFragment();
-    frag.appendChild(el('h3', null, text(node, '.studio-name')));
-    frag.appendChild(el('span', 'studio-dates', text(node, '.studio-dates')));
-    Array.prototype.forEach.call(node.querySelectorAll('p'), function (p) { frag.appendChild(convert(p)); });
-    return frag;
-  }
   // Wrappers and layout boxes give way to their contents.
   var keep = /^(p|ul|ol|li|a|b|strong|i|em|kbd|br|q|code|pre|h3|h4|img|figure|figcaption|span)$/.test(tag);
   var out = keep ? document.createElement(tag === 'h4' ? 'h3' : tag) : document.createDocumentFragment();
   if (tag === 'a') {
     var href = node.getAttribute('href') || '';
-    var internal = /^(history|controls|about)\.html/.test(href);
-    out.setAttribute('href', internal ? '#/t/' + (href.indexOf('history') === 0 ? 'history-intro' : href.indexOf('about') === 0 ? 'about-intro' : 'getting-started')
+    var internal = /^(history|controls|games|make|about)\.html/.test(href);
+    out.setAttribute('href', internal ? '#/t/' + (href.indexOf('history') === 0 ? 'history-intro' : href.indexOf('about') === 0 ? 'about-intro' : href.indexOf('make') === 0 ? 'make-your-own' : href.indexOf('games') === 0 ? 'game-rally' : 'getting-started')
       : href === 'api.html' ? 'api.html?from=guide' : href);
     if (/^https?:/.test(href) || (EMBED && href === 'api.html')) { out.target = '_blank'; out.rel = 'noopener'; }
   }
@@ -102,7 +96,7 @@ function tipCard(aside) {
 function bodyOf(section) {
   var inner = section.querySelector(':scope > .section-body, :scope > .thoughts-body');
   var kids = Array.prototype.slice.call((inner || section).children);
-  return kids.filter(function (k) { return !k.matches('h1, h2, h3, .section-label, .thoughts-label, .game-header'); });
+  return kids.filter(function (k) { return !k.matches('h1, h2, h3, .section-label, .thoughts-label'); });
 }
 
 /* ---- The topics ---- */

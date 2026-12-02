@@ -4,15 +4,15 @@
 use std::f32::consts::PI;
 use crate::cosy::SR;
 
-use crate::wav::{env, mix_into_f32, ms_to_samples, tame, Rng, SAMPLE_RATE};
+use crate::wav::{env, mix_into_f32, ms_to_samples, tame, Rng};
 
-/// Select a hook note; every fourth bar answers the phrase backwards, a diatonic fifth higher.
 /// A sixteenth note at `bpm`: its length in ms, and in samples.
 pub fn sixteenth(bpm: f32) -> (f32, usize) {
     let ms = 60_000.0 / bpm / 4.0;
     (ms, ms_to_samples(ms))
 }
 
+/// Select a hook note; every fourth bar answers the phrase backwards, a diatonic fifth higher.
 pub fn phrase_note(hook: &[f32], bar: usize, idx: usize) -> f32 {
     debug_assert!(idx < hook.len());
     if bar % 4 == 3 {
@@ -64,7 +64,7 @@ pub fn kick(buf: &mut [f32], off: usize, vol: f32) {
 
 /// Closed hi-hat — short, bright noise tick.
 pub fn hat(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
-    let n = (SAMPLE_RATE as f32 * 0.045) as usize;
+    let n = (SR * 0.045) as usize;
     let mut lp = 0.0;
     for i in 0..n.min(buf.len().saturating_sub(off)) {
         let e = (1.0 - i as f32 / n as f32).powf(2.2);
@@ -75,7 +75,7 @@ pub fn hat(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
 
 /// Open hi-hat — longer decay, washier than the closed hat.
 pub fn open_hat(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
-    let n = (SAMPLE_RATE as f32 * 0.16) as usize;
+    let n = (SR * 0.16) as usize;
     let mut lp = 0.0;
     for i in 0..n.min(buf.len().saturating_sub(off)) {
         let e = (1.0 - i as f32 / n as f32).powf(1.3);
@@ -170,7 +170,7 @@ pub fn lead_stab(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32) {
 /// spread as a fraction of `freq` (0.006-0.01 classic).
 pub fn supersaw(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32, att_ms: f32, detune: f32) {
     let freq = tame(freq);
-    let a = 1.0 - (-2.0 * PI * (freq * 4.0).min(1800.0) / SAMPLE_RATE as f32).exp();
+    let a = 1.0 - (-2.0 * PI * (freq * 4.0).min(1800.0) / SR).exp();
     let (mut l1, mut l2) = (0.0f32, 0.0f32);
     let n = ms_to_samples(ms);
     let att = (ms_to_samples(att_ms)).max(1);

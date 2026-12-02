@@ -2,7 +2,7 @@
 
 /// 55 glyphs × 7 rows. Bits 4-0 of each row = columns left→right.
 /// Index 0-9 = digits, 10-35 = A-Z, then the punctuation in `glyph_index`.
-pub const FONT: [[u8; 7]; 55] = [
+pub(crate) const FONT: [[u8; 7]; 55] = [
     /* 0 */ [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
     /* 1 */ [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
     /* 2 */ [0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F],
@@ -60,7 +60,12 @@ pub const FONT: [[u8; 7]; 55] = [
     /* # */ [0x0A, 0x0A, 0x1F, 0x0A, 0x1F, 0x0A, 0x0A],
 ];
 
-pub fn glyph_index(c: char) -> Option<usize> {
+/// Width of a string in pixels at size `sz` (a fixed 6-pixel cell).
+pub fn text_width(text: &str, sz: f32) -> f32 {
+    text.chars().count() as f32 * 6.0 * sz
+}
+
+pub(crate) fn glyph_index(c: char) -> Option<usize> {
     match c {
         '0'..='9' => Some((c as u8 - b'0') as usize),
         'A'..='Z' => Some(10 + (c as u8 - b'A') as usize),

@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=5">
   <style>
     *, *::before, *::after { box-sizing: border-box; }
-    :root { color-scheme: dark; --green:#e7b56f; --cyan:#e9d6b8; --yellow:#f1c77e; --ink:#100c12; }
+    :root { color-scheme: dark; --yellow:#f1c77e; }
     html { min-height:100%; background:#100c12; scroll-behavior:smooth; }
     body { margin:0; min-height:100vh; background:#100c12; color:#f0dfcc; font-family:'Courier New',monospace; }
     body::before { content:""; position:fixed; inset:0; z-index:10; pointer-events:none; opacity:.27;
@@ -59,7 +59,7 @@
     .cta { margin:36px 0 0; padding:25px; border:1px solid rgba(224,183,121,.5); background:radial-gradient(ellipse at 15% 0%,rgba(191,132,74,.14),transparent 60%),linear-gradient(145deg,#302322,#151115); box-shadow:0 14px 36px rgba(0,0,0,.4),inset 0 1px rgba(255,239,208,.1); }
     .cta h2 { color:#f0c783; }
     .cta p { max-width:740px; }
-    .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:18px 0; counter-reset:step; }
+    .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:18px 0; }
     .step { padding:13px; border:1px solid rgba(224,183,121,.19); background:rgba(12,9,10,.38); color:#cfbba2; font-size:12px; line-height:1.6; }
     .step b { display:block; color:#e6bd7e; font-size:11px; letter-spacing:.12em; }
     .bot-loop { display:grid; grid-template-columns:minmax(0,1fr) minmax(250px,.8fr); gap:20px; align-items:start; }
@@ -250,11 +250,11 @@ Do not edit generated files under web/.</code></pre>
     <p class="foot">Blip is built on <a href="https://macroquad.rs/">Macroquad</a>. Games run natively during development and can be compiled to WebAssembly for this arcade.</p>
   </main>
 
-  <script src="blip_core.js?v=21"></script>
+  <script src="blip_core.js?v=23"></script>
   <script>
     if (new URLSearchParams(location.search).get('from') === 'guide') {
       var back = document.querySelector('.api-bar a');
-      back.href = 'guide.html#/t/build-with-blip';
+      back.href = 'guide.html#/t/learn-more';
       back.textContent = '‹ Guide';
     }
   </script>

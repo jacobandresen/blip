@@ -131,7 +131,7 @@ pub(super) fn draw_bubble(art: &art::Art, b: &Bubble, ox: f32, oy: f32, t: f32, 
             draw_ellipse(x + shake + side * rx * 0.86, y + ry * 0.1, rx * 0.12, ry * 0.42, 0.0, rgba(1.0, 0.95, 1.0, 0.28));
         }
     }
-    let rim = if escaping && (t * 10.0) as i32 % 2 == 0 {
+    let rim = if escaping && blip::blink_at(t, 10.0) {
         rgba(1.0, 0.3, 0.3, 0.95)
     } else {
         hsv(b.wob * 0.15 + x * 0.002, 0.45, 1.0, 0.85)
@@ -175,7 +175,7 @@ pub(super) const CANDY: [(u8, u8, u8); 6] =
 /// a wrapped bonbon, a swirled lollipop, a sprinkled donut, a cupcake with
 /// a cherry on top. Each shines, and twinkles now and then.
 pub(super) fn draw_fruit(f: &Fruit, ox: f32, oy: f32) {
-    if f.t > 7.0 && (f.t * 10.0) as i32 % 2 == 0 {
+    if f.t > 7.0 && blip::blink_at(f.t, 10.0) {
         return;
     }
     let bob = if f.on_ground { (f.t * 4.0).sin() * 1.0 } else { 0.0 };
@@ -331,7 +331,7 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
         if !p.alive && p.dead_t <= 0.0 {
             continue;
         }
-        if p.safe > 0.0 && (p.safe * 12.0) as i32 % 2 == 0 && p.dead_t <= 0.0 {
+        if p.safe > 0.0 && blip::blink_at(p.safe, 12.0) && p.dead_t <= 0.0 {
             continue;
         }
         // a waddle while walking: a small hop each step
@@ -483,7 +483,7 @@ pub(super) const SKY: (u8, u8, u8) = (165, 215, 255);
 pub(super) const PLUM: (u8, u8, u8) = (60, 20, 70);
 
 pub(super) fn text_w(text: &str, sz: f32) -> f32 {
-    text.chars().count() as f32 * 6.0 * sz - sz
+    blip::text_width(text, sz) - sz
 }
 
 /// Text in the blip message box, centred on the screen, popping in with `pop`.

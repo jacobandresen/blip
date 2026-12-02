@@ -1,4 +1,4 @@
-// Estimates how much fun each game is from its playtest bot, on three measures in order of importance (the reasons
+// Estimates how much fun each game is from its playtest bot, on six measures in order of importance (the reasons
 // and sources are in crates/blip/src/bot/FUN.md):
 //
 //   1. skill  (weight 3): the bot's score against random play's (BLIP_BOT_FUZZ); 100 times or more is 1.

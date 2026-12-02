@@ -391,14 +391,7 @@ function openSettings() {
   showSheet(settingsSheet, document.getElementById('dock-settings'));
 }
 setSound.addEventListener('change', function () { blipSetMuted(!setSound.checked); });
-setFullscreen.addEventListener('change', function () {
-  blipSetFullscreen(setFullscreen.checked);
-  var el = document.documentElement;
-  try {
-    if (setFullscreen.checked) { var p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (p && p.catch) p.catch(function () {}); }
-    else if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
-  } catch (e) {}
-});
+setFullscreen.addEventListener('change', function () { blipSetFullscreen(setFullscreen.checked); });
 setCabinet.addEventListener('change', function () { if (setCabinet.checked) toCabinet(); });
 document.getElementById('settings-done').addEventListener('click', closeSheet);
 document.getElementById('set-reset').addEventListener('click', function () {

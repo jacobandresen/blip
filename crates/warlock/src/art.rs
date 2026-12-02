@@ -666,7 +666,7 @@ impl Art {
         // potions: a little glass flask, liquid glowing within, bobbing on the floor
         for p in &g.potions {
             let (x, y) = center(p.tile);
-            if p.t > POTION_SECS - 2.0 && (p.t * 8.0) as i32 % 2 == 0 {
+            if p.t > POTION_SECS - 2.0 && blip::blink_at(p.t, 8.0) {
                 continue;
             }
             let bob = (t * 3.0 + p.tile.c as f32).sin() * 1.5;
@@ -695,7 +695,7 @@ impl Art {
             let swoop = (t * 7.0).sin() * 3.0 - 6.0;
             blip::macroquad::shapes::draw_ellipse(x, y + 14.0, 8.0, 2.5, 0.0, c(0.0, 0.0, 0.0, 0.3));
             // it flickers in its last second, about to fly off
-            if w.left > 1.0 || (t * 12.0) as i32 % 2 == 0 {
+            if w.left > 1.0 || blip::blink_at(t, 12.0) {
                 self.sprite(f, 4, x, y + swoop, w.face_left, blip::macroquad::color::WHITE);
             }
         }
@@ -816,7 +816,7 @@ impl Art {
             return;
         }
         let w = &g.wizards[idx];
-        if g.state == State::Dead && g.dead_index == Some(idx) && (g.dead_timer.remaining() / 0.12) as i32 % 2 == 0 {
+        if g.state == State::Dead && g.dead_index == Some(idx) && g.dead_timer.blink(1.0 / 0.12) {
             return;
         }
         let (x, y) = g.wizard_px(idx);
@@ -1173,7 +1173,7 @@ impl Art {
         let cy = top + h * 0.42;
         let gold = c(0.85, 0.66, 0.3, ink);
         let name = chamber_name(g);
-        let sz = if name.chars().count() * 24 <= WIN_W as usize - 24 { 4.0 } else { 3.0 };
+        let sz = if blip::text_width(name, 4.0) <= WIN_W as f32 - 24.0 { 4.0 } else { 3.0 };
         let w = (WIN_W as f32 * 0.7) * ink;
         draw_rectangle(WIN_W as f32 / 2.0 - w / 2.0, cy - 16.0, w, 1.0, with_a(gold, ink * 0.8));
         draw_rectangle(WIN_W as f32 / 2.0 - w / 2.0, cy + sz * 7.0 + 12.0, w, 1.0, with_a(gold, ink * 0.8));
@@ -1245,10 +1245,10 @@ impl Art {
             }
         }
         if let Some(w) = &g.whelp {
-            dot(w.tile, if (t * 8.0) as i32 % 2 == 0 { FIREBALL } else { RUNE_CLEAN });
+            dot(w.tile, if blip::blink_at(t, 8.0) { FIREBALL } else { RUNE_CLEAN });
         }
         for idx in 0..2 {
-            if g.active[idx] && (t * 4.0) as i32 % 2 == 0 {
+            if g.active[idx] && blip::blink_at(t, 4.0) {
                 dot(g.wizards[idx].tile, if idx == 0 { WIZ_ROBE } else { WIZ_ROBE2 });
             }
         }
@@ -1593,7 +1593,7 @@ impl Art {
             draw_rectangle(0.0, 452.0 + k as f32 * 8.0, WIN_W as f32, 8.0, c(0.0, 0.0, 0.01, 0.06 * k as f32));
         }
         let by = web::controls();
-        if (t * 2.0) as i32 % 2 == 0 {
+        if blip::blink_at(t, 2.0) {
             blip.draw_start_prompt(470.0);
         }
         blip.draw_centered_outlined(

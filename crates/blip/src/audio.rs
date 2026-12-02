@@ -35,6 +35,15 @@ pub fn play_sfx_volume(s: &BlipSound, volume: f32) {
     if !silent() { play_sound(s, PlaySoundParams { looped: false, volume }); }
 }
 
+/// If `streak` just rose to a higher multiple, play the matching chime from `chimes` (`x2` -> index 0, clamping
+/// at the last).
+pub fn play_streak(streak: &mut crate::Streak, chimes: &[BlipSound], volume: f32) {
+    if let (Some(m), false) = (streak.risen(), chimes.is_empty()) {
+        let idx = (m as usize).saturating_sub(2).min(chimes.len() - 1);
+        play_sfx_volume(&chimes[idx], volume);
+    }
+}
+
 static CURRENT_MUSIC: Mutex<Option<Sound>> = Mutex::new(None);
 static CURRENT_AMBIENT: Mutex<Option<Sound>> = Mutex::new(None);
 static CURRENT_ALERT: Mutex<Option<Sound>> = Mutex::new(None);
@@ -82,13 +91,19 @@ pub fn play_alert(s: &BlipSound) {
 
 pub fn stop_alert() { stop_loop(&CURRENT_ALERT); }
 
+enum Track {
+    Idle,
+    Loading(Coroutine<Option<(BlipSound, f32, f32)>>),
+    Ready(BlipSound, f32, f32),
+    Missing,
+}
+
 /// Plays a game's tunes from its music folder. Each loads in the background the
 /// first time it is wanted, and starts once it has: a WAV is megabytes, and the
 /// game must not wait on it.
 pub struct Jukebox {
     files: Vec<String>,
-    tracks: Vec<Option<(BlipSound, f32, f32)>>,
-    loading: Vec<Option<Coroutine<(BlipSound, f32, f32)>>>,
+    tracks: Vec<Track>,
     playing: Option<usize>,
     wanted: Option<usize>,
     /// Seconds left in the current loop, for `rotate`.
@@ -99,8 +114,8 @@ impl Jukebox {
     /// `game`'s tunes `names`, as `web/<game>/music/<NAME>.wav`.
     pub fn new(game: &str, names: &[&str]) -> Self {
         let files = names.iter().map(|name| music_file(game, name)).collect();
-        Self { files, tracks: vec![None; names.len()], loading: names.iter().map(|_| None).collect(),
-            playing: None, wanted: None, left: 0.0 }
+        let tracks = names.iter().map(|_| Track::Idle).collect();
+        Self { files, tracks, playing: None, wanted: None, left: 0.0 }
     }
 
     /// Play track `i`: at once if it has loaded, else as soon as it has.
@@ -126,28 +141,35 @@ impl Jukebox {
         self.fetch((cur + 1) % n);
         self.left -= dt;
         if self.left > 0.0 { return self.settle(); }
-        let next = (1..=n).map(|k| (cur + k) % n).find(|&i| self.tracks[i].is_some()).unwrap_or(cur);
+        let next = (1..=n).map(|k| (cur + k) % n)
+            .find(|&i| matches!(self.tracks[i], Track::Ready(..)))
+            .unwrap_or(cur);
         self.wanted = Some(next);
         self.switch(next);
     }
 
     /// Start loading track `i` unless it is loaded or on its way.
     fn fetch(&mut self, i: usize) {
-        if self.tracks[i].is_some() || self.loading[i].is_some() { return; }
+        if !matches!(self.tracks[i], Track::Idle) { return; }
         let file = self.files[i].clone();
-        self.loading[i] = Some(start_coroutine(async move {
+        self.tracks[i] = Track::Loading(start_coroutine(async move {
             // A missing file is a quiet game, not a stopped one.
-            let wav = macroquad::file::load_file(&file).await.unwrap_or_default();
-            (load_sound(&wav).await, wav_seconds(&wav), music_gain(&wav))
+            let wav = macroquad::file::load_file(&file).await.ok()?;
+            let sound = load_sound_from_bytes(&wav).await.ok()?;
+            Some((sound, wav_seconds(&wav), music_gain(&wav)))
         }));
     }
 
     /// Take in whatever has loaded, and play the wanted track if it now can.
     fn settle(&mut self) {
-        for (track, loading) in self.tracks.iter_mut().zip(&mut self.loading) {
-            if let Some(done) = loading.as_ref().and_then(|c| c.retrieve()) {
-                *track = Some(done);
-                *loading = None;
+        for track in &mut self.tracks {
+            if let Track::Loading(c) = track {
+                if let Some(done) = c.retrieve() {
+                    *track = match done {
+                        Some((s, secs, gain)) => Track::Ready(s, secs, gain),
+                        None => Track::Missing,
+                    };
+                }
             }
         }
         if let Some(i) = self.wanted {
@@ -156,7 +178,7 @@ impl Jukebox {
     }
 
     fn switch(&mut self, i: usize) {
-        if let Some((s, secs, gain)) = &self.tracks[i] {
+        if let Track::Ready(s, secs, gain) = &self.tracks[i] {
             play_music_volume(s, 0.7 * gain);
             self.playing = Some(i);
             self.left = *secs;

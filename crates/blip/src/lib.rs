@@ -3,12 +3,14 @@
 
 // Generating pictures and sounds: what each game's gfx.rs and tunes.rs build on.
 pub mod cosy;
-pub mod glyphs;
+mod glyphs;
 pub mod image;
 pub mod look;
 pub mod song;
 pub mod techno;
 pub mod wav;
+
+pub use glyphs::text_width;
 
 /// A picture its build script made (see `build_assets`), built into the game.
 #[macro_export]
@@ -130,7 +132,7 @@ engine! {
     pub mod web;
 
     pub use audio::{
-        play_alert, play_ambient, play_sfx, play_sfx_volume, stop_alert, stop_ambient,
+        play_alert, play_ambient, play_sfx, play_sfx_volume, play_streak, stop_alert, stop_ambient,
         BlipSound, Jukebox,
     };
     pub use color::{
@@ -140,7 +142,7 @@ engine! {
     };
     pub use ctx::{window_conf, Blip};
     pub use draw::{load_png, load_png_smooth};
-    pub use fx::{draw_fireworks, shake, EffectParticle, EffectParticles, Fx, Shake};
+    pub use fx::{draw_fireworks, EffectParticle, EffectParticles, Fx, Shake};
     pub use math::{
         angle_diff, clamp, distance, ease_out_cubic, frame_starts, lerp, rand_int, rand_item, rand_range_f32, rand_seed,
         rects_overlap, scatter, segment_circle_overlap, segment_rect_overlap, smoothstep01, spool, sweep_hits,
@@ -148,10 +150,10 @@ engine! {
     };
     pub use pool::{pool_iter, pool_iter_mut, pool_spawn, Pooled};
     pub use session::{Continue, LifeResult, Session, Streak, GAME_OVER_MIN_WAIT};
-    pub use timer::{blink, now, Timer};
+    pub use timer::{blink, blink_at, now, Timer};
 
     /// macroquad's colour, as the games name it.
     pub use macroquad::color::Color as BlipColor;
-    /// macroquad itself, so a game needs no dependency of its own for the few items it uses directly.
+    /// macroquad re-export for the few items games call directly.
     pub use macroquad;
 }

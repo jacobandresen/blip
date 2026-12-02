@@ -20,8 +20,6 @@ fn digits(n: i32) -> usize { n.max(0).checked_ilog10().map_or(1, |d| d as usize 
 fn hi_width(hi: i32) -> f32 { (3 + digits(hi)) as f32 * 12.0 }
 
 impl Blip {
-    /// Draw SCORE, the best score and LIVES across the top.
-    /// The high-score field is clipped between the left and right fields.
     /// Where the HUD's SCORE starts: the shell clips 3 screen pixels, which at half scale is 6 game pixels.
     fn hud_score_x(&self) -> f32 {
         (self.width as f32 * 0.012).max(4.0).round()
@@ -122,6 +120,23 @@ impl Blip {
     pub fn draw_start_prompt(&self, y: f32) {
         let prompt = crate::web::controls().pick("PRESS START", "PRESS START", "TAP TO START");
         self.draw_centered_outlined(prompt, self.width as f32 / 2.0, y, 3.0, BLIP_WHITE, BLIP_BLACK);
+    }
+
+    /// The level-clear screen over the game's backdrop: fireworks, a headline logo and `LEVEL <level>` in a box.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_level_clear(
+        &self,
+        title: &str,
+        title_color: Color,
+        level: i32,
+        t: f32,
+        fireworks_area: (f32, f32, f32, f32),
+        colours: &[Color],
+    ) {
+        let (w, h) = (self.width as f32, self.height as f32);
+        crate::draw_fireworks(self, t, fireworks_area, colours);
+        self.draw_logo(title, w / 2.0, h / 3.0, 5.0, title_color);
+        self.draw_message(&format!("LEVEL {level}"), w / 2.0, h / 2.0 + 10.0, 3.0, BLIP_GOLD, 1.0);
     }
 
     /// Draw the shared game-over screen over the game's chosen backdrop.

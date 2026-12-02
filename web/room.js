@@ -183,12 +183,12 @@ var BlipRoom = (function () {
     sword: function () {
       var x = 382, z = -106, post = x + 36;
       return [
-        { kind: 'box', x: x + 14, y: 0, z: z - 4, w: 100, h: 20, d: 62, wood: true, plaque: true },
-        { kind: 'box', x: x + 8, y: 20, z: z - 2, w: 70, h: 7, d: 44, wood: true, slot: { x: x, z: z, w: 16, d: 4 } },
-        { kind: 'box', x: post, y: 27, z: z - 4, w: 14, h: 231, d: 14, wood: true },
-        { kind: 'box', x: (post + x) / 2 + 2, y: 248, z: z - 4, w: post - x - 4, h: 10, d: 10, wood: true },
-        { kind: 'box', x: x - 11, y: 248, z: z, w: 5, h: 22, d: 10, wood: true },
-        { kind: 'box', x: x + 11, y: 248, z: z, w: 5, h: 22, d: 10, wood: true },
+        { kind: 'box', x: x + 14, y: 0, z: z - 4, w: 100, h: 20, d: 62, plaque: true },
+        { kind: 'box', x: x + 8, y: 20, z: z - 2, w: 70, h: 7, d: 44, slot: { x: x, z: z, w: 16, d: 4 } },
+        { kind: 'box', x: post, y: 27, z: z - 4, w: 14, h: 231, d: 14 },
+        { kind: 'box', x: (post + x) / 2 + 2, y: 248, z: z - 4, w: post - x - 4, h: 10, d: 10 },
+        { kind: 'box', x: x - 11, y: 248, z: z, w: 5, h: 22, d: 10 },
+        { kind: 'box', x: x + 11, y: 248, z: z, w: 5, h: 22, d: 10 },
         // the picture's foot is the blade's point, 8 below the plinth's top, in the slot
         { kind: 'picture', x: x, y: 19, z: z, w: 80, h: 330, art: swordArt() }];
     }

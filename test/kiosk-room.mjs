@@ -11,7 +11,7 @@ for (const engine of ['chromium']) {
     const { page, origin } = await openPage(t, engine, { viewport: { width: 1080, height: 1920 } });
     await page.addInitScript(() => localStorage.setItem('blip-fullscreen', '1'));
     // Not the whole load: ten deck previews and their pictures can outlast a busy machine's 30 s; the machine is enough.
-    await page.goto(`${origin}/index.html?room=full`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${origin}/index.html`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.card-focused[data-loop-ready]');
     assert.equal(await page.locator('html').getAttribute('data-fullscreen'), '');
     const cards = page.locator('#game-grid .card');
