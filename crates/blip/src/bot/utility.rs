@@ -65,7 +65,7 @@ pub fn choose<T>(options: impl IntoIterator<Item = T>, score: impl Fn(&T) -> f32
 /// goals and reaches neither. Keep one in [`super::remember`].
 #[derive(Clone, Debug)]
 pub struct Commit<K> {
-    pub current: Option<K>,
+    current: Option<K>,
 }
 
 impl<K> Default for Commit<K> {
@@ -85,8 +85,6 @@ impl<K: PartialEq + Copy> Commit<K> {
         };
         self.current
     }
-
-    pub fn clear(&mut self) { self.current = None; }
 }
 
 #[cfg(test)]

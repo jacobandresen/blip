@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAMES, GAME_SLUGS } from './lib/games.mjs';
-import { openPage, openPhone } from './lib/harness.mjs';
+import { openPhone } from './lib/harness.mjs';
 
 // CSS pixels; the insets are what the notch, the island and the home bar take.
 const DEVICES = [
@@ -45,7 +45,6 @@ const PIECES = {
   manual: '.manual-pocket',
   cardButton: '#card-button',
   pick: '.card-pick',
-  coin: '.deck-coin-slot',
   // the deck's documented parts, inside its shadow root (__all reaches them)
   dpad: '[part~="dpad"]',
   button: '[part~="button"]',
@@ -70,10 +69,9 @@ const CORE = { dpad: 0.2, button: 0.14, stick: 0.25, creditLamp: 0.2 };
 
 // What a thumb needs, in CSS pixels. The deck is tilted back, so a cap is a little shorter than it is wide.
 const THUMB = { button: { w: 38, h: 34 }, dpad: { w: 52, h: 46 }, stick: { w: 52, h: 46 } };
-const APART = 4;
 
 // Where the controls must not reach: under the home bar.
-const CONTROLS = ['coin', 'dpad', 'button', 'stick', 'strip', 'join'];
+const CONTROLS = ['dpad', 'button', 'stick', 'strip', 'join'];
 
 function collect(core) {
   const visible = (el) => {
@@ -103,7 +101,7 @@ function collect(core) {
     }
   }
   const clipped = [];
-  for (const selector of ['.coin-instruction', '#marquee-name']) {
+  for (const selector of ['#marquee-name']) {
     document.querySelectorAll(selector).forEach((el) => {
       const style = getComputedStyle(el);
       if (style.visibility !== 'hidden' && style.display !== 'none' && el.scrollWidth > el.clientWidth + 1) clipped.push(`${selector} is cut off (${el.scrollWidth}px of text in ${el.clientWidth}px)`);
@@ -144,7 +142,7 @@ async function settled(page) {
 async function open(t, device) {
   const touch = !device.desktop;
   const insets = { top: device.top || 0, bottom: device.bottom || 0, left: device.left || 0, right: device.right || 0 };
-  const { page, origin, cdp } = await openPhone(t, { width: device.w, height: device.h }, { touch, insets });
+  const { page, origin } = await openPhone(t, { width: device.w, height: device.h }, { touch, insets });
   await page.addInitScript((pieces) => {
     window.__pieces = pieces;
     // the page's elements and the deck's parts (in its open shadow root) that match `selector`
@@ -352,7 +350,7 @@ for (const device of mine) {
           range.selectNodeContents(el.querySelector(selector));
           return [...range.getClientRects()].filter((r) => r.width > 0);
         });
-        const covering = __all('[part~="dpad"], [part~="button"], [part~="stick"], .deck-coin-slot').filter((control) => {
+        const covering = __all('[part~="dpad"], [part~="button"], [part~="stick"]').filter((control) => {
           const c = control.getBoundingClientRect(), style = getComputedStyle(control);
           if (c.width < 3 || style.display === 'none' || style.visibility === 'hidden') return false;
           const dx = c.width * 0.18, dy = c.height * 0.18;

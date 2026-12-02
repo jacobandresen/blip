@@ -20,7 +20,7 @@ extern "C" {
 /// Whether the picture gets the CRT treatment: curved glass, bloom, scanlines
 /// and noise. A game opened as an app (the home screen, its own icon)
 /// asks for a clean, modern picture instead; natively `BLIP_CRT=0` does.
-pub fn crt() -> bool {
+pub(crate) fn crt() -> bool {
     #[cfg(target_arch = "wasm32")]
     unsafe { blip_crt() != 0 }
     #[cfg(not(target_arch = "wasm32"))]
@@ -28,11 +28,14 @@ pub fn crt() -> bool {
 }
 
 /// Whether occasional picture faults should interrupt the CRT image.
-pub fn glitches() -> bool {
+pub(crate) fn glitches() -> bool {
     #[cfg(target_arch = "wasm32")]
     unsafe { blip_glitch() != 0 }
     #[cfg(not(target_arch = "wasm32"))]
-    { std::env::var_os("BLIP_GLITCH").is_none_or(|v| v != "0") }
+    {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("BLIP_GLITCH").is_none_or(|v| v != "0"))
+    }
 }
 
 /// Notify the kiosk shell that the player should be charged a coin.
@@ -120,7 +123,7 @@ pub fn controls() -> Controls {
 
 /// Tell the shell the game's virtual canvas size, so it can size things to
 /// the letterboxed picture (the touch strip is never wider than it).
-pub fn picture(width: i32, height: i32) {
+pub(crate) fn picture(width: i32, height: i32) {
     #[cfg(target_arch = "wasm32")]
     unsafe { blip_picture(width, height); }
     #[cfg(not(target_arch = "wasm32"))]
@@ -152,5 +155,8 @@ pub fn high_score() -> i32 {
     #[cfg(target_arch = "wasm32")]
     unsafe { blip_high_score() }
     #[cfg(not(target_arch = "wasm32"))]
-    std::env::var("BLIP_HI").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0)
+    {
+        static HI: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+        *HI.get_or_init(|| std::env::var("BLIP_HI").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0))
+    }
 }

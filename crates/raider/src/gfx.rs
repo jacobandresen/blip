@@ -4,7 +4,7 @@
 use std::f32::consts::PI;
 
 use blip::image::Image;
-use blip::math::lerp;
+use blip::math::{fbm, lerp};
 use blip::Asset;
 
 // Must match crates/raider/src/main.rs's PLAYER_W / PLAYER_H.
@@ -1212,20 +1212,6 @@ fn value_noise(x: f32, y: f32, seed: u32) -> f32 {
     let nx0 = n00 + (n10 - n00) * sx;
     let nx1 = n01 + (n11 - n01) * sx;
     nx0 + (nx1 - nx0) * sy
-}
-
-/// Fractional Brownian motion: `octaves` layers of value noise, each at
-/// double the frequency and half the weight of the last, normalised to
-/// roughly [0, 1].
-fn fbm(x: f32, y: f32, seed: u32, octaves: u32) -> f32 {
-    let (mut total, mut amp, mut freq, mut norm) = (0.0, 0.5, 1.0, 0.0);
-    for o in 0..octaves {
-        total += value_noise(x * freq, y * freq, seed.wrapping_add(o * 101)) * amp;
-        norm += amp;
-        amp *= 0.5;
-        freq *= 2.0;
-    }
-    total / norm
 }
 
 /// One cloud sprite variant. `seed` picks the noise field (so each variant

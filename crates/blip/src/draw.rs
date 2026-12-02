@@ -3,7 +3,10 @@
 
 use macroquad::color::{Color, WHITE};
 use macroquad::math::{vec2, Rect};
-use macroquad::shapes::{draw_circle, draw_circle_lines, draw_line, draw_rectangle, draw_rectangle_lines, draw_triangle};
+use macroquad::shapes::{
+    draw_circle, draw_circle_lines, draw_ellipse, draw_ellipse_lines, draw_line, draw_rectangle, draw_rectangle_lines,
+    draw_triangle,
+};
 use macroquad::texture::{draw_texture_ex, DrawTextureParams, Texture2D};
 use macroquad::window::clear_background;
 
@@ -19,9 +22,10 @@ impl Blip {
     /// Fill a rectangle with `bands` flat stripes top to bottom, each the colour `at(k)` gives for its place `k`
     /// (0 at the top band, 1 at the bottom): a sky, a sea, a gradient that reads as pixel art.
     pub fn fill_bands(&self, x: f32, y: f32, w: f32, h: f32, bands: usize, at: impl Fn(f32) -> Color) {
+        if bands == 0 { return; }
         let bh = h / bands as f32;
         for i in 0..bands {
-            let k = i as f32 / (bands - 1) as f32;
+            let k = if bands == 1 { 0.0 } else { i as f32 / (bands - 1) as f32 };
             draw_rectangle(x, y + i as f32 * bh, w, bh + 1.0, at(k));
         }
     }
@@ -65,6 +69,17 @@ impl Blip {
 
     /// Draw a solid filled circle. (`cx`, `cy`) is the centre, `r` is the radius.
     pub fn fill_circle(&self, cx: f32, cy: f32, r: f32, c: Color) { draw_circle(cx, cy, r, c); }
+
+    /// Draw a solid filled ellipse centred on (`cx`, `cy`) with radii (`rx`, `ry`), rotated `rotation` degrees.
+    pub fn fill_ellipse(&self, cx: f32, cy: f32, rx: f32, ry: f32, rotation: f32, c: Color) {
+        draw_ellipse(cx, cy, rx, ry, rotation, c);
+    }
+
+    /// Draw an ellipse outline centred on (`cx`, `cy`) with radii (`rx`, `ry`), rotated `rotation` degrees.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_ellipse(&self, cx: f32, cy: f32, rx: f32, ry: f32, rotation: f32, width: f32, c: Color) {
+        draw_ellipse_lines(cx, cy, rx, ry, rotation, width, c);
+    }
 
     /// Draw a capsule from (`x1`, `y1`) to (`x2`, `y2`), tapering from `r1` to `r2`.
     /// Use opaque colours: a translucent one doubles where the round ends overlap the middle.
@@ -114,18 +129,16 @@ impl Blip {
     /// Draw `rays` alternating wedges from (`cx`, `cy`) to `reach`, starting at `turn`.
     /// Even ray counts cover the full circle.
     pub fn fill_sunburst(&self, cx: f32, cy: f32, rays: usize, turn: f32, reach: f32, colors: [Color; 2]) {
-        // Half the angle a ray is given, as the slope its edge leaves the axis at.
-        let spread = (std::f32::consts::PI / rays as f32).tan();
+        if rays == 0 || reach <= 0.0 { return; }
+        let step = std::f32::consts::TAU / rays as f32;
+        let half = step * 0.5;
         for j in 0..rays {
-            let ang = turn + j as f32 * std::f32::consts::TAU / rays as f32;
-            let (dx, dy) = (ang.cos(), ang.sin());
-            // Circles spaced by their own size: a wedge in forty, not four hundred.
-            let mut d = 16.0;
-            while d < reach {
-                let r = d * spread;
-                draw_circle(cx + dx * d, cy + dy * d, r, colors[j % 2]);
-                d += r * 0.7;
-            }
+            let c = colors[j % 2];
+            if c.a <= 0.0 { continue; }
+            let a0 = turn + j as f32 * step - half;
+            let a1 = a0 + step;
+            self.fill_triangle((cx, cy), (cx + a0.cos() * reach, cy + a0.sin() * reach),
+                (cx + a1.cos() * reach, cy + a1.sin() * reach), c);
         }
     }
 

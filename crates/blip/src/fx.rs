@@ -20,8 +20,8 @@ pub struct EffectParticle<T> {
 /// Shared motion and lifetime handling for effects rendered by a game.
 pub struct EffectParticles<T> {
     items: Vec<EffectParticle<T>>,
-    pub gravity: f32,
-    pub drag: f32,
+    gravity: f32,
+    drag: f32,
 }
 
 impl<T> EffectParticles<T> {
@@ -68,7 +68,7 @@ impl Shake {
 
 /// A screen shake's offset now, for `Blip::set_offset`: `left` of `secs` to go, at most `amp` canvas pixels, easing
 /// out. Driven by the time left, so it draws none of the game's random numbers.
-pub fn shake(left: f32, secs: f32, amp: f32) -> (f32, f32) {
+fn shake(left: f32, secs: f32, amp: f32) -> (f32, f32) {
     if left <= 0.0 || secs <= 0.0 { return (0.0, 0.0); }
     let k = (left / secs).min(1.0);
     let a = amp * k * k;
@@ -79,6 +79,7 @@ pub fn shake(left: f32, secs: f32, amp: f32) -> (f32, f32) {
 /// (x, y, w, h), each a ring of streaks that opens, droops and fades, in turn through `colours`. Placed by the clock and
 /// the burst's number, so it draws none of the game's random numbers.
 pub fn draw_fireworks(blip: &Blip, t: f32, area: (f32, f32, f32, f32), colours: &[Color]) {
+    if colours.is_empty() { return; }
     const BURSTS: u32 = 5;
     const EVERY: f32 = 0.28;
     const LIFE: f32 = 0.9;
@@ -89,7 +90,7 @@ pub fn draw_fireworks(blip: &Blip, t: f32, area: (f32, f32, f32, f32), colours: 
         let h = (k + 1).wrapping_mul(2_654_435_761).rotate_left(9);
         let cx = area.0 + (h % 1000) as f32 / 1000.0 * area.2;
         let cy = area.1 + ((h >> 10) % 1000) as f32 / 1000.0 * area.3;
-        let c = colours[k as usize % colours.len().max(1)];
+        let c = colours[k as usize % colours.len()];
         let reach = 50.0 + (h >> 20) as f32 % 30.0;
         let r = reach * (1.0 - (1.0 - age) * (1.0 - age));
         let droop = 26.0 * age * age;
@@ -110,8 +111,6 @@ pub struct Fx {
     popups: Vec<Popup>,
     sparks: Vec<Spark>,
     rings: Vec<Ring>,
-    /// Pulls sparks down, px/s². 0 lets them drift (space, a top-down board).
-    pub gravity: f32,
 }
 
 impl Fx {
@@ -150,7 +149,6 @@ impl Fx {
         self.popups.retain(|p| p.t < POPUP_SECS);
         for s in &mut self.sparks {
             s.t += dt;
-            s.vy += self.gravity * dt;
             s.x += s.vx * dt;
             s.y += s.vy * dt;
             s.vx *= 1.0 - 2.5 * dt; // air drag, so a burst slows and hangs

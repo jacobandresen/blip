@@ -16,7 +16,7 @@ wrappers. Do not publish or push unless asked.
 | The arcade room and its manual | `web/index.html`, `web/arcade.css`, `web/arcade.js`, `web/aisle.js`, `web/room.js`, `web/cabinet.js` |
 | The control deck (stick, pad, buttons) | `<blip-deck>` from jsDelivr (below), `web/controller.js`, `web/machine-deck.html` |
 | Home Screen and Guide | `web/home.*`, `web/guide.*` |
-| Manual pages | `web/controls.html`, `history.html`, `about.html` (read by both the arcade's manual and the Guide; `data-guide="cabinet"` or `"app"` marks copy for one) |
+| Manual pages | `web/controls.html`, `games.html`, `history.html`, `make.html`, `about.html` (read by both the arcade's manual and the Guide; `data-guide="cabinet"` or `"app"` marks copy for one) |
 | Tests | `test/*.mjs` (`node:test`), helpers in `test/lib/` |
 | Tools | `tools/*.mjs` |
 
@@ -55,7 +55,7 @@ Copy the smallest similar game (Serpent is compact).
    level in `blip::Session` (`lose_life_after` starts the respawn or game-over wait and reports the score); name the
    effects once with `blip::sounds!`.
 3. Add it to `BLIP_GAMES` in `web/blip_core.js`; the build, the tests and the arcade read the list from there.
-   Add its marquee colours to `web/blip.css` and its manual spread to `web/controls.html`.
+   Add its marquee colours to `web/blip.css` and its manual spread to `web/games.html`.
 4. Add its card crop to `tools/make_game_icons.mjs`, its attract capture to `tools/make_attract_strips.mjs`,
    and its start keys to `test/visual.mjs`.
 5. Build, generate icons and attract art, and run its tests. `rg` the slug of another game to find any

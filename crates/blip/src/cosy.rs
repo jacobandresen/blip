@@ -21,9 +21,9 @@ pub fn pulse(phase: f32, d: f32) -> f32 {
     sq * 0.8 + (2.0 * PI * p).sin() * 0.2
 }
 
-pub fn saw(phase: f32) -> f32 { 2.0 * phase.fract() - 1.0 }
+fn saw(phase: f32) -> f32 { 2.0 * phase.fract() - 1.0 }
 
-pub fn tri(phase: f32) -> f32 {
+fn tri(phase: f32) -> f32 {
     let p = phase.fract();
     4.0 * (p - 0.5).abs() - 1.0
 }
@@ -117,23 +117,31 @@ pub fn note(buf: &mut [f32], start: usize, len: usize, midi: i32, vol: f32, v: V
     }
 }
 
-/// A short tune: `notes` in MIDI, `H` holds, a negative value rests.
-/// The lead plays an octave below the written note with a bell doubling
-/// it an octave lower still. `step` is seconds per note.
-pub fn jingle(notes: &[i32], step: f32) -> Vec<u8> {
-    let st = (step * SR) as usize;
-    let mut buf = vec![0.0f32; st * (notes.len() + 6)];
+/// Mix a held note sequence into `buf`: `H` extends the previous note, negative values rest.
+fn render_jingle(
+    buf: &mut [f32], notes: &[i32], st: usize, lead: Voice, lead_shift: i32, lead_vol: f32,
+    double: Option<(Voice, i32, f32)>,
+) {
     let mut k = 0;
     while k < notes.len() {
         let n = notes[k];
         if n >= 0 {
             let mut len = 1;
             while k + len < notes.len() && notes[k + len] == H { len += 1; }
-            note(&mut buf, k * st, len * st, n - 12, 0.34, Voice::Lead);
-            note(&mut buf, k * st, len * st, n - 24, 0.12, Voice::Bell);
+            note(buf, k * st, len * st, n + lead_shift, lead_vol, lead);
+            if let Some((d, shift, vol)) = double { note(buf, k * st, len * st, n + shift, vol, d); }
             k += len;
         } else { k += 1; }
     }
+}
+
+/// A short tune: `notes` in MIDI, `H` holds, a negative value rests.
+/// The lead plays an octave below the written note with a bell doubling
+/// it an octave lower still. `step` is seconds per note.
+pub fn jingle(notes: &[i32], step: f32) -> Vec<u8> {
+    let st = (step * SR) as usize;
+    let mut buf = vec![0.0f32; st * (notes.len() + 6)];
+    render_jingle(&mut buf, notes, st, Voice::Lead, -12, 0.34, Some((Voice::Bell, -24, 0.12)));
     finish(&buf, 21_000.0)
 }
 
@@ -142,17 +150,7 @@ pub fn jingle(notes: &[i32], step: f32) -> Vec<u8> {
 pub fn jingle_with(notes: &[i32], step: f32, lead: Voice, lead_oct: i32, double: Option<(Voice, i32)>) -> Vec<u8> {
     let st = (step * SR) as usize;
     let mut buf = vec![0.0f32; st * (notes.len() + 8)];
-    let mut k = 0;
-    while k < notes.len() {
-        let n = notes[k];
-        if n >= 0 {
-            let mut len = 1;
-            while k + len < notes.len() && notes[k + len] == H { len += 1; }
-            note(&mut buf, k * st, len * st, n + 12 * lead_oct, 0.36, lead);
-            if let Some((d, o)) = double { note(&mut buf, k * st, len * st, n + 12 * o, 0.14, d); }
-            k += len;
-        } else { k += 1; }
-    }
+    render_jingle(&mut buf, notes, st, lead, 12 * lead_oct, 0.36, double.map(|(d, o)| (d, 12 * o, 0.14)));
     buf.resize(buf.len() + (SR * 1.2) as usize, 0.0); // room for a long ring
     let end = buf.iter().rposition(|x| x.abs() > 1e-3).map_or(1, |i| i + 1);
     buf.truncate(end);
@@ -174,7 +172,7 @@ pub fn run(notes: &[i32], step: f32, v: Voice, vol: f32) -> Vec<f32> {
 }
 
 /// Fade the last `secs` to silence, so a cut-off ring never clicks.
-pub fn fade_out(buf: &mut [f32], secs: f32) {
+fn fade_out(buf: &mut [f32], secs: f32) {
     fade_out_samples(buf, (secs * SR) as usize);
 }
 
@@ -287,7 +285,7 @@ pub fn mix(mut a: Vec<f32>, b: &[f32], at: f32, gain: f32) -> Vec<f32> {
 }
 
 /// Soft-limit and encode.
-pub fn finish(buf: &[f32], gain: f32) -> Vec<u8> {
+fn finish(buf: &[f32], gain: f32) -> Vec<u8> {
     encode_pcm16_mono(&limit_pcm16(buf, gain))
 }
 

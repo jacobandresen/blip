@@ -12,33 +12,6 @@
 .book-logo:focus-visible {outline:2px solid #dfc47e;outline-offset:3px;border-radius:6px}
 @media(max-width:600px) {.book-logo {top:calc(9px + env(safe-area-inset-top,0px));left:8px;width:86px}}
 
-.manual-book {
-  position:relative;
-  display:grid;
-  grid-template-columns:minmax(185px,.38fr) minmax(0,1fr);
-  gap:3px;
-  width:min(1120px,calc(100% - 36px));
-  margin:calc(94px + env(safe-area-inset-top,0px)) auto 110px;
-  padding:13px;
-  border:1px solid #b49563;
-  border-radius:8px;
-  background:linear-gradient(110deg,#4b3226,#201817 48%,#65452d);
-  box-shadow:0 22px 44px #000c,0 0 0 5px #0c0909,inset 0 1px #f3dfb766,inset 0 -5px #0b090a;
-}
-.manual-leaf {
-  min-width:0;
-  padding:0 0 26px;
-  border:1px solid #c5ad82;
-  border-radius:0 4px 4px 0;
-  background:repeating-linear-gradient(0deg,transparent 0 27px,#876b4510 28px,#876b4510 29px),linear-gradient(105deg,#cbb893 0,#f0e4cb 4%,#ecdfc4 100%);
-  box-shadow:inset 10px 0 15px #70573833,inset 0 1px #fff9e8;
-}
-
-@media(max-width:700px) {
-  .manual-book {grid-template-columns:minmax(0,1fr);width:calc(100% - 24px);margin-top:calc(84px + env(safe-area-inset-top,0px));padding:8px}
-  .manual-leaf {border-radius:0 0 4px 4px}
-}
-
 /* The shelf manual opens as a book above the cabinet. */
 .manual-overlay {
   position:fixed;
@@ -64,7 +37,6 @@
 
   transform-origin:50% 100%;
 }
-@keyframes manual-lift-open {from{opacity:0;translate:-50% calc(-50% + 100px);scale:.78;rotate:x 10deg}to{opacity:1;translate:-50% -50%;scale:1;rotate:x 0deg}}
 .manual-open-page {
   position:relative;
   min-width:0;
@@ -79,13 +51,6 @@
   z-index:3;
 }
 .manual-paper-mark {font:700 9px/1.5 'Courier New',monospace;}
-.manual-open-left h1 {
-  margin:clamp(35px,8vh,90px) 0 22px;
-  color:#513924;
-  font:900 clamp(39px,7vw,82px)/.86 Georgia,serif;
-  letter-spacing:.07em;
-  text-shadow:0 1px #fff8e4,0 3px #8a704333;
-}
 .manual-contents li {
   gap:11px;
   align-items:baseline;
@@ -119,11 +84,6 @@
 .manual-page-content .page {max-width:none;padding:clamp(24px,4vw,50px) clamp(20px,4vw,58px) 52px;color:#4c4032;background:transparent}
 .manual-page-content p,.manual-page-content li {font:15px/1.7 Georgia,serif}
 .manual-page-content .divider {height:1px;margin:19px 0;background:#a38b67;opacity:.55}
-@keyframes manual-page-turn {
-  0% { transform:rotateY(0); filter:brightness(1); }
-  45% { transform:rotateY(-8deg); filter:brightness(.72); }
-  100% { transform:rotateY(0); filter:brightness(1); }
-}
 .manual-turn,.manual-close {
   position:absolute;
   z-index:5;
@@ -159,7 +119,7 @@
   .manual-turn {bottom:11px;}
   .manual-turn-prev {left:14px}.manual-turn-next {right:14px}
 }
-@media(prefers-reduced-motion:reduce) {.manual-open-book,.manual-page-turning .manual-open-right {animation-duration:.01ms}}
+@media(prefers-reduced-motion:reduce) {.manual-open-book {animation-duration:.01ms}}
 
 /* A printed field book uses paper, cloth and ink rather than cabinet lights. */
 .manual-open-book {
@@ -187,8 +147,6 @@
 .manual-open-left {
   background:repeating-linear-gradient(72deg,#00000003 0 1px,transparent 1px 4px),radial-gradient(ellipse at 25% 15%,#f1eee4,transparent 80%),linear-gradient(90deg,#d4d1c5,#e9e6dc 8%,#e1ded2);
 }
-.manual-contents li > span {display:flex;flex:1;align-items:baseline;gap:7px;min-width:0;white-space:nowrap}
-.manual-contents li > span i { flex:1; border-bottom:1px dotted #747267; display:block;min-width:18px }
 
 .manual-page-content .manual-leaf-sheet {margin:0}
 .manual-page-content .manual-leaf-sheet h1 {margin:0 0 12px}
@@ -206,12 +164,6 @@
 .manual-page-content table {width:100%;border-collapse:collapse;}
 .manual-page-content td {border-bottom:1px solid #77766a55;}
 .manual-page-content kbd {padding:1px 4px;border:1px solid #77766a;font:700 10px 'Courier New',monospace}
-.manual-page-content .studio-dates,.manual-page-content .game-origin {
-  margin:2px 0 7px;
-  color:#66665d;
-  font:700 9px/1.4 'Courier New',monospace;
-  letter-spacing:.08em;
-}
 .manual-page-content .manual-leaf-sheet *, .manual-page-content .manual-leaf-sheet *::before,.manual-page-content .manual-leaf-sheet *::after {
   text-shadow:none!important;
   box-shadow:none;
@@ -222,11 +174,10 @@
 /* Chapter furniture follows a printed field guide's hierarchy. */
 .manual-open-left h2 {font:700 12px/1 Georgia,serif;}
 .manual-contents li,.manual-contents li span {font:italic 12px/1.4 Georgia,serif;letter-spacing:0;color:#3f403a}
-.manual-contents li > b {  font:10px/1 Georgia,serif;color:#464740 }
 .manual-page-content .manual-chapter-number {font:italic 700 11px/1.2 Georgia,serif;}
 .manual-page-content .manual-subchapter-title {font:700 clamp(22px,2.7vw,32px)/1.1 Georgia,serif;}
 .manual-page-content h3 {font:700 18px/1.2 Georgia,serif;}
-.manual-page-content .section-label,.manual-page-content .thoughts-label,.manual-page-content .impl-label {
+.manual-page-content .section-label,.manual-page-content .thoughts-label {
   margin:16px 0 8px;
   font:italic 700 15px/1.3 Georgia,serif;
 }
@@ -237,34 +188,12 @@
   .manual-open-left h2 {left:18px;top:31px;}
   .manual-contents { grid-template-columns:1fr; left:18px;right:28px;top:46px }
   .manual-contents li,.manual-contents li span {font-size:9px}
-  .manual-contents li > b {font-size:8px}
   .manual-page-content .manual-subchapter-title {font-size:24px}
   .manual-page-content p,.manual-page-content li {  font-size:14px;}
 }
 .manual-page-content a {  color:#45463f;text-decoration-thickness:1px }
 .manual-turn {width:42px;height:56px;justify-content:center;padding:0;border:0;background:transparent;box-shadow:none;color:transparent;font-size:0}
-.manual-turn::before {
-  content:'';
-  width:25px;
-  height:31px;
-  border:1px solid #77766b;
-  background:linear-gradient(135deg,#e8e4d5 0 69%,#aaa797 71%);
-  box-shadow:-2px -2px 4px #36363022;
-  transform:rotate(-8deg);
-  transition:transform .2s;
-}
-.manual-turn-next::before {transform:rotate(8deg) scaleX(-1)}
-.manual-turn:hover::before,.manual-turn:focus-visible::before {transform:translateY(-3px) rotate(-12deg)}
-.manual-turn-next:hover::before,.manual-turn-next:focus-visible::before {transform:translateY(-3px) rotate(12deg) scaleX(-1)}
-.manual-turn:disabled::before {opacity:.25}
 .manual-turn small {display:none}
-.manual-leaf {
-  background:repeating-linear-gradient(0deg,transparent 0 27px,#3c3b330b 28px,#3c3b330b 29px),linear-gradient(100deg,#c7c4b4,#e3dfce 7%,#e8e4d5 88%,#c9c5b5);
-  box-shadow:inset 10px 0 15px #45423818,inset 0 1px #fff;
-}
-@media(max-width:700px) {
-  .manual-open-left h1 {color:#292a26}
-}
 
 /* Printed entries turn to leaves; the narrow book shows one leaf at a time. */
 .manual-open-left h2 {margin:28px 0 14px;font-size:16px;}
@@ -376,7 +305,6 @@
 .manual-flip-shade {position:absolute;inset:0;z-index:9;opacity:0;pointer-events:none;background:linear-gradient(90deg,#000a,#0002 55%,#0000)}
 .manual-flip-back .manual-flip-shade {background:linear-gradient(270deg,#000a,#0002 55%,#0000)}
 .manual-flip-cover {z-index:5;pointer-events:none}
-.manual-page-turning .manual-open-right {  animation:none }
 /* The notes pages: ruled, with a few words in pencil. */
 .manual-notes {position:relative;min-height:calc(100% - 8px);margin-top:4px;}
 .manual-notes p {margin:0 0 24px!important;font:700 10px/1 'Courier New',monospace!important;}
@@ -610,7 +538,6 @@
 }
 
 /* No icons in the lower corners: the leaves turn by the arrow keys, a swipe, the contents, or a press on the corner itself. */
-.manual-turn::before {display:none}
 .manual-turn {cursor:pointer}
 .manual-turn:disabled {cursor:default}
 .manual-turn:focus-visible {outline:1px dotted #77766b;outline-offset:-6px}
@@ -753,7 +680,6 @@
 .manual-contents-tab {left:auto;right:172px}
 @media(max-width:700px) {.manual-contents-tab {right:170px}}
 /* The book in flight: its spine leaves the pocket, then the closed book itself is carried to the table. */
-.manual-lift {position:fixed;z-index:20002;margin:0;pointer-events:none;transform-origin:50% 100%}
 .manual-transit {position:fixed;z-index:20001;margin:0;pointer-events:none;will-change:transform,opacity;backface-visibility:hidden}
 /* Landed closed: the front cover waits to be opened, and lifts a little at its edge under the pointer. */
 .manual-cover-closed {cursor:pointer}
@@ -765,7 +691,6 @@
 /* The contents and its footnote share the front page: rows a little tighter, the footnote below the last. */
 @media(min-width:701px) {
   .manual-contents button {min-height:24px;padding:3px 0}
-  .manual-game-index-title {margin:14px 0 6px}
   .manual-open-left h2 + .manual-contents {margin-top:12px}
 }
 /* A closed book: the cover over a block of cream page edges, a little thick at the fore-edge and the foot. */
@@ -784,7 +709,6 @@
   --magenta: #e77bb7;
   --red:     #ed684d;
   --blue:    #6d91e8;
-  --yellow:  #ffd16a;
   --cabinet-bottom-bar-height:56px;
 }
 
@@ -836,7 +760,7 @@ header {
   backface-visibility:hidden;
 }
 :root[data-fullscreen] body { height:100vh;min-height:100vh;padding:0; }
-:root[data-fullscreen] :is(header,.divider,footer) { display:none; }
+:root[data-fullscreen] :is(header,.divider) { display:none; }
 :root[data-fullscreen] .screen-bezel {
   position:fixed;inset:calc(var(--cabinet-fascia-height) + env(safe-area-inset-top,0px)) 0 calc(var(--cabinet-bottom-bar-height) + env(safe-area-inset-bottom,0px));
   z-index:1;left:0;transform:none;width:auto;max-width:none;margin:0;padding:0;border-radius:0;
@@ -888,22 +812,6 @@ header {
 .card.card-active {
   border-color: var(--c);
 }
-@keyframes card-active-glow {
-  0%, 100% {
-    box-shadow:
-      0 0 16px rgba(0,0,0,.8),
-      0 0 18px color-mix(in srgb, var(--c) 45%, transparent),
-      0 0 46px color-mix(in srgb, var(--c) 26%, transparent),
-      inset 0 0 20px color-mix(in srgb, var(--c) 8%, transparent);
-  }
-  50% {
-    box-shadow:
-      0 0 16px rgba(0,0,0,.8),
-      0 0 30px color-mix(in srgb, var(--c) 80%, transparent),
-      0 0 78px color-mix(in srgb, var(--c) 48%, transparent),
-      inset 0 0 30px color-mix(in srgb, var(--c) 15%, transparent);
-  }
-}
 
 .card-shot-wrap::before {
   position:absolute;pointer-events:none;
@@ -926,41 +834,16 @@ header {
 .card-brawler .card-shot-wrap { overflow: hidden; }
 .card-brawler:hover .card-shot,
 .card-brawler.card-focused .card-shot { transform: scale(1.05); }
-.card-brawler .card-shot-wrap::after {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.22) 50%, transparent 58%);
-  transform: translateX(-120%);
-  pointer-events: none;
-}
-.card-brawler:hover .card-shot-wrap::after,
-.card-brawler.card-focused .card-shot-wrap::after,
-.card-brawler.card-active .card-shot-wrap::after { animation: brawler-shine 3.2s ease-in-out infinite; }
-@keyframes brawler-shine {
-  0%, 55% { transform: translateX(-120%); }
-  100%    { transform: translateX(120%); }
-}
 
 .card-title {
   text-transform: uppercase;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card-brawler .card-shot-wrap::after { animation: none !important; }
   .card-brawler .card-shot { transition: none; transform: none !important; }
 }
 
-footer {
-  margin-top: 48px;
-  text-align: center;
-  font-size: 10px;
-  letter-spacing: 2px;
-  color: #705548;
-  text-transform: uppercase;
-  line-height: 2;
-}
-
-header, .divider, .game-grid, footer { position: relative; z-index: 1; }
+header, .divider, .game-grid { position: relative; z-index: 1; }
 
 @keyframes konami-shake {
   0%,100% { transform: translate(0,0); }
@@ -998,9 +881,6 @@ body.konami-shake { animation: konami-shake 0.55s ease; }
 }
 @media (max-width:620px) {
   :root[data-fullscreen] #game-grid .card {height:min(540px,calc(100% - 50px));}
-}
-@media (max-width:520px) {
-  #marquee-bar.jukebox-marquee #marquee-name {left:calc(50% - 2px);padding-left:2px;padding-right:2px}
 }
 
 :root[data-cabinet-return] .jukebox-front {visibility:hidden}

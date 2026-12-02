@@ -19,11 +19,6 @@ pub fn remember<T: Default + 'static, R>(f: impl FnOnce(&mut T) -> R) -> R {
     out
 }
 
-/// Forget everything (a new game).
-pub fn forget() {
-    MINDS.with(|m| m.borrow_mut().clear());
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -33,7 +28,7 @@ mod tests {
 
     #[test]
     fn a_value_is_kept_between_calls_and_can_be_nested() {
-        forget();
+        MINDS.with(|m| m.borrow_mut().clear());
         remember(|c: &mut Count| c.0 += 1);
         let n = remember(|c: &mut Count| { c.0 += 1; remember(|s: &mut String| s.push('x')); c.0 });
         assert_eq!(n, 2);

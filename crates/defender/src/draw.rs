@@ -226,7 +226,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         // The one about to dive shakes and flashes white: the tell.
         let (shake, tint) = match g.dive_pick {
             Some((idx, _)) if idx == i => ((now * 60.0).sin() * 3.0,
-                if (now * 14.0) as i32 % 2 == 0 { BLIP_WHITE } else { alien_color(a.kind) }),
+                if blip::blink_at(now, 14.0) { BLIP_WHITE } else { alien_color(a.kind) }),
             _ => (0.0, alien_color(a.kind)),
         };
         blip.draw_texture_tinted(
@@ -372,9 +372,6 @@ pub(super) fn draw_title(blip: &Blip, alien: &[[Texture2D; 2]; 3]) {
 pub(super) fn draw_clear(blip: &Blip, level: i32, t: f32) {
     // Fireworks over the town the cannon kept safe.
     draw_backdrop(blip, blip::now());
-    blip::draw_fireworks(blip, t, (60.0, (PLAY_Y + 60) as f32, (WIN_W - 120) as f32, 220.0),
-        &[alien_color(0), BLIP_SEA, BLIP_LEAF, BLIP_GOLD]);
-    let buf = format!("LEVEL {}", level);
-    blip.draw_logo("WAVE CLEAR", (WIN_W / 2) as f32, (WIN_H / 3) as f32, 5.0, BLIP_SEA);
-    blip.draw_message(&buf, (WIN_W / 2) as f32, (WIN_H / 2 + 10) as f32, 3.0, BLIP_GOLD, 1.0);
+    let area = (60.0, (PLAY_Y + 60) as f32, (WIN_W - 120) as f32, 220.0);
+    blip.draw_level_clear("WAVE CLEAR", BLIP_SEA, level, t, area, &[alien_color(0), BLIP_SEA, BLIP_LEAF, BLIP_GOLD]);
 }

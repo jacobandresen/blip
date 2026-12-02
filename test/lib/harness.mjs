@@ -113,6 +113,3 @@ export async function startPage(engine = 'chromium', opts = {}) {
     },
   };
 }
-
-/** Two browsers with Rally already loaded on both — the shape almost
- * every multiplayer test needs before it can do anything interesting. */

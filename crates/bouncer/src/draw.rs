@@ -102,7 +102,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
     ];
     let mut line_y = (PAD_Y - 20) as f32;
     for (_, label, color, left) in effects.iter().filter(|e| e.0) {
-        if *left > EFFECT_WARN || (left * 6.0) as i32 % 2 == 0 {
+        if *left > EFFECT_WARN || blip::blink_at(*left, 6.0) {
             blip.draw_centered_outlined(&format!("{label} {}", left.ceil() as i32), (WIN_W / 2) as f32, line_y, 2.0, *color, BLIP_INK);
         }
         line_y -= 18.0;
@@ -216,8 +216,6 @@ pub(super) fn draw_title(blip: &Blip, art: &Art) {
 
 pub(super) fn draw_clear(blip: &Blip, level: i32, t: f32) {
     draw_backdrop(blip, level);
-    blip::draw_fireworks(blip, t, (60.0, (HUD_H + 50) as f32, (WIN_W - 120) as f32, 260.0), &BRICK_COLORS[..6]);
-    let buf = format!("LEVEL {}", level + 1);  // level just incremented in next_level
-    blip.draw_logo("CLEARED", (WIN_W / 2) as f32, (WIN_H / 3) as f32, 5.0, BLIP_LEAF);
-    blip.draw_message(&buf, (WIN_W / 2) as f32, (WIN_H / 2 + 10) as f32, 3.0, BLIP_GOLD, 1.0);
+    let area = (60.0, (HUD_H + 50) as f32, (WIN_W - 120) as f32, 260.0);
+    blip.draw_level_clear("CLEARED", BLIP_LEAF, level + 1, t, area, &BRICK_COLORS[..6]);
 }

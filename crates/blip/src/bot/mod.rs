@@ -42,7 +42,7 @@ pub mod predict;
 pub mod rollout;
 pub mod utility;
 
-pub use memory::{forget, remember};
+pub use memory::remember;
 pub use pad::Pad;
 pub use playthrough::{playthroughs, Goal, Playthrough};
 
@@ -145,7 +145,7 @@ pub fn flag(name: &str) -> bool {
 
 /// The random seed of a bot run: `BLIP_BOT_SEED`, else the playthrough's.
 /// Playing at a fixed 60 Hz from a fixed seed, a run repeats exactly.
-pub fn seed() -> Option<u64> {
+pub(crate) fn seed() -> Option<u64> {
     num("SEED").map(|s| s as u64).or_else(|| with(|r| r.playthrough).map(|p| p.seed))
 }
 
@@ -204,7 +204,7 @@ pub fn stat(key: &str) -> f64 {
 }
 
 /// The reaction delay every control has in this run (BLIP_BOT_REACT), in seconds; 0 normally.
-pub fn react_secs() -> f32 {
+pub(crate) fn react_secs() -> f32 {
     with(|r| r.react as f32 / 60.0)
 }
 
@@ -263,9 +263,8 @@ const FUZZ_KEYS: [KeyCode; 11] = [
     KeyCode::S, KeyCode::D, KeyCode::Space, KeyCode::Z, KeyCode::F,
 ];
 
-/// The keys the bot holds from now until the next call. Bots usually say
-/// this through a [`Pad`].
-pub fn hold(keys: &[KeyCode]) {
+/// The keys the bot holds from now until the next call. Bots say this through a [`Pad`].
+pub(crate) fn hold(keys: &[KeyCode]) {
     with(|r| {
         r.held.clear();
         r.meant = keys.to_vec();
@@ -366,8 +365,6 @@ pub(crate) fn overlay() {
 
 // ---- the frame ---------------------------------------------------------------
 
-/// Called by `Blip::next_frame` just before the frame is shown: saves a frame
-/// when one is due, and ends a run that has met its goals or its time limit.
 /// A `BLIP_BOT_<name>` folder for frames, made if it is missing (saving a frame to a missing one panics).
 fn out_dir(name: &str) -> Option<String> {
     let dir = std::env::var(format!("BLIP_BOT_{name}")).ok()?;
@@ -376,6 +373,8 @@ fn out_dir(name: &str) -> Option<String> {
     Some(dir)
 }
 
+/// Called by `Blip::next_frame` just before the frame is shown: saves a frame
+/// when one is due, and ends a run that has met its goals or its time limit.
 pub(crate) fn before_present() {
     let (shot, met, over) = with(|r| {
         if !r.on { return (None, false, false); }

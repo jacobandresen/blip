@@ -310,7 +310,7 @@ fn draw_point(blip: &Blip, g: &Game) {
     blip.clear(C_COURT);
     draw_net(blip);
     draw_scores(blip, g.score_l, g.score_r);
-    if (g.point_t.remaining() * 6.0) as i32 % 2 == 0 {
+    if g.point_t.blink(6.0) {
         blip.draw_centered("POINT!", PLAY_T + PLAY_H * 0.5, 3.0, BLIP_GOLD);
     }
 }

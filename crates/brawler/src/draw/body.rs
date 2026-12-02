@@ -602,7 +602,7 @@ pub(crate) fn draw_fight(blip: &Blip, g: &Game) {
     }
     // The fruit lies on the boards behind the fighters, and blinks before
     // it goes.
-    if g.fruit.ttl > 0.0 && (g.fruit.ttl > 2.0 || (g.now * 8.0) as i32 % 2 == 0) {
+    if g.fruit.ttl > 0.0 && (g.fruit.ttl > 2.0 || blip::blink_at(g.now, 8.0)) {
         let shake = g.shake_px();
         draw_fruit(blip, g.fruit.kind, g.fruit.x, FLOOR_Y + shake);
     }
@@ -674,7 +674,7 @@ pub(crate) fn draw_words(blip: &Blip, g: &Game) {
         let f = g.p[g.combo_side];
         let text = format!("{} HITS", g.combo_shown);
         let rise = (1.1 - g.combo_t) * 26.0;
-        if g.combo_t > 0.25 || (g.now * 20.0) as i32 % 2 == 0 {
+        if g.combo_t > 0.25 || blip::blink_at(g.now, 20.0) {
             let (x, y) = g.view.screen(f.x, f.y - STAND_H * f.size());
             stamp_at(blip, &text, x, y - 26.0 - rise, 2.0,
                 BlipColor { r: 1.0, g: 0.85, b: 0.25, a: 1.0 });
@@ -765,7 +765,7 @@ fn draw_lowrider(blip: &Blip, driveby: &DriveBy, shake: f32) {
 /// down to the boards. It thins with the first blow and flickers before it
 /// lets go.
 pub(crate) fn draw_web(blip: &Blip, f: &Fighter, shift: f32, now: f32) {
-    if f.webbed < 1.0 && (now * 10.0) as i32 % 2 == 0 { return; }
+    if f.webbed < 1.0 && blip::blink_at(now, 10.0) { return; }
     let h = f.height();
     let c = V(f.x, f.y + shift - h * 0.5);
     let (rx, ry) = (f.width() * 0.5 + 16.0, h * 0.5 + 9.0);

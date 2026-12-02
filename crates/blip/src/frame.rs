@@ -2,7 +2,7 @@
 //! shadows. Every game's HUD, banners and end screens are made of these, so each one reads as a blip game.
 
 use macroquad::color::Color;
-use macroquad::shapes::{draw_ellipse, draw_rectangle};
+use macroquad::shapes::draw_rectangle;
 
 use crate::color::{BLIP_CREAM, BLIP_GOLD, BLIP_HEART, BLIP_INK, BLIP_SHADOW};
 use crate::font::text_width;
@@ -79,6 +79,6 @@ impl Blip {
     /// A soft round shadow on the ground under (`cx`, `cy`), `w` across: what makes a figure stand on the floor
     /// in the blip look. Flat, so it reads as pixel art.
     pub fn draw_shadow(&self, cx: f32, cy: f32, w: f32) {
-        draw_ellipse(cx, cy, w * 0.5, (w * 0.2).max(2.0), 0.0, BLIP_SHADOW);
+        self.fill_ellipse(cx, cy, w * 0.5, (w * 0.2).max(2.0), 0.0, BLIP_SHADOW);
     }
 }

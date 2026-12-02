@@ -146,6 +146,7 @@ struct Bullet {
 
 #[derive(Copy, Clone)]
 struct Explosion { x: f32, y: f32, ttl: f32, max_ttl: f32, scale: f32, active: bool }
+blip::pooled!(Explosion);
 
 #[derive(Copy, Clone)]
 struct Shield {
@@ -317,12 +318,7 @@ impl Game {
     }
 
     fn spawn_explosion_ex(&mut self, x: f32, y: f32, ttl: f32, scale: f32) {
-        for e in self.explosions.iter_mut() {
-            if !e.active {
-                *e = Explosion { x, y, ttl, max_ttl: ttl, scale, active: true };
-                return;
-            }
-        }
+        blip::pool_spawn(&mut self.explosions, Explosion { x, y, ttl, max_ttl: ttl, scale, active: true });
     }
 
     /// The player ship's death: several overlapping fireballs round its
@@ -646,7 +642,7 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
     let ufo_start_x = g.ufo_x;
     let ufo_was_active = g.ufo_active;
     // At 0.6 volume: the chime comes often, and its jingle peaks as loud as a level clear.
-    if let Some(m) = g.streak.risen() { blip::audio::play_sfx_volume(&sfx.streak_up[(m as usize - 2).min(3)], 0.6); }
+    blip::play_streak(&mut g.streak, &sfx.streak_up, 0.6);
     g.respawn_grace.tick(dt);
     move_ship(g, dt);
     fire(g, sfx);

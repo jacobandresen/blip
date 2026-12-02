@@ -883,7 +883,7 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
     let health_starts = blip::frame_starts(&g.health_pickups, |p| p.active.then_some((p.x, p.y)));
     let enemy_starts = blip::frame_starts(&g.enemies, |e| e.active.then_some((e.x, e.y)));
     g.fx.update(dt);
-    if let Some(m) = g.streak.risen() { play_sfx(&sfx.streak_up[(m as usize - 2).min(2)]); }
+    blip::play_streak(&mut g.streak, &sfx.streak_up, 1.0);
     g.respawn_grace.tick(dt);
     g.boss_intro.tick(dt);
     g.max_power_banner.tick(dt);

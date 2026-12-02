@@ -78,7 +78,7 @@ test('API examples return to the API after opening a game', async (t) => {
 
 test('the Guide can open the API and return to its source chapter', async (t) => {
   const { page, origin } = await phone(t);
-  await page.goto(`${origin}/guide.html#/t/build-with-blip`);
+  await page.goto(`${origin}/guide.html#/t/learn-more`);
   await page.locator('#guide[data-ready]').waitFor();
   const link = page.locator('#pane-detail a[href="api.html?from=guide"]');
   await link.waitFor();
@@ -87,10 +87,10 @@ test('the Guide can open the API and return to its source chapter', async (t) =>
   const back = page.locator('.api-bar a').first();
   assert.match(await back.textContent(), /Guide/);
   await back.click();
-  await arrivedAt(page, `${origin}/guide.html#/t/build-with-blip`);
+  await arrivedAt(page, `${origin}/guide.html#/t/learn-more`);
   await page.locator('#guide[data-ready]').waitFor();
 
-  await page.goto(`${origin}/guide.html?embed#/t/build-with-blip`);
+  await page.goto(`${origin}/guide.html?embed#/t/learn-more`);
   await page.locator('#guide[data-ready]').waitFor();
   assert.equal(await page.locator('#pane-detail a[href="api.html?from=guide"]').getAttribute('target'), '_blank',
     'a Guide sheet keeps its game open when visiting the API');
@@ -322,7 +322,7 @@ test('the Guide sets the manual\'s own chapters as an iOS guide, without the cab
   await page.goto(`${origin}/guide.html`);
   await page.locator('#guide[data-ready]').waitFor();
   const groups = await page.locator('#toc .group-title').allTextContents();
-  assert.deepEqual(groups, ['Getting started', 'Games', 'History', 'About', 'This guide']);
+  assert.deepEqual(groups, ['Getting started', 'Games', 'History', 'Make your own', 'About', 'This guide']);
   assert.equal(await page.locator('#toc a[href^="#/t/game-"]').count(), GAME_SLUGS.length);
   const titles = await page.locator('#toc .row').allTextContents();
   assert.ok(titles.some((x) => /Play on iPhone and iPad/.test(x)), 'the app\'s own section');

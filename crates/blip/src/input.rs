@@ -24,7 +24,7 @@ pub enum Stick { Up, Down, Left, Right }
 
 impl Stick {
     /// The arrow key and the letter key for this direction.
-    pub const fn keys(self) -> [KeyCode; 2] {
+    const fn keys(self) -> [KeyCode; 2] {
         match self {
             Stick::Up => [BLIP_KEY_UP, BLIP_KEY_W],
             Stick::Down => [BLIP_KEY_DOWN, BLIP_KEY_S],

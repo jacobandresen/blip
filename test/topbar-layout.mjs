@@ -1,20 +1,13 @@
-// The logo belongs on the marquee; the coinbox belongs on the shared control
-// deck. Check both physical placements across every page and viewport.
-// Animations are disabled first: the logo's boot flourish and the slot's
-// beckon scale their boxes by a few percent.
+// The logo belongs on the marquee; the control deck carries no coin box.
+// Check both placements across every page and viewport. Animations are
+// disabled first so boot flourishes don't shift bounding boxes.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, existsSync } from 'node:fs';
-import path from 'node:path';
-import { openPage, HTTP_PORT, WEB_DIR, evaluate, waitFor, sleep } from './lib/harness.mjs';
+import { GAME_SLUGS } from './lib/games.mjs';
+import { openPage, HTTP_PORT, evaluate, waitFor, sleep } from './lib/harness.mjs';
 
-
-/** Every built game page, discovered rather than listed, so a new game
- * is covered the day it is added instead of the day someone remembers. */
-const GAME_PAGES = readdirSync(WEB_DIR, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && existsSync(path.join(WEB_DIR, d.name, 'index.html')))
-  .map((d) => `${d.name}/index.html`);
+const GAME_PAGES = GAME_SLUGS.map((slug) => `${slug}/index.html`);
 
 // The manual's pages send a visitor to the arcade's book, so the arcade stands for them.
 const KIOSK_PAGES = ['index.html'];
@@ -45,10 +38,9 @@ const MEASURE = `(function () {
   var logo = document.querySelector('.blip-logo');
   var coin = document.querySelector('#insert-coin-btn') || document.querySelector('#kiosk-insert-btn');
   return {
-    bar: box(bar), logo: box(logo), coin: box(coin),
+    bar: box(bar), logo: box(logo),
     coinShown: !!coin && coin.getClientRects().length > 0,
     winW: window.innerWidth,
-    scrollW: document.documentElement.scrollWidth,
   };
 })()`;
 
@@ -82,7 +74,7 @@ function assertInsideBar(m, label) {
 /** Page-wide horizontal overflow, reported apart from the bar: a real defect,
  * but not this test's subject. */
 test(`the BLIP logo stays on the marquee and the deck carries no coin box`, async (t) => {
-  const { browser, page, cdp } = await openPage(t);
+  const { page, cdp } = await openPage(t);
   await page.route('**/*.wasm', () => {});   // the bar belongs to the shell; no game needs to run
 
   assert.ok(GAME_PAGES.length > 0, 'found no built game pages to check');

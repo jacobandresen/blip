@@ -197,8 +197,23 @@ pub fn value_noise(x: f32, y: f32, seed: u32) -> f32 {
     a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
 }
 
+/// Fractional Brownian motion: `octaves` layers of [`value_noise`], each at double the frequency and half the weight,
+/// normalised to `[0, 1]`.
+pub fn fbm(x: f32, y: f32, seed: u32, octaves: u32) -> f32 {
+    if octaves == 0 { return 0.0; }
+    let (mut total, mut amp, mut freq, mut norm) = (0.0, 0.5, 1.0, 0.0);
+    for o in 0..octaves {
+        total += value_noise(x * freq, y * freq, seed.wrapping_add(o * 101)) * amp;
+        norm += amp;
+        amp *= 0.5;
+        freq *= 2.0;
+    }
+    total / norm
+}
+
 /// Whether (x, y) is inside the polygon `pts` (even-odd rule).
 pub fn in_polygon(pts: &[(f32, f32)], x: f32, y: f32) -> bool {
+    if pts.is_empty() { return false; }
     let mut inside = false;
     let mut j = pts.len() - 1;
     for i in 0..pts.len() {

@@ -7,6 +7,12 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color { r: r as f32 / 255.0, g: g as f32 / 255.0, b: b as f32 / 255.0, a: 1.0 }
 }
 
+/// An opaque colour from 8-bit RGB channels.
+pub const fn from_rgb(c: [u8; 3]) -> Color { rgb(c[0], c[1], c[2]) }
+
+/// A colour from 8-bit RGB channels and alpha (`0.0`..`1.0`).
+pub const fn from_rgba(c: [u8; 3], a: f32) -> Color { Color { a, ..from_rgb(c) } }
+
 pub const BLIP_BLACK: Color = rgb(0, 0, 0); // background / clear colour
 pub const BLIP_WHITE: Color = rgb(255, 255, 255); // bullets, ball, text
 pub const BLIP_RED: Color = rgb(220, 50, 50); // danger, lives, player hats
@@ -20,16 +26,15 @@ pub const BLIP_GRAY: Color = rgb(120, 120, 120); // inactive / dim text
 pub const BLIP_DARKGRAY: Color = rgb(50, 50, 50); // separator lines, shadows
 
 // ---- the blip look (`crate::look`): the palette every game draws its outlines, HUD and boxes in.
-const fn pal(c: [u8; 3]) -> Color { rgb(c[0], c[1], c[2]) }
-pub const BLIP_INK: Color = pal(crate::look::INK);
-pub const BLIP_CREAM: Color = pal(crate::look::CREAM);
-pub const BLIP_HEART: Color = pal(crate::look::HEART);
-pub const BLIP_GOLD: Color = pal(crate::look::GOLD);
-pub const BLIP_LEAF: Color = pal(crate::look::LEAF);
-pub const BLIP_SEA: Color = pal(crate::look::SEA);
-pub const BLIP_PLUM: Color = pal(crate::look::PLUM);
-pub const BLIP_NIGHT: Color = pal(crate::look::NIGHT);
-pub const BLIP_DUSK: Color = pal(crate::look::DUSK);
+pub const BLIP_INK: Color = from_rgb(crate::look::INK);
+pub const BLIP_CREAM: Color = from_rgb(crate::look::CREAM);
+pub const BLIP_HEART: Color = from_rgb(crate::look::HEART);
+pub const BLIP_GOLD: Color = from_rgb(crate::look::GOLD);
+pub const BLIP_LEAF: Color = from_rgb(crate::look::LEAF);
+pub const BLIP_SEA: Color = from_rgb(crate::look::SEA);
+pub const BLIP_PLUM: Color = from_rgb(crate::look::PLUM);
+pub const BLIP_NIGHT: Color = from_rgb(crate::look::NIGHT);
+pub const BLIP_DUSK: Color = from_rgb(crate::look::DUSK);
 /// A soft round shadow under things that stand on the ground.
 pub const BLIP_SHADOW: Color = Color { a: 0.32, ..BLIP_INK };
 

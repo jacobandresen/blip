@@ -3,9 +3,8 @@
 
 use crate::game::*;
 use crate::levels::*;
-use blip::color::*;
-use blip::font::text_width;
-use blip::{scatter, Blip, BlipColor, BLIP_BLACK, BLIP_WHITE};
+use blip::color::{from_rgb as rgb, from_rgba as rgba, *};
+use blip::{scatter, text_width, Blip, BlipColor, BLIP_BLACK, BLIP_WHITE};
 use std::f32::consts::{PI, TAU};
 mod landmarks;
 mod lots;
@@ -19,9 +18,6 @@ pub use height::*;
 pub use traffic::*;
 pub use canal::*;
 pub use screens::*;
-
-pub fn rgb(c: [u8; 3]) -> BlipColor { BlipColor::from_rgba(c[0], c[1], c[2], 255) }
-pub fn rgba(c: [u8; 3], a: f32) -> BlipColor { BlipColor { a, ..rgb(c) } }
 
 const INK: [u8; 3] = blip::look::INK;
 const GRASS: [u8; 3] = [104, 160, 82];

@@ -25,7 +25,7 @@ async function subset(source, text, output) {
 
 try {
   const staticCaveat = join(temporary, 'caveat-medium.ttf');
-  await run('fonttools', ['varLib.instancer', caveat, 'wght=500', `--output=${staticCaveat}`]);
+  await runInherited('fonttools', ['varLib.instancer', caveat, 'wght=500', `--output=${staticCaveat}`], { cwd: root });
   await subset(staticCaveat, Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join(''), join(web, 'caveat.woff2'));
   await subset(signature, 'Jacob Andresen', join(web, 'mrs-saint-delafield.woff2'));
 } finally {

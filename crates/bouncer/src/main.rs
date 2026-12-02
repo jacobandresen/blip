@@ -9,7 +9,7 @@ use blip::macroquad::texture::Texture2D;
 use blip::{
     load_png, load_png_smooth,
     clamp, Fx, Jukebox, play_sfx, play_sfx_volume, pool_iter, pool_iter_mut, pool_spawn, rects_overlap, web,
-    window_conf, Blip, BlipColor, LifeResult, Pooled, Session, Timer, rand_range_f32, BLIP_BLACK, BLIP_CYAN,
+    window_conf, Blip, BlipColor, LifeResult, Session, Timer, rand_range_f32, BLIP_BLACK, BLIP_CYAN,
     BLIP_GREEN, BLIP_RED, BLIP_WHITE, BLIP_YELLOW,
 };
 
@@ -135,10 +135,7 @@ enum DropKind { Wide, Narrow, Slow, Life, Multi }
 
 #[derive(Copy, Clone)]
 struct Drop { x: f32, y: f32, active: bool, kind: DropKind }
-
-impl Pooled for Drop {
-    fn is_active(&self) -> bool { self.active }
-}
+blip::pooled!(Drop);
 
 const DEAD_DROP: Drop = Drop { x: 0.0, y: 0.0, active: false, kind: DropKind::Wide };
 
@@ -557,7 +554,7 @@ async fn main() {
     let art = Art::load();
 
     let sfx = Sounds::load().await;
-    // Two tunes, alternating by level.
+    // Three tunes, rotating by level.
     let mut music = Jukebox::new("bouncer", &["BOUNCE", "REBOUND", "RICOCHET"]);
 
     if blip.screenshot_mode {

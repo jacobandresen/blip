@@ -10,6 +10,11 @@ pub fn blink(rate: f64) -> bool {
     (seconds() * rate) as i64 % 2 == 0
 }
 
+/// On for the first half of each of `rate` cycles a second at elapsed or remaining time `t`.
+pub fn blink_at(t: f32, rate: f32) -> bool {
+    (t * rate) as i32 % 2 == 0
+}
+
 /// A bot run animates by its fixed 60 Hz clock, so its frames repeat exactly.
 fn seconds() -> f64 {
     if crate::bot::active() { crate::bot::clock() as f64 } else { macroquad::time::get_time() }
@@ -40,5 +45,10 @@ impl Timer {
     /// Remaining seconds, clamped to zero.
     pub fn remaining(&self) -> f32 {
         self.0.max(0.0)
+    }
+
+    /// Blinking at `rate` cycles a second while the timer counts down.
+    pub fn blink(&self, rate: f32) -> bool {
+        blink_at(self.remaining(), rate)
     }
 }

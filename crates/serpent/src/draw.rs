@@ -135,7 +135,7 @@ pub(super) fn draw_snake(blip: &Blip, g: &Game) {
         1.0
     };
     let dead = g.state == State::Dead;
-    let flash = dead && DEAD_SECS - g.dead_timer.remaining() < POP_AFTER && (g.dead_timer.remaining() / 0.08) as i32 % 2 == 0;
+    let flash = dead && DEAD_SECS - g.dead_timer.remaining() < POP_AFTER && g.dead_timer.blink(1.0 / 0.08);
     let first = if dead { g.popped.min(g.snake_len) } else { 0 };
     let half = CELL as f32 / 2.0;
     let seg_px = |i: usize| -> (f32, f32) {
@@ -232,7 +232,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, food: &Texture2D, field: &Texture
 /// A new layout blinks in, see-through, until it is solid.
 pub(super) fn draw_obstacles(blip: &Blip, g: &Game) {
     let solid = g.obs_fade >= 1.0;
-    let a = if solid { 1.0 } else if (g.obs_fade * 8.0) as i32 % 2 == 0 { 0.55 } else { 0.25 };
+    let a = if solid { 1.0 } else if blip::blink_at(g.obs_fade, 8.0) { 0.55 } else { 0.25 };
     for i in 0..g.obstacle_count {
         let (cx, cy) = cell_centre(g.obstacles[i]);
         // A round grey boulder as on Koholint: lit from the upper left, darker underneath, a soft shadow to the lower

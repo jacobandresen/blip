@@ -8,19 +8,18 @@
 use std::f32::consts::PI;
 
 use crate::cosy::{note, Voice, SR};
-use crate::wav::{bright, limit_pcm16, warm, Rng};
-use crate::wav::encode_pcm16_music;
+use crate::wav::{bright, encode_pcm16_music, fold_tail, limit_pcm16, warm, Rng};
 
 /// Hold the previous note for another eighth.
-pub const H: i32 = -2;
+pub use crate::cosy::H;
 /// Rest for an eighth.
 pub const R: i32 = -1;
 
 /// A chord: its root as a MIDI note, and the intervals above it.
 pub type Chord = (i32, [i32; 3]);
 
-pub const fn major(root: i32) -> Chord { (root, [0, 4, 7]) }
-pub const fn minor(root: i32) -> Chord { (root, [0, 3, 7]) }
+const fn major(root: i32) -> Chord { (root, [0, 4, 7]) }
+const fn minor(root: i32) -> Chord { (root, [0, 3, 7]) }
 
 /// The chords the games' tunes share, each rooted in the bass octave the
 /// games use (E2 to D3); `SM` is sharp minor.
@@ -107,9 +106,6 @@ impl Song<'_> {
         seed: 0x5eed,
     };
 
-    /// Seconds per loop.
-    pub fn duration(&self) -> f32 { self.melody.len() as f32 * 4.0 * 60.0 / self.bpm }
-
     /// The whole loop as a WAV, seamless when played looped.
     pub fn render(&self) -> Vec<u8> {
         assert_eq!(self.melody.len(), self.chords.len(), "one chord pair per melody bar");
@@ -149,8 +145,7 @@ impl Song<'_> {
             for i in (d..buf.len()).rev() { buf[i] += buf[i - d] * self.echo; }
         }
         // Fold the tail back onto the start so the loop has no seam.
-        let tail = buf.split_off(total);
-        for (i, v) in tail.iter().enumerate() { buf[i % total] += v; }
+        let mut buf = fold_tail(buf, total);
         if self.action { bright(&mut buf); } else { warm(&mut buf); }
         encode_pcm16_music(&limit_pcm16(&buf, 21_000.0))
     }
@@ -221,7 +216,7 @@ pub fn kick(buf: &mut [f32], start: usize, vol: f32) {
 }
 
 /// The action kick: a faster, deeper sweep with a click on the front.
-pub fn punch(buf: &mut [f32], start: usize, vol: f32) {
+fn punch(buf: &mut [f32], start: usize, vol: f32) {
     let n = (0.14 * SR) as usize;
     let mut ph = 0.0f32;
     for i in 0..n {
@@ -235,7 +230,7 @@ pub fn punch(buf: &mut [f32], start: usize, vol: f32) {
 }
 
 /// The action snare: bright noise that cracks, over a 220 Hz body.
-pub fn crack(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) {
+fn crack(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) {
     let n = (0.16 * SR) as usize;
     let mut prev = 0.0f32;
     for i in 0..n {
@@ -251,7 +246,7 @@ pub fn crack(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) {
 }
 
 /// A snare: softened noise over a short 190 Hz body.
-pub fn snare(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) {
+fn snare(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) {
     let n = (0.14 * SR) as usize;
     let mut lp = 0.0f32;
     for i in 0..n {
@@ -291,7 +286,8 @@ mod tests {
         let wav = song.render();
         let samples = (wav.len() - 44) / 2;
         let secs = samples as f32 / (crate::wav::SAMPLE_RATE / 2) as f32;
-        assert!((secs - song.duration()).abs() < 0.01, "{secs} s rendered for a {} s song", song.duration());
+        let expected = song.melody.len() as f32 * 4.0 * 60.0 / song.bpm;
+        assert!((secs - expected).abs() < 0.01, "{secs} s rendered for a {expected} s song");
     }
 
     fn pcm(wav: &[u8]) -> Vec<i16> {

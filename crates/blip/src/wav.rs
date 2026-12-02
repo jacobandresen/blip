@@ -23,8 +23,9 @@ impl Rng {
 /// Fold what rings out past a loop's `body` samples back over its start, so the loop repeats without a seam; the
 /// buffer ends at `body`.
 pub fn fold_tail(mut buf: Vec<f32>, body: usize) -> Vec<f32> {
+    if body == 0 { return Vec::new(); }
     let tail = buf.split_off(body);
-    for (v, t) in buf.iter_mut().zip(tail) { *v += t; }
+    for (i, t) in tail.into_iter().enumerate() { buf[i % body] += t; }
     buf
 }
 
@@ -45,7 +46,7 @@ pub fn low_pass(buf: &mut [f32], hz: f32) {
 
 /// The action games' master: music is stored at half rate, so this only
 /// keeps what would alias out of it. The edge of a saw or a snare stays.
-pub fn bright(buf: &mut [f32]) { low_pass(buf, 7500.0); }
+pub(crate) fn bright(buf: &mut [f32]) { low_pass(buf, 7500.0); }
 
 /// Fade the last `samples` to silence.
 pub fn fade_out(buf: &mut [f32], samples: usize) {
@@ -117,7 +118,7 @@ pub fn halved(wav: &[u8]) -> Vec<u8> {
 }
 
 /// A mono 16-bit WAV of `samples` at `rate`.
-pub fn encode_at(samples: &[i16], rate: u32) -> Vec<u8> {
+pub(crate) fn encode_at(samples: &[i16], rate: u32) -> Vec<u8> {
     let n = samples.len();
     let data_bytes = (n * 2) as u32;
     let mut out = Vec::with_capacity(44 + n * 2);

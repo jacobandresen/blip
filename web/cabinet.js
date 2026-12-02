@@ -551,31 +551,6 @@ function pollGamepad(onDown, onUp) {
   });
 }());
 
-/* The side badges and flags sit 16px above the page's deck, whose height
-   changes with the controller, layout and player count, or 16px off the
-   screen's edge when there is none (a touch screen's front page). */
-(function () {
-  var GAP = 16;
-  function place() {
-    var top = Infinity;
-    document.querySelectorAll('.kiosk-bar').forEach(function (bar) {
-      var r = bar.getBoundingClientRect();
-      if (r.height > 0 && r.top < top) top = r.top;
-    });
-    var v = top === Infinity
-      ? 'calc(' + GAP + 'px + env(safe-area-inset-bottom, 0px))'
-      : Math.round(window.innerHeight - top + GAP) + 'px';
-    document.documentElement.style.setProperty('--side-badges-bottom', v);
-  }
-  window.addEventListener('resize', place);
-  document.addEventListener('DOMContentLoaded', function () {
-    place();
-    if (typeof ResizeObserver === 'function') {
-      document.querySelectorAll('.kiosk-bar').forEach(function (bar) { new ResizeObserver(place).observe(bar); });
-    }
-  });
-}());
-
 function blipCardDrive(duration) {
   try {
     var ctx=getKioskAudio(), out=ctx.createGain(), filter=ctx.createBiquadFilter();
