@@ -209,7 +209,6 @@ struct Game {
     saucer: Saucer,
     saucer_cd: f32,
     sess: Session,
-    next_life_score: i32,
     /// Hits in a row without a shot going to waste (see STREAK_PER).
     streak: blip::Streak,
     /// Seconds since the current wave arrived, for its banner.
@@ -234,8 +233,7 @@ impl Game {
             debris: [DEBRIS_OFF; MAX_DEBRIS],
             saucer: Saucer { active: false, x: 0.0, y: 0.0, vx: 0.0, wave_t: 0.0, fire_t: 0.0, big: true },
             saucer_cd: 12.0,
-            sess: Session::new(LIVES_START),
-            next_life_score: EXTRA_LIFE_SCORE,
+            sess: Session::new(LIVES_START).extend_at(EXTRA_LIFE_SCORE, EXTRA_LIFE_SCORE),
             streak: blip::Streak::new(STREAK_PER, STREAK_MAX),
             wave_t: 0.0,
             fx: Fx::new(),
@@ -272,7 +270,6 @@ impl Game {
 
     fn start_game(&mut self) {
         self.sess.reset(LIVES_START);
-        self.next_life_score = EXTRA_LIFE_SCORE;
         self.streak.miss();
         self.bullets = [BULLET_OFF; MAX_BULLETS];
         self.debris = [DEBRIS_OFF; MAX_DEBRIS];
@@ -409,9 +406,7 @@ fn kill_ship(g: &mut Game, sfx: &Sounds) {
 
 fn award(g: &mut Game, sfx: &Sounds, pts: i32) {
     g.sess.add_score(pts);
-    if g.sess.score >= g.next_life_score {
-        g.sess.lives += 1;
-        g.next_life_score += EXTRA_LIFE_SCORE;
+    if g.sess.extended() {
         play_sfx(&sfx.extra_life);
         let (x, y) = if g.ship_alive { (g.ship.x, g.ship.y - 24.0) } else { field_centre() };
         g.fx.popup(x, y, "EXTRA LIFE", BLIP_SEA);

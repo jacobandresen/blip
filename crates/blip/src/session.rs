@@ -115,18 +115,42 @@ pub struct Session {
     pub level: i32,
     /// The best score before the run's continues: each continue starts the score afresh.
     best: i32,
+    /// Extra lives at score milestones (see [`Session::extend_at`]): the first, the step after it, the next one due,
+    /// and whether one came since the game last asked.
+    extend: Option<(i32, i32)>,
+    next_extend: i32,
+    extended: bool,
 }
 
 impl Session {
     /// Create a new session with zero score, `lives` lives, and level 1.
     pub fn new(lives: i32) -> Self {
-        Self { score: 0, lives, level: 1, best: 0 }
+        Self { score: 0, lives, level: 1, best: 0, extend: None, next_extend: 0, extended: false }
     }
+
+    /// An extra life when the score reaches `first`, and every `every` points after: the arcade's extend, a goal
+    /// that steady play reaches and luck seldom does. Ask [`Session::extended`] each frame to celebrate one.
+    pub fn extend_at(mut self, first: i32, every: i32) -> Self {
+        self.extend = Some((first, every.max(1)));
+        self.next_extend = first;
+        self
+    }
+
+    /// An extra life came since the last call.
+    pub fn extended(&mut self) -> bool { std::mem::take(&mut self.extended) }
 
     /// Add `pts` to the score.
     pub fn add_score(&mut self, pts: i32) {
         self.score = self.score.saturating_add(pts);
         crate::bot::set("score", self.score as f64);
+        if let Some((_, every)) = self.extend {
+            while self.score >= self.next_extend && self.lives > 0 {
+                self.lives += 1;
+                self.next_extend += every;
+                self.extended = true;
+                crate::bot::add("extends", 1.0);
+            }
+        }
     }
 
     /// Decrement lives by one and report whether the game should end.
@@ -155,6 +179,8 @@ impl Session {
         self.best = self.run_best();
         self.score = 0;
         self.lives = lives;
+        self.extended = false;
+        if let Some((first, _)) = self.extend { self.next_extend = first; }
     }
 
     /// The run's best score over its continues: what the game reports at the end.
@@ -179,6 +205,8 @@ impl Session {
         self.best = 0;
         self.level = 1 + crate::bot::level(i32::MAX as usize) as i32;
         self.lives = lives;
+        self.extended = false;
+        if let Some((first, _)) = self.extend { self.next_extend = first; }
         crate::bot::reached_level(self.level);
     }
 }
@@ -255,6 +283,20 @@ mod tests {
         s.miss();
         s.miss();
         assert_eq!((s.broken(), s.broken()), (Some(3), None), "a broken run is told once, however often missed");
+    }
+
+    #[test]
+    fn extra_lives_come_at_the_first_milestone_then_every_step() {
+        let mut s = Session::new(3).extend_at(1000, 2000);
+        s.add_score(999);
+        assert_eq!((s.lives, s.extended()), (3, false));
+        s.add_score(1);
+        assert_eq!((s.lives, s.extended(), s.extended()), (4, true, false), "one, told once");
+        s.add_score(4000);
+        assert_eq!(s.lives, 6, "a big score passes two milestones at once");
+        s.reset(3);
+        s.add_score(1000);
+        assert_eq!(s.lives, 4, "a new game starts the milestones again");
     }
 
     #[test]

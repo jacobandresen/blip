@@ -27,3 +27,5 @@ for (const game of GAME_SLUGS) {
   copyFileSync(path.join(root, 'web/game.html'), path.join(out, 'index.html'));
   console.log(`[ok] ${game} -> web/${game}/index.wasm (${statSync(path.join(out, 'index.wasm')).size} bytes)`);
 }
+// Each page's own title, description and links for search engines.
+await import('./make_page_info.mjs');

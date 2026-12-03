@@ -15,6 +15,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { chromiumBinary } from '../test/lib/chromium-binary.mjs';
 import { createFileServer, listenOn, WEB_DIR } from '../test/lib/harness.mjs';
+import { gameInfo } from './lib/page_info.mjs';
 
 // The part of the picture each icon shows: its centre and width as fractions
 // of the image, chosen so the thing that names the game fills the window.
@@ -30,6 +31,7 @@ const CROPS = {
   adder:             { art: 'screenshot.png', cx: 0.50, cy: 0.40, w: 0.86 },
   warlock:           { art: 'screenshot.png', cx: 0.50, cy: 0.42, w: 0.86 },
   rounds:            { art: 'screenshot.png', cx: 0.50, cy: 0.60, w: 0.70 },
+  kubo:              { art: 'screenshot.png', cx: 0.50, cy: 0.44, w: 0.62 },
 };
 
 // Full bleed, as a modern home screen expects: the game's picture to the
@@ -102,6 +104,7 @@ try {
     // An id resolves against the origin, not the manifest: name it outright.
     const manifest = {
       id: `blip-${slug}`, name: `${titleCase(game.name)} · BLIP`, short_name: titleCase(game.name),
+      description: gameInfo(slug).description, categories: ['games', 'entertainment'],
       start_url: './?app', scope: './', display: 'fullscreen', orientation: 'any',
       background_color: '#050508', theme_color: '#050508',
       icons: [

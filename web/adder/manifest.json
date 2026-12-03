@@ -2,6 +2,11 @@
   "id": "blip-adder",
   "name": "Adder · BLIP",
   "short_name": "Adder",
+  "description": "Adder, a free multiplayer snake arena and a tribute to the Amiga game Viper: steer freely, thread the gaps in the trails and be the last one moving.",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
   "start_url": "./?app",
   "scope": "./",
   "display": "fullscreen",

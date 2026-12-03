@@ -2,6 +2,11 @@
   "id": "blip-meteors",
   "name": "Meteors · BLIP",
   "short_name": "Meteors",
+  "description": "Meteors, a free space rock shooter and a tribute to Asteroids: coast and spin, split rocks, fly out to crystals, outgun the saucers, jump to hyperspace.",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
   "start_url": "./?app",
   "scope": "./",
   "display": "fullscreen",

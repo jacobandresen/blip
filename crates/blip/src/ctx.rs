@@ -80,6 +80,8 @@ pub struct Blip {
     fx_frame_ema:  f32, // smoothed frame time, seconds
     // ---- the HUD's score multiple: the last one drawn, and seconds since it last rose or broke ----
     pub(crate) multiple: std::cell::Cell<(i32, i32, f32)>, // (shown, before the change, seconds since)
+    /// Seconds since this run's score passed the best (infinite while it has not): the HUD's HI follows it then.
+    pub(crate) past_best: std::cell::Cell<f32>,
     // ---- screenshot capture (native only) ----
     pub screenshot_mode:   bool,
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -158,6 +160,7 @@ impl Blip {
             fx_level: 0,
             fx_settle: 45, // ~0.75s of warmup (asset decode, shader compile, JIT)
             multiple: std::cell::Cell::new((1, 1, f32::INFINITY)),
+            past_best: std::cell::Cell::new(f32::INFINITY),
             fx_slow_accum: 0.0,
             fx_frame_ema: 1.0 / 60.0,
             screenshot_mode,

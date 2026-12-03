@@ -1,8 +1,8 @@
 # Blip Arcade
 
-Eleven arcade games in the browser, written in Rust on the small `blip` engine and compiled to WebAssembly.
+Twelve arcade games in the browser, written in Rust on the small `blip` engine and compiled to WebAssembly.
 
-**[Play →](https://jacobandresen.github.io/blip/)** · [Home Screen](https://jacobandresen.github.io/blip/home.html) · [API](https://jacobandresen.github.io/blip/api.html)
+**[Play →](https://jacobandresen.github.io/blip/)** · [Home Screen](https://jacobandresen.github.io/blip/home.html) · [Manual](https://jacobandresen.github.io/blip/book/) · [API](https://jacobandresen.github.io/blip/api.html) · **[Contribute](CONTRIBUTING.md)**
 
 [![The Blip arcade: Rally between Rounds and Bouncer, the manual in its holder on the top bar](docs/screenshots/arcade-front.png)](https://jacobandresen.github.io/blip/)
 
@@ -21,6 +21,9 @@ Eleven arcade games in the browser, written in Rust on the small `blip` engine a
 | [Bubbler](https://jacobandresen.github.io/blip/bubbler/) | Trap monsters in bubbles, one or two players |
 | [Warlock](https://jacobandresen.github.io/blip/warlock/) | A maze shooter in candlelit cellars |
 | [Rounds](https://jacobandresen.github.io/blip/rounds/) | A paper round on a cargo bike, a week of weather |
+| [Kubo](https://jacobandresen.github.io/blip/kubo/) | Hop a staircase of cubes and light every one |
+
+**Want to add one?** Suggest a [game tribute](https://github.com/jacobandresen/blip/issues/new?template=game_tribute.md), pick up an [open issue](https://github.com/jacobandresen/blip/issues), or make a game: [CONTRIBUTING.md](CONTRIBUTING.md) shows how, by hand or with a coding agent.
 
 The arcade is a room of cabinets: insert a coin and play. The Home Screen is the same games as phone apps, free to play. Best scores stay in your browser.
 
@@ -59,4 +62,5 @@ A push to `main` publishes `web/` to GitHub Pages. Each pull request gets a prev
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+New games, fixes and better words are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) lists the ways to help, from a
+bug report to a whole new tribute.

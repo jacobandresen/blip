@@ -2,6 +2,11 @@
   "id": "blip-serpent",
   "name": "Serpent · BLIP",
   "short_name": "Serpent",
+  "description": "Serpent, a free snake game in your browser: eat to grow, chase a golden mouse that runs from you, and dodge your own tail as obstacles arrive.",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
   "start_url": "./?app",
   "scope": "./",
   "display": "fullscreen",

@@ -2,6 +2,11 @@
   "id": "blip-warlock",
   "name": "Warlock · BLIP",
   "short_name": "Warlock",
+  "description": "Warlock, a free maze shooter and a tribute to Wizard of Wor: clear a candlelit tower of monsters, reveal invisible wraiths, alone or with a friend.",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
   "start_url": "./?app",
   "scope": "./",
   "display": "fullscreen",

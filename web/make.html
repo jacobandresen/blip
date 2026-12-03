@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <title>MAKE YOUR OWN — BLIP ARCADE</title>
-  <!-- The book and the Guide read this page's words; a visitor is sent to the book. -->
+  <!-- The book and the Guide read this page's words; a visitor is sent to the book. Search engines read the same
+       words as a page of their own (web/book/, tools/make_page_info.mjs). -->
+  <meta name="robots" content="noindex, follow">
+  <link rel="canonical" href="https://jacobandresen.github.io/blip/book/make.html">
   <script>location.replace('index.html?manual=make')</script>
 </head>
 <body>
@@ -131,12 +134,18 @@ play it.</code></pre><figcaption>A first prompt.</figcaption></figure>
     </div>
   </section>
 
+  <section id="contribute">
+    <div class="section-label">&#x25BA; Contribute to Blip</div>
+    <div class="section-body">
+      <p>This arcade takes new games. Suggest one with a <a class="inline-link" href="https://github.com/jacobandresen/blip/issues/new?template=game_tribute.md" target="_blank" rel="noopener">game tribute issue</a>: the classic it pays tribute to, its own name, and what it adds. Or pick up an <a class="inline-link" href="https://github.com/jacobandresen/blip/issues" target="_blank" rel="noopener">open issue</a>, report a bug, or improve a chapter of this book. <a class="inline-link" href="https://github.com/jacobandresen/blip/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING.md</a> lists every way to help and what a pull request needs.</p>
+    </div>
+  </section>
+
   <section>
     <div class="section-label">&#x25BA; Learn more</div>
     <div class="section-body">
       <p><code>docs/blip.md</code> describes the whole Blip kit, and the <a class="inline-link" href="api.html">Blip API</a> page has illustrated examples. Blip is built on <a class="inline-link" href="https://macroquad.rs/" target="_blank" rel="noopener">Macroquad</a>.</p>
       <p>To see how classic games work inside, read <a class="inline-link" href="https://magazine.raspberrypi.com/books/code-the-classics-vol-I-2ed" target="_blank" rel="noopener">Code the Classics</a> (Raspberry Pi Press). It builds games inspired by Pong, Manic Miner and Frogger in Python and explains every decision along the way, with full source code. A second volume followed.</p>
-      <p>New games are welcome at <a class="inline-link" href="https://github.com/jacobandresen/blip" target="_blank" rel="noopener">github.com/jacobandresen/blip</a>.</p>
     </div>
   </section>
 

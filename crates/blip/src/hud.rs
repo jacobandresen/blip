@@ -73,9 +73,22 @@ impl Blip {
         self.draw_text(&hi.to_string(), x + 36.0, y, 2.0, BLIP_CREAM);
     }
 
+    /// The best while this run holds it, as an arcade shows it: the HI climbs with the score, in gold, its label
+    /// flashing for the first moments after the old best fell.
+    fn draw_hi_held(&self, x: f32, y: f32, hi: i32, since: f32) {
+        const FLASH: f32 = 2.5;
+        let label = if since < FLASH && (since * 8.0) as i32 % 2 == 0 { BLIP_WHITE } else { BLIP_GOLD };
+        self.draw_text("HI", x, y, 2.0, label);
+        self.draw_text(&hi.to_string(), x + 36.0, y, 2.0, BLIP_GOLD);
+    }
+
     /// The shared HUD, the same in every game: an ink bar with a cream rim, the coin and score left, the best in the
     /// middle and a heart a life right (empty hearts for lives lost below three, a count past five).
-    pub fn draw_hud(&self, score: i32, lives: i32) {
+    pub fn draw_hud(&self, score: i32, lives: i32) { self.draw_hud_run(score, score, lives); }
+
+    /// The HUD for a game with continues: `run_best` is the run's best over its continues (`Session::run_best`), so
+    /// a best passed before a continue stays passed after the score starts afresh.
+    pub fn draw_hud_run(&self, score: i32, run_best: i32, lives: i32) {
         let w = self.width as f32;
         let ty = HUD_TEXT_Y;
         self.draw_hud_bar(HUD_BAR);
@@ -100,8 +113,16 @@ impl Blip {
         self.draw_text(&count, right - count_w, ty, 2.0, BLIP_CREAM);
 
         // ---- HI <score>, centred in the gap ----
-        let hi = crate::web::high_score();
-        if hi <= 0 {
+        let best = crate::web::high_score();
+        // Past the best, the HI is this run's score (classic cabinets show the new best as it is made).
+        let since = match (best > 0 && run_best > best, self.past_best.get()) {
+            (false, _) => f32::INFINITY,
+            (true, s) if s.is_finite() => s + self.delta_time,
+            (true, _) => 0.0,
+        };
+        self.past_best.set(since);
+        let hi = best.max(run_best);
+        if best <= 0 {
             return;
         }
         let lo = score_right + 16.0;
@@ -111,7 +132,8 @@ impl Blip {
         if head_w > avail {
             return;
         }
-        self.draw_hi(lo + (avail - head_w) / 2.0, ty, hi);
+        if since.is_finite() { self.draw_hi_held(lo + (avail - head_w) / 2.0, ty, hi, since); }
+        else { self.draw_hi(lo + (avail - head_w) / 2.0, ty, hi); }
     }
 
     /// The title screen's start prompt, the same in every game: PRESS START (a keyboard's Space and the deck's red

@@ -7,13 +7,29 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BLIP">
-  <title>BLIP ARCADE</title>
+  <title>Rounds – Paper round bike game, free online | BLIP Arcade</title>
+  <!-- page-info -->
+  <meta name="description" content="Rounds, a free paper round game set in Copenhagen and a tribute to Paperboy: ride a cargo bike at dawn and throw papers into letterboxes.">
+  <link rel="canonical" href="https://jacobandresen.github.io/blip/rounds/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BLIP Arcade">
+  <meta property="og:title" content="Rounds – Paper round bike game, free online | BLIP Arcade">
+  <meta property="og:description" content="Rounds, a free paper round game set in Copenhagen and a tribute to Paperboy: ride a cargo bike at dawn and throw papers into letterboxes.">
+  <meta property="og:url" content="https://jacobandresen.github.io/blip/rounds/">
+  <meta property="og:image" content="https://jacobandresen.github.io/blip/rounds/screenshot.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Rounds – Paper round bike game, free online | BLIP Arcade">
+  <meta name="twitter:description" content="Rounds, a free paper round game set in Copenhagen and a tribute to Paperboy: ride a cargo bike at dawn and throw papers into letterboxes.">
+  <meta name="twitter:image" content="https://jacobandresen.github.io/blip/rounds/screenshot.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Rounds","url":"https://jacobandresen.github.io/blip/rounds/","image":"https://jacobandresen.github.io/blip/rounds/screenshot.png","description":"A paper round in the spirit of Paperboy (Atari Games, 1985), moved to Copenhagen at dawn: a cargo bike from Noerrebrogade over Dronning Louises Bro, past Rundetaarn to Amalienborg, papers for both sides of the street. Each day brings its own weather and ends on the quay at Nyhavn. Deliver well and the round grows; miss and it shrinks.","genre":"Paper round bike game","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","playMode":["SinglePlayer","CoOp"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":2},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"BLIP Arcade","item":"https://jacobandresen.github.io/blip/"},{"@type":"ListItem","position":2,"name":"Rounds","item":"https://jacobandresen.github.io/blip/rounds/"}]}</script>
+  <!-- /page-info -->
   <!-- The game's own folder: saved to a home screen, it is its own app. -->
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/x-icon" href="../favicon.ico?v=5">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=5">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg?v=5">
-  <link rel="apple-touch-icon" href="icon-180.png?v=26">
+  <link rel="apple-touch-icon" href="icon-180.png?v=29">
   <!-- Stepped into from the arcade: nothing is painted until game.js has laid the page out, so the browser keeps the
        arcade's last frame up meanwhile (data-launching, cleared by game.js). -->
   <script>
@@ -32,21 +48,29 @@
   </script>
   <style>:root[data-launching] body{visibility:hidden}</style>
   <script src="../howler.min.js"></script>
-  <script src="../blip_core.js?v=23"></script>
+  <script src="../blip_core.js?v=24"></script>
   <script>(function () {
     var g = blipGameFromPath(location.pathname);
     if (!g) return;
     if (g.name === 'RALLY') document.documentElement.setAttribute('data-dials','');
     var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
-    document.title = name + ' \u00b7 BLIP';
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
-  <script src="../cabinet.js?v=118"></script>
-  <link rel="stylesheet" href="../blip.css?v=198">
+  <script src="../cabinet.js?v=119"></script>
+  <link rel="stylesheet" href="../blip.css?v=200">
   <script src="../controller.js?v=2" defer></script>
-  <script src="../game.js?v=25" defer blocking="render"></script>
+  <script src="../game.js?v=26" defer blocking="render"></script>
 </head>
 <body class="cabinet-page">
+  <!-- page-intro -->
+  <header class="page-intro">
+    <h1>Rounds: paper round bike game, free to play online</h1>
+    <p>A paper round in the spirit of Paperboy (Atari Games, 1985), moved to Copenhagen at dawn: a cargo bike from Noerrebrogade over Dronning Louises Bro, past Rundetaarn to Amalienborg, papers for both sides of the street. Each day brings its own weather and ends on the quay at Nyhavn. Deliver well and the round grows; miss and it shrinks. A tribute to Paperboy (Atari Games · arcade · 1985 · John Salwitz, Dave Ralston, Russel Dawe, Carl Bedard), with its own name, rules and look.</p>
+    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, for one or two players. No download or sign-up. Controls: Steer: A D or ← →; Faster · slower: W S or ↑ ↓; Throw left: F or SPACE; Throw right: G or Z; 2nd player: J K.</p>
+    <p><a href="../book/rounds.html" tabindex="-1">How to play Rounds, with tips and the story of Paperboy</a></p>
+    <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a>: <a href="../serpent/" tabindex="-1">Serpent</a> · <a href="../bouncer/" tabindex="-1">Bouncer</a> · <a href="../defender/" tabindex="-1">Defender</a> · <a href="../rally/" tabindex="-1">Rally</a> · <a href="../meteors/" tabindex="-1">Meteors</a> · <a href="../brawler/" tabindex="-1">Brawler</a> · <a href="../bubbler/" tabindex="-1">Bubbler</a> · <a href="../raider/" tabindex="-1">Raider</a> · <a href="../adder/" tabindex="-1">Adder</a> · <a href="../warlock/" tabindex="-1">Warlock</a> · <a href="../kubo/" tabindex="-1">Kubo</a></nav>
+  </header>
+  <!-- /page-intro -->
 
   <a class="blip-logo" href="../index.html" aria-label="BLIP — cabinet"><img class="blip-logo-mark" src="../blip-logo.svg" alt=""></a>
 

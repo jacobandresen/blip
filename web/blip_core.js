@@ -167,7 +167,14 @@ var BLIP_GAMES = {
                          buttons: [{ key: 'f', code: 'KeyF', label: 'LEFT' },
                                    { key: 'g', code: 'KeyG', label: 'RIGHT' }],
                          keys: TWO_PLAYER_KEYS,
-                         stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } }
+                         stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } },
+  // A cube-hopper in the spirit of Q*bert: four diagonal hops and a stomp. A straight push hops the diagonal a
+  // quarter turn clockwise (up hops up-right), so arrows work; a swipe snaps to the nearest diagonal.
+  kubo:               { name: 'KUBO', legend: 'HOP · STOMP', accent: '250, 196, 60', touchControls: [['HOP',['SWIPE']],['STOMP',['TAP']]], controls: [['HOP',['↑','→','↓','←'],['W','D','S','A']],['STOMP',['SPACE'],['F']],['2ND PLAYER',['J','K']]],
+                         players: 2,
+                         touch: { kind: 'swipe', diagonal: true, hint: 'Swipe to hop &middot; tap to stomp', mouseHint: 'Click and drag to hop &middot; click to stomp' },
+                         buttons: [{ key: 'f', code: 'KeyF', label: 'STOMP' }],
+                         keys: TWO_PLAYER_KEYS }
 };
 
 // Two can play: a second station, or a key for the second player (Rally's dials share one).

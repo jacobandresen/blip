@@ -789,6 +789,7 @@ header {
 .card-adder      { --c: #e0a034;        }
 .card-warlock    { --c: #9a46d6;        }
 .card-rounds     { --c: #f07896;        }
+.card-kubo       { --c: #fac43c;        }
 
 .card::before, .card::after { border-color: var(--c); }
 

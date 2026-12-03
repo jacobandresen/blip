@@ -45,7 +45,7 @@ test('the home screen shows every game as an app with its own icon, and nothing 
   })));
   assert.deepEqual(apps.map((a) => a.slug).sort(), [...GAME_SLUGS].sort());
   for (const a of apps) assert.match(a.src, new RegExp(`^${a.slug}/icon-192\\.png`));
-  assert.deepEqual(apps.filter((a) => a.badge).map((a) => a.slug).sort(), ['adder', 'brawler', 'bubbler', 'rally', 'rounds', 'warlock']);
+  assert.deepEqual(apps.filter((a) => a.badge).map((a) => a.slug).sort(), ['adder', 'brawler', 'bubbler', 'kubo', 'rally', 'rounds', 'warlock']);
   assert.ok(await page.locator('#dock-arcade').isVisible(), 'the dock has the way back to BLIP Home');
   assert.equal(await page.locator('#dock-arcade').getAttribute('aria-label'), 'BLIP Home');
   assert.match(await page.locator('#dock-arcade img').getAttribute('src'), /^icon\.svg/);
@@ -470,7 +470,8 @@ test('each game page names itself and links its own manifest and icon', async (t
       name: blipGameFromPath(location.pathname).name,
     }));
     assert.equal(head.apple.toUpperCase(), head.name, `${slug}: the saved icon carries the game's name`);
-    assert.match(head.title, new RegExp(`^${head.apple} · BLIP$`));
+    // Its search title (tools/make_page_info.mjs): the name first, then what kind of game it is.
+    assert.match(head.title, new RegExp(`^${head.apple} \u2013 .+ \\| BLIP Arcade$`));
     assert.equal(new URL(head.manifest).pathname, `/${slug}/manifest.json`);
     assert.equal(new URL(head.icon).pathname, `/${slug}/icon-180.png`);
 

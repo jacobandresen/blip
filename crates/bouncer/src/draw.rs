@@ -163,7 +163,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
     }
 
     g.fx.draw(blip);
-    blip.draw_hud(g.sess.score, g.sess.lives);
+    blip.draw_hud_run(g.sess.score, g.sess.run_best(), g.sess.lives);
 }
 
 pub(super) fn draw_title(blip: &Blip, art: &Art) {

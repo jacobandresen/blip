@@ -2,6 +2,11 @@
   "id": "blip-rounds",
   "name": "Rounds · BLIP",
   "short_name": "Rounds",
+  "description": "Rounds, a free paper round game set in Copenhagen and a tribute to Paperboy: ride a cargo bike at dawn and throw papers into letterboxes.",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
   "start_url": "./?app",
   "scope": "./",
   "display": "fullscreen",

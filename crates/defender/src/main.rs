@@ -247,7 +247,9 @@ impl Game {
             shields: [shield_default; SHIELDS],
             player_x: 0.0,
             player_vx: 0.0,
-            sess: Session::new(LIVES_START),
+            // An extra cannon at 5,000 and every 10,000 after: the bot makes 5,000 to 10,000 a minute, a player at a
+            // person's reaction time loses a cannon every 15 to 20 s past wave 2 (the per-wave scan).
+            sess: Session::new(LIVES_START).extend_at(5_000, 10_000),
             march_timer: 0.0,
             march_dir: 1,
             march_drop_next: false,
@@ -374,7 +376,9 @@ impl Game {
             3 => (4,     10),
             _ => (6,     8),
         };
-        self.bomb_speed = match theme { 0 => 160.0, 1 => 200.0, 2 => 250.0, 3 => 220.0, _ => 280.0 };
+        // The waves without shields (themes 2 and 4) drop slower bombs than their shielded neighbours: with nothing to
+        // hide under, 250 and 280 px/s cost a player at a person's reaction time (250 ms) three lives in 12 s on wave 3.
+        self.bomb_speed = match theme { 0 => 160.0, 1 => 200.0, 2 => 180.0, 3 => 220.0, _ => 200.0 };
         // Bomb intervals tighten each level (capped at level 6 equivalent).
         let lv = ((self.sess.level - 1) as f32).min(5.0);
         self.bomb_interval_range = match theme {
@@ -643,6 +647,12 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
     let ufo_was_active = g.ufo_active;
     // At 0.6 volume: the chime comes often, and its jingle peaks as loud as a level clear.
     blip::play_streak(&mut g.streak, &sfx.streak_up, 0.6);
+    if g.sess.extended() {
+        play_sfx(&sfx.streak_up[3]);
+        let x = g.player_x + ALIEN_W as f32 / 2.0;
+        g.fx.popup(x, (GROUND_Y - 60) as f32, "EXTRA CANNON", BLIP_LEAF);
+        g.fx.ring(x, (GROUND_Y - 20) as f32, 50.0, 0.5, BLIP_LEAF);
+    }
     g.respawn_grace.tick(dt);
     move_ship(g, dt);
     fire(g, sfx);

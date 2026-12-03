@@ -2,6 +2,11 @@
   "id": "blip-rally",
   "name": "Rally · BLIP",
   "short_name": "Rally",
+  "description": "Rally, a free tennis game in your browser and a tribute to Pong: two bats, one ball, first to seven, every return faster. Play the computer or a friend.",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
   "start_url": "./?app",
   "scope": "./",
   "display": "fullscreen",

@@ -31,7 +31,7 @@
 // CI runs it on each pull request's base and head (.github/workflows/fun.yml).
 
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAME_SLUGS } from '../test/lib/games.mjs';
@@ -57,13 +57,15 @@ if (changedSince) {
 }
 const from = opt('--from', null);
 const saved = from ? JSON.parse(readFileSync(from, 'utf8')).report : null;
-const games = argv.length ? argv : saved ? Object.keys(saved) : GAME_SLUGS;
+// A game new in a pull request has no crate in the base it is measured against: nothing to compare.
+const games = (argv.length ? argv : saved ? Object.keys(saved) : GAME_SLUGS)
+  .filter((g) => saved || existsSync(path.join(root, 'crates', g)));
 const WEIGHTS = { skill: 3, close: 2, busy: 1, variety: 1, calm: 1, difficulty: 1 };
 /** A person's reaction time for the difficulty run (ms), and the deaths a minute that are still fair at it. */
 const REACT_MS = '250';
 const FAIR_DEATHS_PM = 3;
 
-if (!saved) {
+if (!saved && games.length) {
   const build = spawnSync('cargo', ['build', '--release', ...games.flatMap((g) => ['-p', g])], { cwd: root, stdio: 'inherit' });
   if (build.status !== 0) process.exit(1);
 }

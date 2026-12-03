@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <title>THE GAMES — BLIP ARCADE</title>
-  <!-- The book and the Guide read this page's words; a visitor is sent to the book. -->
+  <!-- The book and the Guide read this page's words; a visitor is sent to the book. Search engines read the same
+       words as a page of their own (web/book/, tools/make_page_info.mjs). -->
+  <meta name="robots" content="noindex, follow">
+  <link rel="canonical" href="https://jacobandresen.github.io/blip/book/">
   <script>location.replace('index.html?manual=games')</script>
 </head>
 <body>
@@ -11,7 +14,7 @@
 <div class="page">
 
   <h1>THE GAMES</h1>
-  <h2>ELEVEN MACHINES AND THE GAMES BEHIND THEM</h2>
+  <h2>TWELVE MACHINES AND THE GAMES BEHIND THEM</h2>
 
   <section class="intro">
     <p>Every machine in this arcade has a chapter of its own. It opens on a spread: the game’s screen and what it is about on the left, how to play it on the right. Then comes the game it pays tribute to: who made it, how, and what happened next.</p>
@@ -119,7 +122,7 @@
       <tr><td>Special move</td><td>Punch and kick together</td></tr>
       <tr><td>Switch stance</td><td>Down twice, quickly</td></tr>
       <tr><td>Other colours</td><td>Choose your fighter with kick</td></tr>
-      <tr><td>Two players</td><td>Player 1: W A S D, F, G. Player 2: arrows, J, K.</td></tr>
+      <tr><td>Two players</td><td>Player 2 joins with J or K. Player 1: W A S D, F, G. Player 2: arrows, J, K.</td></tr>
     </table>
     <p>Hold toward the opponent while attacking for a high blow. Three quick punches end in a hook; two quick low kicks, in a roundhouse off the back leg. A heavy clean blow leaves a fighter staggering. Guard high or low; one guard cannot cover both. Break the barrels for bonus points.</p>
     <aside class="manual-tip"><p>OPERATOR'S TIP</p><q>Mix high and low blows. A guard that never changes is a guard that gets read.</q></aside>
@@ -194,7 +197,7 @@
       <img src="defender/screenshot.png" alt="Screenshot of Defender" width="480" height="540">
       <figcaption>Fig. 2.5 &mdash; Defender, wave one.</figcaption>
     </figure>
-    <p class="manual-game-blurb">Space Invaders (Taito, 1978) with a few new tricks. Rows of aliens step down the screen, shields crumble under fire, and a saucer drifts across the top for bonus points. Some saucers stop and charge a death ray, a lone diver breaks from the ranks, and every fifth wave ends with a mothership.</p>
+    <p class="manual-game-blurb">A tribute to Space Invaders (Taito, 1978), with tricks of its own. Rows of aliens step down the screen, shields crumble under fire, and a saucer drifts across the top for bonus points. Some saucers stop and charge a death ray, a lone diver breaks from the ranks, and every fifth wave ends with a mothership.</p>
   </section>
 
   <section class="manual-game-notes manual-game-controls" data-manual-game="defender" data-side="right">
@@ -233,13 +236,53 @@
     <p class="manual-sources">Sources: Wikipedia, “Space Invaders” and “Tomohiro Nishikado”; Nishikado interview from <i>Game Maestro</i> (2000), translated by shmuplations.com; Time Extension.</p>
   </section>
 
+  <section class="manual-game-notes" data-manual-game="kubo" data-side="left">
+    <h3>2.6 &nbsp; Kubo</h3>
+    <figure class="manual-figure">
+      <img src="kubo/screenshot.png" alt="Screenshot of Kubo" width="512" height="576">
+      <figcaption>Fig. 2.6 &mdash; Kubo, half the board lit.</figcaption>
+    </figure>
+    <p class="manual-game-blurb">A cube-hopper in the spirit of Q*bert (Gottlieb, 1982). Kubo, a round little hero with a light on its antenna, hops diagonally over a staircase of cubes; every cube it lands on lights up gold. Light them all to clear the stage. Each stage brings one new kind of cube: lamps that light their neighbours, cracked cubes that crumble, switches that turn a row back off, springs that throw you two cubes on.</p>
+  </section>
+
+  <section class="manual-game-notes manual-game-controls" data-manual-game="kubo" data-side="right">
+    <h4 class="manual-controls-title">How to play</h4>
+    <p>Push the stick to a corner to hop that way. A straight push hops the diagonal a quarter turn clockwise: up hops up and right, right hops down and right. While you hold it, the cube you will land on is outlined; a red cross means thin air. A hop cannot be steered once you leave.</p>
+    <table class="keytable">
+      <tr><td>Hop</td><td>Arrows or W A S D, or two at once</td></tr>
+      <tr><td>Stomp</td><td>Space or F</td></tr>
+    </table>
+    <p>Every danger shows first. A Shadow rises from your own trail and follows your hops a beat behind: keep moving. Dice drop where a shadow grows and lean the way they will bounce; their pips count the hops they have left. A Glitch flickers for a second before it bites; a Comet dots its line across the board, then streaks down it. The Dimmer, a slow moth, only turns lit cubes off: hop on it to shoo it for 200. Step off the edge onto a balloon to float back to the top, leaving any Shadow lost behind. One stomp a stage stuns everything around you.</p>
+    <p>A cube lit scores 10, more in a run of hops that each light a new cube (up to four times), and 10 for each cube a lamp lights. A star that lands on a far cube pays 500. A clear pays 1000 with no life lost, 250 a balloon left, and a speed bonus under par. An extra life comes at 10,000 and every 20,000. After stage five comes a bonus round: no dangers, 15 seconds, and 5,000 for lighting every cube. J starts or joins a second Kubo (W A S D and F; arrows and J): land beside each other for a high five. Two-player games keep no best. At game over, press as CONTINUE counts down to play on in the same stage.</p>
+    <aside class="manual-tip"><p>OPERATOR'S TIP</p><q>Land on a switch before the rest of its row, never after. And save the stomp for the die you cannot dodge.</q></aside>
+    </section>
+
+  <section class="manual-game-history" data-manual-game="kubo">
+    <div class="manual-opener">
+      <p class="manual-kicker">The original</p>
+      <h4 class="manual-original">Q*bert</h4>
+      <p class="manual-origin">Gottlieb · arcade · 1982 · Warren Davis and Jeff Lee</p>
+    </div>
+    <p>Q*bert began as a picture. Artist Jeff Lee drew a pyramid of cubes, an impossible figure in the manner of M. C. Escher, and a round orange creature with a long snout to stand on it. Programmer Warren Davis turned the drawing into a game: hop from cube to cube and change the colour of every top.</p>
+    <p>Gottlieb was a pinball company, and it showed. The cabinet had a knocker, a solenoid that struck the inside of the cabinet with a loud thump whenever Q*bert fell off the pyramid, and the joystick was mounted at forty-five degrees so that its four ways matched the four diagonal hops. The game went through working titles such as <i>Cubes</i> and <i>@!#?@!</i>, the curse Q*bert utters in a speech balloon when caught, before it was named.</p>
+    <figure class="manual-photo">
+      <img src="manual/kubo-berlin.jpg" alt="A Commodore 64 playing Q*bert at the Computerspielemuseum in Berlin." width="720" height="540">
+      <figcaption>A Commodore 64 playing Q*bert at the Computerspielemuseum, Berlin. <span class="manual-credit">Photo: Bsivko · CC BY-SA 4.0 · Wikimedia Commons</span></figcaption>
+    </figure>
+    <h4>Gibberish</h4>
+    <p>Sound designer David Thiel gave Q*bert a voice from a speech synthesiser fed random strings of sounds, so the creature mutters nonsense instead of words. Q*bert became one of the most licensed games of its day, with a cartoon series, board games and toys, and was ported to almost every home machine of the 1980s.</p>
+    <h4>In this cabinet</h4>
+    <p>Kubo keeps only the hop: diagonal, committed, one cube at a time. Each cube is a bit, off until you land on it. The cubes, the dangers, the stages and the scoring are its own, and every danger shows itself before it can catch you.</p>
+    <p class="manual-sources">Sources: Wikipedia, “Q*bert”; Arcade Museum, <i>Q*bert</i> (Gottlieb, 1982).</p>
+  </section>
+
   <section class="manual-game-notes" data-manual-game="meteors" data-side="left">
-    <h3>2.6 &nbsp; Meteors</h3>
+    <h3>2.7 &nbsp; Meteors</h3>
     <figure class="manual-figure">
       <img src="meteors/screenshot.png" alt="Screenshot of Meteors" width="480" height="500">
-      <figcaption>Fig. 2.6 &mdash; Meteors, a crowded field.</figcaption>
+      <figcaption>Fig. 2.7 &mdash; Meteors, a crowded field.</figcaption>
     </figure>
-    <p class="manual-game-blurb">Asteroids (Atari, 1979): a ship that coasts, spins and fires into a field of rocks that split into smaller rocks. Saucers cross the screen and shoot back, and when you are cornered there is hyperspace — a quick jump to somewhere else, with no promise of where.</p>
+    <p class="manual-game-blurb">A tribute to Asteroids (Atari, 1979): a ship that coasts, spins and fires into a field of rocks that split into smaller rocks. Saucers cross the screen and shoot back, and when you are cornered there is hyperspace — a quick jump to somewhere else, with no promise of where.</p>
   </section>
 
   <section class="manual-game-notes manual-game-controls" data-manual-game="meteors" data-side="right">
@@ -277,10 +320,10 @@
   </section>
 
   <section class="manual-game-notes" data-manual-game="raider" data-side="left">
-    <h3>2.7 &nbsp; Raider</h3>
+    <h3>2.8 &nbsp; Raider</h3>
     <figure class="manual-figure">
       <img src="raider/screenshot.png" alt="Screenshot of Raider" width="480" height="540">
-      <figcaption>Fig. 2.7 &mdash; Raider, over the sea.</figcaption>
+      <figcaption>Fig. 2.8 &mdash; Raider, over the sea.</figcaption>
     </figure>
     <p class="manual-game-blurb">A vertical shooter in the manner of 1942 (Capcom, 1984). Take off from the carrier and fly over open sea, islands and enemy gun boats, then face a boss at the end of every stage. Your throttle is your own to manage: fly too slowly and the plane stalls.</p>
   </section>
@@ -319,12 +362,12 @@
   </section>
 
   <section class="manual-game-notes" data-manual-game="rally" data-side="left">
-    <h3>2.8 &nbsp; Rally</h3>
+    <h3>2.9 &nbsp; Rally</h3>
     <figure class="manual-figure">
       <img src="rally/screenshot.png" alt="Screenshot of Rally" width="480" height="540">
-      <figcaption>Fig. 2.8 &mdash; Rally, a long volley.</figcaption>
+      <figcaption>Fig. 2.9 &mdash; Rally, a long volley.</figcaption>
     </figure>
-    <p class="manual-game-blurb">Pong (Atari, 1972), as plain as it started. Two bats, one ball, first to seven. Every return sends the ball a little faster. Play the computer, or turn the other dial and play a friend.</p>
+    <p class="manual-game-blurb">A tribute to Pong (Atari, 1972), kept as plain as the original. Two bats, one ball, first to seven. Every return sends the ball a little faster. Play the computer, or turn the other dial and play a friend.</p>
   </section>
 
   <section class="manual-game-notes manual-game-controls" data-manual-game="rally" data-side="right">
@@ -364,17 +407,17 @@
   </section>
 
   <section class="manual-game-notes" data-manual-game="rounds" data-side="left">
-    <h3>2.9 &nbsp; Rounds</h3>
+    <h3>2.10 &nbsp; Rounds</h3>
     <figure class="manual-figure">
       <img src="rounds/screenshot.png" alt="Screenshot of Rounds" width="480" height="540">
-      <figcaption>Fig. 2.9 &mdash; Rounds, Monday at dawn.</figcaption>
+      <figcaption>Fig. 2.10 &mdash; Rounds, Monday at dawn.</figcaption>
     </figure>
     <p class="manual-game-blurb">A paper round in the spirit of Paperboy (Atari Games, 1985), moved to Copenhagen at dawn: a cargo bike from Noerrebrogade over Dronning Louises Bro, past Rundetaarn to Amalienborg, papers for both sides of the street. Each day brings its own weather and ends on the quay at Nyhavn. Deliver well and the round grows; miss and it shrinks.</p>
   </section>
 
   <section class="manual-game-notes manual-game-controls" data-manual-game="rounds" data-side="right">
     <h4 class="manual-controls-title">How to play</h4>
-    <p>Stick to steer, up to pedal faster, down to slow; A throws left, B throws right. Lit doors with two hearts take the paper: the letterbox scores 250 (ride close), the doorstep 100 (further out). Miss a subscriber and a heart breaks; two and they cancel. A sample in a neighbour's blue box scores 150 and may win a subscriber. Ride through the newsstand cart for ten more papers. Wind, rain, fog, market day and Sunday's double bundles change the days; each ends in Nyhavn, papers onto tables, ships and boats.</p>
+    <p>Stick to steer, up to pedal faster, down to slow; A throws left, B throws right. Lit doors with two hearts take the paper: the letterbox scores 250 (ride close), the doorstep 100 (further out); letterboxes in a row raise a multiple, up to four times, until a subscriber is missed. Miss a subscriber and a heart breaks; two and they cancel. A sample in a neighbour's blue box scores 150 and may win a subscriber. Ride through the newsstand cart for ten more papers. Wind, rain, fog, market day and Sunday's double bundles change the days; each ends in Nyhavn, papers onto tables, ships and boats.</p>
     <table class="keytable">
       <tr><td>Steer</td><td>A / D or Left / Right</td></tr>
       <tr><td>Faster / slower</td><td>W / S or Up / Down</td></tr>
@@ -406,12 +449,12 @@
   </section>
 
   <section class="manual-game-notes" data-manual-game="serpent" data-side="left">
-    <h3>2.10 &nbsp; Serpent</h3>
+    <h3>2.11 &nbsp; Serpent</h3>
     <figure class="manual-figure">
       <img src="serpent/screenshot.png" alt="Screenshot of Serpent" width="480" height="508">
-      <figcaption>Fig. 2.10 &mdash; Serpent, a long one.</figcaption>
+      <figcaption>Fig. 2.11 &mdash; Serpent, a long one.</figcaption>
     </figure>
-    <p class="manual-game-blurb">Snake, the game that has lived on arcade boards and hundreds of millions of phones. Eat to grow, and do not bite yourself. A golden mouse appears for a few seconds and scurries off when you come near, and obstacles arrive as the levels climb.</p>
+    <p class="manual-game-blurb">A tribute to Snake, the game that has lived on arcade boards and hundreds of millions of phones. Eat to grow, and do not bite yourself. A golden mouse appears for a few seconds and scurries off when you come near, and obstacles arrive as the levels climb.</p>
   </section>
 
   <section class="manual-game-notes manual-game-controls" data-manual-game="serpent" data-side="right">
@@ -450,10 +493,10 @@
   </section>
 
   <section class="manual-game-notes" data-manual-game="warlock" data-side="left">
-    <h3>2.11 &nbsp; Warlock</h3>
+    <h3>2.12 &nbsp; Warlock</h3>
     <figure class="manual-figure">
       <img src="warlock/screenshot.png" alt="Screenshot of Warlock" width="480" height="540">
-      <figcaption>Fig. 2.11 &mdash; Warlock, the Undercroft.</figcaption>
+      <figcaption>Fig. 2.12 &mdash; Warlock, the Undercroft.</figcaption>
     </figure>
     <p class="manual-game-blurb">A maze shooter in the spirit of Wizard of Wor (Midway, 1981). Descend a rival sorcerer's tower, clearing each chamber of its conjured monsters and cleansing its cursed rune stones. The cellars are lit only by torches, candles and your own staff. Invisible wraiths wait in the dark; cast reveal to flush them out, and mind the spellhounds it calls to where you stood.</p>
   </section>

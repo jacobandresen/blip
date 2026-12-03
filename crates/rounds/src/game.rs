@@ -77,6 +77,10 @@ pub const WIN_OVER: f32 = 0.6;
 
 pub const LETTERBOX_PTS: i32 = 250;
 pub const DOORSTEP_PTS: i32 = 100;
+/// Every RUN_PER papers through the letterbox in a row raise the multiple on deliveries, up to RUN_MAX: riding close
+/// pays more the longer it is kept up. Random play delivered a paper or two a run (scored 250-400 to the bot's 6,450).
+pub const RUN_PER: i32 = 3;
+pub const RUN_MAX: i32 = 4;
 pub const SAMPLE_PTS: i32 = 150;
 pub const PERFECT_PTS: i32 = 1000;
 pub const KEPT_PTS: i32 = 200;
@@ -316,6 +320,8 @@ pub struct Game {
     pub timer: Timer,
     pub wait: Timer,
     pub tally: Tally,
+    /// Letterboxes in a row (see RUN_PER): a doorstep keeps the run, a missed subscriber or a crash breaks it.
+    pub run: blip::Streak,
     pub pops: Vec<Pop>,
     pub bits: Vec<Bit>,
     pub cues: Vec<Cue>,
@@ -353,7 +359,7 @@ impl Game {
             state: State::Title, sess: Session::new(LIVES), cont: blip::Continue::default(), score2: 0, two_player: false, week: 1, day: 0,
             houses: [Vec::new(), Vec::new()], hazards: Vec::new(), papers: Vec::new(), stock: 0,
             bike_x: 240.0, bike_d: LOT * 1.2, steer_v: 0.0, speed: CRUISE, safe: 0.0, throw_cd: [0.0; 2],
-            timer: Timer::default(), wait: Timer::default(), tally: Tally::default(), pops: Vec::new(), bits: Vec::new(),
+            timer: Timer::default(), wait: Timer::default(), tally: Tally::default(), run: blip::Streak::new(RUN_PER, RUN_MAX), pops: Vec::new(), bits: Vec::new(),
             cues: Vec::new(), clock: 0.0, targets: Vec::new(), crash_dir: 1.0, banner: None, splash: 0.0,
             place: 0, place_t: 0.0, ride_t: 0.0, turned: false, cross_next: [[0.0; 2]; 2], cycle_next: [0.0; 2], heading: 0.0,
             stuck: 0.0, cam_off: [0.0; 3],
@@ -392,6 +398,7 @@ impl Game {
     /// A new game: the week from Monday (a bot run may start on another day).
     pub fn start(&mut self, two: bool) {
         self.sess.reset(LIVES);
+        self.run.miss();
         self.score2 = 0;
         self.two_player = two;
         self.week = 1 + (self.sess.level - 1) / 7;
@@ -564,6 +571,8 @@ impl Game {
 
     fn crash(&mut self, what: &str) {
         self.state = State::Crash;
+        // The run breaks as the rider falls: no paper still in the air scores at it.
+        self.run.miss();
         self.clock = 0.0;
         self.crash_dir = if self.steer_v < 0.0 { -1.0 } else { 1.0 };
         self.cues.push(Cue::Crash);

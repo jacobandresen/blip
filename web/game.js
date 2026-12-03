@@ -174,7 +174,7 @@ function returnToCabinet(event) {
   sign.dataset.title = game.name.charAt(0) + game.name.slice(1).toLowerCase();
   showBest(sign);
   // An app's launch screen shows its icon while the game loads.
-  document.documentElement.style.setProperty('--app-icon', 'url("' + new URL('icon-512.png?v=27', location.href).href + '")');
+  document.documentElement.style.setProperty('--app-icon', 'url("' + new URL('icon-512.png?v=30', location.href).href + '")');
   // The cabinet's own marquee (blip.css), as it stands in the arcade: the same machine.
   sign.classList.add('machine-marquee');
   sign.appendChild(Object.assign(document.createElement('b'), { className: 'machine-marquee-name', textContent: game.name }));
@@ -429,7 +429,7 @@ function showInstallSheet() {
   var body = blipIOS()
     ? '<ol class="install-steps"><li>Tap ' + share + ' <b>Share</b> in Safari\'s toolbar.</li><li>Choose <b>Add to Home Screen</b>.</li></ol>'
     : '<p class="install-wait">Use your browser\'s menu: <b>Install app</b> or <b>Add to Home screen</b>.</p>';
-  sheet.innerHTML = '<div class="install-card"><img class="install-icon" src="icon-180.png?v=26" alt="">' +
+  sheet.innerHTML = '<div class="install-card"><img class="install-icon" src="icon-180.png?v=29" alt="">' +
     '<h2 id="install-title">Add ' + name + ' to your Home Screen</h2>' +
     '<p class="install-lede">Its icon opens ' + name + ' straight away, full screen, free to play.</p>' + body +
     '<div class="install-actions"><button type="button" class="install-go" hidden>INSTALL</button><button type="button" class="install-close">NOT NOW</button></div></div>';
@@ -1422,10 +1422,23 @@ window.addEventListener('keydown', function (e) {
         e.preventDefault();
         var dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
         if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;
+        swipe.x = e.clientX; swipe.y = e.clientY; swipe.moved = true;
+        // Kubo hops on diagonals: a flick snaps to the nearest one and taps both its keys at once. Each flick is a hop.
+        if (touchSpec.diagonal) {
+          var keys = [dy > 0 ? 'down' : 'up', dx > 0 ? 'right' : 'left'];
+          if (keys.join('-') === swipe.dir || coinGated()) return;
+          swipe.dir = keys.join('-');
+          // With a partner the arrows are player two's: the swipe is player one's own keys then (W A S D).
+          var two = root.hasAttribute('data-versus') && game.keys;
+          var spec = function (k) { if (two) return game.keys[k]; var c = 'Arrow' + k.charAt(0).toUpperCase() + k.slice(1); return { key: c, code: c }; };
+          keys.forEach(function (k) { dispatch(spec(k), 'keydown'); });
+          keys.forEach(function (k) { dispatch(spec(k), 'keyup'); });
+          flashArrow(keys.join('-'));
+          return;
+        }
         var dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
         // Re-anchor, so one drag can chain turns round a corner; a straight
         // drag turns once.
-        swipe.x = e.clientX; swipe.y = e.clientY; swipe.moved = true;
         if (dir === swipe.dir) return;
         swipe.dir = dir;
         var code = 'Arrow' + dir.charAt(0).toUpperCase() + dir.slice(1);
