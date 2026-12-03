@@ -218,6 +218,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kubo"
+version = "0.1.0"
+dependencies = [
+ "blip",
+ "macroquad",
+]
+
+[[package]]
 name = "lewton"
 version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

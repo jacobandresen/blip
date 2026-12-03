@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How to make a game with Blip
+    url: https://jacobandresen.github.io/blip/book/make.html
+    about: The manual's chapter on making a game of your own, by hand or with a coding agent.

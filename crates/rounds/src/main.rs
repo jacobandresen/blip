@@ -225,7 +225,7 @@ fn draw(blip: &Blip, g: &Game, t: f32) {
             draw::draw_bike(blip, g, t, g.bike_x, BIKE_Y);
             draw::draw_bits(blip, g);
             draw::draw_pops(blip, g);
-            blip.draw_hud(g.sess.score, g.sess.lives);
+            blip.draw_hud_run(g.sess.score, g.sess.run_best(), g.sess.lives);
             draw::draw_bar(blip, g, t);
             draw::draw_canal_hud(blip, g);
         }
@@ -233,7 +233,8 @@ fn draw(blip: &Blip, g: &Game, t: f32) {
             draw::draw_world(blip, g, t);
             draw::draw_weather(blip, g, t);
             draw::draw_pops(blip, g);
-            blip.draw_hud(g.sess.score, g.sess.lives);
+            blip.draw_hud_run(g.sess.score, g.sess.run_best(), g.sess.lives);
+            blip.draw_hud_multiple(g.sess.score, g.run.multiple());
             draw::draw_bar(blip, g, t);
             draw::draw_banner(blip, g);
             match g.state {

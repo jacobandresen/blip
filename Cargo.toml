@@ -13,6 +13,7 @@ members = [
     "crates/adder",
     "crates/warlock",
     "crates/rounds",
+    "crates/kubo",
 ]
 
 [workspace.package]

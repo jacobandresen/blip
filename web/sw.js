@@ -1,4 +1,4 @@
-var CACHE = "blip-v988";
+var CACHE = "blip-v1003";
 
 // The control deck, from jsDelivr at a pinned tag (github.com/jacobandresen/blip-deck): cached like our own files.
 var DECK = "https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v2.0.0/";
@@ -189,6 +189,16 @@ var ASSETS = [
   "/blip/rounds/screenshot.png",
   "/blip/rounds/attract.webp",
   "/blip/rounds/attract.png",
+  "/blip/kubo/index.html",
+  "/blip/kubo/index.wasm",
+  "/blip/kubo/manifest.json",
+  "/blip/kubo/icon-180.png",
+  "/blip/kubo/icon-192.png",
+  "/blip/kubo/icon-512.png",
+  "/blip/kubo/icon-maskable-512.png",
+  "/blip/kubo/screenshot.png",
+  "/blip/kubo/attract.webp",
+  "/blip/kubo/attract.png",
 ];
 
 self.addEventListener("install", function (e) {

@@ -2,6 +2,11 @@
   "id": "blip-bubbler",
   "name": "Bubbler · BLIP",
   "short_name": "Bubbler",
+  "description": "Bubbler, a free bubble platformer for kids and a tribute to Bubble Bobble: trap plush monsters in bubbles, pop them for sweets, alone or with a friend.",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
   "start_url": "./?app",
   "scope": "./",
   "display": "fullscreen",

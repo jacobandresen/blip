@@ -36,6 +36,10 @@ properties and `::part()`.
 Never edit these by hand; regenerate them:
 
 - `web/<game>/index.wasm`, `index.html`: `npm run build:web`
+- Search-engine text (titles, descriptions, structured data, the hidden heading and links) in the game pages and
+  `web/index.html`, `web/sitemap.xml`, and the manual as pages to read (`web/book/`, from the manual pages):
+  `node tools/make_page_info.mjs` (run by `build:web`); a game's description is
+  in `tools/lib/page_info.mjs`, its story in its manual blurb (`web/games.html`)
 - `web/<game>/music/*.wav`: built from `tunes.rs` by the game's `build.rs`
 - `web/<game>/icon-*`, `manifest.json`, guide icons: `node tools/make_game_icons.mjs`
 - `web/<game>/attract.webp`: `node tools/make_attract_strips.mjs <game>`

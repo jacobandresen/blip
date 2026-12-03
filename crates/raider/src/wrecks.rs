@@ -24,7 +24,9 @@ pub(super) fn shoot_down(g: &mut Game, ei: usize, sfx: &Sounds, flames: bool) {
     let f = &mut g.flights[e.flight];
     f.downed += 1;
     if f.members >= 2 && f.downed == f.members {
-        let bonus = FLIGHT_BONUS * f.members as i32 * g.sess.level;
+        // At the no-damage streak's multiple, as the kills are: random play downed 12 flights a minute to the bot's 21,
+        // so the bonus alone hardly told steady flying from spraying (skill 0.32).
+        let bonus = FLIGHT_BONUS * f.members as i32 * g.sess.level * g.streak.multiple();
         g.sess.add_score(bonus);
         g.fx.popup(ecx, ecy - 30.0, &format!("FLIGHT +{bonus}"), BLIP_YELLOW);
         blip::bot::add("flights_down", 1.0);

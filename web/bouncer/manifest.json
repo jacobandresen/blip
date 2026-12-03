@@ -2,6 +2,11 @@
   "id": "blip-bouncer",
   "name": "Bouncer · BLIP",
   "short_name": "Bouncer",
+  "description": "Bouncer, a free brick breaker in your browser and a tribute to Breakout: a paddle that dashes, power-ups that split the ball, bricks that explode.",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
   "start_url": "./?app",
   "scope": "./",
   "display": "fullscreen",

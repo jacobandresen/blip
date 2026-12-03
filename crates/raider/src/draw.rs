@@ -327,7 +327,7 @@ pub(super) fn draw_launch(
         let a = p.ttl / p.max_ttl;
         blip.fill_circle(p.x, p.y, p.r, BlipColor::new(0.78, 0.8, 0.84, 0.55 * a));
     }
-    blip.draw_hud(g.sess.score, g.sess.lives);
+    blip.draw_hud_run(g.sess.score, g.sess.run_best(), g.sess.lives);
     blip.draw_hud_multiple(g.sess.score, g.streak.multiple());
 }
 
@@ -586,7 +586,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
 
     g.fx.draw(blip);
     draw_enemy_rounds(blip, g);
-    blip.draw_hud(g.sess.score, g.sess.lives);
+    blip.draw_hud_run(g.sess.score, g.sess.run_best(), g.sess.lives);
     blip.draw_hud_multiple(g.sess.score, g.streak.multiple());
     draw_bottom_hud(blip, g);
 

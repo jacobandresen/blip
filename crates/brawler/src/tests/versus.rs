@@ -406,22 +406,29 @@ pub(crate) fn a_versus_result_reports_a_winner_not_a_score() {
     assert!(g.p[1].rounds > g.p[0].rounds, "the result lost track of who won");
 }
 
-// ---- player two joins by reaching for their own stick -------------------
+// ---- player two joins by pressing a button of their own -----------------
 
 #[test]
-pub(crate) fn player_two_touching_anything_chooses_two_players() {
+pub(crate) fn player_two_pressing_a_button_chooses_two_players() {
     // A cabinet has never asked player one to select two-player mode on
     // behalf of somebody standing next to them. The second player
-    // reaches for their own stick and the machine works out the rest.
-    for (what, m2) in [("their stick forward", press(false, true, false)),
-                       ("their stick back", press(true, false, false)),
-                       ("a button", press(false, false, true))] {
+    // presses their own button and the machine works out the rest.
+    let mut g = Game::new();
+    assert_eq!(g.menu, 0, "the title does not start on 1 PLAYER");
+    let cue = update_menus(&mut g, [NOTHING, press(false, false, true)]);
+    assert_eq!(g.menu, 1, "player two pressed a button and the cabinet ignored them");
+    assert_eq!(cue, Some(Cue::Step), "claiming the second slot made no sound");
+    assert_eq!(g.state, State::Title, "player two's first touch started the match");
+}
+
+#[test]
+pub(crate) fn player_two_stick_alone_does_not_claim_versus() {
+    // On a PC keyboard player two's stick is the arrow keys, which a solo
+    // player reaches for; that left them waiting on the select screen.
+    for m2 in [press(false, true, false), press(true, false, false)] {
         let mut g = Game::new();
-        assert_eq!(g.menu, 0, "the title does not start on 1 PLAYER");
-        let cue = update_menus(&mut g, [NOTHING, m2]);
-        assert_eq!(g.menu, 1, "player two used {what} and the cabinet ignored them");
-        assert_eq!(cue, Some(Cue::Step), "claiming the second slot made no sound");
-        assert_eq!(g.state, State::Title, "player two's first touch started the match");
+        assert_eq!(update_menus(&mut g, [NOTHING, m2]), None);
+        assert_eq!(g.menu, 0, "an arrow key claimed versus");
     }
 }
 
@@ -431,7 +438,7 @@ pub(crate) fn player_two_cannot_give_the_second_slot_back() {
     // else is asking for it — so their stick only ever selects two
     // players. Player one keeps the toggle.
     let mut g = Game::new();
-    update_menus(&mut g, [NOTHING, press(false, true, false)]);
+    update_menus(&mut g, [NOTHING, press(false, false, true)]);
     assert_eq!(g.menu, 1);
     for _ in 0..4 {
         update_menus(&mut g, [NOTHING, press(false, true, false)]);

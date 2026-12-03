@@ -2,6 +2,11 @@
   "id": "blip-raider",
   "name": "Raider · BLIP",
   "short_name": "Raider",
+  "description": "Raider, a free vertical shoot 'em up and a tribute to 1942: fly from the carrier over sea and islands, keep your throttle up and beat each stage boss.",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
   "start_url": "./?app",
   "scope": "./",
   "display": "fullscreen",

@@ -57,8 +57,11 @@ pub(crate) fn update_menus(g: &mut Game, m: [MenuIn; 2]) -> Option<Cue> {
 /// The title: one player or two, and the start.
 fn title_menu(g: &mut Game, m: [MenuIn; 2]) -> Option<Cue> {
     // Player two announcing themselves is the choice, like a cabinet:
-    // they reach for their own stick. It cannot be toggled back off.
-    if g.menu == 0 && (m[1].back || m[1].fwd || m[1].fire) {
+    // they press a button of their own. Only a button: on a PC keyboard
+    // their stick is the arrow keys, which a solo player reaches for and
+    // then sat on the select screen waiting for a player two who never
+    // came. It cannot be toggled back off.
+    if g.menu == 0 && m[1].fire {
         g.menu = 1;
         web::set_mode(true);
         return Some(Cue::Step);

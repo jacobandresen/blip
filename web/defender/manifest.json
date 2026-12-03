@@ -2,6 +2,11 @@
   "id": "blip-defender",
   "name": "Defender · BLIP",
   "short_name": "Defender",
+  "description": "Defender, a free space shooter and a tribute to Space Invaders: hold the line under crumbling shields against divers, death-ray saucers and motherships.",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
   "start_url": "./?app",
   "scope": "./",
   "display": "fullscreen",

@@ -463,7 +463,7 @@ impl Art {
             State::Play | State::Dead | State::Bonus => {
                 self.draw_cellar(blip, g, t);
                 self.draw_panel(blip, g, t);
-                blip.draw_hud(g.sess.score, hud_lives(g));
+                blip.draw_hud_run(g.sess.score, g.sess.run_best(), hud_lives(g));
                 // One message at a time: the chamber's title card, else a banner, else a taunt.
                 if g.intro > 0.0 && g.state == State::Play {
                     self.draw_title_card(blip, g);

@@ -191,8 +191,9 @@ const FLAK_SPEED: f32 = 240.0;
 /// STREAK_MAX; any hit starts the count again. Dodging well is worth more than spraying.
 const STREAK_PER: i32 = 5;
 // At 4 the bot scored three and a half times what random play did (skill 0.27 in the fun report): a clean flier
-// holds the top multiple for long stretches, so a higher one pays the dodging that keeps it.
-const STREAK_MAX: i32 = 6;
+// holds the top multiple for long stretches, so a higher one pays the dodging that keeps it. 6 to 8 (with the flight
+// bonus at the multiple too): skill 0.38 to 0.42, fun +1.2.
+const STREAK_MAX: i32 = 8;
 /// Guns hold fire at a plane closer than this: a shell's flight (0.46 s) must leave time to see it and turn away.
 const FLAK_MIN_RANGE: f32 = 110.0;
 const FLAK_BURST_R: f32 = 24.0;    // how far a burst reaches

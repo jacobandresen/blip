@@ -82,6 +82,10 @@ test('Adder: J on the title starts with player two', (t) => joinAt(t, 'adder', a
 test('Adder: J before the first round starts joins as it does', (t) => joinAt(t, 'adder', async (page) => {
   await page.keyboard.press('Space'); await page.waitForTimeout(500);
 }));
+test('Kubo: J on the title starts two hoppers', (t) => joinAt(t, 'kubo', async () => {}));
+test('Kubo: J on the stage card joins a second hopper', (t) => joinAt(t, 'kubo', async (page) => {
+  await page.keyboard.press('Space'); await page.waitForTimeout(300);
+}));
 test('Rounds: J on the day card climbs on as the ride starts', (t) => joinAt(t, 'rounds', async (page) => {
   await page.keyboard.press('Space'); await page.waitForTimeout(300);
 }));

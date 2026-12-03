@@ -77,7 +77,8 @@ impl Game {
     pub(super) fn deliver(&mut self, i: usize, f: Flight, r: usize, letterbox: bool) {
         let p = self.papers[i];
         let gold = [255, 214, 90];
-        let pts = self.worth(if letterbox { LETTERBOX_PTS } else { DOORSTEP_PTS });
+        let times = if letterbox { self.run.hit() } else { self.run.multiple() };
+        let pts = self.worth(if letterbox { LETTERBOX_PTS } else { DOORSTEP_PTS }) * times;
         self.score(p.by, pts);
         let h = &mut self.houses[p.side.index()][r];
         h.done = true;
@@ -95,7 +96,8 @@ impl Game {
             blip::bot::add("doorstep", 1.0);
         }
         blip::bot::add("deliveries", 1.0);
-        self.pop(f.x - p.side.sign() * 20.0, f.d + 14.0, &pts.to_string(), if letterbox { gold } else { [255, 255, 255] });
+        let text = if times > 1 { format!("{pts} X{times}") } else { pts.to_string() };
+        self.pop(f.x - p.side.sign() * 20.0, f.d + 14.0, &text, if letterbox { gold } else { [255, 255, 255] });
         if letterbox { self.papers[i].landed = Some((9.0, Outcome::Letterbox)); }
     }
 
@@ -122,6 +124,7 @@ impl Game {
                 self.houses[s][r].judged = true;
                 if !h.sub || h.done { continue; }
                 self.tally.misses += 1;
+                self.run.miss();
                 blip::bot::add("misses", 1.0);
                 if blip::bot::active() { eprintln!("MISS side={s} row={r} day={}", self.day + 1); }
                 let h = &mut self.houses[s][r];

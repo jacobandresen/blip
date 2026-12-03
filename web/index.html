@@ -7,7 +7,23 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BLIP">
-  <title>BLIP ARCADE</title>
+  <title>BLIP Arcade – free retro arcade games to play in your browser</title>
+  <!-- page-info -->
+  <meta name="description" content="Twelve free arcade games in your browser, tributes to the classics with rules of their own: snake, brick breaker, shooters, a fighter, a cube-hopper and more.">
+  <link rel="canonical" href="https://jacobandresen.github.io/blip/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BLIP Arcade">
+  <meta property="og:title" content="BLIP Arcade – free retro arcade games to play in your browser">
+  <meta property="og:description" content="Twelve free arcade games in your browser, tributes to the classics with rules of their own: snake, brick breaker, shooters, a fighter, a cube-hopper and more.">
+  <meta property="og:url" content="https://jacobandresen.github.io/blip/">
+  <meta property="og:image" content="https://jacobandresen.github.io/blip/icon-512.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="BLIP Arcade – free retro arcade games to play in your browser">
+  <meta name="twitter:description" content="Twelve free arcade games in your browser, tributes to the classics with rules of their own: snake, brick breaker, shooters, a fighter, a cube-hopper and more.">
+  <meta name="twitter:image" content="https://jacobandresen.github.io/blip/icon-512.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/","description":"Twelve free arcade games in your browser, tributes to the classics with rules of their own: snake, brick breaker, shooters, a fighter, a cube-hopper and more.","inLanguage":"en"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"ItemList","name":"Games in the BLIP Arcade","itemListElement":[{"@type":"ListItem","position":1,"url":"https://jacobandresen.github.io/blip/serpent/","name":"Serpent"},{"@type":"ListItem","position":2,"url":"https://jacobandresen.github.io/blip/bouncer/","name":"Bouncer"},{"@type":"ListItem","position":3,"url":"https://jacobandresen.github.io/blip/defender/","name":"Defender"},{"@type":"ListItem","position":4,"url":"https://jacobandresen.github.io/blip/rally/","name":"Rally"},{"@type":"ListItem","position":5,"url":"https://jacobandresen.github.io/blip/meteors/","name":"Meteors"},{"@type":"ListItem","position":6,"url":"https://jacobandresen.github.io/blip/brawler/","name":"Brawler"},{"@type":"ListItem","position":7,"url":"https://jacobandresen.github.io/blip/bubbler/","name":"Bubbler"},{"@type":"ListItem","position":8,"url":"https://jacobandresen.github.io/blip/raider/","name":"Raider"},{"@type":"ListItem","position":9,"url":"https://jacobandresen.github.io/blip/adder/","name":"Adder"},{"@type":"ListItem","position":10,"url":"https://jacobandresen.github.io/blip/warlock/","name":"Warlock"},{"@type":"ListItem","position":11,"url":"https://jacobandresen.github.io/blip/rounds/","name":"Rounds"},{"@type":"ListItem","position":12,"url":"https://jacobandresen.github.io/blip/kubo/","name":"Kubo"}]}</script>
+  <!-- /page-info -->
   <style>
     html { background:#100d0b; }
     :root[data-cabinet-arranging] body { opacity:0; pointer-events:none; }
@@ -29,8 +45,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=5">
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=5">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
-  <link rel="stylesheet" href="blip.css?v=198">
-  <link rel="stylesheet" href="arcade.css?v=22">
+  <link rel="stylesheet" href="blip.css?v=200">
+  <link rel="stylesheet" href="arcade.css?v=23">
   <!-- Match the shared cabinet controls before first paint. -->
   <script>
     if (('ontouchstart' in window) || navigator.maxTouchPoints > 0)
@@ -60,6 +76,27 @@
   </script>
 </head>
 <body class="cabinet-page">
+  <!-- page-intro -->
+  <header class="page-intro">
+    <h1>BLIP Arcade: free retro arcade games in your browser</h1>
+    <p>Twelve free arcade games in your browser, tributes to the classics with rules of their own: snake, brick breaker, shooters, a fighter, a cube-hopper and more. Walk the aisle, insert a coin and play; each game is a tribute with its own name, rules and look.</p>
+    <ul>
+      <li><a href="serpent/" tabindex="-1">Serpent</a>: Serpent, a free snake game in your browser: eat to grow, chase a golden mouse that runs from you, and dodge your own tail as obstacles arrive.</li>
+      <li><a href="bouncer/" tabindex="-1">Bouncer</a>: Bouncer, a free brick breaker in your browser and a tribute to Breakout: a paddle that dashes, power-ups that split the ball, bricks that explode.</li>
+      <li><a href="defender/" tabindex="-1">Defender</a>: Defender, a free space shooter and a tribute to Space Invaders: hold the line under crumbling shields against divers, death-ray saucers and motherships.</li>
+      <li><a href="rally/" tabindex="-1">Rally</a>: Rally, a free tennis game in your browser and a tribute to Pong: two bats, one ball, first to seven, every return faster. Play the computer or a friend.</li>
+      <li><a href="meteors/" tabindex="-1">Meteors</a>: Meteors, a free space rock shooter and a tribute to Asteroids: coast and spin, split rocks, fly out to crystals, outgun the saucers, jump to hyperspace.</li>
+      <li><a href="brawler/" tabindex="-1">Brawler</a>: Brawler, a free fighting game in your browser and a tribute to Street Fighter II: seventeen cartoon fighters of its own, special moves and versus play.</li>
+      <li><a href="bubbler/" tabindex="-1">Bubbler</a>: Bubbler, a free bubble platformer for kids and a tribute to Bubble Bobble: trap plush monsters in bubbles, pop them for sweets, alone or with a friend.</li>
+      <li><a href="raider/" tabindex="-1">Raider</a>: Raider, a free vertical shoot 'em up and a tribute to 1942: fly from the carrier over sea and islands, keep your throttle up and beat each stage boss.</li>
+      <li><a href="adder/" tabindex="-1">Adder</a>: Adder, a free multiplayer snake arena and a tribute to the Amiga game Viper: steer freely, thread the gaps in the trails and be the last one moving.</li>
+      <li><a href="warlock/" tabindex="-1">Warlock</a>: Warlock, a free maze shooter and a tribute to Wizard of Wor: clear a candlelit tower of monsters, reveal invisible wraiths, alone or with a friend.</li>
+      <li><a href="rounds/" tabindex="-1">Rounds</a>: Rounds, a free paper round game set in Copenhagen and a tribute to Paperboy: ride a cargo bike at dawn and throw papers into letterboxes.</li>
+      <li><a href="kubo/" tabindex="-1">Kubo</a>: Kubo, a free cube-hopping game and a tribute to Q*bert: hop the pyramid, light every cube, dodge dice and shadows, ride springs and balloons.</li>
+    </ul>
+    <p><a href="book/" tabindex="-1">The manual: how to play every game, and the history behind them</a></p>
+  </header>
+  <!-- /page-intro -->
 
   <a class="blip-logo" href="index.html" aria-label="BLIP — cabinet"><img class="blip-logo-mark" src="blip-logo.svg" alt=""></a>
   <button type="button" class="home-switch" id="home-switch-btn" aria-label="Switch to the home screen" title="Home screen"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="4" height="4" rx="1.2"/><rect x="7" y="1" width="4" height="4" rx="1.2"/><rect x="1" y="7" width="4" height="4" rx="1.2"/><rect x="7" y="7" width="4" height="4" rx="1.2"/></svg></button>
@@ -87,41 +124,41 @@
 
     <article class="card card-bouncer" data-game-url="bouncer/index.html">
       <div class="card-shot-wrap">
-        <img class="card-shot" src="bouncer/screenshot.png?v=29" alt="Bouncer gameplay">
+        <img class="card-shot" src="bouncer/screenshot.png?v=32" alt="Bouncer gameplay">
       </div>
       <div class="card-title">BOUNCER</div>
     </article>
 
     <article class="card card-galactic" data-game-url="defender/index.html">
       <div class="card-shot-wrap">
-        <img class="card-shot" src="defender/screenshot.png?v=29" alt="Defender gameplay">
+        <img class="card-shot" src="defender/screenshot.png?v=32" alt="Defender gameplay">
       </div>
       <div class="card-title">DEFENDER</div>
     </article>
 
     <article class="card card-bubbler" data-game-url="bubbler/index.html">
       <div class="card-shot-wrap">
-        <img class="card-shot" src="bubbler/screenshot.png?v=29" alt="Bubbler gameplay">
+        <img class="card-shot" src="bubbler/screenshot.png?v=32" alt="Bubbler gameplay">
       </div>
       <div class="card-title">BUBBLER</div>
     </article>
 
     <article class="card card-sky-raider" data-game-url="raider/index.html">
       <div class="card-shot-wrap">
-        <img class="card-shot" src="raider/screenshot.png?v=29" alt="Raider gameplay">
+        <img class="card-shot" src="raider/screenshot.png?v=32" alt="Raider gameplay">
       </div>
       <div class="card-title">RAIDER</div>
     </article>
     <article class="card card-meteors" data-game-url="meteors/index.html">
       <div class="card-shot-wrap">
-        <img class="card-shot" src="meteors/screenshot.png?v=29" alt="Meteors gameplay">
+        <img class="card-shot" src="meteors/screenshot.png?v=32" alt="Meteors gameplay">
       </div>
       <div class="card-title">METEORS</div>
     </article>
 
     <article class="card card-serpent" data-game-url="serpent/index.html">
       <div class="card-shot-wrap">
-        <img class="card-shot" src="serpent/screenshot.png?v=29" alt="Serpent gameplay">
+        <img class="card-shot" src="serpent/screenshot.png?v=32" alt="Serpent gameplay">
       </div>
       <div class="card-title">SERPENT</div>
     </article>
@@ -152,6 +189,13 @@
         <img class="card-shot" src="rounds/screenshot.png" alt="Rounds: a cargo bike on a morning paper round in Copenhagen, past Rundetaarn and a bus at its stop">
       </div>
       <div class="card-title">ROUNDS</div>
+    </article>
+
+    <article class="card card-kubo" data-game-url="kubo/index.html">
+      <div class="card-shot-wrap">
+        <img class="card-shot" src="kubo/screenshot.png" alt="Kubo: a round little hero hopping over a pyramid of cubes, lighting them gold, a die bouncing down from the top">
+      </div>
+      <div class="card-title">KUBO</div>
     </article>
 
   </div>
@@ -229,8 +273,8 @@
   </template>
 
   <script src="howler.min.js"></script>
-  <script src="blip_core.js?v=23"></script>
-  <script src="cabinet.js?v=118"></script>
+  <script src="blip_core.js?v=24"></script>
+  <script src="cabinet.js?v=119"></script>
   <script src="aisle.js?v=5"></script>
   <script src="room.js?v=9"></script>
   <script src="arcade.js?v=17"></script>

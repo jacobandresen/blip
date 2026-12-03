@@ -7,13 +7,29 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BLIP">
-  <title>BLIP ARCADE</title>
+  <title>Raider – Shoot 'em up, free online | BLIP Arcade</title>
+  <!-- page-info -->
+  <meta name="description" content="Raider, a free vertical shoot 'em up and a tribute to 1942: fly from the carrier over sea and islands, keep your throttle up and beat each stage boss.">
+  <link rel="canonical" href="https://jacobandresen.github.io/blip/raider/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BLIP Arcade">
+  <meta property="og:title" content="Raider – Shoot 'em up, free online | BLIP Arcade">
+  <meta property="og:description" content="Raider, a free vertical shoot 'em up and a tribute to 1942: fly from the carrier over sea and islands, keep your throttle up and beat each stage boss.">
+  <meta property="og:url" content="https://jacobandresen.github.io/blip/raider/">
+  <meta property="og:image" content="https://jacobandresen.github.io/blip/raider/screenshot.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Raider – Shoot 'em up, free online | BLIP Arcade">
+  <meta name="twitter:description" content="Raider, a free vertical shoot 'em up and a tribute to 1942: fly from the carrier over sea and islands, keep your throttle up and beat each stage boss.">
+  <meta name="twitter:image" content="https://jacobandresen.github.io/blip/raider/screenshot.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Raider","url":"https://jacobandresen.github.io/blip/raider/","image":"https://jacobandresen.github.io/blip/raider/screenshot.png","description":"A vertical shooter in the manner of 1942 (Capcom, 1984). Take off from the carrier and fly over open sea, islands and enemy gun boats, then face a boss at the end of every stage. Your throttle is your own to manage: fly too slowly and the plane stalls.","genre":"Shoot 'em up","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","playMode":"SinglePlayer","numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":1},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"BLIP Arcade","item":"https://jacobandresen.github.io/blip/"},{"@type":"ListItem","position":2,"name":"Raider","item":"https://jacobandresen.github.io/blip/raider/"}]}</script>
+  <!-- /page-info -->
   <!-- The game's own folder: saved to a home screen, it is its own app. -->
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/x-icon" href="../favicon.ico?v=5">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=5">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg?v=5">
-  <link rel="apple-touch-icon" href="icon-180.png?v=26">
+  <link rel="apple-touch-icon" href="icon-180.png?v=29">
   <!-- Stepped into from the arcade: nothing is painted until game.js has laid the page out, so the browser keeps the
        arcade's last frame up meanwhile (data-launching, cleared by game.js). -->
   <script>
@@ -32,21 +48,29 @@
   </script>
   <style>:root[data-launching] body{visibility:hidden}</style>
   <script src="../howler.min.js"></script>
-  <script src="../blip_core.js?v=23"></script>
+  <script src="../blip_core.js?v=24"></script>
   <script>(function () {
     var g = blipGameFromPath(location.pathname);
     if (!g) return;
     if (g.name === 'RALLY') document.documentElement.setAttribute('data-dials','');
     var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
-    document.title = name + ' \u00b7 BLIP';
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
-  <script src="../cabinet.js?v=118"></script>
-  <link rel="stylesheet" href="../blip.css?v=198">
+  <script src="../cabinet.js?v=119"></script>
+  <link rel="stylesheet" href="../blip.css?v=200">
   <script src="../controller.js?v=2" defer></script>
-  <script src="../game.js?v=25" defer blocking="render"></script>
+  <script src="../game.js?v=26" defer blocking="render"></script>
 </head>
 <body class="cabinet-page">
+  <!-- page-intro -->
+  <header class="page-intro">
+    <h1>Raider: shoot 'em up, free to play online</h1>
+    <p>A vertical shooter in the manner of 1942 (Capcom, 1984). Take off from the carrier and fly over open sea, islands and enemy gun boats, then face a boss at the end of every stage. Your throttle is your own to manage: fly too slowly and the plane stalls. A tribute to 1942 (Capcom · arcade · December 1984 · directed by Yoshiki Okamoto), with its own name, rules and look.</p>
+    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, for one player. No download or sign-up. Controls: Steer: ← → or A D; Throttle: ↑ ↓ or W S; Fire: SPACE.</p>
+    <p><a href="../book/raider.html" tabindex="-1">How to play Raider, with tips and the story of 1942</a></p>
+    <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a>: <a href="../serpent/" tabindex="-1">Serpent</a> · <a href="../bouncer/" tabindex="-1">Bouncer</a> · <a href="../defender/" tabindex="-1">Defender</a> · <a href="../rally/" tabindex="-1">Rally</a> · <a href="../meteors/" tabindex="-1">Meteors</a> · <a href="../brawler/" tabindex="-1">Brawler</a> · <a href="../bubbler/" tabindex="-1">Bubbler</a> · <a href="../adder/" tabindex="-1">Adder</a> · <a href="../warlock/" tabindex="-1">Warlock</a> · <a href="../rounds/" tabindex="-1">Rounds</a> · <a href="../kubo/" tabindex="-1">Kubo</a></nav>
+  </header>
+  <!-- /page-intro -->
 
   <a class="blip-logo" href="../index.html" aria-label="BLIP — cabinet"><img class="blip-logo-mark" src="../blip-logo.svg" alt=""></a>
 

@@ -81,6 +81,26 @@ test('Serpent: a swipe on the strip steers, a longer drag chains turns, a tap st
   assert.equal(await p.keys(), '+ArrowRight -ArrowRight', 'a diagonal turns along its longer side');
 });
 
+test('Kubo: a flick snaps to its diagonal and taps both keys at once, one hop a flick; a tap stomps', async (t) => {
+  const p = await phone(t, 'kubo');
+  const { x, y, w, h } = await p.strip();
+  const [cx, cy] = [x + w / 2, y + h / 2];
+
+  await p.down(1, cx, cy); await p.up(1);
+  assert.equal(await p.keys(), '+KeyF -KeyF', 'a tap is the stomp, and starts a game (main.rs starts)');
+
+  await p.down(1, cx, cy); await p.move(1, cx + 30, cy - 12); await p.up(1);
+  assert.equal(await p.keys(), '+ArrowUp +ArrowRight -ArrowUp -ArrowRight', 'up and to the right, even mostly sideways');
+
+  await p.down(1, cx, cy - 20); await p.move(1, cx - 10, cy); await p.move(1, cx - 20, cy + 20); await p.up(1);
+  assert.equal(await p.keys(), '+ArrowDown +ArrowLeft -ArrowDown -ArrowLeft', 'a long drag the same way is one hop');
+
+  // With a partner the arrows are player two's: player one's flick is their own keys.
+  await p.page.evaluate(() => document.documentElement.setAttribute('data-versus', ''));
+  await p.down(1, cx, cy); await p.move(1, cx + 30, cy - 12); await p.up(1);
+  assert.equal(await p.keys(), '+KeyW +KeyD -KeyW -KeyD', 'two up: W and D, not the arrows');
+});
+
 for (const slug of ['bouncer', 'defender']) {
   test(`${slug}: the strip spans the whole width of the picture`, async (t) => {
     const p = await phone(t, slug);
