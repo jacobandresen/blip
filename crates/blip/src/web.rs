@@ -69,7 +69,14 @@ pub fn paddles(left: f32, right: f32) {
 
 /// Pointer position normalized to the canvas, pressed state and player slot (0 or 1).
 /// Native slot 0 reports the mouse; use [`crate::Blip::touch`] for game pixels.
+/// In a match, slot 0 is the host's finger and 1 the guest's, as fractions of the game's canvas.
 pub fn touch_fraction(slot: usize) -> Option<(f32, f32, bool)> {
+    if crate::net::active() { return crate::net::touch(slot); }
+    local_touch(slot)
+}
+
+/// This device's pointer in `slot`, as [`touch_fraction`] reads it outside a match.
+pub(crate) fn local_touch(slot: usize) -> Option<(f32, f32, bool)> {
     #[cfg(target_arch = "wasm32")]
     unsafe {
         // 0 = nothing, 1 = hovering, 2 = pressed

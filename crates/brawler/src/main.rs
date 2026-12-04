@@ -140,6 +140,8 @@ async fn main() {
             State::Over | State::Won => last_screen(&mut g, dt),
         }
 
+        blip::net::mix(&[g.state as u8 as f32, g.p[0].x, g.p[0].y, g.p[1].x, g.p[1].y, g.p[0].health as f32,
+            g.p[1].health as f32, g.p[0].rounds as f32, g.p[1].rounds as f32, g.sess.score as f32]);
         // The rules only name the sounds they want; they are played here.
         // (The demo is silent: it runs behind the title music, and behind
         // the kiosk's coin screen, for as long as nobody is playing.)
@@ -223,7 +225,7 @@ fn update_round_intro(g: &mut Game, dt: f32) {
 
 /// The board-breaking bonus stage between fights.
 fn update_bonus_stage(g: &mut Game, dt: f32) {
-    let inp = if blip::bot::active() { bot::fight(g, dt) } else { human_input(g, 0) };
+    let inp = if blip::bot::active() && !blip::net::active() { bot::fight(g, dt) } else { human_input(g, 0) };
     let was_done = g.bonus_done > 0.0;
     match update_bonus(g, dt, inp) {
         // (DRAKE's boards crack as well as smash.)

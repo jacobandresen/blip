@@ -356,6 +356,7 @@ function openActions(slug, from) {
   document.getElementById('action-title').textContent = blipTitleCase(game.name) + ' \u00b7 ' + (blipTwoPlayer(slug) ? '1 or 2 players' : '1 player');
   var icon = from.querySelector('.app-icon').getBoundingClientRect();
   lift.querySelector('img').src = slug + '/icon-192.png?v=30';
+  actionSheet.querySelector('[data-action=together]').hidden = !game.net;
   Object.assign(lift.style, { left: icon.left + 'px', top: icon.top + 'px', width: icon.width + 'px', height: icon.height + 'px' });
   lift.hidden = false;
   showSheet(actionSheet, from);
@@ -379,6 +380,7 @@ actionSheet.addEventListener('click', function (e) {
   else if (action === 'install') launch(slug, from, slug + '/?install');
   else if (action === 'edit') setEditing(true);
   else if (action === 'guide') { leaving = true; location.href = 'guide.html#/t/game-' + slug; }
+  else if (action === 'together') launch(slug, from, slug + '/index.html?jack=1');
 });
 
 var setSound = document.getElementById('set-sound');

@@ -1,4 +1,4 @@
-var CACHE = "blip-v1005";
+var CACHE = "blip-v1014";
 
 // The control deck, from jsDelivr at a pinned tag (github.com/jacobandresen/blip-deck): cached like our own files.
 var DECK = "https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v2.0.0/";
@@ -62,6 +62,7 @@ var ASSETS = [
   "/blip/mrs-saint-delafield.woff2",
   "/blip/game.html",
   "/blip/game.js",
+  "/blip/blip_net.js", "/blip/lobby.html", "/blip/blip_beep.js",
   "/blip/howler.min.js",
   "/blip/mq_js_bundle.js",
   "/blip/howler_audio_plugin.js",

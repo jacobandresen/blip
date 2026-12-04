@@ -17,6 +17,7 @@ wrappers. Do not publish or push unless asked.
 | The control deck (stick, pad, buttons) | `<blip-deck>` from jsDelivr (below), `web/controller.js`, `web/machine-deck.html` |
 | Home Screen and Guide | `web/home.*`, `web/guide.*` |
 | Manual pages | `web/controls.html`, `games.html`, `history.html`, `make.html`, `about.html` (read by both the arcade's manual and the Guide; `data-guide="cabinet"` or `"app"` marks copy for one) |
+| Two devices, one game (#107) | `crates/blip/src/net.rs` (lockstep), `web/blip_beep.js` (the beep), `web/blip_net.js` (pairing, link, lobby), `web/lobby.html` |
 | Tests | `test/*.mjs` (`node:test`), helpers in `test/lib/` |
 | Tools | `tools/*.mjs` |
 
@@ -75,6 +76,8 @@ npm run test:visual              # every game starts and responds (BLIP_VISUAL_G
 npm run test:playthrough         # every bot playthrough (BLIP_PLAYTHROUGH_GAME=serpent for one)
 node tools/fun_report.mjs [game] # fun score per game; CI fails a PR that lowers one (crates/blip/src/bot/FUN.md)
 node tools/bot_bench.mjs <game>  # mean RESULT stats over seeds, to measure a bot change
+npm run test:net                 # two devices paired by beep: the air, microphones, the link, desync (also in test:web)
+node tools/net_replay.mjs [game] # a match recorded and replayed natively plays the same
 ```
 
 Run the narrowest check while working, then the wider ones for shared code. `blip::testing` holds what the Rust tests
@@ -82,6 +85,27 @@ share: `seeded(n)`, taken first by a test that depends on the random numbers (th
 `climbs`, `never_falls` and `never_rises` for difficulty ramps, and `assert_grid` for authored maps. Browser tests are headless and
 muted; native playtests set `BLIP_SILENT=1` and on Linux use `xvfb-run` when there is no display.
 [`test/visual.md`](test/visual.md) explains what the visual check does and does not prove.
+
+## Two devices
+
+A match runs both copies of the game in lockstep: every tick each device sends its keys and finger, and a tick plays
+once both seats' inputs are in (`net::DELAY` ticks after the press). There is no server of any kind: the devices pair by
+sound, the blip-beep (`web/blip_beep.js`: the host beeps its WebRTC offer, the guest beeps its answer), then talk over a
+WebRTC data channel on the local network (host candidates only; no STUN, no TURN). Players see this as "jacking in".
+
+A game offered for two devices (`net: true` in `BLIP_GAMES`) must play the same on both:
+
+- Rules read input only through `blip::input` and `web::touch_fraction`, time only through `delta_time` and
+  `timer`, and randomness only through macroquad's `rand`: the engine fills these from the match. Nothing the page
+  says about this device (`web::controls`, `high_score`, `low_power`) may change the rules; drawing and sound may.
+- Call `blip::net::mix` once a tick from the update with the state that matters (positions, scores, the phase): the
+  devices compare checksums every second and end a match that differs.
+- Host and guest each play on their own keys; `net::seat_keys` maps them to player one's and player two's (the default
+  fits WASD + F/G for one and the arrows + J/K for two).
+
+Check a game with `node tools/net_replay.mjs <game>` (record, replay and a tampered replay must differ) and
+`npm run test:net` (pages paired through a simulated air: noise, lost and crossing beeps, crowds, recordings,
+microphones, leaving, outages, desync).
 
 ## Playtest bots
 

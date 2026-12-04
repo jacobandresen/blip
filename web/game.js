@@ -57,6 +57,8 @@ register_plugin = function (importObject) {
     importObject.env.blip_haptic = function () {
         if (typeof window.blipHaptic === 'function') window.blipHaptic();
     };
+    // A two-device match (blip_net.js); without one the game plays alone.
+    window.BlipNet.plug(importObject.env);
 };
 
 miniquad_add_plugin({ register_plugin: register_plugin });
@@ -180,6 +182,13 @@ function returnToCabinet(event) {
   sign.appendChild(Object.assign(document.createElement('b'), { className: 'machine-marquee-name', textContent: game.name }));
   bar.append(sign);
   document.body.insertBefore(bar, document.body.firstChild);
+  // The way to two devices, where nobody misses it (hidden in a match: blip.css).
+  if (game.net) {
+    var jack = Object.assign(document.createElement('a'), { className: 'jack-tab', href: '?jack=1' });
+    jack.innerHTML = '<b>JACK IN</b> PLAY ON TWO DEVICES';
+    jack.addEventListener('click', function (e) { if (window.BlipNet) { e.preventDefault(); BlipNet.jackIn(game.slug); } });
+    document.body.appendChild(jack);
+  }
   rememberGame(game);
   sign.addEventListener('click', returnToCabinet);
   document.querySelector('.blip-logo').addEventListener('click', returnToCabinet);
@@ -215,7 +224,7 @@ function returnToCabinet(event) {
   });
   window.addEventListener('blur', function () { down = 0; });
   setInterval(function () {
-    if (down > 0) poke();
+    if (down > 0 || (window.blipNetMatch && blipNetMatch.busy())) poke();
     if (!document.documentElement.hasAttribute('data-fullscreen') || document.hidden) return;
     if (Date.now() - last >= IDLE_MS) leaveGame();
   }, 5000);
@@ -345,6 +354,7 @@ document.getElementById('insert-coin-btn').addEventListener('click', function ()
 
 // The wall itself is a coin slot: a click on it is a credit.
 overlay.addEventListener('click', function (e) {
+  if (e.target.closest && e.target.closest('a')) return;   // the way to the lobby is not a coin
   if (e.isTrusted && !returningToCabinet && getCoins() < MAX_COINS) coinIn();
   try { canvas.focus(); } catch (err) {}
 });
@@ -672,7 +682,7 @@ function fillCanvas() {
     w = frame.width - screenInset * 2;
     h = frame.height - screenInset * 2;
   }
-  document.querySelectorAll('.cabinet-glass, #need-coin-overlay, #launch-frame').forEach(function(surface) {
+  document.querySelectorAll('.cabinet-glass, #need-coin-overlay, #net-card, #launch-frame').forEach(function(surface) {
     surface.style.left = gl + 'px'; surface.style.top = screenTop + 'px';
     surface.style.width = w + 'px'; surface.style.height = h + 'px';
   });
@@ -867,7 +877,7 @@ function hideLoader() {
 // keyboard is dead: on a kiosk with no mouse, for good. Hand it back.
 function refocusGame() {
   var a = document.activeElement;
-  if (a === canvas || (a && a.closest && a.closest('input, textarea'))) return;
+  if (a === canvas || (a && a.closest && a.closest('input, textarea, .jack-choice'))) return;
   try { canvas.focus({ preventScroll: true }); } catch (e) {}
 }
 new MutationObserver(refocusGame).observe(document.body, { childList: true });
@@ -946,6 +956,8 @@ var isRally = window.location.pathname.indexOf('/rally/') !== -1;
 // Not the high-score prompt's: its Enter and Escape are for the name field.
 // Fire, Enter and 5 insert a coin at the wall; controls never add credit during play.
 window.addEventListener('keydown', function (e) {
+  // Keys for JACK IN and its choice are for those buttons: no coin, and not the game's.
+  if (e.target && e.target.closest && e.target.closest('.jack-tab, #net-card')) return;
   var wall = overlay.classList.contains('visible');
   var coinKey = e.key === '5' || (wall && (e.key === ' ' || e.key === 'Enter'));
   var muteKey = e.key === 'm' || e.key === 'M';

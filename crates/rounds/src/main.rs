@@ -149,6 +149,8 @@ async fn main() {
                 if g.sess.beats_best() { play_sfx_volume(&sfx.perfect, 1.0); } else { play_sfx_volume(&sfx.game_over, 0.8); }
             }
         }
+        blip::net::mix(&[g.state as u8 as f32, g.bike_x, g.bike_d, g.speed, g.sess.score as f32, g.score2 as f32,
+            g.day as f32, g.sess.lives as f32]);
         for cue in std::mem::take(&mut g.cues) { play(&sfx, cue); }
         match track(&g) { Some(i) => music.play(i), None => music.stop() }
 

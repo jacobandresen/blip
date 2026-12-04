@@ -66,6 +66,7 @@ pub fn play_again(wait: &mut crate::Timer, dt: f32) -> bool {
 /// True every frame the key is held down — good for movement.
 #[inline]
 pub fn key_held(key: KeyCode) -> bool {
+    if crate::net::active() { return crate::net::held(key); }
     is_key_down(key) || crate::bot::held(key)
 }
 
@@ -73,17 +74,20 @@ pub fn key_held(key: KeyCode) -> bool {
 /// up between two frames) is never "held", and would otherwise be lost.
 #[inline]
 pub fn key_active(key: KeyCode) -> bool {
+    if crate::net::active() { return crate::net::held(key) || crate::net::tapped(key); }
     key_held(key) || is_key_pressed(key)
 }
 
 /// True only on the single frame the key first goes down — good for jumping or firing.
 #[inline]
 pub fn key_pressed(key: KeyCode) -> bool {
+    if crate::net::active() { return crate::net::tapped(key); }
     is_key_pressed(key) || crate::bot::pressed(key)
 }
 
 /// True if any key was first pressed this frame — handy for "press any key to continue" screens.
 pub fn any_key_pressed() -> bool {
     use macroquad::input::get_last_key_pressed;
+    if crate::net::active() { return crate::net::any_tapped(); }
     get_last_key_pressed().is_some() || crate::bot::any_pressed()
 }
