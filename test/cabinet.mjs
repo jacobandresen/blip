@@ -423,12 +423,12 @@ test('the machines are silent until the first key, then the nearest is loudest a
   await page.waitForFunction(() => blipArcadeSound.state().running);
   const heard = (await room(page)).machines;
   const by = Object.fromEntries(heard.map((m) => [m.slug, m]));
-  assert.deepEqual(heard.map((m) => m.slug).sort(), ['bouncer', 'defender', 'kubo', 'rally', 'rounds'],
+  assert.deepEqual(heard.map((m) => m.slug).sort(), ['bouncer', 'coast', 'defender', 'kubo', 'rally'],
     'the faced machine and two either side');
   assert.equal(by.rally.level, 1);
   assert.equal(by.rally.pan, 0);
   assert.equal(by.bouncer.level, 0.5);
-  assert.ok(by.bouncer.pan > 0 && by.rounds.pan < 0, 'neighbours on their own sides');
+  assert.ok(by.bouncer.pan > 0 && by.coast.pan < 0, 'neighbours on their own sides');
   assert.ok(by.defender.level < by.bouncer.level);
   await page.keyboard.press('ArrowRight');
   await aisleStill(page);
@@ -504,7 +504,7 @@ test('only the machines near you fetch and play their attract loops', async (t) 
   await page.goto(`${origin}/index.html`);
   await machineReady(page);
   await page.waitForFunction(() => document.querySelectorAll('#game-grid .card[data-loop-ready]').length === 5);
-  assert.deepEqual([...fetched].sort(), ['bouncer', 'defender', 'kubo', 'rally', 'rounds']);
+  assert.deepEqual([...fetched].sort(), ['bouncer', 'coast', 'defender', 'kubo', 'rally']);
   const strip = await page.evaluate(() => {
     const card = document.querySelector('.card[data-machine="rally"]'), img = card.querySelector('.card-loop-strip');
     return { frames: img.naturalHeight / (img.naturalWidth / (480 / 540)), playing: getComputedStyle(card.querySelector('.card-loop-frame')).animationPlayState,
@@ -520,8 +520,8 @@ test('only the machines near you fetch and play their attract loops', async (t) 
   assert.ok(fetched.includes('bubbler'), 'walking on fetches the next one');
   assert.ok(!fetched.includes('raider') && !fetched.includes('serpent'), `and only that: ${fetched}`);
   assert.equal(await page.evaluate(() => document.querySelector('.card[data-machine="adder"]').hasAttribute('data-loop')), false, 'the machine left behind stops');
-  // back along the aisle, past Kubo and Rounds to Warlock, which stands two from Brawler
-  for (let k = 0; k < 4; k++) {
+  // back along the aisle, past Coast, Kubo and Rounds to Warlock, which stands two from Brawler
+  for (let k = 0; k < 5; k++) {
     await page.keyboard.press('ArrowLeft');
     await aisleStill(page);
   }

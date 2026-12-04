@@ -22,6 +22,7 @@ Twelve arcade games in the browser, written in Rust on the small `blip` engine a
 | [Warlock](https://jacobandresen.github.io/blip/warlock/) | A maze shooter in candlelit cellars |
 | [Rounds](https://jacobandresen.github.io/blip/rounds/) | A paper round on a cargo bike, a week of weather |
 | [Kubo](https://jacobandresen.github.io/blip/kubo/) | Hop a staircase of cubes and light every one |
+| [Coast](https://jacobandresen.github.io/blip/coast/) | Race the clock on a summer road trip, left or right at every fork |
 
 **Want to add one?** Suggest a [game tribute](https://github.com/jacobandresen/blip/issues/new?template=game_tribute.md), pick up an [open issue](https://github.com/jacobandresen/blip/issues), or make a game: [CONTRIBUTING.md](CONTRIBUTING.md) shows how, by hand or with a coding agent.
 

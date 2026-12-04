@@ -133,7 +133,7 @@ engine! {
 
     pub use audio::{
         play_alert, play_ambient, play_sfx, play_sfx_volume, play_streak, stop_alert, stop_ambient,
-        BlipSound, Jukebox,
+        BlipSound, Jukebox, LoopVoice,
     };
     pub use color::{
         blend, hsv, shade, BLIP_BLACK, BLIP_BLUE, BLIP_CREAM, BLIP_CYAN, BLIP_DARKGRAY, BLIP_DUSK, BLIP_GOLD, BLIP_GRAY,

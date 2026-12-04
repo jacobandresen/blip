@@ -174,7 +174,14 @@ var BLIP_GAMES = {
                          players: 2,
                          touch: { kind: 'swipe', diagonal: true, hint: 'Swipe to hop &middot; tap to stomp', mouseHint: 'Click and drag to hop &middot; click to stomp' },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'STOMP' }],
-                         keys: TWO_PLAYER_KEYS }
+                         keys: TWO_PLAYER_KEYS },
+  // A coastal road trip in the spirit of OutRun: the stick steers, A is the gas and B the brake (both down brakes).
+  // Automatic gears; the road forks left (gentler) or right (harder) at the end of every stage.
+  coast:              { name: 'COAST', legend: 'STEER · GAS · BRAKE', accent: '40, 180, 150', touchControls: [['STEER',['DRAG']],['GAS',['TOUCH GAS']],['BRAKE',['TOUCH BRAKE']]], controls: [['STEER',['←','→'],['A','D']],['GAS',['SPACE'],['F']],['BRAKE',['Z'],['G']]],
+                         touch: { kind: 'action', hint: 'Drag to steer', actions: ['GAS', 'BRAKE'] },
+                         buttons: [{ key: 'f', code: 'KeyF', label: 'GAS' },
+                                   { key: 'g', code: 'KeyG', label: 'BRAKE' }],
+                         stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } }
 };
 
 // Two can play: a second station, or a key for the second player (Rally's dials share one).

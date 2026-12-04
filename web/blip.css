@@ -684,6 +684,7 @@ body.cabinet-page :is(.ts-tag,.ts-hint) {color:#c2b49c;font-family:'Courier New'
 [data-machine="warlock"] {--machine-trim:#9a46d6;--marquee-ink:#f6ecff}
 [data-machine="rounds"] {--machine-trim:#f07896;--marquee-ink:#fff6e6}
 [data-machine="kubo"] {--machine-trim:#fac43c;--marquee-ink:#fff6dc}
+[data-machine="coast"] {--machine-trim:#28b496;--marquee-ink:#eafff6}
 
 .machine-marquee,#game-grid .card-title.machine-marquee {
   /* !important where the arcade's older card rules force a plain title. */

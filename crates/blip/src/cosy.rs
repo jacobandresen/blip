@@ -30,7 +30,7 @@ fn tri(phase: f32) -> f32 {
 
 /// Instruments for each game's warm synthesized music; Saw and Growl are the action-game leads.
 #[derive(Clone, Copy)]
-pub enum Voice { Lead, Bass, Arp, Bell, Marimba, Glock, Theremin, Glass, Pluck, Saw, Growl, Accordion, Kalimba }
+pub enum Voice { Lead, Bass, Arp, Bell, Marimba, Glock, Theremin, Glass, Pluck, Saw, Growl, Accordion, Kalimba, Keys }
 
 /// A note into `buf` at `start`, held `len` samples.
 pub fn note(buf: &mut [f32], start: usize, len: usize, midi: i32, vol: f32, v: Voice) {
@@ -39,7 +39,7 @@ pub fn note(buf: &mut [f32], start: usize, len: usize, midi: i32, vol: f32, v: V
     let tail = match v {
         Voice::Lead => 0.06, Voice::Bass => 0.03, Voice::Arp => 0.01, Voice::Bell => 0.4,
         Voice::Marimba => 0.25, Voice::Glock => 0.6, Voice::Theremin => 0.12, Voice::Glass => 0.9, Voice::Pluck => 0.02,
-        Voice::Saw => 0.05, Voice::Growl => 0.02, Voice::Accordion => 0.07, Voice::Kalimba => 0.5,
+        Voice::Saw => 0.05, Voice::Growl => 0.02, Voice::Accordion => 0.07, Voice::Kalimba => 0.5, Voice::Keys => 0.3,
     };
     let n = len + (tail * SR) as usize;
     for i in 0..n {
@@ -71,6 +71,11 @@ pub fn note(buf: &mut [f32], start: usize, len: usize, midi: i32, vol: f32, v: V
             Voice::Glass => (t / 0.004).min(1.0) * (-t / 0.55).exp(),
             Voice::Pluck => (t / 0.001).min(1.0) * (-t / 0.09).exp(),
             Voice::Kalimba => (t / 0.0015).min(1.0) * (-t / 0.32).exp(),
+            // an electric piano: a quick strike settling to a held tone, a soft fall after the key lifts
+            Voice::Keys => {
+                let a = (t / 0.002).min(1.0) * (0.35 + 0.65 * (-t / 0.45).exp());
+                if held { a } else { a * (1.0 - (i - len) as f32 / (tail * SR)) }
+            }
             Voice::Saw => {
                 let a = (t / 0.004).min(1.0) * (0.7 + 0.3 * (-t / 0.12).exp());
                 if held { a } else { a * (1.0 - (i - len) as f32 / (tail * SR)) }
@@ -109,6 +114,9 @@ pub fn note(buf: &mut [f32], start: usize, len: usize, midi: i32, vol: f32, v: V
             // a thumb-piano tine: a round sine with a soft octave, and the tine's quick inharmonic ping at 5.4 times
             Voice::Kalimba => (2.0 * PI * ph).sin() * 0.85 + (4.0 * PI * ph).sin() * 0.12 * (-t / 0.12).exp()
                 + (2.0 * PI * ph * 5.4).sin() * 0.3 * (-t / 0.015).exp(),
+            // a sine with a fading second harmonic and the tine's bright bark at seven times the pitch
+            Voice::Keys => (2.0 * PI * ph).sin() * 0.8 + (4.0 * PI * ph).sin() * 0.25 * (-t / 0.25).exp()
+                + (2.0 * PI * ph * 7.0).sin() * 0.16 * (-t / 0.02).exp(),
             // two sawtooths a few cents apart over a square an octave down
             Voice::Saw => saw(ph * 0.997) * 0.4 + saw(ph * 1.003) * 0.4 + pulse(ph * 0.5, 0.5) * 0.2,
             // a sawtooth with a sine under it for weight

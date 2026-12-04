@@ -15,7 +15,7 @@ export const SITE_NAME = 'BLIP Arcade';
 const GENRE = {
   serpent: 'Snake game', bouncer: 'Brick breaker', defender: 'Space shooter', rally: 'Tennis game',
   meteors: 'Space rock shooter', brawler: 'Fighting game', bubbler: 'Bubble platformer', raider: "Shoot 'em up",
-  adder: 'Multiplayer snake arena', warlock: 'Maze shooter', rounds: 'Paper round bike game', kubo: 'Cube-hopping game',
+  adder: 'Multiplayer snake arena', warlock: 'Maze shooter', rounds: 'Paper round bike game', kubo: 'Cube-hopping game', coast: 'Road-trip racing game',
 };
 /** What a search result shows under the title: what you do, what makes it its own, that it is free. About 150
  * characters. Each game is a tribute with its own name, rules and look, never a copy: an original is named only as
@@ -33,6 +33,7 @@ const DESCRIPTION = {
   warlock: 'Warlock, a free maze shooter and a tribute to Wizard of Wor: clear a candlelit tower of monsters, reveal invisible wraiths, alone or with a friend.',
   rounds: 'Rounds, a free paper round game set in Copenhagen and a tribute to Paperboy: ride a cargo bike at dawn and throw papers into letterboxes.',
   kubo: 'Kubo, a free cube-hopping game and a tribute to Q*bert: hop the pyramid, light every cube, dodge dice and shadows, ride springs and balloons.',
+  coast: 'Coast, a free road-trip racing game and a tribute to OutRun: race the clock along a sunny coast in an open-top roadster, left or right at every fork.',
 };
 /** Two-player games played together rather than against each other. */
 const COOP = new Set(['bubbler', 'warlock', 'rounds', 'kubo']);
