@@ -140,14 +140,16 @@ fn move_paddles(g: &mut Game, dt: f32) {
 fn update_title(g: &mut Game) {
     // Spin the P2 dial (or press "2") for a two-player game; spin your own
     // dial (or press Space) for one player against the CPU.
-    if key_pressed(KeyCode::Key2) || p2_dial_spun() || touch_began(g, 1) {
+    let one = p1_dial_spun() || touch_began(g, 0) || btn1_pressed();
+    // Two devices always play each other.
+    if key_pressed(KeyCode::Key2) || p2_dial_spun() || touch_began(g, 1) || (one && blip::net::active()) {
         g.mode = Mode::TwoPlayer;
         web::set_mode(true);
         // Two players, two coins.
         web::spend_coin();
         web::spend_coin();
         g.start_game();
-    } else if p1_dial_spun() || touch_began(g, 0) || btn1_pressed() {
+    } else if one {
         g.mode = Mode::OnePlayer;
         web::set_mode(false);
         web::spend_coin();
@@ -339,6 +341,12 @@ fn conf() -> blip::macroquad::window::Conf {
 async fn main() {
     blip::bot::playthroughs(bot::PLAYTHROUGHS);
     let mut blip = Blip::new(WIN_W, WIN_H);
+    // In a match the guest's bat is the right one: its stick turns the I/K dial, its fire is the "2" key.
+    {
+        use KeyCode::*;
+        blip::net::seat_keys(&[(W, W), (S, S), (Up, W), (Down, S), (Space, Space), (F, Space)],
+                             &[(W, I), (S, K), (Up, I), (Down, K), (Space, Key2), (F, Key2)]);
+    }
     let mut g = Game::new();
 
     let sfx = Beeps::load().await;
@@ -361,6 +369,8 @@ async fn main() {
         }
         g.touch_prev = g.touch;
         g.pressed_prev = g.pressed;
+        blip::net::mix(&[g.lpad_y, g.rpad_y, g.ball_x, g.ball_y, g.ball_vx, g.ball_vy,
+                         g.score_l as f32, g.score_r as f32, g.state as u8 as f32, g.mode as u8 as f32]);
 
         // Feed the two paddle positions to the shell so it can spin the
         // on-screen dials to match — the human paddle(s) and, in 1-player

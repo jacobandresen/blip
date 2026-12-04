@@ -754,6 +754,9 @@ async fn main() {
             g.state_t += dt;
         }
         g.board.tick(dt);
+        let h = &g.p;
+        blip::net::mix(&[g.state as u8 as f32, g.level as f32, h[0].cell.0 as f32, h[0].cell.1 as f32, h[0].t,
+            h[1].cell.0 as f32, h[1].cell.1 as f32, h[1].t, h[0].sess.score as f32, h[1].sess.score as f32, g.enemies.len() as f32]);
         g.fx.update(dt);
         g.shake.tick(dt);
 

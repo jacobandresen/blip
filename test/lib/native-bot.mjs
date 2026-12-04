@@ -38,6 +38,8 @@ export function playBot(game, env, timeoutSecs = 600) {
   const panic = out.split('\n').find((l) => l.includes('panicked'));
   if (panic) return { error: panic.trim() };
   if (run.error) return { error: run.error.message };
+  const desync = out.split('\n').find((l) => l.startsWith('NET '));
+  if (desync) return { error: desync.trim() };
   const line = out.split('\n').find((l) => l.startsWith('RESULT '));
   if (!line) return { error: `no RESULT line (exit ${run.status})` };
   return Object.fromEntries(line.slice(7).split(' ').map((kv) => [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)]));

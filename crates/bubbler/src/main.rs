@@ -799,6 +799,8 @@ async fn main() {
             update_screen(&mut g, dt, inp, p2_start, &sfx, !blip.screenshot_mode || shot_frame > 400);
             update_fx(&mut g, dt);
         }
+        blip::net::mix(&[g.state as u8 as f32, g.round as f32, g.p[0].x, g.p[0].y, g.p[1].x, g.p[1].y,
+            g.p[0].score as f32, g.p[1].score as f32, g.p[0].lives as f32, g.p[1].lives as f32]);
 
         let want_music = matches!(g.state, State::Play | State::Intro | State::Clear | State::Title);
         if want_music {

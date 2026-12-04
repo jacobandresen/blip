@@ -99,7 +99,8 @@ fn steer_person(seat: usize, solo: bool) -> Steer {
         _ => 0.0,
     };
     // By touch, alone the whole strip is player one's; two playing, each has a half of it (game.js).
-    if (seat == 0 || !solo) && web::controls() == web::Controls::Touch {
+    // In a match the fingers come from both devices, whatever each one's own controls are.
+    if (seat == 0 || !solo) && (web::controls() == web::Controls::Touch || blip::net::active()) {
         if let Some((x, _, _)) = web::touch_fraction(seat) {
             turn = if x < 0.45 { -1.0 } else if x > 0.55 { 1.0 } else { 0.0 };
         }
@@ -208,6 +209,10 @@ async fn main() {
             State::Over => update_over(&mut g, dt),
         }
 
+        let s = |i: usize| g.world.snakes.get(i);
+        blip::net::mix(&[g.state as u8 as f32, g.world.round as f32, g.world.snakes.len() as f32,
+            s(0).map_or(0.0, |s| s.head.x), s(0).map_or(0.0, |s| s.head.y), s(1).map_or(0.0, |s| s.head.x),
+            s(1).map_or(0.0, |s| s.head.y), s(0).map_or(0.0, |s| s.score as f32), s(1).map_or(0.0, |s| s.score as f32)]);
         music.play(g.track());
 
         blip.clear(BLIP_BLACK);

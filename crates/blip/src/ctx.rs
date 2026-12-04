@@ -121,7 +121,7 @@ impl Blip {
 
         // Unseeded, every game deals the same food, rocks and drops each time.
         // A bot run draws the same numbers every time, so its result repeats.
-        let seed = crate::bot::seed().unwrap_or((macroquad::miniquad::date::now() * 1000.0) as u64);
+        let seed = crate::net::seed().or_else(crate::bot::seed).unwrap_or((macroquad::miniquad::date::now() * 1000.0) as u64);
         macroquad::rand::srand(seed);
         let mut rng = Rng(0xdead_beef);
         // Stagger initial cooldowns so effects don't all fire at once.
@@ -239,6 +239,13 @@ impl Blip {
     /// shader gives the picture, so a paddle lands under the fingertip.
     pub fn touch(&self, slot: usize) -> Option<macroquad::math::Vec2> {
         let (fx, fy, _) = crate::web::touch_fraction(slot)?;
+        // A match carries fingers already in the game's own fractions.
+        if crate::net::active() { return Some(vec2(fx * self.width as f32, fy * self.height as f32)); }
+        self.to_canvas(fx, fy)
+    }
+
+    /// A point given as fractions of the window, in game pixels.
+    fn to_canvas(&self, fx: f32, fy: f32) -> Option<macroquad::math::Vec2> {
         let (vx, vy, vw, vh) = self.viewport();
         if vw <= 0.0 || vh <= 0.0 { return None; }
         let mut u = vec2((fx * screen_width() - vx) / vw, (fy * screen_height() - vy) / vh);
@@ -259,6 +266,17 @@ impl Blip {
     /// then yield to macroquad and wait for the next frame.
     /// Call this exactly once at the bottom of your game loop.
     pub async fn next_frame(&mut self) {
+        // A match behind the clock (a display slower than 60 Hz) plays its next tick at once and this picture is never
+        // shown; `net::step` caps the debt at three ticks.
+        if crate::net::due() {
+            let touch = self.local_finger();
+            if let crate::net::Step::Played = crate::net::step(0.0, touch) {
+                self.apply_camera();
+                clear_background(macroquad::color::BLACK);
+                self.delta_time = 1.0 / 60.0;
+                return;
+            }
+        }
         // A playtest's hit boxes go on the canvas, under the glass like the game.
         self.apply_camera();
         crate::bot::overlay();
@@ -267,17 +285,7 @@ impl Blip {
             draw_rectangle(0.0, 0.0, self.width as f32, self.height as f32, WHITE);
             gl_use_default_material();
         }
-        // A screen-space camera, not set_default_camera(): that leaves
-        // camera_matrix on the RT projection, which clips blits when the
-        // window is larger than the canvas.
-        {
-            let cam = Camera2D::from_display_rect(
-                Rect::new(0.0, 0.0, screen_width(), screen_height()),
-            );
-            set_camera(&cam);
-        }
-        clear_background(macroquad::color::BLACK);
-        if !crate::bot::unseen() { self.draw_post_process(); }
+        self.show();
 
         // Screenshot capture: save after `screenshot_frame_target` frames (25 by default) and exit.
         #[cfg(not(target_arch = "wasm32"))]
@@ -295,6 +303,7 @@ impl Blip {
         crate::bot::before_present();
 
         next_frame().await;
+        if crate::net::active() { self.lockstep().await; }
 
         // Prepare render target for the next game frame.
         self.apply_camera();
@@ -303,9 +312,46 @@ impl Blip {
         let raw = get_frame_time();
         self.delta_time = if raw > 0.1 { 0.1 } else { raw };
         if let Some(fixed) = crate::bot::after_present() { self.delta_time = fixed; }
+        if crate::net::active() { self.delta_time = 1.0 / 60.0; }
         self.update_fx_level(raw);
         self.update_glitch(self.delta_time);
         self.interlace_field ^= 1;
+    }
+
+    /// The game's canvas on the screen, through the glass.
+    fn show(&mut self) {
+        // A screen-space camera, not set_default_camera(): that leaves
+        // camera_matrix on the RT projection, which clips blits when the
+        // window is larger than the canvas.
+        {
+            let cam = Camera2D::from_display_rect(
+                Rect::new(0.0, 0.0, screen_width(), screen_height()),
+            );
+            set_camera(&cam);
+        }
+        clear_background(macroquad::color::BLACK);
+        if !crate::bot::unseen() { self.draw_post_process(); }
+    }
+
+    /// In a match: the next tick starts once the other device's inputs for it are here; until then the same picture
+    /// stays up.
+    async fn lockstep(&mut self) {
+        loop {
+            let touch = self.local_finger();
+            if let crate::net::Step::Played = crate::net::step(get_frame_time(), touch) { return; }
+            self.show();
+            next_frame().await;
+        }
+    }
+
+    /// This device's finger in slot 0 for a match, as fractions of the game's canvas. A mouse counts only while its
+    /// button is down, so a pointer resting on the picture steers nothing.
+    fn local_finger(&self) -> Option<(f32, f32, bool)> {
+        // A trackpad split for two (Rally's) reads this device's one finger on either half.
+        let (fx, fy, down) = crate::web::local_touch(0).or_else(|| crate::web::local_touch(1))?;
+        if !down && crate::web::controls() != crate::web::Controls::Touch { return None; }
+        let p = self.to_canvas(fx, fy)?;
+        Some((p.x / self.width as f32, p.y / self.height as f32, down))
     }
 
     /// Watch the frame time and drop a level of CRT effects if the device

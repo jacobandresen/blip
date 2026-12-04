@@ -1016,6 +1016,9 @@ async fn main() {
         if was_playing && g.state != State::Play {
             web::haptic();
         }
+        let w = &g.wizards;
+        blip::net::mix(&[g.state as u8 as f32, w[0].tile.c as f32, w[0].tile.r as f32, w[0].lerp, w[1].tile.c as f32,
+            w[1].tile.r as f32, w[1].lerp, g.sess.score as f32, g.enemies.len() as f32, g.lives[0] as f32, g.lives[1] as f32]);
 
         music.play(g.track());
 

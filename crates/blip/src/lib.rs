@@ -125,6 +125,7 @@ engine! {
     pub mod fx;
     pub mod grid;
     pub mod input;
+    pub mod net;
     pub mod pool;
     pub mod session;
     pub mod testing;
