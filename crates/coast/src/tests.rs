@@ -1,0 +1,375 @@
+use super::*;
+use crate::props::Kind;
+
+/// A trip on the road, driving: the clock running, the car at the start line.
+fn trip() -> Game {
+    let mut g = Game::new();
+    g.start_trip(0);
+    g.state = State::Play;
+    g
+}
+
+fn hold(g: &mut Game, c: Controls, secs: f32) {
+    for _ in 0..(secs / STEP).round() as usize { g.car.step(&g.road, c, STEP); }
+}
+
+const GAS: Controls = Controls { steer: 0.0, gas: true, brake: false };
+
+/// The autopilot drives the whole trip, taking the forks in `plan`. Returns the game at the end.
+fn drive_trip(plan: [i8; 4]) -> Game {
+    let mut g = trip();
+    g.plan = Some(plan);
+    for _ in 0..(600.0 / STEP) as usize {
+        let c = bot::autopilot(&g);
+        g.update(Input { ctl: c, ..Input::default() }, STEP);
+        g.cues.clear();
+        if matches!(g.state, State::Results) { break; }
+    }
+    g
+}
+
+#[test]
+fn the_route_graph_is_a_pyramid_of_five_columns() {
+    assert_eq!(STAGES.len(), stage_id(COLUMNS, 0));
+    for id in 0..STAGES.len() {
+        let (c, r) = place(id);
+        assert_eq!(stage_id(c, r), id);
+        assert!(r <= c);
+        match next(id) {
+            Some((l, rr)) => { assert_eq!(place(l), (c + 1, r)); assert_eq!(place(rr), (c + 1, r + 1)); }
+            None => assert_eq!(c, COLUMNS - 1, "only the last column ends the trip"),
+        }
+    }
+    // Every stage is on some route, and there are sixteen routes.
+    let mut seen = vec![false; STAGES.len()];
+    let mut routes = 0;
+    for bits in 0..16u32 {
+        let mut id = 0;
+        seen[0] = true;
+        for k in 0..4 { let (l, r) = next(id).unwrap(); id = if bits >> k & 1 == 0 { l } else { r }; seen[id] = true; }
+        assert!(next(id).is_none());
+        routes += 1;
+    }
+    assert_eq!(routes, 16);
+    assert!(seen.iter().all(|&s| s), "every stage reachable");
+}
+
+#[test]
+fn stages_are_long_enough_and_named_once() {
+    for (k, st) in STAGES.iter().enumerate() {
+        let len: usize = st.sections.iter().map(|s| s.len as usize).sum();
+        assert!((1500..=2300).contains(&len), "{}: {len} segments", st.name);
+        assert!(STAGES.iter().filter(|o| o.name == st.name).count() == 1);
+        assert!(st.name.len() <= 16, "{} fits the fork sign", st.name);
+        if k > 0 { assert!(st.time > 40.0, "{}: a checkpoint adds time", st.name); }
+        // The bends of a stage stay within what a driver can take with the brake.
+        assert!(st.sections.iter().all(|s| s.curve.abs() <= 6.5), "{}", st.name);
+    }
+}
+
+#[test]
+fn the_stick_steers_more_at_speed() {
+    let mut g = trip();
+    g.car.speed = MAX_SPEED * 0.15;
+    let x0 = g.car.x;
+    hold(&mut g, Controls { steer: 1.0, gas: true, brake: false }, 0.3);
+    let slow = g.car.x - x0;
+    let mut g = trip();
+    g.car.speed = MAX_SPEED * 0.9;
+    let x0 = g.car.x;
+    hold(&mut g, Controls { steer: 1.0, gas: true, brake: false }, 0.3);
+    let fast = g.car.x - x0;
+    assert!(slow > 0.0 && fast > slow * 1.5, "slow {slow} fast {fast}");
+}
+
+#[test]
+fn the_brake_wins_over_the_gas() {
+    let mut g = trip();
+    g.car.speed = MAX_SPEED * 0.8;
+    hold(&mut g, Controls { steer: 0.0, gas: true, brake: true }, 0.5);
+    assert!(g.car.pct() < 0.6, "{}", g.car.pct());
+    let mut g = trip();
+    hold(&mut g, GAS, 3.0);
+    assert!(g.car.pct() > 0.5, "the gas pulls from rest: {}", g.car.pct());
+}
+
+/// A road with one long bend of `curve` ahead of the car: the car at the start of LANTERN BAY's sharpest.
+fn at_bend(curve: f32) -> Game {
+    let mut g = trip();
+    let i = g.road.segs.iter().position(|s| (s.curve - curve).abs() < 0.5).expect("a bend");
+    g.car.z = (i as f32 - 40.0) * SEG;
+    g
+}
+
+#[test]
+fn a_bend_pushes_the_car_to_its_outside() {
+    let mut g = at_bend(3.0);
+    g.car.speed = MAX_SPEED;
+    let i = g.road.segs.iter().position(|s| s.curve > 2.5).unwrap();
+    g.car.z = i as f32 * SEG;
+    hold(&mut g, GAS, 0.5);
+    assert!(g.car.x < -0.3, "a right bend pushes left: {}", g.car.x);
+}
+
+#[test]
+fn braking_before_a_tight_bend_leaves_it_faster() {
+    // Into Lantern Bay's first tight bend at top speed: the autopilot brakes first, or keeps the gas down (steering
+    // the same) and runs wide. At the bend's end: when each got there, how fast, and how far out the wide one went.
+    let run = |brake_first: bool| {
+        let mut g = trip();
+        g.road = Road::new(7);
+        let i = g.road.segs.iter().position(|s| s.curve.abs() > 5.8).expect("a tight bend");
+        let end = i + g.road.segs[i..].iter().position(|s| s.curve.abs() < 0.1).unwrap();
+        g.car.z = (i as f32 - 70.0) * SEG;
+        g.car.speed = MAX_SPEED;
+        let (mut t, mut wide) = (0.0, 0.0f32);
+        while g.car.seg() < end {
+            let auto = bot::autopilot(&g);
+            let c = if brake_first { auto } else { Controls { steer: auto.steer, gas: true, brake: false } };
+            g.car.step(&g.road, c, STEP);
+            wide = wide.max(g.car.x.abs());
+            t += STEP;
+        }
+        (t, g.car.pct(), wide)
+    };
+    let (careful, flat_out) = (run(true), run(false));
+    assert!(flat_out.2 > 1.0, "flat out runs wide onto the shoulder: {flat_out:?}");
+    assert!(careful.2 < 0.5, "braking first holds the line: {careful:?}");
+    assert!(careful.1 > flat_out.1 + 0.05, "and leaves faster: {careful:?} vs {flat_out:?}");
+    assert!(careful.0 <= flat_out.0 + 0.05, "no later: {careful:?} vs {flat_out:?}");
+}
+
+#[test]
+fn the_shoulder_slows_the_car_before_anything_stands_in_the_way() {
+    let mut g = trip();
+    g.car.speed = MAX_SPEED;
+    g.car.x = 1.25;
+    hold(&mut g, GAS, 1.5);
+    assert!(g.car.pct() <= SHOULDER_TOP + 0.01, "{}", g.car.pct());
+    for (i, props) in g.road.props.iter().enumerate() {
+        for p in props {
+            let edge = g.road.segs[i].width;
+            if matches!(p.kind, Kind::ChevronL | Kind::ChevronR | Kind::Post) { continue; }
+            assert!(p.x.abs() >= edge + VERGE - 1.0 + 0.3, "{:?} at {} on segment {i}", p.kind, p.x);
+        }
+    }
+}
+
+#[test]
+fn nothing_tall_stands_on_the_inside_of_a_bend() {
+    for (id, st) in STAGES.iter().enumerate() {
+        let road = Road::new(id);
+        for (i, props) in road.props.iter().enumerate() {
+            let c = road.segs[i].curve;
+            for p in props {
+                if c.abs() >= 2.5 && p.x.signum() == c.signum() && p.x.abs() < 4.0 {
+                    assert!(!p.kind.info().tall, "{}: {:?} inside a bend at {i}", st.name, p.kind);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_side_at_the_split_picks_the_next_stage() {
+    for (x, want) in [(-0.6, 1), (0.6, 2)] {
+        let mut g = trip();
+        let split = g.road.split[0].unwrap();
+        g.car.z = (split as f32 - 2.0) * SEG;
+        g.car.x = x;
+        g.car.speed = MAX_SPEED * 0.5;
+        for _ in 0..240 {
+            g.update(Input { ctl: GAS, ..Input::default() }, STEP);
+            if g.cues.contains(&Cue::Fork) { break; }
+        }
+        assert_eq!(g.road.route, vec![0, want]);
+        assert!(g.car.x.abs() < 0.7, "the car is on its branch: {}", g.car.x);
+    }
+}
+
+#[test]
+fn a_checkpoint_adds_the_stage_time_and_its_bonus() {
+    let mut g = trip();
+    let split = g.road.split[0].unwrap();
+    g.car.z = (split as f32 - 2.0) * SEG;
+    g.car.x = -0.5;
+    g.car.speed = MAX_SPEED * 0.6;
+    g.time = 30.0;
+    let score = g.sess.score;
+    for _ in 0..(8.0 / STEP) as usize {
+        let c = bot::autopilot(&g);
+        g.update(Input { ctl: c, ..Input::default() }, STEP);
+        if g.leg == 1 { break; }
+    }
+    assert_eq!(g.leg, 1, "the checkpoint was reached");
+    assert!(g.time > 30.0 + STAGES[1].time - 9.0, "{}", g.time);
+    assert!(g.sess.score >= score + STAGE_BONUS, "{} after {score}", g.sess.score);
+}
+
+#[test]
+fn a_knock_slows_the_car_then_control_returns_with_a_moment_of_protection() {
+    let mut g = trip();
+    g.car.speed = MAX_SPEED;
+    g.car.bump(MAX_SPEED * 0.4, 1.0);
+    assert_eq!(g.car.mode, Mode::Bump);
+    assert!(g.car.pct() <= 0.31);
+    hold(&mut g, GAS, BUMP_SECS + 0.05);
+    assert_eq!(g.car.mode, Mode::Drive);
+    assert!(g.car.safe > 0.0, "protected while it gets going");
+    // A car right on top of it does nothing while protected.
+    g.state = State::Play;
+    g.cars.clear();
+    g.cars.push(Car { z: g.car.z, lane: 1, to: 1, signal: 0.0, shift: 0.0, speed: 0.0, cruise: 0.0, model: Model::Hatch, colour: 0,
+        branch: 0, think: 9.0, passed: false, id: 1 });
+    g.car.x = 0.0;
+    let bumps = g.bumps;
+    g.update(Input { ctl: GAS, ..Input::default() }, STEP * 2.0);
+    assert_eq!(g.bumps, bumps);
+}
+
+#[test]
+fn a_car_signals_before_it_moves_and_never_overlaps_another() {
+    let mut g = trip();
+    g.car.z = 0.0;
+    let mut signalled: std::collections::HashMap<u32, f32> = Default::default();
+    for _ in 0..(40.0 / STEP) as usize {
+        traffic::step(&mut g.cars, &g.road, &g.car, STEP);
+        for c in &g.cars {
+            if c.to != c.lane && c.shift == 0.0 { *signalled.entry(c.id).or_insert(0.0) += STEP; }
+            if c.shift > 0.0 { assert!(signalled.get(&c.id).copied().unwrap_or(0.0) >= SIGNAL_SECS - 0.02, "car {} moved without its signal", c.id); }
+            if c.to == c.lane { signalled.remove(&c.id); }
+        }
+        for (k, a) in g.cars.iter().enumerate() {
+            for b in g.cars.iter().skip(k + 1) {
+                let close = (a.z - b.z).abs() < CAR_LEN && (a.frame_x(&g.road) - b.frame_x(&g.road)).abs() < (a.width() + b.width()) / 2.0;
+                assert!(!close, "cars {} and {} overlap: {a:?} {b:?}", a.id, b.id);
+            }
+        }
+    }
+}
+
+#[test]
+fn every_route_reaches_its_destination_in_time() {
+    let mut left = Vec::new();
+    for bits in 0..16u32 {
+        let plan = [0, 1, 2, 3].map(|k| if bits >> k & 1 == 0 { -1 } else { 1 });
+        let g = drive_trip(plan);
+        assert_eq!(g.road.route.len(), 5, "{plan:?}");
+        assert!(g.time_bonus > 0, "{plan:?} ran out of time at {} ({} left)", g.stage().name, g.time);
+        left.push((g.stage().name, g.time));
+        println!("{plan:?} {:>16} left {:5.1} splits {:?} bumps {} crashes {}", g.stage().name, g.time,
+            g.splits.windows(2).map(|w| (w[1] - w[0]).round()).collect::<Vec<_>>(), g.bumps, g.crashes);
+    }
+    // A clean drive keeps a margin for mistakes, without the clock being idle.
+    for (name, t) in &left { assert!((8.0..=70.0).contains(t), "{name}: {t:.1} s left"); }
+}
+
+/// The bot's time on each stage, averaged over the routes through it: what the checkpoints' times are set from.
+#[test]
+#[ignore]
+fn stage_times() {
+    let mut sum = [0.0f32; 15];
+    let mut n = [0; 15];
+    for bits in 0..16u32 {
+        let plan = [0, 1, 2, 3].map(|k| if bits >> k & 1 == 0 { -1 } else { 1 });
+        let g = drive_trip(plan);
+        let mut t0 = 0.0;
+        for (leg, &t) in g.splits.iter().enumerate() { sum[g.road.route[leg]] += t - t0; n[g.road.route[leg]] += 1; t0 = t; }
+    }
+    for id in 0..15 { println!("{:>16} {:5.1}", STAGES[id].name, sum[id] / n[id].max(1) as f32); }
+}
+
+/// Where the autopilot is knocked, and by what: a car's lane, move and signal, and the road there.
+#[test]
+#[ignore]
+fn bump_report() {
+    for bits in [0b1100u32, 0b0110, 0b1010] {
+        let plan = [0, 1, 2, 3].map(|k| if bits >> k & 1 == 0 { -1 } else { 1 });
+        let mut g = trip();
+        g.plan = Some(plan);
+        let mut last = Vec::new();
+        for _ in 0..(400.0 / STEP) as usize {
+            let before = g.bumps;
+            let c = bot::autopilot(&g);
+            last = g.cars.iter().filter(|o| (o.z - g.car.z).abs() < CAR_LEN * 2.0)
+                .map(|o| (o.id, o.lane, o.to, o.signal, o.shift, o.z - g.car.z, o.frame_x(&g.road), o.speed / MAX_SPEED, o.branch)).collect::<Vec<_>>();
+            let px = g.car.x;
+            g.update(Input { ctl: c, ..Input::default() }, STEP);
+            g.cues.clear();
+            if g.bumps > before {
+                let s = g.road.seg(g.car.seg());
+                println!("{plan:?} seg {} width {:.2} fork {:?} curve {:.1} p.x {px:.2} pct {:.2} steer {:.2} cars {last:.2?}", g.car.seg(), s.width, s.fork, g.road.curve(g.car.seg()), g.car.pct(), c.steer);
+            }
+            if g.state == State::Results { break; }
+        }
+        let _ = last;
+    }
+}
+
+#[test]
+fn the_score_is_distance_stages_and_time_left() {
+    let g = drive_trip([-1, -1, -1, -1]);
+    let distance = (g.metres * POINTS_PER_METRE) as i32;
+    let stages: i32 = (1..5).map(|c| STAGE_BONUS * c).sum();
+    let extra = g.cards * CARD_POINTS;
+    let rest = g.sess.score - distance - stages - g.time_bonus - extra;
+    assert!(rest >= -(distance / 50) && rest <= g.closes * CLOSE_POINTS * CLOSE_MAX + distance / 50, "score {} rest {rest}", g.sess.score);
+    assert_eq!(g.time_bonus, g.time.ceil() as i32 * TIME_BONUS);
+}
+
+#[test]
+fn a_trip_plays_the_same_at_any_frame_rate() {
+    let run = |hz: f32| {
+        let mut g = trip();
+        let mut t = 0.0;
+        while t < 12.0 {
+            // Input that does not depend on when a frame falls: an even pull to one side.
+            let steer = 0.15;
+            g.update(Input { ctl: Controls { steer, gas: true, brake: false }, ..Input::default() }, 1.0 / hz);
+            t += 1.0 / hz;
+        }
+        (g.car.z, g.car.x)
+    };
+    let (a, b, c) = (run(30.0), run(60.0), run(144.0));
+    for (z, x) in [b, c] {
+        assert!((z - a.0).abs() < SEG * 2.0, "{z} vs {}", a.0);
+        assert!((x - a.1).abs() < 0.08, "{x} vs {}", a.1);
+    }
+}
+
+#[test]
+fn every_car_met_was_in_sight_a_second_before() {
+    // Whether a car can be seen: on screen and not behind a nearer crest.
+    fn visible(g: &Game, car: &Car, slices: &[Slice]) -> bool {
+        let Some(k) = slices.iter().position(|s| s.i == car.seg()) else { return false };
+        let pt = slices[k].along(car.z / SEG - car.seg() as f32);
+        let top = pt.y - car.width() * pt.w() * 0.6;
+        let clip = slices[..k].iter().map(|s| s.far.y).fold(SCREEN_H, f32::min);
+        top < clip && pt.at(car.frame_x(&g.road)).abs() < SCREEN_W * 2.0
+    }
+    for plan in [[-1, -1, 1, 1], [1, 1, -1, -1]] {
+        let mut g = trip();
+        g.plan = Some(plan);
+        let mut seen: std::collections::HashMap<u32, f32> = Default::default();
+        let mut slices = Vec::new();
+        let mut t = 0.0;
+        let mut met = 0;
+        while t < 300.0 && g.state == State::Play {
+            g.road.project(&g.cam(), &mut slices);
+            for c in &g.cars {
+                if visible(&g, c, &slices) { seen.entry(c.id).or_insert(t); }
+                // Meeting: the car level with the roadster, in reach across.
+                let dz = c.z - g.car.z;
+                if dz.abs() < CAR_LEN && (c.frame_x(&g.road) - g.car.x).abs() < 0.6 {
+                    met += 1;
+                    let first = seen.get(&c.id).copied().unwrap_or(t);
+                    assert!(t - first >= 1.0 || c.z < g.car.z - 1.0, "car {} met {:.2} s after it came in sight", c.id, t - first);
+                }
+            }
+            let ctl = bot::autopilot(&g);
+            g.update(Input { ctl, ..Input::default() }, STEP);
+            t += STEP;
+        }
+        assert!(met > 0);
+    }
+}

@@ -5,7 +5,7 @@ use std::sync::{Mutex, OnceLock};
 use macroquad::experimental::coroutines::{start_coroutine, Coroutine};
 
 use macroquad::audio::{
-    load_sound_from_bytes, play_sound, play_sound_once, stop_sound, PlaySoundParams, Sound,
+    load_sound_from_bytes, play_sound, play_sound_once, set_sound_volume, stop_sound, PlaySoundParams, Sound,
 };
 
 /// An opaque handle to a decoded sound. Store these at startup; replaying them is free.
@@ -90,6 +90,34 @@ pub fn play_alert(s: &BlipSound) {
 }
 
 pub fn stop_alert() { stop_loop(&CURRENT_ALERT); }
+
+/// One layer of a live mix (an engine, the wind, the sea), any number playing at once beside the music, ambient and
+/// alert loops: `set` it each frame to the loop wanted, named by `key`, and its volume. It starts above silence,
+/// changes the volume in place, swaps when the key changes and stops at silence.
+#[derive(Default)]
+pub struct LoopVoice { on: Option<(usize, Sound)>, volume: f32 }
+
+impl LoopVoice {
+    pub fn set(&mut self, key: usize, s: &BlipSound, volume: f32) {
+        let volume = volume.clamp(0.0, 1.0);
+        if silent() || volume < 0.005 { return self.stop(); }
+        match &self.on {
+            Some((k, cur)) if *k == key => {
+                if (volume - self.volume).abs() > 0.005 { set_sound_volume(cur, volume); self.volume = volume; }
+            }
+            _ => {
+                self.stop();
+                play_sound(s, PlaySoundParams { looped: true, volume });
+                self.on = Some((key, s.clone()));
+                self.volume = volume;
+            }
+        }
+    }
+
+    pub fn stop(&mut self) {
+        if let Some((_, s)) = self.on.take() { stop_sound(&s); }
+    }
+}
 
 enum Track {
     Idle,

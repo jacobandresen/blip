@@ -1,0 +1,615 @@
+//! Drawing COAST: the sky for the time of day, the far scenery sliding with the bends, the road slice by slice from
+//! the horizon in (each slice's ground, road, signs, scenery and cars, so a crest hides what is beyond it), then the
+//! roadster and the HUD.
+
+use crate::levels::{place, Far, Look, COLUMNS, STAGES};
+use crate::props::Kind;
+use crate::*;
+use blip::macroquad::prelude::ImageFormat;
+use blip::macroquad::texture::{Image, Texture2D};
+use blip::{blend, load_png, load_png_smooth, BlipColor, BLIP_INK, BLIP_RED, BLIP_SEA};
+
+pub struct Art {
+    pub car: [Texture2D; 3],
+    pub props: Vec<Texture2D>,
+    pub traffic: [[Texture2D; 4]; 3],
+    /// The traffic's pictures as pixels, for the paint of their sides and roofs.
+    pub traffic_px: Vec<Image>,
+    pub postcard: Texture2D,
+}
+
+impl Art {
+    pub fn load() -> Art {
+        let s = load_png_smooth;
+        let props = Kind::ALL.iter().map(|k| s(match k {
+            Kind::Pine => blip::png!("PINE"), Kind::Birch => blip::png!("BIRCH"), Kind::Palm => blip::png!("PALM"),
+            Kind::Apple => blip::png!("APPLE"), Kind::Bush => blip::png!("BUSH"), Kind::Heather => blip::png!("HEATHER"),
+            Kind::DuneGrass => blip::png!("DUNEGRASS"), Kind::House => blip::png!("HOUSE"), Kind::Cottage => blip::png!("COTTAGE"),
+            Kind::Hut => blip::png!("HUT"), Kind::Lighthouse => blip::png!("LIGHTHOUSE"), Kind::Turbine => blip::png!("TURBINE"),
+            Kind::Rock => blip::png!("ROCK"), Kind::Boulder => blip::png!("BOULDER"), Kind::Umbrella => blip::png!("UMBRELLA"),
+            Kind::Lamp => blip::png!("LAMP"), Kind::ChevronL => blip::png!("CHEVRON_L"), Kind::ChevronR => blip::png!("CHEVRON_R"),
+            Kind::Sheep => blip::png!("SHEEP"), Kind::Boat => blip::png!("BOAT"), Kind::Post => blip::png!("POST"),
+            Kind::Buoy => blip::png!("BUOY"),
+        })).collect();
+        let png = |name: &str| -> &'static [u8] {
+            match name {
+                "HATCH0" => blip::png!("HATCH0"), "HATCH1" => blip::png!("HATCH1"), "HATCH2" => blip::png!("HATCH2"), "HATCH3" => blip::png!("HATCH3"),
+                "VAN0" => blip::png!("VAN0"), "VAN1" => blip::png!("VAN1"), "VAN2" => blip::png!("VAN2"), "VAN3" => blip::png!("VAN3"),
+                "TRUCK0" => blip::png!("TRUCK0"), "TRUCK1" => blip::png!("TRUCK1"), "TRUCK2" => blip::png!("TRUCK2"), _ => blip::png!("TRUCK3"),
+            }
+        };
+        let names = ["HATCH0", "HATCH1", "HATCH2", "HATCH3", "VAN0", "VAN1", "VAN2", "VAN3", "TRUCK0", "TRUCK1", "TRUCK2", "TRUCK3"];
+        let traffic: Vec<Texture2D> = names.iter().map(|n| s(png(n))).collect();
+        let traffic_px = names.iter().map(|n| Image::from_file_with_format(png(n), Some(ImageFormat::Png)).expect("built-in picture")).collect();
+        Art {
+            car: [load_png(blip::png!("CAR_L")), load_png(blip::png!("CAR")), load_png(blip::png!("CAR_R"))],
+            props,
+            traffic: std::array::from_fn(|m| std::array::from_fn(|c| traffic[m * 4 + c].clone())),
+            traffic_px,
+            postcard: s(blip::png!("POSTCARD")),
+        }
+    }
+}
+
+fn rgb(c: [u8; 3]) -> BlipColor { BlipColor::from_rgba(c[0], c[1], c[2], 255) }
+fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> BlipColor { blend(rgb(a), rgb(b), t) }
+
+/// The sky through the day, by the trip's column: morning, noon, noon, afternoon, golden evening. Top, horizon, sun.
+const SKIES: [([u8; 3], [u8; 3], [u8; 3]); COLUMNS] = [
+    ([92, 168, 236], [206, 232, 246], [255, 248, 214]),
+    ([70, 150, 236], [196, 228, 250], [255, 250, 224]),
+    ([84, 156, 230], [214, 234, 244], [255, 246, 210]),
+    ([104, 142, 214], [246, 218, 182], [255, 226, 160]),
+    ([96, 96, 176], [255, 176, 128], [255, 196, 110]),
+];
+const SEA: [[u8; 3]; 2] = [[64, 146, 206], [78, 160, 216]];
+
+/// The time of day at the car: (top, horizon, sun) blended into the stage being driven.
+fn sky(g: &Game) -> (BlipColor, BlipColor, BlipColor) {
+    let i = g.car.seg();
+    let s = g.road.seg(i);
+    let col = |leg: usize| place(g.road.route[leg.min(g.road.route.len() - 1)]).0;
+    let to = SKIES[col(s.leg)];
+    let (from, t) = if s.leg == 0 { (to, 1.0) } else { (SKIES[col(s.leg - 1)], (s.at as f32 / BLEND as f32).min(1.0)) };
+    (mix(from.0, to.0, t), mix(from.1, to.1, t), mix(from.2, to.2, t))
+}
+
+pub fn draw(blip: &Blip, g: &Game, art: &Art) {
+    scene(blip, g, art);
+    match g.state {
+        State::Title => title(blip),
+        State::Radio => radio(blip, g),
+        State::Results => results(blip, g),
+        _ => hud(blip, g),
+    }
+    g.fx.draw(blip);
+}
+
+// ---- the scene ----------------------------------------------------------------------------------------------------
+
+fn scene(blip: &Blip, g: &Game, art: &Art) {
+    let (top, haze, sun) = sky(g);
+    blip.fill_bands(0.0, 0.0, SCREEN_W, HORIZON + 2.0, 24, |t| blend(top, haze, t * t));
+    let col = place(g.road.route[g.leg.min(g.road.route.len() - 1)]).0;
+    // The sun: high and pale in the morning, low and large toward evening.
+    let (sx, sy) = (SCREEN_W * 0.72 - g.sky_x * 0.15, 60.0 + col as f32 * 18.0);
+    let r = 16.0 + col as f32 * 4.0;
+    let sx = sx.rem_euclid(SCREEN_W + 200.0) - 100.0;
+    blip.fill_circle(sx, sy, r * 1.8, BlipColor { a: 0.18, ..sun });
+    blip.fill_circle(sx, sy, r, sun);
+    clouds(blip, g, haze);
+    let (from, to, t) = g.road.look(g.car.seg());
+    far_layer(blip, g, from, to, t, haze);
+    // The ground out to the horizon.
+    let ground = blend(mix(from.grass[0], to.grass[0], t), haze, 0.55);
+    blip.fill_rect(0.0, HORIZON, SCREEN_W, SCREEN_H - HORIZON, ground);
+    let mut slices = Vec::with_capacity(DRAW);
+    g.road.project(&g.cam(), &mut slices);
+    // Far slices are under a pixel tall (past about 35 segments): their ground is drawn as one band from the first of
+    // them, a sixth of the quads, which software rendering needs (9 frames a second headless before).
+    let mut from: Option<Pt> = None;
+    for sl in slices.iter().rev() {
+        let f = from.unwrap_or(sl.far);
+        let ground = if sl.near.y <= f.y { from = None; None }
+            else if sl.near.y - f.y < 1.5 { from = Some(f); None }
+            else { from = None; Some(f) };
+        slice(blip, g, art, sl, ground, haze);
+    }
+    roadster(blip, g, art);
+}
+
+/// Drifting clouds, sliding with the bends.
+fn clouds(blip: &Blip, g: &Game, haze: BlipColor) {
+    let c = blend(BLIP_WHITE, haze, 0.25);
+    for k in 0..5 {
+        let x = (k as f32 * 173.0 - g.sky_x * 0.3 + blip::now() * 3.0).rem_euclid(SCREEN_W + 160.0) - 80.0;
+        let y = 44.0 + (k * 37 % 60) as f32;
+        let w = 40.0 + (k * 29 % 40) as f32;
+        blip.fill_ellipse(x, y, w, 9.0, 0.0, c);
+        blip.fill_ellipse(x + w * 0.3, y - 6.0, w * 0.5, 9.0, 0.0, c);
+    }
+}
+
+/// The far silhouette for a look: a sea horizon with islands, hills, forest, rooftops, cliffs or peaks.
+fn far_layer(blip: &Blip, g: &Game, from: &Look, to: &Look, t: f32, haze: BlipColor) {
+    for (look, alpha) in [(from, 1.0 - t), (to, t)] {
+        if alpha <= 0.01 { continue; }
+        let far = BlipColor { a: alpha, ..blend(rgb(look.far_ink), haze, 0.35) };
+        let near = BlipColor { a: alpha, ..blend(rgb(look.near_ink), haze, 0.15) };
+        let sea = BlipColor { a: alpha, ..blend(rgb(SEA[0]), haze, 0.3) };
+        let shape = |x: f32, seed: u32, scale: f32| blip::math::fbm(x / scale, 0.5, seed, 3);
+        let step = 4.0;
+        let n = (SCREEN_W / step) as usize + 1;
+        if look.far == Far::Sea || look.water != 0 { blip.fill_rect(0.0, HORIZON - 6.0, SCREEN_W, 8.0, sea); }
+        for k in 0..n {
+            let x = k as f32 * step;
+            let wx1 = x + g.sky_x * 0.4;
+            let wx2 = x + g.sky_x * 0.8;
+            let h1 = match look.far {
+                Far::Sea => if shape(wx1, 3, 90.0) > 0.62 { (shape(wx1, 4, 30.0) - 0.3) * 30.0 } else { 0.0 },
+                Far::Hills => 14.0 + shape(wx1, 5, 120.0) * 40.0,
+                // Tree tops: a point every 10 px.
+                Far::Forest => { let p = ((wx1 / 10.0).fract() - 0.5).abs(); 16.0 + shape(wx1, 6, 60.0) * 24.0 + (0.5 - p) * 14.0 }
+                Far::Town => 10.0 + shape(wx1, 7, 140.0) * 16.0 + ((wx1 / 22.0).floor() * 7.3).sin().abs() * 16.0,
+                Far::Cliffs => 20.0 + shape(wx1, 8, 160.0) * 44.0,
+                Far::Peaks => { let p = ((wx1 / 90.0).fract() - 0.5).abs(); 20.0 + (0.5 - p) * 110.0 * shape(wx1, 9, 200.0) }
+            };
+            if h1 > 0.0 { blip.fill_rect(x, HORIZON - h1, step, h1 + 1.0, far); }
+            let h2 = match look.far {
+                Far::Sea => 0.0,
+                Far::Forest => 6.0 + shape(wx2, 10, 40.0) * 16.0,
+                _ => 2.0 + shape(wx2, 11, 80.0) * 14.0,
+            };
+            if h2 > 0.0 { blip.fill_rect(x, HORIZON - h2 + 1.0, step, h2 + 1.0, near); }
+        }
+    }
+}
+
+/// One slice: its ground from `ground` (the far edge of the band it closes; none when it is part of a nearer band or
+/// hidden), then its gates, scenery, postcards and cars.
+fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze: BlipColor) {
+    let (n, f) = (sl.near, ground.unwrap_or(sl.far));
+    let i = sl.i;
+    let fog = ((sl.n as f32 / DRAW as f32).powf(1.6)).min(1.0) * 0.85;
+    let (from, to, t) = g.road.look(i);
+    let alt = (i / 3) % 2;
+    let c = |pick: fn(&Look) -> [[u8; 3]; 2]| blend(mix(pick(from)[alt], pick(to)[alt], t), haze, fog);
+    let (roads, count) = g.road.roads(i);
+    if ground.is_some() {
+        blip.fill_rect(0.0, f.y, SCREEN_W, n.y - f.y, c(|l| l.grass));
+        // Water beyond the verge on its side.
+        let water = if count == 1 { to.water } else { 0 };
+        if water != 0 {
+            let sea = blend(rgb(SEA[(i / 2) % 2]), haze, fog * 0.8);
+            let (cx, w) = (roads[0].0, roads[0].1 + VERGE - 1.0);
+            if water == -1 || water == 2 {
+                blip.fill_quad((0.0, f.y), (f.at(cx - w), f.y), (n.at(cx - w), n.y), (0.0, n.y), sea);
+            }
+            if water == 1 || water == 2 {
+                blip.fill_quad((f.at(cx + w), f.y), (SCREEN_W, f.y), (SCREEN_W, n.y), (n.at(cx + w), n.y), sea);
+            }
+        }
+        for &(cx, w, _) in &roads[..count] {
+            let quad = |a: f32, b: f32, col: BlipColor| blip.fill_quad((n.at(cx + a), n.y), (n.at(cx + b), n.y), (f.at(cx + b), f.y), (f.at(cx + a), f.y), col);
+            let verge = w + VERGE - 1.0;
+            quad(-verge, verge, c(|l| l.verge));
+            quad(-w - (KERB - 1.0), w + (KERB - 1.0), c(|l| l.kerb));
+            quad(-w, w, c(|l| l.road));
+            if alt == 0 {
+                let lane = blend(BLIP_CREAM, haze, fog);
+                let lanes = (w * 3.0).round().max(1.0) as i32;
+                for k in 1..lanes {
+                    let lx = -w + 2.0 * w * k as f32 / lanes as f32;
+                    quad(lx - 0.018, lx + 0.018, lane);
+                }
+            }
+        }
+    }
+    gate(blip, g, sl, fog);
+    fork_sign(blip, g, sl, fog);
+    for (k, p) in g.road.props_at(i).iter().enumerate() { prop(blip, g, art, sl, p, k, fog); }
+    for card in g.road.cards.iter().filter(|c| c.seg == i && !c.taken) {
+        let x = g.road.frame_x(i, 0, card.x);
+        let w = 0.24 * n.w();
+        let h = w * 0.75;
+        let bob = (blip::now() * 4.0 + i as f32).sin() * 0.06 * w;
+        let y = n.y - 420.0 * n.k * 0.85 + bob;
+        blip.draw_shadow(n.at(x), n.y, w * 0.8);
+        blip.draw_texture_tinted(&art.postcard, n.at(x) - w / 2.0, y - h, w, h, BlipColor { a: 1.0 - fog, ..BLIP_WHITE });
+    }
+    for car in g.cars.iter().filter(|c| c.seg() == i) { traffic_car(blip, g, art, sl, car, fog); }
+}
+
+/// The start line, a checkpoint or the goal: an arch over the road.
+fn gate(blip: &Blip, g: &Game, sl: &Slice, fog: f32) {
+    let s = g.road.seg(sl.i);
+    let (label, colour) = match s.gate {
+        Gate::None => return,
+        Gate::Start => ("START", BLIP_RED),
+        Gate::Checkpoint => ("CHECKPOINT", BLIP_SEA),
+        Gate::Goal => ("GOAL", BLIP_GOLD),
+    };
+    let n = sl.near;
+    let (cx, w, _) = g.road.roads(sl.i).0[0];
+    let (l, r) = (n.at(cx - w - 0.15), n.at(cx + w + 0.15));
+    let top = n.y - 1800.0 * n.k * YS / XS;
+    let post = (0.06 * n.w()).max(2.0);
+    let alpha = 1.0 - fog;
+    let ink = BlipColor { a: alpha, ..BLIP_INK };
+    for x in [l, r] { blip.fill_rect(x - post / 2.0 - 1.0, top - 1.0, post + 2.0, n.y - top + 1.0, ink); blip.fill_rect(x - post / 2.0, top, post, n.y - top, BlipColor { a: alpha, ..BLIP_CREAM }); }
+    let bh = (0.3 * n.w()).max(3.0);
+    blip.fill_rect(l - 1.0, top - 1.0, r - l + 2.0, bh + 2.0, ink);
+    blip.fill_rect(l, top, r - l, bh, BlipColor { a: alpha, ..colour });
+    let size = (bh / 9.0).floor().clamp(1.0, 4.0);
+    if bh > 8.0 {
+        let tw = blip::text_width(label, size);
+        blip.draw_text(label, ((l + r) / 2.0 - tw / 2.0).round(), (top + bh / 2.0 - 3.5 * size).round(), size, BlipColor { a: alpha, ..BLIP_WHITE });
+    }
+}
+
+/// The fork's sign in the middle where the roads part: the two stages ahead, left and right.
+fn fork_sign(blip: &Blip, g: &Game, sl: &Slice, fog: f32) {
+    let s = g.road.seg(sl.i);
+    if s.fork != Some(SIGN_AT) { return; }
+    let Some((l, r)) = levels::next(g.road.route[s.leg]) else { return };
+    let side = g.road.taken[s.leg];
+    let a = g.road.apart(SIGN_AT);
+    let mid = if side == 0 { 0.0 } else { -side as f32 * a / 2.0 };
+    let n = sl.near;
+    let w = 1.4 * n.w();
+    let h = w * 0.42;
+    let x = n.at(mid);
+    let y = n.y - 900.0 * n.k * YS / XS;
+    let alpha = 1.0 - fog;
+    let post = (0.05 * n.w()).max(2.0);
+    blip.fill_rect(x - post / 2.0, y, post, n.y - y, BlipColor { a: alpha, ..BLIP_CREAM });
+    blip.fill_rect(x - w / 2.0 - 2.0, y - h - 2.0, w + 4.0, h + 4.0, BlipColor { a: alpha, ..BLIP_INK });
+    blip.fill_rect(x - w / 2.0, y - h, w / 2.0, h, BlipColor { a: alpha, ..rgb([60, 140, 90]) });
+    blip.fill_rect(x, y - h, w / 2.0, h, BlipColor { a: alpha, ..rgb([60, 110, 170]) });
+    let size = (h / 30.0).floor().clamp(1.0, 3.0);
+    if h > 12.0 {
+        let line = |name: &str, cx: f32, arrow: &str| {
+            let words: Vec<&str> = name.split(' ').collect();
+            let rows = words.len() + 1;
+            for (k, word) in std::iter::once(arrow).chain(words.iter().copied()).enumerate() {
+                let tw = blip::text_width(word, size);
+                let ty = y - h / 2.0 - rows as f32 * 4.5 * size + k as f32 * 9.0 * size;
+                blip.draw_text(word, (cx - tw / 2.0).round(), ty.round(), size, BlipColor { a: alpha, ..BLIP_WHITE });
+            }
+        };
+        line(STAGES[l].name, x - w / 4.0, "<<");
+        line(STAGES[r].name, x + w / 4.0, ">>");
+    }
+}
+
+fn prop(blip: &Blip, g: &Game, art: &Art, sl: &Slice, p: &crate::road::Prop, k: usize, fog: f32) {
+    let n = sl.near;
+    let info = p.kind.info();
+    let tex = &art.props[p.kind.index()];
+    let w = info.w * n.w();
+    if w < 0.6 { return; }
+    let h = w * tex.height() / tex.width();
+    let x = n.at(g.road.frame_x(sl.i, 0, p.x));
+    if x + w < -40.0 || x - w > SCREEN_W + 40.0 { return; }
+    let tint = BlipColor { a: 1.0 - fog, ..BLIP_WHITE };
+    let bob = if p.kind == Kind::Boat || p.kind == Kind::Buoy { (blip::now() * 1.6 + sl.i as f32).sin() * h * 0.03 } else { 0.0 };
+    if info.solid && !matches!(p.kind, Kind::Boat | Kind::Buoy) && w > 6.0 { blip.draw_shadow(x, n.y, w * 0.9); }
+    blip.draw_texture_tinted(tex, x - w / 2.0, n.y - h + bob, w, h, tint);
+    if p.kind == Kind::Lighthouse && w > 3.0 {
+        // The lamp turns: a flash every four seconds, from the lantern 26 px down the 150 px picture.
+        let flash = ((blip::now() * std::f32::consts::TAU / 4.0 + sl.i as f32).sin().max(0.0)).powi(6);
+        let ly = n.y - h + h * 26.0 / 150.0;
+        blip.fill_circle(x, ly, w * (0.3 + flash * 0.9), BlipColor { a: (0.15 + flash * 0.5) * (1.0 - fog), ..rgb([255, 236, 160]) });
+    }
+    if p.kind == Kind::Turbine && w > 3.0 {
+        // The blades turn, each turbine at its own phase.
+        let (hx, hy) = (x, n.y - h + h * 16.0 / 190.0);
+        let len = h * 0.36;
+        let a0 = blip::now() * 1.8 + (sl.i * 7 + k) as f32;
+        let col = BlipColor { a: 1.0 - fog, ..rgb([244, 244, 240]) };
+        let thick = (w * 0.12).max(1.0);
+        for b in 0..3 {
+            let a = a0 + b as f32 * std::f32::consts::TAU / 3.0;
+            blip.draw_line_ex(hx, hy, hx + a.cos() * len, hy + a.sin() * len, thick, col);
+        }
+    }
+}
+
+/// A traffic model's body as boxes behind its picture, whose sides and roofs show as it is seen from off-centre and
+/// from above: the back face in picture pixels (x0, y0, x1, y1), the length in car widths, a picture pixel with the
+/// box's paint, and whether its roof shows (a band painted round a box has none).
+struct Box3 { back: [f32; 4], len: f32, paint: (u32, u32), roof: bool }
+
+const fn b3(back: [f32; 4], len: f32, paint: (u32, u32), roof: bool) -> Box3 { Box3 { back, len, paint, roof } }
+
+/// Hatchback: the body and the shorter cabin on it; camper: its coloured lower half and white upper; lorry: the box
+/// and its band. Lengths are kept short of true (2.3 widths for a hatchback) as the sprites are squat beside the
+/// camera's height, and true lengths showed roofs as tall as the cars.
+const BODIES: [&[Box3]; 3] = [
+    &[b3([6.0, 42.0, 130.0, 74.0], 0.6, (10, 60), true), b3([18.0, 10.0, 118.0, 42.0], 0.4, (68, 12), true)],
+    &[b3([6.0, 60.0, 142.0, 108.0], 0.7, (10, 90), false), b3([6.0, 8.0, 142.0, 60.0], 0.7, (10, 40), true)],
+    &[b3([6.0, 6.0, 158.0, 134.0], 1.0, (12, 100), true), b3([6.0, 40.0, 158.0, 70.0], 1.0, (8, 50), false)],
+];
+
+/// Where lines along the road at a slice meet on screen: points along it sit at vp + c * k (k the scale), so two
+/// points fix vp.
+fn vanishing(sl: &Slice) -> Option<(f32, f32)> {
+    let (n, f) = (sl.near, sl.far);
+    let dk = n.k - f.k;
+    if dk.abs() < 1e-9 { return None; }
+    Some((n.x - (n.x - f.x) / dk * n.k, n.y - (n.y - f.y) / dk * n.k))
+}
+
+/// A car of the traffic, its shadow and its indicator blinking on the side it will move to.
+fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32) {
+    let t = car.z / SEG - sl.i as f32;
+    let pt = sl.along(t);
+    let tex = &art.traffic[car.model as usize][car.colour];
+    let w = car.width() * pt.w();
+    if w < 1.0 { return; }
+    let h = w * tex.height() / tex.width();
+    let x = pt.at(car.frame_x(&g.road));
+    let alpha = 1.0 - fog * 0.8;
+    let s = w / tex.width();
+    let (left, top) = (x - w / 2.0, pt.y - h);
+    // The camera's distance to the car's back, from the scale (pt's k is DEPTH * XS / distance).
+    let depth = DEPTH * XS / pt.k;
+    let vp = vanishing(sl);
+    let length = |b: &Box3| depth / (depth + b.len * car.width() * ROAD_W);
+    if let Some(vp) = vp {
+        let r = length(&BODIES[car.model as usize][0]);
+        blip.draw_shadow(vp.0 + (x - vp.0) * r, vp.1 + (pt.y - vp.1) * r, w * r * 1.05);
+    }
+    blip.draw_shadow(x, pt.y, w * 1.05);
+    if let (Some(vp), true) = (vp, w > 6.0) {
+        let px = &art.traffic_px[car.model as usize * 4 + car.colour];
+        let ink = BlipColor { a: alpha, ..BLIP_INK };
+        for b in BODIES[car.model as usize] {
+            let r = length(b);
+            let far = |p: (f32, f32)| (vp.0 + (p.0 - vp.0) * r, vp.1 + (p.1 - vp.1) * r);
+            let [x0, y0, x1, y1] = [left + b.back[0] * s, top + b.back[1] * s, left + b.back[2] * s, top + b.back[3] * s];
+            let paint = px.get_pixel(b.paint.0, b.paint.1);
+            let face = |a: (f32, f32), c: (f32, f32), col: BlipColor| {
+                let (fa, fc) = (far(a), far(c));
+                blip.fill_quad(a, c, fc, fa, BlipColor { a: alpha, ..col });
+                for (p, q) in [(a, fa), (fa, fc), (fc, c)] { blip.draw_line_ex(p.0, p.1, q.0, q.1, s.max(1.0), ink); }
+            };
+            // The sides in shade, the roof in the sun.
+            let side = blend(paint, BLIP_INK, 0.3);
+            if x0 > vp.0 { face((x0, y0), (x0, y1), side); }
+            if x1 < vp.0 { face((x1, y0), (x1, y1), side); }
+            if b.roof && y0 > vp.1 { face((x0, y0), (x1, y0), blend(paint, BLIP_WHITE, 0.15)); }
+        }
+    }
+    blip.draw_texture_tinted(tex, left, top, w, h, BlipColor { a: alpha, ..BLIP_WHITE });
+    if let Some(side) = car.signalling() {
+        if blip::blink_at(car.signal, 3.0) || car.shift > 0.0 && blip::blink(3.0) {
+            let s = (w * 0.12).max(2.0);
+            let lx = x + side as f32 * (w / 2.0 - s * 0.4);
+            let ly = pt.y - h * 0.42;
+            blip.fill_circle(lx, ly, s * 1.6, BlipColor { a: 0.35, ..rgb([255, 190, 60]) });
+            blip.fill_rect(lx - s / 2.0, ly - s / 2.0, s, s, rgb([255, 200, 70]));
+        }
+    }
+}
+
+/// The roadster: leaning with the stick, spinning after a crash, blinking while protected, smoking when it scrubs.
+fn roadster(blip: &Blip, g: &Game, art: &Art) {
+    let c = &g.car;
+    let mut frame = if c.lean < -0.3 { 0 } else if c.lean > 0.3 { 2 } else { 1 };
+    let (w, h) = (160.0, 84.0);
+    let mut x = SCREEN_W / 2.0;
+    let y = HORIZON + YS + 6.0;
+    let mut dy = 0.0;
+    if c.off > 0.0 && c.speed > 100.0 { dy = if blip::blink(14.0) { -1.0 } else { 1.0 }; }
+    else if c.speed > MAX_SPEED * 0.5 && blip::blink(9.0) { dy = -1.0; }
+    match c.mode {
+        Mode::Spin => { frame = ((c.t * 12.0) as usize) % 3; x += (c.t * 30.0).sin() * 10.0; }
+        Mode::Bump => { x += (c.t * 50.0).sin() * 5.0; }
+        Mode::Drive => {}
+    }
+    if c.safe > 0.0 && c.mode == Mode::Drive && blip::blink(10.0) { return; }
+    blip.draw_shadow(x, y - 2.0, w * 1.05);
+    blip.draw_texture(&art.car[frame], (x - w / 2.0).round(), (y - h + dy).round(), w, h);
+    let puff = |px: f32, k: f32| {
+        let t = (blip::now() * 6.0 + k).fract();
+        blip.fill_circle(px + (k - 0.5) * 10.0 * t, y - 8.0 - t * 18.0, 6.0 + t * 12.0, BlipColor { a: 0.5 * (1.0 - t), ..rgb([236, 236, 236]) });
+    };
+    if c.scrub > 0.02 || c.mode == Mode::Spin { for (k, px) in [x - 58.0, x + 58.0].iter().enumerate() { puff(*px, k as f32 * 0.37); puff(*px, 0.5 + k as f32 * 0.37); } }
+    if c.off > 0.0 && c.speed > MAX_SPEED * 0.15 {
+        let (from, to, t) = g.road.look(c.seg());
+        let dust = mix(from.verge[0], to.verge[0], t);
+        for k in 0..3 {
+            let tt = (blip::now() * 5.0 + k as f32 * 0.33).fract();
+            blip.fill_circle(x + (k as f32 - 1.0) * 50.0, y - 6.0 - tt * 14.0, 5.0 + tt * 10.0, BlipColor { a: 0.6 * (1.0 - tt), ..dust });
+        }
+    }
+}
+
+// ---- the HUD -------------------------------------------------------------------------------------------------------
+
+fn hud(blip: &Blip, g: &Game) {
+    let w = SCREEN_W;
+    blip.draw_hud_bar(28.0);
+    blip.draw_coin(8.0, 4.0, 2.0);
+    let score = g.sess.score;
+    blip.draw_number(score, 32.0, 7.0, 2.0, BLIP_CREAM);
+    blip.draw_hud_multiple(score, g.streak.multiple());
+    let stage = format!("STAGE {}/{}", (g.leg + 1).min(COLUMNS), COLUMNS);
+    blip.draw_text(&stage, w - 8.0 - blip::text_width(&stage, 2.0), 7.0, 2.0, BLIP_CREAM);
+    let hi = blip::web::high_score().max(g.sess.score);
+    if hi > 0 {
+        let line = format!("HI {hi}");
+        blip.draw_text(&line, (w / 2.0 - blip::text_width(&line, 2.0) / 2.0).round(), 7.0, 2.0, BLIP_GOLD);
+    }
+    // The clock, big under the bar.
+    let secs = g.time.ceil() as i32;
+    let warn = g.time < WARN_SECS && g.state == State::Play;
+    let col = if warn && blip::blink(4.0) { BLIP_RED } else if warn { BLIP_WHITE } else { BLIP_GOLD };
+    blip.draw_centered_outlined("TIME", w / 2.0, 36.0, 2.0, BLIP_CREAM, BLIP_INK);
+    blip.draw_centered_outlined(&secs.to_string(), w / 2.0, 62.0, 5.0, col, BLIP_INK);
+    // What is next, and how far.
+    let (at, what) = g.target();
+    let km = ((at as f32 * SEG - g.car.z).max(0.0) * METRES / 1000.0 * 10.0).ceil() / 10.0;
+    let line = format!("{what} {km:.1} KM");
+    blip.draw_text_outlined(&line, w - 12.0 - blip::text_width(&line, 2.0), 38.0, 2.0, BLIP_WHITE, BLIP_INK);
+    blip.draw_text_outlined(g.stage().name, 12.0, 38.0, 2.0, BLIP_CREAM, BLIP_INK);
+    // The speed, bottom left.
+    let kmh = g.car.kmh();
+    let num = format!("{kmh}");
+    blip.draw_text_outlined(&num, 16.0, SCREEN_H - 44.0, 4.0, BLIP_WHITE, BLIP_INK);
+    blip.draw_text_outlined("KM/H", 16.0 + blip::text_width("000", 4.0) + 6.0, SCREEN_H - 30.0, 2.0, BLIP_CREAM, BLIP_INK);
+    for k in 0..12 {
+        let on = (k as f32) < g.car.pct() * 12.0;
+        let c = if k >= 9 { BLIP_RED } else if k >= 6 { BLIP_GOLD } else { rgb([110, 220, 140]) };
+        blip.fill_rect(16.0 + k as f32 * 10.0, SCREEN_H - 14.0, 8.0, 6.0, if on { c } else { BlipColor { a: 0.45, ..BLIP_INK } });
+    }
+    overlays(blip, g);
+}
+
+/// The countdown, the stage's name, the fork's choice, the checkpoint, time up and the goal.
+fn overlays(blip: &Blip, g: &Game) {
+    let w = SCREEN_W;
+    match g.state {
+        State::Count => {
+            let lit = (g.state_t.floor() as i32 + 1).min(3);
+            blip.draw_panel(w / 2.0 - 70.0, 170.0, 140.0, 52.0, 1.0);
+            for k in 0..3 {
+                let on = k < lit;
+                blip.fill_circle(w / 2.0 - 40.0 + k as f32 * 40.0, 196.0, 14.0, if on { BLIP_RED } else { rgb([70, 50, 60]) });
+            }
+            blip.draw_message(g.stage().name, w / 2.0, 260.0, 3.0, BLIP_CREAM, 1.0);
+        }
+        State::Play if g.state_t < 1.0 && g.leg == 0 && g.trip_t < 1.0 => {
+            blip.draw_logo("GO!", w / 2.0, 120.0, 8.0, rgb([110, 220, 140]));
+        }
+        State::TimeUp => { blip.draw_logo("TIME UP", w / 2.0, 150.0, 7.0, BLIP_RED); }
+        State::Goal => {
+            blip::draw_fireworks(blip, g.state_t, (0.0, 60.0, w, 200.0), &[BLIP_GOLD, BLIP_RED, BLIP_SEA, BLIP_CREAM]);
+            blip.draw_logo("GOAL!", w / 2.0, 110.0, 8.0, BLIP_GOLD);
+            blip.draw_message(&format!("WELCOME TO {}", g.stage().name), w / 2.0, 200.0, 2.0, BLIP_CREAM, 1.0);
+            if g.time_bonus > 0 { blip.draw_message(&format!("TIME BONUS {}", g.time_bonus), w / 2.0, 240.0, 2.0, BLIP_GOLD, 1.0); }
+        }
+        _ => {}
+    }
+    if g.state != State::Play { return; }
+    // A checkpoint just passed: the stage's name and the time it added.
+    if let Some(&t) = g.splits.last() {
+        let since = g.trip_t - t;
+        if since < 3.0 && g.leg > 0 {
+            blip.draw_logo("CHECKPOINT", w / 2.0, 110.0, 5.0, BLIP_GOLD);
+            blip.draw_message(&format!("{}  +{} SEC", g.stage().name, g.stage().time as i32), w / 2.0, 170.0, 2.0, BLIP_CREAM, 1.0);
+        }
+    }
+    // The fork ahead: its two ways, and the trip's map.
+    let s = g.road.seg(g.car.seg());
+    let near_fork = g.road.split.get(g.leg).copied().flatten().is_some_and(|sp| sp > g.car.seg() && sp - g.car.seg() < WIDEN + 160);
+    if near_fork && g.road.taken[s.leg] == 0 {
+        if let Some((l, r)) = levels::next(g.road.route[g.leg]) {
+            let y = 128.0;
+            blip.draw_panel(20.0, y - 18.0, w - 40.0, 36.0, 0.95);
+            blip.draw_text(&format!("< {}", STAGES[l].name), 34.0, y - 7.0, 2.0, rgb([140, 220, 160]));
+            let right = format!("{} >", STAGES[r].name);
+            blip.draw_text(&right, w - 34.0 - blip::text_width(&right, 2.0), y - 7.0, 2.0, rgb([150, 200, 250]));
+        }
+        route_map(blip, g, w - 150.0, SCREEN_H - 120.0, 26.0);
+    }
+}
+
+/// The trip's map: five columns of stages, the way so far in gold, where the car is blinking and the next two ringed.
+fn route_map(blip: &Blip, g: &Game, x: f32, y: f32, step: f32) {
+    let at = |id: usize| { let (c, r) = place(id); (x + c as f32 * step, y + (r as f32 - c as f32 / 2.0) * step * 0.9) };
+    blip.draw_panel(x - 18.0, y - step * 2.6, step * 4.0 + 36.0, step * 4.6 + 8.0, 0.85);
+    for id in 0..STAGES.len() {
+        if let Some((l, r)) = levels::next(id) {
+            let (a, b, c) = (at(id), at(l), at(r));
+            let dim = BlipColor { a: 0.5, ..BLIP_CREAM };
+            blip.draw_line(a.0, a.1, b.0, b.1, dim);
+            blip.draw_line(a.0, a.1, c.0, c.1, dim);
+        }
+    }
+    for w in g.road.route.windows(2) { let (a, b) = (at(w[0]), at(w[1])); blip.draw_line_ex(a.0, a.1, b.0, b.1, 3.0, BLIP_GOLD); }
+    let here = g.road.route[g.leg.min(g.road.route.len() - 1)];
+    let ahead = levels::next(here).filter(|_| g.road.taken[g.leg.min(g.road.taken.len() - 1)] == 0);
+    for id in 0..STAGES.len() {
+        let (px, py) = at(id);
+        let on_route = g.road.route.contains(&id);
+        let c = if id == here { if blip::blink(3.0) { BLIP_WHITE } else { BLIP_GOLD } } else if on_route { BLIP_GOLD } else { rgb([120, 110, 130]) };
+        blip.fill_circle(px, py, 4.0, BLIP_INK);
+        blip.fill_circle(px, py, 3.0, c);
+        if ahead.is_some_and(|(l, r)| id == l || id == r) { blip.draw_circle(px, py, 7.0, 2.0, BLIP_WHITE); }
+    }
+}
+
+// ---- the menus ----------------------------------------------------------------------------------------------------
+
+fn title(blip: &Blip) {
+    blip.draw_attract_bar();
+    blip.draw_logo("COAST", SCREEN_W / 2.0, 70.0, 9.0, rgb([255, 176, 96]));
+    blip.draw_centered_outlined("A SUMMER ROAD TRIP", SCREEN_W / 2.0, 158.0, 2.0, BLIP_CREAM, BLIP_INK);
+    if blip::blink(1.6) { blip.draw_start_prompt(SCREEN_H - 120.0); }
+}
+
+fn radio(blip: &Blip, g: &Game) {
+    let (w, h) = (SCREEN_W, SCREEN_H);
+    blip.draw_attract_bar();
+    blip.draw_panel(90.0, 80.0, w - 180.0, 240.0, 1.0);
+    blip.draw_logo("RADIO", w / 2.0, 100.0, 5.0, rgb([255, 176, 96]));
+    blip.draw_centered("PICK A STATION", 152.0, 2.0, BLIP_CREAM);
+    // The dial: three stations, the needle on the one picked.
+    let (x0, x1, y) = (130.0, w - 130.0, 210.0);
+    blip.fill_rect(x0, y - 2.0, x1 - x0, 4.0, BLIP_CREAM);
+    for (k, name) in STATIONS.iter().enumerate() {
+        let x = x0 + (x1 - x0) * (k as f32 + 0.5) / 3.0;
+        let on = k == g.radio;
+        blip.fill_rect(x - 1.0, y - 8.0, 2.0, 16.0, BLIP_CREAM);
+        let words: Vec<&str> = name.split(' ').collect();
+        for (r, word) in words.iter().enumerate() {
+            let tw = blip::text_width(word, 2.0);
+            blip.draw_text(word, (x - tw / 2.0).round(), y + 20.0 + r as f32 * 18.0, 2.0, if on { BLIP_GOLD } else { rgb([150, 140, 160]) });
+        }
+        if on {
+            blip.fill_rect(x - 2.0, y - 22.0, 4.0, 30.0, BLIP_RED);
+            for b in 0..5 {
+                let bh = 4.0 + ((blip::now() * 7.0 + b as f32 * 1.3).sin() * 0.5 + 0.5) * 12.0;
+                blip.fill_rect(x - 14.0 + b as f32 * 6.0, y - 30.0 - bh, 4.0, bh, BLIP_GOLD);
+            }
+        }
+    }
+    let how = blip::web::controls().pick("< > TUNE   GAS TO GO", "< > TUNE   GAS TO GO", "SWIPE TO TUNE   GAS TO GO");
+    blip.draw_centered(how, 290.0, 2.0, BLIP_WHITE);
+    let left = (RADIO_SECS - g.state_t).ceil().max(0.0) as i32;
+    blip.draw_centered(&format!("{left}"), h - 120.0, 3.0, BLIP_CREAM);
+}
+
+fn results(blip: &Blip, g: &Game) {
+    let (w, h) = (SCREEN_W, SCREEN_H);
+    blip.draw_attract_bar();
+    blip.draw_panel(40.0, 40.0, w - 80.0, h - 70.0, 1.0);
+    let arrived = g.arrived();
+    let (title, col) = if arrived.is_some() { ("TRIP DONE", BLIP_GOLD) } else { ("TIME UP", BLIP_RED) };
+    blip.draw_logo(title, w / 2.0, 58.0, 5.0, col);
+    let place_line = match arrived { Some(name) => format!("YOU REACHED {name}"), None => format!("YOU STOPPED IN {}", g.stage().name) };
+    blip.draw_centered(&place_line, 110.0, 2.0, BLIP_CREAM);
+    route_map(blip, g, w - 200.0, 220.0, 32.0);
+    let lines = [
+        ("DISTANCE", format!("{:.1} KM", g.metres / 1000.0)),
+        ("STAGES", format!("{}", g.leg + 1)),
+        ("CLOSE PASSES", format!("{}", g.closes)),
+        ("POSTCARDS", format!("{}", g.cards)),
+        ("TIME BONUS", format!("{}", g.time_bonus)),
+    ];
+    for (k, (label, value)) in lines.iter().enumerate() {
+        let y = 150.0 + k as f32 * 24.0;
+        blip.draw_text(label, 70.0, y, 2.0, BLIP_CREAM);
+        blip.draw_text(value, 330.0 - blip::text_width(value, 2.0), y, 2.0, BLIP_WHITE);
+    }
+    blip.draw_centered(&format!("SCORE {}", g.sess.score), 300.0, 3.0, BLIP_WHITE);
+    let hi = blip::web::high_score();
+    if hi > 0 && g.sess.score >= hi { blip.draw_centered("NEW BEST!", 334.0, 2.0, if blip::blink(4.0) { BLIP_GOLD } else { BLIP_WHITE }); }
+    else if hi > 0 { blip.draw_centered(&format!("BEST {hi}"), 334.0, 2.0, blend(BLIP_CREAM, BLIP_INK, 0.35)); }
+    if !g.over_wait.active() {
+        let again = blip::web::controls().pick("PRESS START", "PRESS START", "TAP TO PLAY");
+        blip.draw_centered(again, h - 92.0, 3.0, BLIP_WHITE);
+    }
+}

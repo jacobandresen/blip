@@ -32,6 +32,7 @@ const CROPS = {
   warlock:           { art: 'screenshot.png', cx: 0.50, cy: 0.42, w: 0.86 },
   rounds:            { art: 'screenshot.png', cx: 0.50, cy: 0.60, w: 0.70 },
   kubo:              { art: 'screenshot.png', cx: 0.50, cy: 0.44, w: 0.62 },
+  coast:             { art: 'screenshot.png', cx: 0.50, cy: 0.60, w: 0.90 },
 };
 
 // Full bleed, as a modern home screen expects: the game's picture to the

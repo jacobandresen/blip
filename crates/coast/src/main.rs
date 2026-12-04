@@ -1,0 +1,529 @@
+//! Coast: a summer road trip against the clock in an open-top roadster, through an imaginary coastal region of
+//! harbour towns, dunes, wind farms, cliff roads and islands. Five stages a trip: each ends in a fork, left or right,
+//! and the checkpoint beyond adds time. Traffic keeps to its lanes and signals before it moves; a knock costs speed
+//! and so time, a crash into the scenery a spin. Score is distance, stages, close passes and postcards picked up on
+//! the way, and the time left at the destination. Inspired by a 1986 driving game, its own design (issue #79).
+
+use blip::input::{key_held, key_pressed, BLIP_KEY_A, BLIP_KEY_BUTTON2, BLIP_KEY_D, BLIP_KEY_DOWN, BLIP_KEY_F, BLIP_KEY_G,
+    BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_S, BLIP_KEY_SPACE, BLIP_KEY_UP, BLIP_KEY_W};
+use blip::{play_sfx_volume, sound, web, window_conf, Blip, Fx, Jukebox, Session, Shake, Streak, Timer, BLIP_BLACK,
+    BLIP_CREAM, BLIP_GOLD, BLIP_WHITE, GAME_OVER_MIN_WAIT};
+
+// The effects and music are made by build.rs; the tests check them here.
+#[cfg(test)]
+mod tunes;
+mod bot;
+mod car;
+mod draw;
+mod levels;
+mod mix;
+mod props;
+mod road;
+mod traffic;
+
+pub use car::*;
+pub use levels::*;
+pub use road::*;
+pub use traffic::*;
+
+pub const WIN_W: i32 = 640;
+pub const WIN_H: i32 = 480;
+
+/// The game runs in steps of this many seconds whatever the frame rate, so a trip plays the same at 30 or 144 Hz.
+pub const STEP: f32 = 1.0 / 120.0;
+/// The start lights' count, the radio's wait before it starts on its own, the goal's run-out and time-up's coast.
+pub const COUNT_SECS: f32 = 3.0;
+pub const RADIO_SECS: f32 = 12.0;
+pub const GOAL_SECS: f32 = 5.0;
+pub const TIME_UP_SECS: f32 = 4.0;
+/// Seconds left when the clock starts to tick aloud.
+pub const WARN_SECS: f32 = 10.0;
+
+// ---- scoring (issue #79: distance, stages, time left; close passes and postcards are COAST's own) --------------
+pub const POINTS_PER_METRE: f32 = 10.0;
+/// A checkpoint pays this times the stage's column.
+pub const STAGE_BONUS: i32 = 10_000;
+/// Each second left at the destination.
+pub const TIME_BONUS: i32 = 1_000;
+pub const CARD_POINTS: i32 = 2_000;
+/// Passing a car with less than CLOSE_GAP road half-widths between, above CLOSE_PCT of top speed: CLOSE_POINTS times
+/// the run of close passes without a knock (a multiple every CLOSE_PER, up to CLOSE_MAX). It rewards threading the
+/// traffic, which random driving never does.
+pub const CLOSE_POINTS: i32 = 300;
+pub const CLOSE_GAP: f32 = 0.14;
+pub const CLOSE_PCT: f32 = 0.55;
+pub const CLOSE_PER: i32 = 3;
+pub const CLOSE_MAX: i32 = 5;
+
+/// The radio's stations: what each plays.
+pub const STATIONS: [&str; 3] = ["SEA BREEZE", "SUNNY SIDE", "COAST LINE"];
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum State { Title, Radio, Count, Play, Goal, TimeUp, Results }
+
+/// Something the player hears (main loop) and the bot counts.
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub enum Cue { Beep, Go, Checkpoint, Fork, Bump, Crash, Scrape, Close, Card, Goal, TimeUp, Tick }
+
+/// This frame's controls: the driving ones, and the presses that work the menus.
+#[derive(Copy, Clone, Default, Debug)]
+pub struct Input { pub ctl: Controls, pub left: bool, pub right: bool, pub start: bool }
+
+pub struct Game {
+    pub state: State,
+    pub state_t: f32,
+    pub road: Road,
+    pub car: Player,
+    pub cars: Vec<Car>,
+    pub next_id: u32,
+    pub time: f32,
+    pub sess: Session,
+    pub cues: Vec<Cue>,
+    pub fx: Fx,
+    pub shake: Shake,
+    /// The station picked.
+    pub radio: usize,
+    /// The stage being driven, as an index into the road's route (the checkpoints passed).
+    pub leg: usize,
+    /// Parallax of the far scenery, in pixels, from the bends driven.
+    pub sky_x: f32,
+    pub streak: Streak,
+    /// Time not yet stepped.
+    pub acc: f32,
+    pub metres: f32,
+    pub points: f32,
+    pub cards: i32,
+    pub closes: i32,
+    pub bumps: i32,
+    pub crashes: i32,
+    pub time_bonus: i32,
+    /// The trip's checkpoints: seconds into the trip at each.
+    pub splits: Vec<f32>,
+    pub trip_t: f32,
+    pub over_wait: Timer,
+    /// The title's drive: the car drives itself.
+    pub demo: bool,
+    /// The forks the autopilot takes, when set (tests).
+    pub plan: Option<[i8; 4]>,
+    rumble_t: f32,
+}
+
+impl Default for Game {
+    fn default() -> Self { Self::new() }
+}
+
+impl Game {
+    pub fn new() -> Game {
+        let road = Road::new(0);
+        let mut g = Game { state: State::Title, state_t: 0.0, car: Player::new(DEMO_Z), road, cars: Vec::new(), next_id: 0,
+            time: START_TIME, sess: Session::new(1), cues: Vec::new(), fx: Fx::new(), shake: Shake::new(0.4, 5.0), radio: 0,
+            leg: 0, sky_x: 0.0, streak: Streak::new(CLOSE_PER, CLOSE_MAX), acc: 0.0, metres: 0.0, points: 0.0, cards: 0,
+            closes: 0, bumps: 0, crashes: 0, time_bonus: 0, splits: Vec::new(), trip_t: 0.0, over_wait: Timer::default(),
+            demo: true, plan: None, rumble_t: 0.0 };
+        traffic::spawn(&mut g.cars, &g.road, 0, g.car.z, &mut g.next_id);
+        g
+    }
+
+    /// A fresh trip from the start line, on station `radio`.
+    pub fn start_trip(&mut self, radio: usize) {
+        *self = Game { radio, demo: false, car: Player::new(start_z()), ..Game::new() };
+        self.sess.reset(1);
+        self.state = State::Count;
+        blip::bot::levels(COLUMNS);
+        blip::bot::reached_level(1);
+    }
+
+    fn set(&mut self, s: State) { self.state = s; self.state_t = 0.0; }
+
+    /// The stage now being driven.
+    pub fn stage(&self) -> &'static Stage { self.road.stage(self.leg) }
+
+    /// What the car drives toward next: the segment and what it is.
+    pub fn target(&self) -> (usize, &'static str) {
+        if let Some(Some(split)) = self.road.split.get(self.leg) {
+            if self.road.taken[self.leg] == 0 { return (*split, "FORK"); }
+        }
+        if self.leg + 1 < self.road.route.len() { return (self.road.starts[self.leg + 1] + GATE_AT, "CHECKPOINT"); }
+        (self.road.goal.unwrap_or(0), "GOAL")
+    }
+
+    /// The camera, behind the car and above the road.
+    pub fn cam(&self) -> Cam {
+        let z = self.car.z - PLAYER_Z;
+        Cam { z, x: self.car.x, y: self.road.height(self.car.z) + CAM_H }
+    }
+
+    /// Run the game on by `dt` seconds of `inp`, in fixed steps.
+    pub fn update(&mut self, inp: Input, dt: f32) {
+        self.menus(inp);
+        self.acc += dt.min(0.1);
+        let mut first = true;
+        while self.acc >= STEP {
+            self.acc -= STEP;
+            let mut i = inp;
+            if !first { i.left = false; i.right = false; i.start = false; }
+            first = false;
+            self.step(i, STEP);
+        }
+    }
+
+    /// Presses on the title, the radio and the results.
+    fn menus(&mut self, inp: Input) {
+        match self.state {
+            State::Title if inp.start => {
+                web::spend_coin();
+                self.set(State::Radio);
+            }
+            State::Radio => {
+                if inp.left { self.radio = (self.radio + STATIONS.len() - 1) % STATIONS.len(); self.state_t = 0.0; self.cues.push(Cue::Tick); }
+                if inp.right { self.radio = (self.radio + 1) % STATIONS.len(); self.state_t = 0.0; self.cues.push(Cue::Tick); }
+                if inp.start || self.state_t >= RADIO_SECS { self.start_trip(self.radio); }
+            }
+            State::Results if inp.start && !self.over_wait.active() => {
+                web::spend_coin();
+                self.set(State::Radio);
+            }
+            _ => {}
+        }
+    }
+
+    fn step(&mut self, inp: Input, dt: f32) {
+        self.state_t += dt;
+        self.fx.update(dt);
+        self.shake.tick(dt);
+        match self.state {
+            State::Title => {
+                self.drive(bot::autopilot(self), dt);
+                // The title's drive starts over after two forks.
+                if self.road.route.len() > 2 { *self = Game::new(); }
+            }
+            State::Radio => {}
+            State::Count => {
+                // A beep as each light comes on, then GO.
+                let before = self.state_t - dt;
+                if before <= 0.0 || (before.floor() != self.state_t.floor() && self.state_t < COUNT_SECS) { self.cues.push(Cue::Beep); }
+                if self.state_t >= COUNT_SECS { self.set(State::Play); self.cues.push(Cue::Go); }
+            }
+            State::Play => {
+                self.trip_t += dt;
+                let before = self.time;
+                self.time = (self.time - dt).max(0.0);
+                if self.time < WARN_SECS && before.ceil() != self.time.ceil() && self.time > 0.0 { self.cues.push(Cue::Tick); }
+                self.drive(inp.ctl, dt);
+                if self.time <= 0.0 && self.state == State::Play {
+                    self.set(State::TimeUp);
+                    self.cues.push(Cue::TimeUp);
+                    blip::bot::add("time_up", 1.0);
+                }
+            }
+            State::Goal => {
+                // The car rolls on past the arch and draws up.
+                let ease = Controls { steer: bot::autopilot(self).steer, gas: false, brake: self.car.pct() > 0.25 };
+                self.drive(ease, dt);
+                if self.state_t >= GOAL_SECS { self.finish(); }
+            }
+            State::TimeUp => {
+                let c = Controls { steer: bot::autopilot(self).steer, gas: false, brake: false };
+                self.drive(c, dt);
+                if self.state_t >= TIME_UP_SECS || (self.car.speed < 1.0 && self.state_t > 1.5) { self.finish(); }
+            }
+            State::Results => { self.over_wait.tick(dt); }
+        }
+    }
+
+    /// The car, the traffic and everything they meet, one step on.
+    fn drive(&mut self, c: Controls, dt: f32) {
+        let was_z = self.car.z;
+        match self.car.step(&self.road, c, dt) {
+            Some(Hit::Prop(pct)) => {
+                self.cues.push(Cue::Crash);
+                self.shake.start();
+                self.crashes += 1;
+                self.streak.miss();
+                blip::bot::add("hit_crash", 1.0);
+                if pct > 0.5 { web::haptic(); }
+            }
+            Some(Hit::Rail) => {
+                if self.rumble_t <= 0.0 { self.cues.push(Cue::Scrape); self.rumble_t = 0.3; }
+                blip::bot::add("rail", dt as f64);
+            }
+            None => {}
+        }
+        self.rumble_t -= dt;
+        if self.car.x.abs() > self.road.seg(self.car.seg()).width + 2.6 && self.car.driving() {
+            // Into the thick of the scenery.
+            self.car.crash(&self.road);
+            self.cues.push(Cue::Crash);
+            self.crashes += 1;
+            blip::bot::add("hit_crash", 1.0);
+        }
+        traffic::step(&mut self.cars, &self.road, &self.car, dt);
+        if self.state == State::Play || self.state == State::Title { self.meet_traffic(); }
+        let travelled = (self.car.z - was_z) * METRES;
+        self.metres += travelled;
+        if self.state == State::Play {
+            self.points += travelled * POINTS_PER_METRE;
+            let whole = self.points.floor();
+            if whole >= 1.0 { self.sess.add_score(whole as i32); self.points -= whole; }
+        }
+        self.sky_x += self.road.curve(self.car.seg()) * self.car.pct() * dt * 26.0;
+        self.gates(was_z);
+    }
+
+    /// Knocks and close passes.
+    fn meet_traffic(&mut self) {
+        let p = &self.car;
+        let mut bump = None;
+        for c in self.cars.iter_mut() {
+            let s = self.road.seg(c.seg());
+            if s.fork.is_some_and(|_| self.road.taken[s.leg] != 0 && c.branch != self.road.taken[s.leg]) { continue; }
+            let cx = c.frame_x(&self.road);
+            let dz = c.z - p.z;
+            let reach = (CAR_W + c.width()) / 2.0;
+            if dz.abs() < CAR_LEN * 0.9 && (cx - p.x).abs() < reach && p.safe <= 0.0 && p.driving() {
+                bump = Some((c.speed, (p.x - cx).signum()));
+                c.passed = true;
+                c.speed *= 1.05;
+            }
+            if !c.passed && dz < -CAR_LEN * 0.9 {
+                c.passed = true;
+                let gap = (cx - p.x).abs() - reach;
+                if gap < CLOSE_GAP && p.pct() > CLOSE_PCT && p.driving() && p.safe <= 0.0 && self.state == State::Play {
+                    let times = self.streak.hit();
+                    let pts = CLOSE_POINTS * times;
+                    self.sess.add_score(pts);
+                    self.closes += 1;
+                    self.fx.popup(SCREEN_W / 2.0, 300.0, &format!("CLOSE +{pts}"), BLIP_GOLD);
+                    self.cues.push(Cue::Close);
+                    blip::bot::add("close", 1.0);
+                }
+            }
+        }
+        if let Some((speed, away)) = bump {
+            self.car.bump(speed, away);
+            self.cues.push(Cue::Bump);
+            self.shake.start();
+            self.streak.miss();
+            if self.state == State::Play { self.bumps += 1; blip::bot::add("hit_bump", 1.0); }
+        }
+    }
+
+    /// The start, checkpoints, the fork, postcards and the goal, as the car passes them.
+    fn gates(&mut self, was_z: f32) {
+        let (from, to) = (Road::index(was_z), self.car.seg());
+        for i in from + 1..=to {
+            let s = self.road.seg(i);
+            if s.gate == Gate::Checkpoint && s.leg == self.leg + 1 && self.state == State::Play { self.checkpoint(); }
+            if s.gate == Gate::Goal && self.state == State::Play { self.goal(); }
+        }
+        let s = self.road.seg(to);
+        if s.fork.is_some() && self.road.taken[s.leg] == 0 {
+            let side = if self.car.x < 0.0 { -1 } else { 1 };
+            let split = self.road.split[s.leg].unwrap_or(to);
+            if self.road.take(s.leg, side).is_some() {
+                self.car.rebase(side);
+                // Cars already past the fork on the other branch went that way.
+                let zone_end = (split + FORK) as f32 * SEG;
+                let road = &self.road;
+                self.cars.retain(|c| !(c.z >= zone_end && c.branch != side));
+                traffic::spawn(&mut self.cars, road, road.route.len() - 1, self.car.z, &mut self.next_id);
+                self.cues.push(Cue::Fork);
+                blip::bot::add(if side < 0 { "went_left" } else { "went_right" }, 1.0);
+            }
+        }
+        // The fork's sign stands in the middle where the roads part.
+        if let Some(k) = s.fork {
+            let side = self.road.taken[s.leg];
+            if k == SIGN_AT && side != 0 && self.car.driving() {
+                let mid = -side as f32 * self.road.apart(k) / 2.0;
+                if (self.car.x - mid).abs() < 0.45 {
+                    self.car.crash(&self.road);
+                    self.cues.push(Cue::Crash);
+                    self.crashes += 1;
+                    blip::bot::add("hit_crash", 1.0);
+                }
+            }
+        }
+        if self.state != State::Play { return; }
+        for k in 0..self.road.cards.len() {
+            let card = self.road.cards[k];
+            if card.taken || card.seg < from || card.seg > to { continue; }
+            let x = self.road.frame_x(card.seg, 0, card.x);
+            if (self.car.x - x).abs() < 0.3 {
+                self.road.cards[k].taken = true;
+                self.cards += 1;
+                self.sess.add_score(CARD_POINTS);
+                self.fx.popup(SCREEN_W / 2.0, 280.0, &format!("POSTCARD +{CARD_POINTS}"), BLIP_CREAM);
+                self.cues.push(Cue::Card);
+                blip::bot::add("cards", 1.0);
+            }
+        }
+    }
+
+    fn checkpoint(&mut self) {
+        self.leg += 1;
+        let st = self.stage();
+        self.time += st.time;
+        let (col, _) = place(self.road.route[self.leg]);
+        self.sess.add_score(STAGE_BONUS * col as i32);
+        self.splits.push(self.trip_t);
+        self.cues.push(Cue::Checkpoint);
+        blip::bot::reached_level(self.leg as i32 + 1);
+        blip::bot::set(&format!("t_cp{}", self.leg), self.trip_t as f64);
+    }
+
+    fn goal(&mut self) {
+        self.splits.push(self.trip_t);
+        self.time_bonus = self.time.ceil() as i32 * TIME_BONUS;
+        self.sess.add_score(self.time_bonus);
+        self.set(State::Goal);
+        self.cues.push(Cue::Goal);
+        blip::bot::add("goal", 1.0);
+        blip::bot::set("time_left", self.time as f64);
+    }
+
+    /// The trip is over: the results, and the score kept if it is a best.
+    fn finish(&mut self) {
+        self.set(State::Results);
+        self.over_wait.start(GAME_OVER_MIN_WAIT);
+        if self.demo { return; }
+        blip::bot::set("route", self.road.route.iter().fold(0.0, |a, &id| a * 16.0 + id as f64));
+        blip::bot::set("bumps", self.bumps as f64);
+        blip::bot::set("crashes", self.crashes as f64);
+        if self.time_bonus > 0 { blip::bot::finish("won"); }
+        self.sess.report();
+    }
+
+    /// The destination reached, if the trip got there.
+    pub fn arrived(&self) -> Option<&'static str> { (self.time_bonus > 0 || self.state == State::Goal).then(|| self.stage().name) }
+}
+
+/// Where the car stands at the start: just behind the line.
+/// The title's drive starts past the start line, so its arch does not stand behind the logo.
+const DEMO_Z: f32 = (GATE_AT + 14) as f32 * SEG;
+pub fn start_z() -> f32 { (GATE_AT - 6) as f32 * SEG }
+
+// ---- the keys -------------------------------------------------------------------------------------------------
+
+const GAS: [blip::macroquad::input::KeyCode; 4] = [BLIP_KEY_SPACE, BLIP_KEY_F, BLIP_KEY_UP, BLIP_KEY_W];
+const BRAKE: [blip::macroquad::input::KeyCode; 4] = [BLIP_KEY_BUTTON2, BLIP_KEY_G, BLIP_KEY_DOWN, BLIP_KEY_S];
+
+fn read() -> Input {
+    let held = |keys: &[blip::macroquad::input::KeyCode]| keys.iter().any(|&k| key_held(k));
+    let pressed = |keys: &[blip::macroquad::input::KeyCode]| keys.iter().any(|&k| key_pressed(k));
+    let (l, r) = (held(&[BLIP_KEY_LEFT, BLIP_KEY_A]), held(&[BLIP_KEY_RIGHT, BLIP_KEY_D]));
+    Input {
+        ctl: Controls { steer: r as i32 as f32 - l as i32 as f32, gas: held(&GAS), brake: held(&BRAKE) },
+        left: pressed(&[BLIP_KEY_LEFT, BLIP_KEY_A]),
+        right: pressed(&[BLIP_KEY_RIGHT, BLIP_KEY_D]),
+        start: pressed(&[BLIP_KEY_SPACE, BLIP_KEY_F]),
+    }
+}
+
+blip::sounds!(pub Sounds {
+    beep, go, checkpoint, fork, bump, crash, scrape, close, card, goal, time_up, tick, gull, radio_static = "static",
+    squeal, brake, squeak, gravel, wind_low, wind_high, surf, traffic_near, traffic_far,
+    engine: [blip::BlipSound; mix::ENGINE_BANDS] = [sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"),
+        sound!("engine4"), sound!("engine5"), sound!("engine6"), sound!("engine7"), sound!("engine8"), sound!("engine9"),
+        sound!("engine10"), sound!("engine11"), sound!("engine12"), sound!("engine13"), sound!("engine14"), sound!("engine15")],
+});
+
+fn play_cues(g: &mut Game, sfx: &Sounds) {
+    for c in g.cues.drain(..) {
+        let (s, v) = match c {
+            Cue::Beep => (&sfx.beep, 0.7), Cue::Go => (&sfx.go, 0.8), Cue::Checkpoint => (&sfx.checkpoint, 0.8),
+            Cue::Fork => (&sfx.fork, 0.6), Cue::Bump => (&sfx.bump, 0.8), Cue::Crash => (&sfx.crash, 0.9),
+            Cue::Scrape => (&sfx.scrape, 0.5), Cue::Close => (&sfx.close, 0.6), Cue::Card => (&sfx.card, 0.7),
+            Cue::Goal => (&sfx.goal, 0.9), Cue::TimeUp => (&sfx.time_up, 0.9), Cue::Tick => (&sfx.tick, 0.6),
+        };
+        play_sfx_volume(s, v);
+    }
+}
+
+fn conf() -> blip::macroquad::window::Conf {
+    window_conf("COAST", WIN_W, WIN_H)
+}
+
+/// A screen to look at with BLIP_SCREENSHOT_OUT: COAST_SCENE=title, radio or results (a whole trip driven first),
+/// stage (COAST_STAGE's road, driven COAST_SECS seconds by the autopilot); otherwise the arcade's card.
+fn scene(g: &mut Game) {
+    match std::env::var("COAST_SCENE").as_deref() {
+        Ok("title") => {}
+        Ok("radio") => { g.set(State::Radio); g.radio = 1; }
+        Ok("results") => {
+            g.start_trip(0);
+            g.set(State::Play);
+            while g.state != State::Results {
+                let ctl = bot::autopilot(g);
+                g.update(Input { ctl, ..Input::default() }, STEP);
+                g.cues.clear();
+            }
+            g.state_t = 3.0;
+        }
+        Ok("stage") => {
+            let num = |k: &str, d: f32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+            g.start_trip(0);
+            g.road = Road::new(num("COAST_STAGE", 0.0) as usize);
+            g.set(State::Play);
+            for _ in 0..(num("COAST_SECS", 10.0) / STEP) as usize { let c = bot::autopilot(g); g.drive(c, STEP); }
+            g.fx = Fx::new();
+            g.state_t = 9.0;
+        }
+        _ => card_scene(g),
+    }
+}
+
+/// The arcade's card: along the harbour out of Salthaven at speed, the sea beside, a car ahead in the bend.
+fn card_scene(g: &mut Game) {
+    g.start_trip(0);
+    g.set(State::Play);
+    for _ in 0..(CARD_SECS / STEP) as usize { let c = bot::autopilot(g); g.drive(c, STEP); }
+    g.state_t = CARD_SECS;
+    g.trip_t = CARD_SECS;
+    g.time -= CARD_SECS;
+    g.fx = Fx::new();
+    let z = g.car.z + SEG * 22.0;
+    g.cars.retain(|c| c.z > g.car.z + SEG * 60.0);
+    g.cars.push(Car { z, lane: 2, to: 2, signal: 0.0, shift: 0.0, speed: 0.0, cruise: 0.0, model: Model::Van, colour: 1, branch: 0,
+        think: 9.0, passed: false, id: 999 });
+}
+const CARD_SECS: f32 = 17.5;
+
+#[blip::macroquad::main(conf)]
+async fn main() {
+    blip::bot::playthroughs(bot::PLAYTHROUGHS);
+    let mut blip = Blip::new(WIN_W, WIN_H);
+    // A bright, filled picture: the interlace and bloom turned down as in the other painted games.
+    blip.set_interlace(0.6);
+    blip.set_bloom(0.3);
+    let art = draw::Art::load();
+    let mut g = Game::new();
+    web::set_players(0);
+    let sfx = Sounds::load().await;
+    let mut music = Jukebox::new("coast", &["SEA_BREEZE", "SUNNY_SIDE", "COAST_LINE", "POSTCARD"]);
+    let mut mix = mix::Mix::default();
+    if blip.screenshot_mode { scene(&mut g); }
+
+    loop {
+        let dt = blip.delta_time;
+        if blip::bot::active() { bot::drive(&g); }
+        let inp = read();
+        if !blip.screenshot_mode {
+            g.update(inp, dt);
+        }
+        play_cues(&mut g, &sfx);
+        mix.update(&g, &sfx, inp.ctl.brake, inp.ctl.gas, dt);
+        match g.state {
+            State::Title => music.play(3),
+            State::Results => music.stop(),
+            _ => music.play(g.radio),
+        }
+
+        blip.clear(BLIP_BLACK);
+        blip.shaken(&g.shake, || draw::draw(&blip, &g, &art));
+        blip.next_frame().await;
+    }
+}
+
+#[cfg(test)]
+mod tests;
