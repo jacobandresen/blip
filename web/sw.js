@@ -1,4 +1,4 @@
-var CACHE = "blip-v1024";
+var CACHE = "blip-v1025";
 
 // The control deck, from jsDelivr at a pinned tag (github.com/jacobandresen/blip-deck): cached like our own files.
 var DECK = "https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.0.0/";

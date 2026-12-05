@@ -415,7 +415,8 @@ var cardApi = (function () {
   function cardLegend(noExit) {
     var touch = !noTouch && blipControls() === 'touch';
     var list = (noTouch ? GAME.controls : GAME.touchControls).slice();
-    if (!noTouch && !touch) {
+    // Rally's dial is its own control: nothing to name after a stick or a pad.
+    if (!noTouch && !touch && GAME.slug !== 'rally') {
       var drive = blipControls() === 'stick' ? 'JOYSTICK' : 'D-PAD';
       var button = { TAP: 'RED BUTTON', HOLD: 'RED BUTTON', 'FLICK UP': 'BLUE BUTTON',
         'TOUCH FIRE': 'RED BUTTON', 'TOUCH PUNCH': 'RED BUTTON',
@@ -1089,7 +1090,7 @@ window.addEventListener('keydown', function (e) {
   window.blipReleaseTouch = touchPlay.release;
 
 
-  // Touch drag/paddles send positions; swipe sends keys. Serpent accepts picture swipes in every mode.
+  // Touch drag sends positions; swipe sends keys. Serpent accepts picture swipes in every mode.
   // Touch screens only; a touchscreen laptop's mouse may hover-play the trackpad.
   function bindTouchPlay() {
     var none = { release: function () {}, resync: function () {} };
@@ -1457,7 +1458,7 @@ window.addEventListener('keydown', function (e) {
         flashArrow(dir);
         return;
       }
-      if (e.pointerType === 'mouse' && (kind === 'drag' || kind === 'paddles')) {
+      if (e.pointerType === 'mouse' && kind === 'drag') {
         var m = mouseSlot();
         var held = m !== -1 && slots[m].pressed;
         if (blipControls() !== 'touch' || coinGated() || (!held && !onSurface(e))) { dropMouse(); return; }
