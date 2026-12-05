@@ -67,7 +67,7 @@ test('every Wi-Fi trouble offers the Share Wi-Fi screen, and two networks are to
   const page = readFileSync(new URL('../web/wifi.html', import.meta.url), 'utf8');
   assert.match(page, /Personal Hotspot/);
   assert.match(page, /Wi-Fi hotspot/);
-  assert.doesNotMatch(page, /adult|grown|parent|teacher/i);
+  assert.doesNotMatch(page, /adult|grown|parent|teacher|server|code|table|jack/i);
   assert.match(readFileSync(new URL('../web/sw.js', import.meta.url), 'utf8'), /"\/blip\/wifi\.html"/, 'works offline');
 });
 
