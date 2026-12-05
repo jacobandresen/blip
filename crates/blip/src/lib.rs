@@ -12,6 +12,7 @@ pub mod wav;
 
 pub use glyphs::text_width;
 
+
 /// A picture its build script made (see `build_assets`), built into the game.
 #[macro_export]
 macro_rules! png {
@@ -113,6 +114,12 @@ macro_rules! engine {
 pub mod math;
 
 engine! {
+    /// May a second player join on this device? Only as the other half of a match (Play with a friend, or its record
+    /// and replay) and in a bot run; two players at one screen are gone.
+    pub fn two_players_allowed() -> bool {
+        net::active() || bot::active()
+    }
+
     pub mod audio;
     pub mod bot;
     pub mod color;

@@ -515,13 +515,7 @@ pub(super) fn draw_scores(blip: &Blip, g: &Game) {
     let y = (HUD - 7.0 * sz) / 2.0 - 1.0;
     for (i, colr) in [(0usize, MINT), (1, SKY)] {
         let p = &g.p[i];
-        if !p.joined {
-            // player two's seat, waiting: a gentle pulse, not a blink
-            let a = 0.55 + 0.45 * (now() * 3.0).sin().abs();
-            let t = "2P JOIN";
-            soft(blip, t, WIN_W as f32 - 10.0 - text_w(t, sz), y, sz, SKY, a);
-            continue;
-        }
+        if !p.joined { continue; }
         let score = format!("{}", p.score);
         let (sw, lives) = (text_w(&score, sz), p.lives.max(0));
         let lw = lives as f32 * 12.0;

@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { chromiumBinary } from './chromium-binary.mjs';
+import { blipNetSource } from './blip-net.mjs';
 
 const ENGINES = { chromium };
 
@@ -28,6 +29,13 @@ async function launchBrowser(engine, headless, args) {
   // BLIP_DECK names a local build of blip-deck (its dist/blip-deck.js): every context the tests open uses it in place
   // of the tagged one from jsDelivr, to try a new deck before it is released. No service worker, which would fetch
   // the deck itself, past the route.
+  // blip-net: the tagged file from the test cache, or BLIP_NET's local build (test/lib/blip-net.mjs).
+  const net = await blipNetSource(), newContextNet = browser.newContext.bind(browser);
+  browser.newContext = async (options) => {
+    const context = await newContextNet(options);
+    await context.route(/\/blip-net@[^/]+\/dist\/blip-net\.js$/, (route) => route.fulfill({ contentType: 'text/javascript', body: net }));
+    return context;
+  };
   if (process.env.BLIP_DECK) {
     const deck = readFileSync(process.env.BLIP_DECK, 'utf8'), newContext = browser.newContext.bind(browser);
     browser.newContext = async (options) => {

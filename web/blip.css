@@ -13,7 +13,7 @@
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-#topbar > blip-deck { padding-bottom: env(safe-area-inset-bottom, 0px); }
+#topbar > blip-deck { padding-bottom: env(safe-area-inset-bottom, 0px); --blip-deck-accent: rgb(var(--cab, 120, 120, 120)); }
 :root[data-layout="landscape"] .kiosk-bar { top: 0; pointer-events: none; }
 :root[data-layout="landscape"] #topbar > blip-deck { position: absolute; inset: 0; padding: 0; }
 /* The cabinet's panel finish on the deck: its charcoal shell, a lit top edge and a moulded sheen. */
@@ -31,22 +31,16 @@
 :root:is([data-dials], [data-touch]) #topbar > blip-deck::part(station) { visibility: hidden; }
 
 /* Rally's spinners sideways: thumb-sized, in the bottom corners. */
-:root[data-layout="landscape"] #paddle-dial,
-:root[data-layout="landscape"] #paddle-dial-p2 {
+:root[data-layout="landscape"] #paddle-dial {
   width: 96px;
   height: 96px;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
 }
 :root[data-layout="landscape"] #paddle-dial { left: max(8px, env(safe-area-inset-left, 0px)); }
-:root[data-layout="landscape"] #paddle-dial-p2 { right: max(8px, env(safe-area-inset-right, 0px)); }
-:root[data-layout="landscape"] #paddle-dial::before,
-:root[data-layout="landscape"] #paddle-dial-p2::before { width: 88px; height: 18px; }
-:root[data-layout="landscape"] #dial-label,
-:root[data-layout="landscape"] #dial-label-p2 { top: -14px; font-size: 8px; }
-:root[data-layout="landscape"] #paddle-dial,
-:root[data-layout="landscape"] #paddle-dial-p2 { pointer-events: auto; }
-.deck-credit-lamp,
-.deck-second-lamp {
+:root[data-layout="landscape"] #paddle-dial::before { width: 88px; height: 18px; }
+:root[data-layout="landscape"] #dial-label { top: -14px; font-size: 8px; }
+:root[data-layout="landscape"] #paddle-dial { pointer-events: auto; }
+.deck-credit-lamp {
   --lamp:74,222,128;
   --on:0;
   position: absolute;
@@ -80,8 +74,7 @@
 }
 :root[data-credit] .deck-credit-lamp,
 :root[data-pad="active"] .deck-credit-lamp {--on:1;border-color:#a7b7a2;color:#f1f5df}
-.deck-credit-lamp::before,
-.deck-second-lamp::before {
+.deck-credit-lamp::before {
   content:'';position:absolute;box-sizing:border-box;left:2px;top:1px;width:10px;height:10px;
   border:1px solid #553329;border-radius:50%;
   background:radial-gradient(circle at 34% 28%,#57372e,#241612 62%,#100d0b);
@@ -92,16 +85,10 @@
   background:radial-gradient(circle at 34% 28%,#f3ffe0 0 18%,#b6f285 42%,#55a84d 75%);
   box-shadow:0 0 5px 2px #8dd76c99,0 0 13px #8dd76c66,inset 0 0 2px #fff;
 }
-.deck-second-lamp {--lamp:56,189,248}
-:root[data-players="2"] .deck-second-lamp {--on:1;border-color:#a7b7a2;color:#f1f5df}
-:root[data-players="2"] .deck-second-lamp::before {
-  background:radial-gradient(circle at 34% 28%,#e4f8ff 0 18%,#79cefa 42%,#347fae 75%);
-  box-shadow:0 0 5px 2px #56bdf899,0 0 13px #56bdf866,inset 0 0 2px #fff;
-}
 /* Upright, each station's lamp has a strip of its own under the controls. */
 :root[data-layout="upright"] #topbar > blip-deck::part(station) {padding-bottom:22px}
-:root[data-layout="upright"] :is(.deck-credit-lamp, .deck-second-lamp) {top:auto;bottom:4px;transform:translateX(-50%)}
-:root[data-layout="landscape"] :is(.deck-credit-lamp, .deck-second-lamp) {
+:root[data-layout="upright"] .deck-credit-lamp {top:auto;bottom:4px;transform:translateX(-50%)}
+:root[data-layout="landscape"] .deck-credit-lamp {
   /* sideways each lamp stands over its gutter's controls (stick, buttons and legends: some 220px) */
   top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 236px);transform:translateX(-50%)
 }
@@ -146,17 +133,14 @@ body.cabinet-page .deck-housing {
 :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]) .deck-housing {display:none;}
 
 @media (max-width: 340px) {
-  .deck-credit-lamp,
-.deck-second-lamp {width:36px;padding-left:14px}
+  .deck-credit-lamp {width:36px;padding-left:14px}
 }
 /* ---- Paddle dials (Rally) ---- --dial is a knob's size, --ctl-cx its centre's distance from the panel's edge. */
-:root[data-dials] {--dial: clamp(56px, 12vw, 92px); --ctl-cx: 19%}
-@media (max-width: 600px) { :root[data-dials] {--ctl-cx: 23%} }
+:root[data-dials] {--dial: clamp(56px, 12vw, 92px); --ctl-cx: 50%}
 /* Two spinner knobs lying on the tilted
    deck panel, chrome caps standing proud on translateZ, P1 left and P2
    right. game.js shows them and drives the spin. */
-#paddle-dial,
-#paddle-dial-p2 {
+#paddle-dial {
   display: none;
   position: absolute;
   z-index: 4;
@@ -177,14 +161,10 @@ body.cabinet-page .deck-housing {
   transform-style: preserve-3d;
 }
 #paddle-dial { left: calc(var(--ctl-cx) - var(--dial) / 2); }
-#paddle-dial-p2 { right: calc(var(--ctl-cx) - var(--dial) / 2); }
-:root[data-dials] #paddle-dial,
-:root[data-dials] #paddle-dial-p2 { display: block; }
-:root[data-dials] #dial-label,
-:root[data-dials] #dial-label-p2 { display: none; }
+:root[data-dials] #paddle-dial { display: block; }
+:root[data-dials] #dial-label { display: none; }
 /* soft contact shadow on the panel below the raised cap */
-#paddle-dial::before,
-#paddle-dial-p2::before {
+#paddle-dial::before {
   content: '';
   position: absolute;
   left: 50%;
@@ -207,8 +187,7 @@ body.cabinet-page .deck-housing {
 }
 /* the turning top: knurled grip + a domed centre + a pointer groove.
    game.js sets transform:rotate() here, so nothing else may set transform. */
-#dial-hand,
-#dial-hand-p2 {
+#dial-hand {
   position: absolute;
   inset: 2.5px;
   border-radius: 50%;
@@ -224,8 +203,7 @@ body.cabinet-page .deck-housing {
   transition: box-shadow .05s;
 }
 /* pointer groove — points to 12 o'clock at rotate(0), in the cabinet accent */
-#dial-hand::before,
-#dial-hand-p2::before {
+#dial-hand::before {
   content: '';
   position: absolute;
   left: 50%;
@@ -238,8 +216,7 @@ body.cabinet-page .deck-housing {
   box-shadow: 0 0 6px rgba(var(--cab), 0.85);
 }
 /* domed centre hub */
-#dial-hand::after,
-#dial-hand-p2::after {
+#dial-hand::after {
   content: '';
   position: absolute;
   left: 50%;
@@ -251,16 +228,14 @@ body.cabinet-page .deck-housing {
   background: radial-gradient(circle at 40% 35%, #58585c, #232326 70%, #141416);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
-#paddle-dial.active #dial-hand,
-#paddle-dial-p2.active #dial-hand-p2 {
+#paddle-dial.active #dial-hand {
   box-shadow:
     inset 0 0 0 1px rgba(var(--cab), 0.5),
     inset 0 3px 5px rgba(255, 255, 255, 0.14),
     inset 0 -4px 7px rgba(0, 0, 0, 0.55),
     0 0 12px rgba(var(--cab), 0.4);
 }
-#dial-label,
-#dial-label-p2 {
+#dial-label {
   position: absolute;
   top: -13px;
   left: 0;
@@ -276,16 +251,6 @@ body.cabinet-page .deck-housing {
 }
 /* P2 dial in one-player mode: not grabbable and cooled in colour, but it
    turns with the CPU's paddle (window.blipPaddles). The label reads CPU. */
-#paddle-dial-p2.cpu-mode {
-  pointer-events: none;
-}
-#paddle-dial-p2.cpu-mode .dial-cap {
-  background: conic-gradient(from -50deg, #b9bcc2, #6d7076 24%, #3a3c40 50%, #6d7076 76%, #b9bcc2);
-}
-#paddle-dial-p2.cpu-mode #dial-hand-p2::before {
-  background: rgba(var(--cab), 0.55);
-  box-shadow: 0 0 4px rgba(var(--cab), 0.4);
-}
 /* ---- Touch strip ---- TOUCH chosen on a game that has one (<html
    data-touch>): the pad's bar with its controls removed (game.js
    hit-tests touches by rect, so hidden is not enough), dressed as a laptop's
@@ -340,14 +305,6 @@ body.cabinet-page .deck-housing {
 :root[data-touch="action"] .ts-actions[data-player="1"] { display: none; }
 :root[data-touch="action"] .ts-half + .ts-half { display: none; }
 :root[data-touch="action"] .ts-half.held { background: rgba(255,255,255,.05); }
-:root[data-touch="action"][data-versus] .ts-glass { padding-right: 0; }
-:root[data-touch="action"][data-versus] .ts-half + .ts-half { display: block; }
-:root[data-touch="action"][data-versus] .ts-actions { width: 20%; }
-:root[data-touch="action"][data-versus] .ts-actions[data-player="0"] { right: 52%; }
-:root[data-touch="action"][data-versus] .ts-actions[data-player="1"] { display: flex; right: 2%; }
-@media (max-width: 500px) {
-  :root[data-touch="action"][data-versus] .ts-actions { flex-direction: column; width: 23%; gap: 4px; }
-}
 :root[data-touch="action"][data-layout="landscape"] #touch-strip {
   display: block; position: fixed;
   left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px);
@@ -379,7 +336,7 @@ body.cabinet-page .deck-housing {
    the picture fitted between them (fillCanvas measures .ts-half). Below the
    station lamps. Paddles alone, or any touch control but the action pad with
    a second player. */
-:root[data-layout="landscape"]:is([data-touch="paddles"], [data-touch]:not([data-touch="action"])[data-versus]) #touch-strip {
+:root[data-layout="landscape"]:is([data-touch="paddles"]) #touch-strip {
   display: block;
   position: fixed;
   inset: 0;
@@ -387,8 +344,8 @@ body.cabinet-page .deck-housing {
   background: none;
   pointer-events: none;
 }
-:root[data-layout="landscape"]:is([data-touch="paddles"], [data-touch]:not([data-touch="action"])[data-versus]) .ts-glass { display: contents; }
-:root[data-layout="landscape"]:is([data-touch="paddles"], [data-touch]:not([data-touch="action"])[data-versus]) .ts-half {
+:root[data-layout="landscape"]:is([data-touch="paddles"]) .ts-glass { display: contents; }
+:root[data-layout="landscape"]:is([data-touch="paddles"]) .ts-half {
   display: block;
   position: fixed;
   top: 140px;
@@ -405,19 +362,13 @@ body.cabinet-page .deck-housing {
     0 4px 14px rgba(0, 0, 0, 0.5);
   pointer-events: auto;
 }
-:root[data-layout="landscape"]:is([data-touch="paddles"], [data-touch]:not([data-touch="action"])[data-versus]) .ts-half:first-child {
+:root[data-layout="landscape"]:is([data-touch="paddles"]) .ts-half:first-child {
   left: max(12px, calc(env(safe-area-inset-left, 0px) + 6px));
 }
-:root[data-layout="landscape"]:is([data-touch="paddles"], [data-touch]:not([data-touch="action"])[data-versus]) .ts-half + .ts-half {
+:root[data-layout="landscape"]:is([data-touch="paddles"]) .ts-half + .ts-half {
   right: max(12px, calc(env(safe-area-inset-right, 0px) + 6px));
 }
-:root[data-touch]:not([data-touch="action"])[data-layout="landscape"][data-versus] .ts-half.held {
-  background:
-    radial-gradient(ellipse 120% 70% at 50% 0%, rgba(255, 255, 255, 0.1), transparent 65%),
-    linear-gradient(180deg, #3d3e43 0%, #36373b 100%);
-}
 /* Rally has no P2 lamp in that corner: the trackpad says whose it is. */
-:root[data-touch="paddles"][data-layout="landscape"][data-versus] .ts-half + .ts-half .ts-tag { display: block; }
 /* A PC reads the pointer's hint, a touch screen the finger's, until one
    is used (data-input, set by game.js). */
 .ts-hint.for-mouse { display: none; }
@@ -461,58 +412,13 @@ body.cabinet-page .deck-housing {
 :root[data-touch="paddles"] .ts-demo { margin-left: -13px; left: 25%; animation: ts-demo-bat 2.8s ease-in-out infinite; }
 :root[data-touch="platform"] .ts-demo { animation: ts-demo-run 3s ease-in-out infinite; }
 /* Bubbler: one surface for one player; the P1 / 2P halves once two are in. */
-:root[data-touch="platform"]:not([data-versus]) .ts-half + .ts-half,
-:root[data-touch="platform"]:not([data-versus]) .ts-tag,
-:root[data-touch="drag"]:not([data-versus]) .ts-half + .ts-half,
-:root[data-touch="drag"]:not([data-versus]) .ts-tag { display: none; }
-:root[data-touch="drag"][data-versus] .ts-half.held { background: rgba(255, 255, 255, 0.05); }
-:root[data-touch="platform"][data-versus] .ts-half.held { background: rgba(255, 255, 255, 0.05); }
-:root[data-touch="platform"][data-versus] .ts-demo { display: none; }
+:root[data-touch="platform"] .ts-half + .ts-half,
+:root[data-touch="platform"] .ts-tag,
+:root[data-touch="drag"] .ts-half + .ts-half,
+:root[data-touch="drag"] .ts-tag { display: none; }
 /* 2P JOIN has its own target; the rest of the strip stays with P1 until P2 joins. */
-.ts-join { display: none; }
-:root[data-touch][data-open] .ts-join {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  position: fixed;
-  left: auto;
-  right: 10px;
-  top: 10px;
-  z-index: 210;
-  margin: 0;
-  min-width: 96px;
-  min-height: 52px;
-  padding: 7px 12px 7px 9px;
-  border: 0;
-  border-radius: 999px;
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-  color: #fff;
-  background: linear-gradient(180deg, #4d8dff, #2f6fe8);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 2px 6px rgba(0, 0, 0, 0.45);
-  cursor: pointer;
-  touch-action: none;
-  -webkit-tap-highlight-color: transparent;
-  animation: tj-glow 2.4s ease-in-out infinite;
-}
 /* On the screen, never on the trackpad: upright at the picture's top-right (game.js places it), sideways in the corner. */
-:root[data-touch][data-open]:not([data-layout="landscape"]) .ts-join {
-  top: var(--join-top, 10px); right: var(--join-right, 10px); min-width: 88px; min-height: 44px;
-}
-:root[data-touch][data-open][data-layout="landscape"] .ts-join {
-  top: max(100px, calc(env(safe-area-inset-top, 0px) + 12px)); right: max(16px, calc(env(safe-area-inset-right, 0px) + 8px));
-}
-.ts-join:active { transform: scale(0.96); }
 .tj-plus { font-size: 14px; line-height: 1; font-weight: 500; }
-@keyframes tj-glow {
-  0%, 100% { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 2px 6px rgba(0, 0, 0, 0.45); }
-  50%      { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 2px 6px rgba(0, 0, 0, 0.45), 0 0 12px rgba(80, 140, 255, 0.6); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ts-join { animation: none !important; }
-}
 #touch-strip.used .ts-demo,
 #touch-strip.held .ts-demo { animation: none; opacity: 0; }
 @keyframes ts-demo-drag {
@@ -609,8 +515,6 @@ body.cabinet-page .ts-demo {background:#e8cea42b;box-shadow:0 0 0 1px #e8cea43b,
   background:linear-gradient(#ffffff26,#3a3b3f 1px,#1d1e21 3px,#101113 5px);
 }
 :root:not([data-appstyle]) .deck-credit-lamp {--lamp:236 72 52}
-:root:not([data-appstyle]) .deck-second-lamp {--lamp:64 160 255}
-:root[data-seats="1"] .deck-second-lamp {--on:0}
 /* The touch deck: a smoked-glass pad set into the panel, and keys in the buttons' plastic. */
 :root:not([data-appstyle]) body.cabinet-page .ts-glass {
   background:radial-gradient(ellipse 90% 70% at 50% 0,#ffffff0f,#fff0 70%),linear-gradient(#141518,#0b0c0e);
@@ -635,26 +539,25 @@ body.cabinet-page .ts-demo {background:#e8cea42b;box-shadow:0 0 0 1px #e8cea43b,
   box-shadow:0 0 0 2px #0008,0 1px 2px #0009,inset 0 3px 6px #0008;
 }
 /* Rally's spinners: the knurled knob on a black skirt, in the sticks' washer plastic. */
-:root:not([data-appstyle]) .dial-cap,
-:root:not([data-appstyle]) #paddle-dial-p2.cpu-mode .dial-cap {
+:root:not([data-appstyle]) .dial-cap {
   background:radial-gradient(ellipse 70% 45% at 40% 22%,#ffffff2e,#0000 70%),radial-gradient(circle at 50% 45%,#2c2d31 0,#151619 58%,#060607 100%);
   box-shadow:inset 0 1px 1px #ffffff40,inset 0 -2px 3px #000c,0 2px 0 #1a1b1e,0 4px 0 #0b0b0d,2px 9px 6px #000c,4px 14px 13px #0007;
 }
 /* The deck preview (machine-deck.html) is only the deck, on the cabinet behind it. */
 :root[data-deck-preview] {--cabinet-width:100vw;background:transparent!important;overflow:hidden}
 :root[data-dials][data-layout="landscape"] {--dial: 84px; --ctl-cx: calc(max(10px, env(safe-area-inset-left, 0px)) + 42px);}
-:root[data-touch] :is(.deck-credit-lamp,.deck-second-lamp) {display:none}
+:root[data-touch] .deck-credit-lamp {display:none}
 :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) :is(#topbar, #arcade-bezel, .cabinet-glass) {
   display: none;
 }
-:root[data-dials][data-layout="landscape"] :is(#paddle-dial, #paddle-dial-p2) {
+:root[data-dials][data-layout="landscape"] #paddle-dial {
   bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
 }
-:root[data-layout="landscape"]:is([data-touch="paddles"], [data-touch]:not([data-touch="action"])[data-versus]) :is(.ts-tag, .ts-hint, .ts-thumb, .ts-demo, .ts-arrow) {
+:root[data-layout="landscape"]:is([data-touch="paddles"]) :is(.ts-tag, .ts-hint, .ts-thumb, .ts-demo, .ts-arrow) {
   display: none;
 }
 body.cabinet-page :is(.ts-tag,.ts-hint) {color:#c2b49c;font-family:'Courier New',monospace;}
-:root:not([data-appstyle]) :is(.deck-credit-lamp,.deck-second-lamp) {
+:root:not([data-appstyle]) .deck-credit-lamp {
   width:34px;height:20px;padding:0;border:0;border-radius:4px;
   font:700 8px/20px 'Courier New',monospace;letter-spacing:.5px;text-align:center;
   color:rgb(255 255 255 / calc(.22 + .7 * var(--on)));
@@ -665,7 +568,7 @@ body.cabinet-page :is(.ts-tag,.ts-hint) {color:#c2b49c;font-family:'Courier New'
   background-color:#141517;
   box-shadow:0 0 0 2px #060607,0 0 0 3px #ffffff1a,0 3px 5px #000b,0 0 calc(12px * var(--on)) rgb(var(--lamp) / .5),inset 0 -2px 3px #0007;
 }
-:root:not([data-appstyle]) :is(.deck-credit-lamp,.deck-second-lamp)::before {content:none}
+:root:not([data-appstyle]) .deck-credit-lamp::before {content:none}
 :root:not([data-appstyle]) body.cabinet-page :is(.ts-tag,.ts-hint) {color:#9da2aa}
 
 /* A machine's marquee: the backlit sign over its screen, the game's name printed bold over its own motif.
@@ -1190,60 +1093,59 @@ canvas {
 }
 :is(#need-coin-overlay, #net-card).visible {display:grid}
 /* A two-device match's word (blip_net.js): over the coin wall, and the game shows through while it waits. */
-/* The blip-beep card: a terminal, green on black, while two devices jack in. */
-#net-card {z-index:151;background:rgba(0,6,2,.86)}
-.net-term {
-  position:relative;
-  overflow:hidden;
-  padding:20px 24px;
-  border:2px solid #1d7a3f;
-  border-radius:4px;
-  background:#020a04;
-  color:#3dff7a;
-  font-family:var(--blip-pixel);
-  text-transform:uppercase;
-  text-shadow:0 0 6px #3dff7a99;
-}
-.net-term::after {content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#0000 0 2px,#0006 2px 3px)}
-.net-panel {max-width:520px;text-align:left;box-shadow:0 0 0 1px #000,0 0 28px #3dff7a33,inset 0 0 40px #3dff7a14}
-.net-head {margin-bottom:12px;color:#1d9a4a;font-size:9px;letter-spacing:.2em}
-.net-head::before, .lobby h2::before {content:"> "}
-.net-msg {font-size:clamp(12px,2.4vw,18px);line-height:1.5;letter-spacing:.1em}
-#net-card.jacking .net-msg::after {content:"_";animation:net-blink 1s steps(1) infinite}
-#net-card.jacked .net-msg {animation:net-glitch .3s steps(2) 3}
-.net-sub {margin-top:10px;color:#a8ffc4;font-size:clamp(10px,1.6vw,12px);line-height:1.6;letter-spacing:.06em}
+/* The blip-beep card: arcade pop on the night while two friends link up; send is hot pink, catch electric cyan. */
+:root {--net-send:#ff3d9a;--net-catch:#2de1ff;--net-night:#120f24}
+#net-card {z-index:151;background:#08061ad1}
+.net-term {position:relative;padding:22px 24px;border:3px solid var(--blip-ink);border-radius:14px;background:var(--net-night);color:var(--blip-cream);font-family:var(--blip-pixel)}
+.net-panel {max-width:520px;text-align:center;box-shadow:0 0 0 3px #ffffff1a,0 8px 0 var(--blip-ink),0 18px 40px #0009}
+.net-head {margin-bottom:14px;color:var(--net-catch);font-size:9px;letter-spacing:.2em}
+.net-msg {color:var(--blip-gold);font-size:clamp(12px,2.6vw,18px);line-height:1.5;text-shadow:3px 3px 0 var(--blip-ink)}
+.net-sub {margin-top:12px;color:var(--blip-cream);font-size:clamp(10px,1.6vw,12px);line-height:1.7}
 .net-sub:empty {display:none}
+#net-card.linked .net-msg {animation:net-pop .5s cubic-bezier(.3,1.6,.5,1)}
+#net-card.linked .net-panel {animation:net-shake .3s steps(4)}
+#net-card.linked .net-panel::before {content:"";position:absolute;inset:-30%;z-index:-1;pointer-events:none;background:radial-gradient(circle,#fac43c88,#ff3d9a33 35%,#0000 60%);animation:net-burst .7s ease-out forwards}
 :is(#net-card,.lobby) .net-scope {
   position:static;
   display:block;
   width:100%;
   height:44px;
   margin-top:14px;
-  border:1px solid #1d7a3f80;
-  background:#010502;
+  background:none;
   clip-path:none;
   transform:none;
   z-index:auto;
   touch-action:auto;
 }
-:is(#net-card:not(.jacking),.lobby:not([data-beep="listening"]):not([data-beep="heard"])) .net-scope {display:none}
-.net-buttons {display:flex;gap:10px;margin-top:16px}
-:is(.net-leave,.net-act,.lobby button) {
-  padding:8px 14px;
-  border:2px solid #1d7a3f;
-  border-radius:2px;
-  background:none;
-  color:#3dff7a;
+:is(#net-card:not(.pairing),.lobby:not([data-beep="listening"]):not([data-beep="heard"])) .net-scope {display:none}
+.net-buttons {display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:18px}
+:is(.net-leave,.net-act,.net-wifi,.lobby button,.lobby-wifi) {
+  padding:10px 14px;
+  border:3px solid var(--blip-ink);
+  border-radius:10px;
+  background:#2c2545;
+  color:var(--blip-cream);
   font:inherit;
   font-size:10px;
-  text-shadow:inherit;
+  line-height:1.4;
+  text-decoration:none;
+  box-shadow:0 4px 0 var(--blip-ink);
   cursor:pointer;
+  transition:transform .15s cubic-bezier(.3,1.6,.5,1);
 }
-:is(.net-act,.lobby-listen) {border-color:#3dff7a;background:#3dff7a1f}
-:is(.net-leave,.net-act,.lobby button):is(:hover,:focus-visible) {background:#3dff7a;color:#020a04;text-shadow:none;outline:none}
-@keyframes net-blink {50% {opacity:0}}
-@keyframes net-glitch {0%,88%,100% {transform:none} 92% {transform:translate(3px,-1px)} 96% {transform:translate(-3px,1px)}}
-@media(prefers-reduced-motion:reduce) {.jack-tab, #net-card .net-msg, #net-card .net-msg::after, .lobby h1::before, .lobby h1::after {animation:none}}
+:is(.net-leave,.net-act,.net-wifi,.lobby button,.lobby-wifi):is(:hover,:focus-visible) {transform:translateY(-2px) scale(1.04);outline:3px solid var(--blip-gold);outline-offset:2px}
+:is(.net-leave,.net-act,.net-wifi,.lobby button,.lobby-wifi):active {transform:translateY(3px);box-shadow:0 1px 0 var(--blip-ink)}
+:is(.net-act[data-seat="1"],#net-card[data-seat="1"] .net-act,.lobby-game) {background:var(--net-send);color:var(--blip-ink);rotate:-2deg}
+:is(.net-act[data-seat="2"],#net-card[data-seat="2"] .net-act,.lobby-listen) {background:var(--net-catch);color:var(--blip-ink);rotate:2deg}
+:is(#net-card .net-wifi,.lobby .lobby-wifi) {background:var(--blip-gold);color:var(--blip-ink)}
+.net-wifi[hidden] {display:none}
+@keyframes net-pop {0% {transform:scale(.5)} 100% {transform:none}}
+@keyframes net-shake {25% {transform:translate(3px,-2px)} 50% {transform:translate(-3px,2px)} 75% {transform:translate(2px,1px)}}
+@keyframes net-burst {from {opacity:1;transform:scale(.4)} to {opacity:0;transform:scale(1.2)}}
+@media(prefers-reduced-motion:reduce) {
+  :is(.friend-tab, #net-card .net-msg, #net-card .net-panel, #net-card .net-panel::before) {animation:none}
+  :is(.net-leave,.net-act,.net-wifi,.lobby button,.lobby-wifi) {rotate:none;transition:none}
+}
 .nco-panel {padding:26px 28px;text-align:center;font-family:var(--blip-pixel);text-transform:uppercase;letter-spacing:.06em}
 .nco-msg {color:var(--blip-gold);font-size:clamp(14px,2.6vw,20px);letter-spacing:.12em}
 .nco-legend {max-width:560px;margin:18px auto 0}
@@ -1257,23 +1159,33 @@ canvas {
 :root[data-has-touch] .nco-pc, :root:not([data-has-touch]) .nco-touch {display:none}
 #need-coin-overlay.visible {cursor:pointer}
 @keyframes nco-blink {50% {opacity:.35}}
-:root[data-net] #paddle-dial-p2 {visibility:hidden}
-/* The way to two devices: a green terminal tab hanging from the top bar, and a button on the coin wall; a page already
-   in a match shows neither. */
-.jack-tab {
+/* Play with a friend: a glowing pill under the top bar, and a button on the coin wall; a page already in a match shows
+   neither. */
+.friend-tab {
   position:fixed;z-index:520;left:0;right:0;width:max-content;margin:auto;
-  top:calc(var(--cabinet-fascia-height) + env(safe-area-inset-top,0px));
-  padding:6px 12px 7px;border:2px solid #3dff7a;border-top:0;border-radius:0 0 6px 6px;
-  background:#020a04e6;color:#a8ffc4;font:10px/1 var(--blip-pixel);letter-spacing:.06em;text-decoration:none;white-space:nowrap;
-  box-shadow:0 0 12px #3dff7a80;animation:jack-glow 1.6s ease-in-out infinite;
+  top:calc(var(--cabinet-fascia-height) + env(safe-area-inset-top,0px) + 6px);
+  display:flex;align-items:center;gap:8px;padding:7px 14px 7px 10px;border:3px solid var(--blip-ink);border-radius:999px;
+  background:var(--net-send);color:var(--blip-ink);font:10px/1 var(--blip-pixel);text-decoration:none;white-space:nowrap;
+  box-shadow:0 3px 0 var(--blip-ink),0 0 16px #ff3d9a99;animation:friend-glow 2.4s ease-in-out infinite;
 }
-.jack-tab b {margin-right:8px;color:#3dff7a;font-weight:400;text-shadow:0 0 6px #3dff7a}
-.jack-tab:is(:hover,:focus-visible) {background:#3dff7a;color:#020a04;outline:none}
-.jack-tab:is(:hover,:focus-visible) b {color:#020a04;text-shadow:none}
-@keyframes jack-glow {50% {box-shadow:0 0 22px #3dff7acc}}
-:root[data-net] .jack-tab, :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) .jack-tab {display:none}
-.nco-net {display:none;margin-top:18px;padding:9px 14px;border:2px solid #3dff7a;border-radius:3px;background:#020a04;color:#3dff7a;font-size:11px;text-decoration:none;box-shadow:0 0 10px #3dff7a80}
-:root[data-net-game]:not([data-net]) .nco-net {display:inline-block}
+:is(.friend-tab,.nco-net) svg {width:20px;height:12px;flex:none}
+.friend-tab:is(:hover,:focus-visible) {background:var(--blip-gold);outline:none}
+@keyframes friend-glow {50% {box-shadow:0 3px 0 var(--blip-ink),0 0 26px #2de1ffcc}}
+:root:is([data-net],[data-friend-off],[data-card]) .friend-tab, :root[data-net] #cc-friend {display:none}
+/* On the top bar beside the title: a smaller sticker in the bar's own light, the mark alone where space is short. */
+.friend-tab:is(.docked,.in-bar) {gap:6px;padding:5px 10px 5px 8px;border-width:2px;font-size:8px;animation:none;box-shadow:0 2px 0 var(--blip-ink),0 0 10px #ff3d9a66}
+.friend-tab:is(.docked,.in-bar) svg {width:14px;height:8px}
+.friend-tab.in-bar {margin:0;rotate:-3deg}
+.friend-tab.mini {padding:6px 8px}
+.friend-tab.mini span {display:none}
+:root[data-appstyle] .friend-tab.in-bar {padding:6px 12px 6px 10px;font-size:13px;rotate:none}
+#cc-friend {background:var(--net-send);color:var(--blip-ink)}
+/* An app (Home Screen, an own-icon app): the app's rounded system type, under its title bar, clear of the thumbs. */
+:root[data-appstyle] .friend-tab {padding:8px 16px 8px 12px;border:0;font:600 15px/1 -apple-system,system-ui,sans-serif;box-shadow:0 2px 10px #ff3d9a80}
+/* Fullscreen arcade and bare pages have no top bar: the pill hangs from the screen's top edge instead. */
+:is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) .friend-tab {top:calc(env(safe-area-inset-top,0px) + 8px)}
+.nco-net {display:none;margin-top:18px;padding:9px 14px;border:3px solid var(--blip-ink);border-radius:999px;background:var(--net-send);color:var(--blip-ink);font-size:11px;text-decoration:none;text-transform:none;box-shadow:0 3px 0 var(--blip-ink),0 0 14px #ff3d9a80}
+:root[data-net-game]:not([data-net]) .nco-net {display:inline-flex;align-items:center;gap:8px}
 @media (prefers-reduced-motion:reduce) {.nco-go {animation:none}}
 :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) :is(#need-coin-overlay, #net-card) {
   bottom:0;
@@ -1308,50 +1220,6 @@ canvas {
 }
 
 /* ---- Two players on a phone: turn it sideways (game.js rotateHint) ---- */
-#rotate-hint {
-  position: fixed;
-  left: 16px;
-  right: 16px;
-  top: calc(var(--marquee-h, 28px) + var(--marquee-gap, 8px) + 20px + env(safe-area-inset-top, 0px));
-  bottom: calc(var(--topbar-h, 56px) + 12px + env(safe-area-inset-bottom, 0px));
-  z-index: 140;
-
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 22px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.82);
-  font-family: 'Press Start 2P', 'Courier New', monospace;
-  color: #e6dc32;
-  text-align: center;
-  touch-action: manipulation;
-}
-#rotate-hint.show { display: flex; }
-#rotate-hint .rh-text { font-size: 13px; line-height: 1.9; letter-spacing: 1px; text-shadow: 0 0 8px rgba(230, 220, 50, 0.6); }
-#rotate-hint .rh-phone {
-  width: 38px;
-  height: 64px;
-  border: 3px solid #cfe6ef;
-  border-radius: 7px;
-  box-shadow: inset 0 -6px 0 -3px #cfe6ef;
-  animation: rh-turn 2.2s ease-in-out infinite;
-}
-@keyframes rh-turn {
-  0%, 25% { transform: rotate(0deg); }
-  55%, 100% { transform: rotate(-90deg); }
-}
-@media (prefers-reduced-motion: reduce) { #rotate-hint .rh-phone { animation: none; transform: rotate(-90deg); } }
-#rotate-hint .rh-stay {
-  margin-top: 8px;
-  padding: 10px 14px;
-  border: 1px solid rgba(150, 165, 150, 0.5);
-  border-radius: 4px;
-  background: rgba(12, 16, 12, 0.9);
-  color: rgba(190, 205, 190, 0.85);
-  font: 8px 'Press Start 2P', 'Courier New', monospace;
-  letter-spacing: 1px;
-}
 
 /* "Add to Home Screen": the game's icon and how to save it. */
 #install-sheet {
@@ -1537,18 +1405,6 @@ canvas {
 }
 
 /* "Turn sideways" in app style: a frosted card in system type. */
-:root[data-appstyle] #rotate-hint {
-  background: rgba(30, 30, 32, .82); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px);
-  border-radius: 20px; font-family: var(--app-font); color: #fff;
-}
-:root[data-appstyle] #rotate-hint .rh-text { font: 600 17px/1.35 var(--app-font); letter-spacing: 0; text-shadow: none; text-transform: lowercase; }
-:root[data-appstyle] #rotate-hint .rh-text::first-letter { text-transform: uppercase; }
-:root[data-appstyle] #rotate-hint .rh-phone { border-color: #fff; box-shadow: inset 0 -6px 0 -3px #fff; border-radius: 9px; }
-:root[data-appstyle] #rotate-hint .rh-stay {
-  border: 0; border-radius: 12px; padding: 11px 18px; background: rgba(118, 118, 128, .3); color: #fff;
-  font: 600 15px/1 var(--app-font); letter-spacing: 0; text-transform: lowercase;
-}
-:root[data-appstyle] #rotate-hint .rh-stay::first-letter { text-transform: uppercase; }
 /* The first time: the card says how to begin. */
 :root[data-appstyle][data-intro] .cc-paper::after {
   content: 'Press any key to play'; display: block; margin-top: 12px;
@@ -1774,22 +1630,19 @@ body > .machine-speaker {
   display:none!important;
 }
 
-/* ==== The lobby (lobby.html) ==== Jack in: host a game and beep, or listen for one. The card's terminal look. */
-.lobby-page {background:#010603;color:#3dff7a}
-.lobby {max-width:560px;margin:0 auto;padding:72px 18px 40px;font-family:var(--blip-pixel);text-transform:uppercase;text-shadow:0 0 6px #3dff7a80}
-.lobby h1 {position:relative;margin:0 0 10px;font-size:clamp(22px,7vw,36px);letter-spacing:.12em;text-align:center}
-.lobby h1::before, .lobby h1::after {content:attr(data-text);position:absolute;inset:0;opacity:.6;mix-blend-mode:screen}
-.lobby h1::before {color:#ff2d6f;animation:net-glitch 2.3s steps(2) infinite}
-.lobby h1::after {color:#2de1ff;animation:net-glitch 1.7s steps(2) infinite reverse}
-.lobby-steps {display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin:0 0 20px;padding:0;list-style:none;counter-reset:step}
-.lobby-steps li {counter-increment:step;padding:10px 8px;border:1px solid #3dff7a66;font-size:10px;line-height:1.6;text-align:center;color:#a8ffc4}
-.lobby-steps li::before {content:counter(step);display:block;margin-bottom:4px;font-size:22px;color:#3dff7a}
-.lobby-game.picked {background:#3dff7a;color:#020a04;text-shadow:none;box-shadow:0 0 14px #3dff7a}
-.lobby-intro {margin:0 0 22px;font-size:10px;line-height:1.7;text-align:center;color:#a8ffc4}
+/* ==== The lobby (lobby.html) ==== Play with a friend: send the beep for a game, or catch one. The card's look. */
+.lobby-page {background:var(--net-night);color:var(--blip-cream)}
+.lobby {max-width:560px;margin:0 auto;padding:72px 18px 40px;font-family:var(--blip-pixel)}
+.lobby h1 {margin:0 0 12px;color:var(--blip-gold);font-size:clamp(20px,6vw,32px);line-height:1.3;text-align:center;text-shadow:4px 4px 0 var(--blip-ink)}
+.lobby-intro {margin:0 0 22px;font-size:10px;line-height:1.8;text-align:center}
+.lobby-steps {display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;margin:0 0 22px;padding:0;list-style:none}
+.lobby-steps li {padding:12px 10px;border:3px solid var(--blip-ink);border-radius:12px;background:#2c2545;font-size:9px;line-height:1.7;text-align:center}
+.lobby-steps b {display:block;margin-bottom:6px;font-size:22px;font-weight:400}
 .lobby-box {margin:0 0 16px}
-.lobby h2 {margin:0 0 12px;font-size:11px;letter-spacing:.1em}
-.lobby-host {display:flex;flex-wrap:wrap;gap:8px}
-.lobby-game {border-color:rgb(var(--accent))!important}
-.lobby-note {margin:12px 0 0;font-size:9px;line-height:1.7;color:#a8ffc4}
+.lobby h2 {margin:0 0 12px;color:var(--net-catch);font-size:11px}
+.lobby-host {display:flex;flex-wrap:wrap;gap:10px}
+.lobby-game.picked {background:var(--blip-gold);box-shadow:0 4px 0 var(--blip-ink),0 0 16px #fac43c}
+.lobby-note {margin:12px 0 0;font-size:9px;line-height:1.7}
 .lobby-note:empty {display:none}
-.lobby-note-static {margin:0 0 12px;font-size:9px;line-height:1.7;color:#7fcf99}
+.lobby-note-static {margin:0 0 12px;font-size:9px;line-height:1.7;color:#c9bfe8}
+.lobby-wifi {display:inline-block;margin-top:6px}

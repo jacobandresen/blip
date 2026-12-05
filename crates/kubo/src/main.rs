@@ -215,7 +215,7 @@ pub fn start_for(b: &Board, k: usize) -> Cell {
 // ---- play -------------------------------------------------------------------------------------------------------
 
 fn update_play(g: &mut Game, inp: [Input; 2], dt: f32, sfx: &Sounds) {
-    if !g.p[1].joined && (key_pressed(BLIP_KEY_J) || key_pressed(BLIP_KEY_K)) {
+    if !g.p[1].joined && blip::two_players_allowed() && (key_pressed(BLIP_KEY_J) || key_pressed(BLIP_KEY_K)) {
         g.join_player_two();
         play_sfx(&sfx.join);
     }
@@ -664,7 +664,7 @@ fn update_clear(g: &mut Game, dt: f32, skip: bool) {
 }
 
 fn update_screen(g: &mut Game, inp: [Input; 2], dt: f32, sfx: &Sounds) {
-    let p2 = key_pressed(BLIP_KEY_J) || key_pressed(BLIP_KEY_K);
+    let p2 = blip::two_players_allowed() && (key_pressed(BLIP_KEY_J) || key_pressed(BLIP_KEY_K));
     let first = g.state_t < dt * 1.5;
     match g.state {
         State::Title => {

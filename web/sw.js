@@ -1,7 +1,9 @@
-var CACHE = "blip-v1014";
+var CACHE = "blip-v1023";
 
 // The control deck, from jsDelivr at a pinned tag (github.com/jacobandresen/blip-deck): cached like our own files.
-var DECK = "https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v2.0.0/";
+var DECK = "https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.0.0/";
+// Pairing and the link for Play with a friend (github.com/jacobandresen/blip-net), the same way.
+var NET = "https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.2.0/";
 
 var ASSETS = [
   "/blip/",
@@ -50,6 +52,7 @@ var ASSETS = [
   "/blip/controls.html",
   "/blip/manifest.json",
   DECK + "dist/blip-deck.js",
+  NET + "dist/blip-net.js",
   "/blip/blip.css",
   "/blip/blip_core.js",
   "/blip/controller.js",
@@ -62,7 +65,7 @@ var ASSETS = [
   "/blip/mrs-saint-delafield.woff2",
   "/blip/game.html",
   "/blip/game.js",
-  "/blip/blip_net.js", "/blip/lobby.html", "/blip/blip_beep.js",
+  "/blip/blip_net.js", "/blip/lobby.html", "/blip/wifi.html",
   "/blip/howler.min.js",
   "/blip/mq_js_bundle.js",
   "/blip/howler_audio_plugin.js",
@@ -242,12 +245,12 @@ self.addEventListener("activate", function (e) {
   self.clients.claim();
 });
 
-// Cache-first for same-origin assets and the pinned deck. Other cross-origin
+// Cache-first for same-origin assets and the pinned deck and link. Other cross-origin
 // requests bypass the cache entirely so they always hit the network.
 self.addEventListener("fetch", function (e) {
   if (e.request.method !== "GET") return;
   var url = new URL(e.request.url);
-  if (url.origin !== self.location.origin && url.href.indexOf(DECK) !== 0) return;
+  if (url.origin !== self.location.origin && url.href.indexOf(DECK) !== 0 && url.href.indexOf(NET) !== 0) return;
   // PR previews live inside this worker's scope; cache-first would pin a
   // preview to its first version.
   if (url.pathname.indexOf("/pr-preview/") !== -1) return;

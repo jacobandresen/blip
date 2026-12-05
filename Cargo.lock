@@ -56,9 +56,15 @@ checksum = "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a"
 name = "blip"
 version = "0.1.0"
 dependencies = [
+ "blip-net",
  "macroquad",
  "png",
 ]
+
+[[package]]
+name = "blip-net"
+version = "1.2.0"
+source = "git+https://github.com/jacobandresen/blip-net?tag=v1.2.0#b528307e856a0750a53b06252c718d063c6d72e8"
 
 [[package]]
 name = "bouncer"

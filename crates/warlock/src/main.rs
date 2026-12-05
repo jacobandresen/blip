@@ -602,7 +602,7 @@ impl Game {
     /// J (the second station's button) joins a second wizard in co-op, lights
     /// the kiosk's second station and charges the extra credit.
     fn try_join(&mut self) {
-        if self.two_player || !key_pressed(BLIP_KEY_J) {
+        if self.two_player || !blip::two_players_allowed() || !key_pressed(BLIP_KEY_J) {
             return;
         }
         self.join();
@@ -859,10 +859,10 @@ impl Game {
         }
     }
 
-    /// The title, over the first cellar's ambience: J starts a game for two, a bolt (or a coin) one for one.
+    /// The title, over the first cellar's ambience: a bolt (or a coin) starts a game; in a match, J one for two.
     fn update_title(&mut self, dt: f32) {
         self.update_ambience(dt);
-        if key_pressed(BLIP_KEY_J) {
+        if blip::two_players_allowed() && key_pressed(BLIP_KEY_J) {
             self.start_two();
         } else if self.fire_start() {
             self.start_game();

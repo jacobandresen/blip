@@ -107,7 +107,7 @@ export function writeBook(slugs) {
         about: { '@type': 'VideoGame', name: g.name, url: g.url, genre: g.genre, gamePlatform: 'Web browser' } }],
       body: [
         `    <h1>${esc(g.name)}</h1>`,
-        `    <p class="book-lede">${esc(g.genre)}${g.original ? ', a tribute to ' + esc(g.original) : ''} \u00b7 free to play in your browser${g.two ? ' \u00b7 one or two players' : ''}</p>`,
+        `    <p class="book-lede">${esc(g.genre)}${g.original ? ', a tribute to ' + esc(g.original) : ''} \u00b7 free to play in your browser${g.two ? ' \u00b7 alone or with a friend' : ''}</p>`,
         `    <section class="book-notes">${notes}</section>`, play,
         `    <section><h2>How to play</h2>${how}</section>`,
         g.original ? `    <section><h2>The original: ${esc(g.original)}</h2><p class="manual-origin">${esc(g.origin)}</p>${history}</section>` : '',

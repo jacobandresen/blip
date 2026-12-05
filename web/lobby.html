@@ -5,37 +5,37 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="google" content="notranslate">
   <meta name="theme-color" content="#120f24">
-  <title>BLIP – Jack in</title>
+  <title>BLIP – Play with a friend</title>
   <link rel="icon" type="image/x-icon" href="favicon.ico?v=5">
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=5">
-  <script src="blip_core.js?v=26"></script>
-  <link rel="stylesheet" href="blip.css?v=207">
-  <script src="blip_beep.js?v=4" defer></script>
-  <script src="blip_net.js?v=10" defer></script>
+  <script src="blip_core.js?v=28"></script>
+  <link rel="stylesheet" href="blip.css?v=212">
+  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.2.0/dist/blip-net.js" defer></script>
+  <script src="blip_net.js?v=17" defer></script>
 </head>
 <body>
   <a class="blip-logo" href="index.html" aria-label="BLIP — cabinet"><img class="blip-logo-mark" src="blip-logo.svg" alt=""></a>
   <main class="lobby">
-    <h1 data-text="JACK IN">JACK IN</h1>
-    <p class="lobby-intro">Two devices, one game, no internet: they pair by a blip-beep.</p>
+    <h1>Play with a friend</h1>
+    <p class="lobby-intro">Two devices. One game. Zero cables. They link up with a blip-beep.</p>
     <ol class="lobby-steps">
-      <li>Both devices on one Wi-Fi</li>
-      <li>The other device: tap LISTEN</li>
-      <li>This one: tap a game. It beeps</li>
-      <li>Hold them close till JACKED IN</li>
+      <li><b>📶</b>Same Wi-Fi</li>
+      <li><b>🔊👂</b>One sends the beep, one catches it</li>
+      <li><b>🤝</b>Hold close till it says Linked!</li>
     </ol>
     <section class="net-term lobby-box">
-      <h2>HOST A GAME</h2>
-      <p class="lobby-note-static">Pick one; this device beeps.</p>
+      <h2>🔊 Send the beep</h2>
+      <p class="lobby-note-static">Pick a game. This device sends the beep.</p>
       <div class="lobby-host"></div>
     </section>
     <section class="net-term lobby-box">
-      <h2>JOIN ONE</h2>
-      <p class="lobby-note-static">Listen here, then tap BEEP on the other device. Both need a microphone.</p>
-      <button type="button" class="lobby-listen">LISTEN</button>
+      <h2>👂 Catch the beep</h2>
+      <p class="lobby-note-static">Catch here, then send the beep on the other device. Both need a mic.</p>
+      <button type="button" class="lobby-listen">👂 Catch the beep</button>
       <canvas class="net-scope" width="240" height="44" aria-hidden="true"></canvas>
       <p class="lobby-note" role="status"></p>
     </section>
+    <p class="lobby-intro"><a class="lobby-wifi" href="wifi.html">📶 No Wi-Fi you can share? Share one from a phone</a></p>
   </main>
 </body>
 </html>

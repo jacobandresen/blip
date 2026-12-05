@@ -93,13 +93,7 @@ test('Kubo: a flick snaps to its diagonal and taps both keys at once, one hop a 
   assert.equal(await p.keys(), '+ArrowUp +ArrowRight -ArrowUp -ArrowRight', 'up and to the right, even mostly sideways');
 
   await p.down(1, cx, cy - 20); await p.move(1, cx - 10, cy); await p.move(1, cx - 20, cy + 20); await p.up(1);
-  assert.equal(await p.keys(), '+ArrowDown +ArrowLeft -ArrowDown -ArrowLeft', 'a long drag the same way is one hop');
-
-  // With a partner the arrows are player two's: player one's flick is their own keys.
-  await p.page.evaluate(() => document.documentElement.setAttribute('data-versus', ''));
-  await p.down(1, cx, cy); await p.move(1, cx + 30, cy - 12); await p.up(1);
-  assert.equal(await p.keys(), '+KeyW +KeyD -KeyW -KeyD', 'two up: W and D, not the arrows');
-});
+  assert.equal(await p.keys(), '+ArrowDown +ArrowLeft -ArrowDown -ArrowLeft', 'a long drag the same way is one hop');});
 
 for (const slug of ['bouncer', 'defender']) {
   test(`${slug}: the strip spans the whole width of the picture`, async (t) => {
@@ -151,33 +145,14 @@ test('Bubbler: touch blows a bubble, a slide runs, a flick up jumps, a lift stop
   assert.equal(stop, '-KeyD', 'lifting the finger stops the run');
 });
 
-test('Bubbler: the whole strip stays with player one until player two joins', async (t) => {
+test('Bubbler: the whole strip is the player\'s own, even with a friend in the game', async (t) => {
   const p = await phone(t, 'bubbler');
   const { x, y, w, h } = await p.strip();
   const right = x + w * .85, lower = y + h * .8;
-  await p.page.evaluate(() => document.documentElement.setAttribute('data-open', ''));
+  await p.page.evaluate(() => window.blipSetMode(1));
   await p.down(1, right, lower);
   await p.up(1);
-  assert.equal(await p.keys(), '+KeyF -KeyF', 'the right side still blows a player-one bubble');
-  await p.page.evaluate(() => document.documentElement.setAttribute('data-versus', ''));
-  await p.down(1, right, lower);
-  await p.up(1);
-  assert.equal(await p.keys(), '+KeyJ -KeyJ', 'the right side belongs to player two after joining');
-});
-
-test('Rally: in two-player play the strip is split down its middle, and each half is one player\'s', async (t) => {
-  const p = await phone(t, 'rally');
-  const { x, y, w, h } = await p.strip();
-  await p.down(1, x + w * 0.9, y + h / 2);        // on the title, the right half starts a two-player game
-  await p.up(1);
-  await p.page.waitForFunction(() => document.documentElement.hasAttribute('data-versus'));
-  const owner = async (fraction) => {
-    await p.down(1, x + w * fraction, y + h / 2);
-    const slots = await p.page.evaluate(() => [blipTouchDown(0), blipTouchDown(1)]);
-    await p.up(1);
-    return slots[0] ? 'P1' : slots[1] ? 'P2' : 'nobody';
-  };
-  assert.deepEqual([await owner(0.1), await owner(0.45), await owner(0.55), await owner(0.9)], ['P1', 'P1', 'P2', 'P2']);
+  assert.equal(await p.keys(), '+KeyF -KeyF', 'the right side blows this player\'s own bubble');
 });
 
 test('a long press raises no context menu, except in a text field', async (t) => {
@@ -334,26 +309,3 @@ for (const [label, phoneish] of [['a PC', false], ['a phone', true]]) {
   });
 }
 
-test('Adder: in a two-player match each player steers on their own half of the strip', async (t) => {
-  const p = await phone(t, 'adder');
-  const s = await p.strip();
-  const y = s.y + s.h / 2;
-  // Alone, the whole strip is player one's: its left edge turns left.
-  await p.down(1, s.x + s.w * 0.6, y);
-  assert.ok(await p.page.evaluate(() => blipTouchDown(0) === 2 && blipTouchPos(0, 0) > 0.55 && blipTouchDown(1) === 0));
-  await p.up(1);
-  await p.page.evaluate(() => window.blipSetMode(1));
-  await p.page.waitForTimeout(150);
-  assert.equal(await p.page.evaluate(() => getComputedStyle(document.querySelector('.ts-half[data-slot="1"]')).display), 'block',
-    'the strip splits for two');
-  // Two playing: the left of the right half is player two turning left; player one still has the left half.
-  await p.down(1, s.x + s.w * 0.6, y);
-  await p.down(2, s.x + s.w * 0.4, y);
-  const got = await p.page.evaluate(() => [blipTouchDown(0), blipTouchPos(0, 0), blipTouchDown(1), blipTouchPos(1, 0)]);
-  assert.equal(got[0], 2);
-  assert.ok(got[1] > 0.55, `player one at ${got[1]} of their half`);
-  assert.equal(got[2], 2);
-  assert.ok(got[3] < 0.45, `player two at ${got[3]} of their half`);
-  await p.up(1);
-  await p.up(2);
-});

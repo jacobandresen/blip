@@ -33,13 +33,13 @@ const dir = mkdtempSync(path.join(tmpdir(), 'blip-net-'));
 /** The RESULT without the fun measures, which read the bot's own keys rather than the game. */
 const outcome = (r) => Object.entries(r).filter(([k]) => !k.startsWith('fun_')).map(([k, v]) => `${k}=${v}`).join(' ');
 
-/** Change player one's keys for two seconds from the middle, so play must differ from there (one tick alone can
- * fall in a pause that reads no keys). */
+/** Change player one's keys from the middle to the end, so play must differ from there (one tick, or two seconds,
+ * can fall in a pause that reads no keys: Brawler seed 2's two seconds from the middle were a break between bouts). */
 function tamper(text) {
   const lines = text.split('\n');
   const ticks = lines.map((l, i) => [l, i]).filter(([l]) => l.startsWith('t '));
   const from = Math.floor(ticks.length / 2);
-  for (const [line, i] of ticks.slice(from, from + 120)) {
+  for (const [line, i] of ticks.slice(from)) {
     const w = line.split(' ');
     w[2] = String(Number(w[2]) ^ 0xffff);
     w[3] = String(Number(w[3]) ^ 0xffff);

@@ -58,7 +58,9 @@ register_plugin = function (importObject) {
         if (typeof window.blipHaptic === 'function') window.blipHaptic();
     };
     // A two-device match (blip_net.js); without one the game plays alone.
-    window.BlipNet.plug(importObject.env);
+    // blip-net missing (offline before it was cached): the five calls say "no match".
+    if (window.BlipNet) window.BlipNet.plug(importObject.env, function () { return window.blipNetMatch || null; }, function () { return wasm_memory; });
+    else ['blip_net_seat', 'blip_net_seed', 'blip_net_send', 'blip_net_recv', 'blip_net_report'].forEach(function (k) { importObject.env[k] = function () { return 0; }; });
 };
 
 miniquad_add_plugin({ register_plugin: register_plugin });
@@ -182,12 +184,13 @@ function returnToCabinet(event) {
   sign.appendChild(Object.assign(document.createElement('b'), { className: 'machine-marquee-name', textContent: game.name }));
   bar.append(sign);
   document.body.insertBefore(bar, document.body.firstChild);
-  // The way to two devices, where nobody misses it (hidden in a match: blip.css).
+  // Play with a friend, where nobody misses it (hidden in a match: blip.css).
   if (game.net) {
-    var jack = Object.assign(document.createElement('a'), { className: 'jack-tab', href: '?jack=1' });
-    jack.innerHTML = '<b>JACK IN</b> PLAY ON TWO DEVICES';
-    jack.addEventListener('click', function (e) { if (window.BlipNet) { e.preventDefault(); BlipNet.jackIn(game.slug); } });
-    document.body.appendChild(jack);
+    var tab = Object.assign(document.createElement('a'), { className: 'friend-tab', href: '?friend=1' });
+    tab.innerHTML = '<svg viewBox="0 0 10 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 0h2v2H1zM0 2h4v4H0zM7 0h2v2H7zM6 2h4v4H6z"/></svg><span>Play with a friend</span>';
+    tab.setAttribute('aria-label', 'Play with a friend');
+    tab.addEventListener('click', function (e) { if (window.BlipNet) { e.preventDefault(); BlipNet.playWithFriend(game.slug); } });
+    document.body.appendChild(tab);
   }
   rememberGame(game);
   sign.addEventListener('click', returnToCabinet);
@@ -267,7 +270,7 @@ function feedbackTick() {
 // kept and the coins that go in next pay it before the game goes on.
 var coinsOwed = 0;
 window.blipSpendCoin = function () {
-  if (FREE_PLAY) return 1;
+  if (FREE_PLAY) return inPlay(true);
   var n = getCoins();
   if (n <= 0) {
     coinsOwed++;
@@ -276,14 +279,70 @@ window.blipSpendCoin = function () {
   }
   saveCoins(n - 1);
   updateCoinsHud();
-  return 1;
+  return inPlay(true);
 };
+// Play with a friend sits on the top bar, right of the game's title (just its two-player mark where the words do not
+// fit before the bar's next control). Without a top bar (fullscreen) it keeps off the picture: the band above it or a
+// margin beside it; in play with no room anywhere it steps aside till the game ends.
+function inPlay(on) {
+  document.documentElement.toggleAttribute('data-in-play', on);
+  placeFriend();
+  return 1;
+}
+function placeFriend() {
+  var tab = document.querySelector('.friend-tab'), root = document.documentElement;
+  if (!tab || !canvas) return;
+  tab.style.left = tab.style.right = tab.style.top = '';
+  tab.classList.remove('docked', 'in-bar', 'mini');
+  root.removeAttribute('data-friend-off');
+  var play = root.hasAttribute('data-in-play'), gap = 4;
+  var bar = document.getElementById('marquee-bar'), title = bar && (bar.querySelector('.machine-marquee-name') || bar.querySelector('#marquee-name'));
+  var tb = title && title.getBoundingClientRect();
+  if (tb && tb.width && getComputedStyle(bar).display !== 'none' && getComputedStyle(bar).visibility !== 'hidden') {
+    tab.classList.add('in-bar');
+    // The nearest control right of the title on the bar's line (a help button, the manual): the pill ends before it.
+    var limit = innerWidth - 8;
+    Array.prototype.forEach.call(document.querySelectorAll('body *'), function (el) {
+      if (el === tab || tab.contains(el) || el.contains(title) || title.contains(el)) return;
+      var r = el.getBoundingClientRect();
+      if (r.width && r.height && r.left >= tb.right - 1 && r.left < limit && r.top < tb.bottom && r.bottom > tb.top) limit = r.left;
+    });
+    for (var mini = 0; mini < 2; mini++) {
+      tab.classList.toggle('mini', !!mini);
+      var jw = tab.offsetWidth, jh = tab.offsetHeight, x = tb.right + 14;
+      if (x + jw <= limit - 8) {
+        tab.style.left = x + 'px'; tab.style.right = 'auto';
+        tab.style.top = (tb.top + tb.height / 2 - jh / 2) + 'px';
+        return;
+      }
+    }
+    tab.classList.remove('in-bar', 'mini');
+  }
+  tab.classList.toggle('docked', play);
+  var cr = canvas.getBoundingClientRect(), pic = window.blipPicture;
+  var w = cr.width, h = cr.height;
+  if (pic && pic.w && pic.h) { w = Math.min(cr.width, cr.height * pic.w / pic.h); h = Math.min(cr.height, cr.width * pic.h / pic.w); }
+  var p = { left: cr.left + (cr.width - w) / 2, top: cr.top + (cr.height - h) / 2, right: cr.left + (cr.width + w) / 2 };
+  jw = tab.offsetWidth; jh = tab.offsetHeight;
+  if (p.top >= jh + 2 * gap) {
+    tab.style.top = (p.top - jh - gap) + 'px';
+  } else if (p.left >= jw + 4 * gap) {
+    tab.style.top = (p.top + 2 * gap) + 'px'; tab.style.left = ((p.left - jw) / 2) + 'px'; tab.style.right = 'auto';
+  } else if (innerWidth - p.right >= jw + 4 * gap) {
+    tab.style.top = (p.top + 2 * gap) + 'px'; tab.style.left = (p.right + (innerWidth - p.right - jw) / 2) + 'px'; tab.style.right = 'auto';
+  } else if (play) root.setAttribute('data-friend-off', '');
+}
+window.addEventListener('resize', function () { requestAnimationFrame(placeFriend); });
+window.addEventListener('blip-picture', function () { requestAnimationFrame(placeFriend); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { requestAnimationFrame(placeFriend); });
+new MutationObserver(function () { requestAnimationFrame(placeFriend); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-fullscreen', 'data-layout', 'data-bare'] });
 
 // Called from WASM the moment a game ends (game-over or won): keep this
 // browser's best. The finish and the game-over screen stay in view; the coin
 // wall comes up only when the player starts again without a credit
 // (blipSpendCoin).
 window.blipGameOver = function (score) {
+  inPlay(false);
   if (GAME && (score | 0) > blipHighScore()) {
     try { localStorage.setItem('blip-best-' + GAME.slug, String(score | 0)); } catch (e) {}
   }
@@ -305,33 +364,19 @@ function blipHighScore() {
 }
 window.blipHighScore = blipHighScore;
 
-// Called from WASM when game mode is chosen on the title screen.
-// mode 0 = 1-player (CPU controls right paddle), 1 = 2-player.
-window.blipSetMode = function (mode) {
-  var d = document.getElementById('paddle-dial-p2');
-  if (!d) return;
-  var isCpu = (mode === 0);
-  // Two at the table: sideways the touch trackpad becomes one per gutter.
-  document.documentElement.toggleAttribute('data-versus', mode === 1);
-  fillCanvas();
-  d.classList.toggle('cpu-mode', isCpu);
-  document.documentElement.toggleAttribute('data-cpu', isCpu);
-  var label = document.getElementById('dial-label-p2');
-  if (label) label.textContent = isCpu ? 'CPU' : '2P';
-};
+// Called from WASM (Rally) when a game starts: one player at each device, nothing to change here.
+window.blipSetMode = function () {};
 
 // Called from WASM (rally) every frame with both paddle positions (0 top .. 1
-// bottom), so the dials turn under keyboard play and the CPU's.
+// bottom), so the dial turns under keyboard play too.
 (function () {
   var h1 = document.getElementById('dial-hand');
-  var h2 = document.getElementById('dial-hand-p2');
   // Full paddle travel ≈ 1½ turns of the knob, geared like a real spinner.
   var SWEEP = 3 * Math.PI;
   // Called every frame; only a change restyles the knob.
-  var l0 = null, r0 = null;
-  window.blipPaddles = function (left, right) {
-    if (h1 && left !== l0)  { l0 = left;  h1.style.transform = 'rotate(' + ((left  - 0.5) * SWEEP) + 'rad)'; }
-    if (h2 && right !== r0) { r0 = right; h2.style.transform = 'rotate(' + ((right - 0.5) * SWEEP) + 'rad)'; }
+  var l0 = null;
+  window.blipPaddles = function (left) {
+    if (h1 && left !== l0) { l0 = left; h1.style.transform = 'rotate(' + ((left - 0.5) * SWEEP) + 'rad)'; }
   };
 }());
 
@@ -390,7 +435,9 @@ var cardApi = (function () {
     (appStyle ? 'Add to Home Screen' : 'ADD ' + GAME.name + ' TO HOME SCREEN') + '</button>';
   // The app's Guide, open at this game's page (the cabinet has its book).
   var guide = appStyle ? '<button type="button" id="cc-guide">Guide</button>' : '';
-  install = install || guide ? '<p class="cc-install">' + guide + install + '</p>' : '';
+  // Play with a friend where the card covers the pill (blip.css).
+  var friend = GAME.net ? '<button type="button" id="cc-friend">Play with a friend</button>' : '';
+  install = install || guide || friend ? '<p class="cc-install">' + friend + guide + install + '</p>' : '';
   var api = blipControlsCard({
     label: 'HOW TO PLAY', name: GAME.name, html: choices + '<div class="pc-legend">' + cardLegend() + '</div>' + install,
     after: function (open) {
@@ -472,6 +519,10 @@ function showInstallSheet() {
 document.addEventListener('click', function (e) {
   if (e.target.closest && e.target.closest('#cc-install')) showInstallSheet();
   if (e.target.closest && e.target.closest('#cc-guide')) showGuide();
+  if (e.target.closest && e.target.closest('#cc-friend') && window.BlipNet && BlipNet.playWithFriend) {
+    if (cardApi) cardApi.set(false);
+    BlipNet.playWithFriend(GAME.slug);
+  }
 });
 
 // ---- The Guide, as a sheet over the game ---- The game keeps its place
@@ -567,7 +618,7 @@ blipApplyLayout();
 function deckControls(bar) {
   var deck = bar.querySelector('blip-deck'), own = deck && deck.shadowRoot;
   var parts = own ? Array.prototype.slice.call(own.querySelectorAll('[part~="stick"], [part~="dpad"], [part~="button"]')) : [];
-  return parts.concat(Array.prototype.slice.call(bar.querySelectorAll('#paddle-dial, #paddle-dial-p2, #touch-strip .ts-half')));
+  return parts.concat(Array.prototype.slice.call(bar.querySelectorAll('#paddle-dial, #touch-strip .ts-half')));
 }
 
 /** Reserve the panel through the highest visible control, including any part
@@ -877,7 +928,7 @@ function hideLoader() {
 // keyboard is dead: on a kiosk with no mouse, for good. Hand it back.
 function refocusGame() {
   var a = document.activeElement;
-  if (a === canvas || (a && a.closest && a.closest('input, textarea, .jack-choice'))) return;
+  if (a === canvas || (a && a.closest && a.closest('input, textarea, .friend-choice'))) return;
   try { canvas.focus({ preventScroll: true }); } catch (e) {}
 }
 new MutationObserver(refocusGame).observe(document.body, { childList: true });
@@ -956,8 +1007,8 @@ var isRally = window.location.pathname.indexOf('/rally/') !== -1;
 // Not the high-score prompt's: its Enter and Escape are for the name field.
 // Fire, Enter and 5 insert a coin at the wall; controls never add credit during play.
 window.addEventListener('keydown', function (e) {
-  // Keys for JACK IN and its choice are for those buttons: no coin, and not the game's.
-  if (e.target && e.target.closest && e.target.closest('.jack-tab, #net-card')) return;
+  // Keys for Play with a friend and its choice are for those buttons: no coin, and not the game's.
+  if (e.target && e.target.closest && e.target.closest('.friend-tab, #net-card')) return;
   var wall = overlay.classList.contains('visible');
   var coinKey = e.key === '5' || (wall && (e.key === ' ' || e.key === 'Enter'));
   var muteKey = e.key === 'm' || e.key === 'M';
@@ -1006,9 +1057,8 @@ window.addEventListener('keydown', function (e) {
   // on it. In a one-player game the arrows are player ONE's own (P1_ALONE in the game), so a player-two name lights
   // player one's controls: by name alone it lit the idle second station.
   var deck = document.querySelector('blip-deck');
-  var versus = false;
   function reflectInput(name, down) {
-    if (twoUp && !versus && /^p2(up|down|left|right)$/.test(name)) {
+    if (twoUp && /^p2(up|down|left|right)$/.test(name)) {
       deck.press(name.slice(2), down);
       // the controller has just lit the idle second station too: only player one's stick moves
       if (down) deck.press(name, false);
@@ -1050,39 +1100,12 @@ window.addEventListener('keydown', function (e) {
     var rect = null;
 
     var strip = document.getElementById('touch-strip');
-    // Adder steers two snakes: in a two-player match each player drags on their own half, as in Rally.
-    var twoSteer = kind === 'drag' && !!(game && game.players === 2);
     var bar = document.getElementById('topbar');
     var glass = strip.querySelector('.ts-glass');
-
-    // While a second seat is open, a button seats player two (their own join key). It sits on the
-    // screen's top-right corner, off the trackpad, so player one's thumbs never land on it.
-    var join = strip.querySelector('.ts-join');
-    if (join) {
-      document.body.appendChild(join);
-      join.addEventListener('pointerdown', function (e) {
-        e.preventDefault();
-        if (coinGated()) return;
-        BlipController.set('p2button1', true);
-        setTimeout(function () { BlipController.set('p2button1', false); }, 60);
-      });
-    }
-    // Upright, in the black band above the picture; where that is too short (iPhone SE), on the bezel above the screen.
-    function placeJoin() {
-      if (!join || blipLandscape()) return;
-      var cr = canvas.getBoundingClientRect(), pic = window.blipPicture, h = join.offsetHeight;
-      var picH = pic && pic.w && pic.h ? Math.min(cr.height, cr.width * pic.h / pic.w) : cr.height;
-      var band = (cr.height - picH) / 2, picTop = cr.top + band;
-      var mb = document.getElementById('marquee-bar'), floor = mb ? mb.getBoundingClientRect().bottom : cr.top - h;
-      var top = band >= h + 8 ? cr.top + (band - h) / 2 : floor + (picTop - floor - h) / 2;
-      join.style.setProperty('--join-top', Math.round(top) + 'px');
-      join.style.setProperty('--join-right', Math.round(innerWidth - cr.right + 8) + 'px');
-    }
 
     // The trackpad is never wider than the game's picture: the canvas
     // letterboxed to the size the game reported (blip_picture).
     function fitStrip() {
-      placeJoin();
       if (kind === 'action' && blipLandscape()) {
         glass.style.left = '0px';
         glass.style.width = '100%';
@@ -1105,13 +1128,12 @@ window.addEventListener('keydown', function (e) {
     window.addEventListener('blip-picture', fitStrip);
     window.addEventListener('resize', fitStrip);
     new MutationObserver(fitStrip).observe(root, {
-      attributes: true, attributeFilter: ['data-open', 'data-versus', 'data-layout']
+      attributes: true, attributeFilter: ['data-layout']
     });
     new ResizeObserver(fitStrip).observe(canvas);
     fitStrip();
     var thumb = strip.querySelector('.ts-thumb');
     var arrow = strip.querySelector('.ts-arrow');
-    var p2tag = strip.querySelector('.ts-half[data-slot="1"] .ts-tag');
 
     // 0 = nothing, 1 = a PC's pointer hovering, 2 = pressed.
     window.blipTouchDown = function (slot) {
@@ -1141,22 +1163,8 @@ window.addEventListener('keydown', function (e) {
       r = r || rect;
       return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
     }
-    // Rally: each player drags on their own half, except against the CPU,
-    // where the whole screen is player one's.
-    function slotFor(e) {
-      if (twoSteer ? !root.hasAttribute('data-versus') : (kind !== 'paddles' || root.hasAttribute('data-cpu'))) return 0;
-      var onStrip = e.target && e.target.closest && e.target.closest('.ts-glass');
-      var g = glass.getBoundingClientRect();
-      var middle = onStrip ? g.left + g.width / 2 : window.innerWidth / 2;
-      return e.clientX < middle ? 0 : 1;
-    }
-    // Where a finger steers from: a split strip's half (Adder, two playing), else the whole surface.
-    function slotRect(e, slot) {
-      var whole = surfaceRect(e);
-      if (!twoSteer || !root.hasAttribute('data-versus')) return whole;
-      var half = whole.width / 2;
-      return { left: whole.left + half * slot, top: whole.top, width: half, height: whole.height };
-    }
+    // One player at each device: the whole surface is theirs (a friend plays on their own device).
+    function slotFor() { return 0; }
     function setFire(down) {
       if (down === fireHeld) return;
       fireHeld = down;
@@ -1188,7 +1196,7 @@ window.addEventListener('keydown', function (e) {
     }
     function ignored(e) {
       return e.target && e.target.closest &&
-        e.target.closest('a, button, #need-coin-overlay, #rotate-hint');
+        e.target.closest('a, button, #need-coin-overlay');
     }
 
     // A PC plays the trackpad like a laptop's: the pointer moves the paddle
@@ -1234,12 +1242,7 @@ window.addEventListener('keydown', function (e) {
     var PLAT_NAMES = [
       { left: 'left', right: 'right', bubble: 'button1', jump: 'button2' },
       { left: 'p2left', right: 'p2right', bubble: 'p2button1', jump: 'p2button2' }];
-    function whoOf(e) {
-      if (!root.hasAttribute('data-versus')) return 0;
-      var g = glass.getBoundingClientRect();
-      var f = g.width ? (e.clientX - g.left) / g.width : e.clientX / window.innerWidth;
-      return f < 0.5 ? 0 : 1;
-    }
+    function whoOf() { return 0; }
     function lightZones() {
       var lit = {};
       for (var id in plat) lit[plat[id].who] = true;
@@ -1296,11 +1299,7 @@ window.addEventListener('keydown', function (e) {
 
     // Action games share a relative thumb area and holdable touch actions.
     var actionSteer = {}, actionFingers = {};
-    function actionWho(e) {
-      if (!root.hasAttribute('data-versus')) return 0;
-      var bounds = glass.getBoundingClientRect();
-      return e.clientX < bounds.left + bounds.width / 2 ? 0 : 1;
-    }
+    function actionWho() { return 0; }
     function actionName(who, name) { return who ? 'p2' + name : name; }
     function steerAction(e) {
       var steer = Object.values(actionSteer).find(function (item) { return item.id === e.pointerId; });
@@ -1422,7 +1421,7 @@ window.addEventListener('keydown', function (e) {
         var slot = slotFor(e);
         // A second finger would take the control from the first, and lifting it would drop both.
         if (slots[slot] && !slots[slot].mouse) return;
-        var r = slotRect(e, slot), f = frac(e, r);
+        var r = surfaceRect(e), f = frac(e, r);
         slots[slot] = { id: e.pointerId, x: f.x, y: f.y, pressed: true, mouse: false, rect: r };
         if (kind === 'drag' && slot === 0) setFire(true);
       }
@@ -1440,9 +1439,7 @@ window.addEventListener('keydown', function (e) {
           var keys = [dy > 0 ? 'down' : 'up', dx > 0 ? 'right' : 'left'];
           if (keys.join('-') === swipe.dir || coinGated()) return;
           swipe.dir = keys.join('-');
-          // With a partner the arrows are player two's: the swipe is player one's own keys then (W A S D).
-          var two = root.hasAttribute('data-versus') && game.keys;
-          var spec = function (k) { if (two) return game.keys[k]; var c = 'Arrow' + k.charAt(0).toUpperCase() + k.slice(1); return { key: c, code: c }; };
+          var spec = function (k) { var c = 'Arrow' + k.charAt(0).toUpperCase() + k.slice(1); return { key: c, code: c }; };
           keys.forEach(function (k) { dispatch(spec(k), 'keydown'); });
           keys.forEach(function (k) { dispatch(spec(k), 'keyup'); });
           flashArrow(keys.join('-'));
@@ -1519,10 +1516,6 @@ window.addEventListener('keydown', function (e) {
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) release();
     });
-    // Rally's right half is the CPU's until a second player sits down.
-    if (p2tag) new MutationObserver(function () {
-      p2tag.textContent = root.hasAttribute('data-cpu') ? 'CPU' : '2P';
-    }).observe(root, { attributes: true, attributeFilter: ['data-cpu'] });
     return { release: release, resync: resync };
   }
 
@@ -1533,7 +1526,6 @@ window.addEventListener('keydown', function (e) {
     root.setAttribute('data-dials', '');
 
     var dialP1 = document.getElementById('paddle-dial');
-    var dialP2 = document.getElementById('paddle-dial-p2');
 
     if (blipHasTouch()) {
       var rallyMode = null;               // null = title, 0 = 1P, 1 = 2P
@@ -1543,7 +1535,7 @@ window.addEventListener('keydown', function (e) {
       // any-key during a rally.
       canvas.addEventListener('touchstart', function (e) {
         if (blipControls() === 'touch') return;
-        if (e.target && e.target.closest && e.target.closest('#paddle-dial, #paddle-dial-p2')) return;
+        if (e.target && e.target.closest && e.target.closest('#paddle-dial')) return;
         e.preventDefault();
         if (!coinGated()) { dispatch({ key: ' ', code: 'Space' }, 'keydown'); dispatch({ key: ' ', code: 'Space' }, 'keyup'); }
         if (rallyMode === null) applyMode(0);
@@ -1556,63 +1548,19 @@ window.addEventListener('keydown', function (e) {
         onTap:      function () { if (rallyMode === null) applyMode(0); },
         onInteract: function () { if (rallyMode === null) applyMode(0); }
       });
-      BlipController.bindDial(dialP2, {
-        up:   { key: 'i', code: 'KeyI' },
-        down: { key: 'k', code: 'KeyK' },
-        tap:  { key: '2', code: 'Digit2' },
-        onTap:      function () { if (rallyMode === null) applyMode(1); },
-        onInteract: function () { if (rallyMode === null) applyMode(1); }
-      });
     }
     return;
   }
 
-  // Called from WASM by the two-seat games: 0 = one player, 1 = two, 2 =
-  // title screen with station two lit and waiting (a one-player game keeps it
-  // dead to the touch).
-  if (twoUp) window.blipSetMode = function (code) {
-    open = code === 2;
-    versus = code === 1;
-    if (open) root.setAttribute('data-open', '');
-    else root.removeAttribute('data-open');
-    if (versus) root.setAttribute('data-versus', '');
-    else root.removeAttribute('data-versus');
-    // Station two takes input on a title screen that seats a second player, and in a two-player match.
-    if (game && game.players === 2) deck.toggleAttribute('solo', !open && !versus);
-    // This runs inside the game's frame: a key-up injected now re-enters
-    // miniquad's event handler and panics, so let go once the frame returns.
+  // Called from WASM when a game changes mode (0 one player, 1 two, 2 a title open to a second): one player at each
+  // device, so the shell only lets go of every key. This runs inside the game's frame: a key-up injected now re-enters
+  // miniquad's event handler and panics, so let go once the frame returns.
+  if (twoUp) window.blipSetMode = function () {
     queueMicrotask(function () {
       BlipController.releaseAll();
       touchPlay.resync();
     });
-    fillCanvas();
-    rotateHint();
   };
-
-  // Both stations stay on the panel in every mode (<blip-deck>), so player two can join at any time.
-  var open = false;
-
-  var hint = null, hintDismissed = false;
-  function rotateHint() {
-    // The touch trackpad splits for two upright, so it needs no turning.
-    var want = versus && !hintDismissed && !blipLandscape() && blipControls() !== 'touch' &&
-               matchMedia('(pointer: coarse)').matches;
-    if (want && !hint) {
-      hint = document.createElement('div');
-      hint.id = 'rotate-hint';
-      hint.innerHTML = '<div class="rh-phone"></div><div class="rh-text">TURN SIDEWAYS<br>FOR 2 PLAYERS</div>' +
-        '<button type="button" class="rh-stay">PLAY UPRIGHT</button>';
-      hint.querySelector('.rh-stay').addEventListener('click', function () {
-        hintDismissed = true;
-        rotateHint();
-      });
-      document.body.appendChild(hint);
-      try { screen.orientation.lock('landscape').catch(function () {}); } catch (e) {}
-    }
-    if (hint) hint.classList.toggle('show', want);
-    if (!versus) hintDismissed = false;
-  }
-  window.addEventListener('resize', rotateHint);
 
   // The deck is built: fit the picture to what it covers, and once more next
   // frame for the separately injected marquee.
@@ -1624,7 +1572,7 @@ window.addEventListener('keydown', function (e) {
 
 })();
 
-// ---- The deck's credit lamps ---- P1 lit while there is a credit, P2 for the second station. The deck carries no
+// ---- The deck's credit lamp ---- P1 lit while there is a credit. The deck carries no
 // coin mechanism: the cabinet's coin door, the coin wall over a game and the keys drop credits through the hidden button.
 (function () {
   var coin = document.getElementById('insert-coin-btn'), panel = document.querySelector('blip-deck');
@@ -1637,8 +1585,7 @@ window.addEventListener('keydown', function (e) {
   }
   try { root.toggleAttribute('data-credit', blipPowered()); } catch (e) {}
   var lamp=el('span','deck-credit-lamp','P1',{'aria-label':'Player one credit'});
-  var lamp2=el('span','deck-second-lamp','P2',{'aria-label':'Player two station'});
-  var bar=panel.parentElement;panel.append(lamp,lamp2);
+  var bar=panel.parentElement;panel.append(lamp);
   var placementFrame=0;
   function placeLamp() {
     placementFrame=0;
@@ -1652,11 +1599,10 @@ window.addEventListener('keydown', function (e) {
     return Math.max(22,Math.min(bounds.width-22,x-bounds.left));
     }
     lamp.style.left=center(0,'#paddle-dial,#touch-strip .ts-half[data-slot="0"]',.25)+'px';
-    lamp2.style.left=center(1,'#paddle-dial-p2,#touch-strip .ts-half[data-slot="1"]',.75)+'px';
   }
   function scheduleLamp(){if(!placementFrame)placementFrame=requestAnimationFrame(placeLamp);}
   window.addEventListener('resize',scheduleLamp);
-  new MutationObserver(scheduleLamp).observe(root,{attributes:true,attributeFilter:['data-controls','data-players','data-layout','data-dials','data-touch','data-fullscreen','data-has-touch']});
+  new MutationObserver(scheduleLamp).observe(root,{attributes:true,attributeFilter:['data-controls','data-layout','data-dials','data-touch','data-fullscreen','data-has-touch']});
   new MutationObserver(scheduleLamp).observe(bar,{childList:true,subtree:true});
   if(typeof ResizeObserver==='function')new ResizeObserver(scheduleLamp).observe(panel);
   scheduleLamp();

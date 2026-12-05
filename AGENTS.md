@@ -17,7 +17,7 @@ wrappers. Do not publish or push unless asked.
 | The control deck (stick, pad, buttons) | `<blip-deck>` from jsDelivr (below), `web/controller.js`, `web/machine-deck.html` |
 | Home Screen and Guide | `web/home.*`, `web/guide.*` |
 | Manual pages | `web/controls.html`, `games.html`, `history.html`, `make.html`, `about.html` (read by both the arcade's manual and the Guide; `data-guide="cabinet"` or `"app"` marks copy for one) |
-| Two devices, one game (#107) | `crates/blip/src/net.rs` (lockstep), `web/blip_beep.js` (the beep), `web/blip_net.js` (pairing, link, lobby), `web/lobby.html` |
+| Play with a friend (#107, #109) | blip-net (below); `crates/blip/src/net.rs` (keys and seats on its lockstep), `web/blip_net.js` (the card, words, lobby, coins, hand-off), `web/lobby.html` |
 | Tests | `test/*.mjs` (`node:test`), helpers in `test/lib/` |
 | Tools | `tools/*.mjs` |
 
@@ -31,6 +31,15 @@ rest: `blipBuildDeck` (`web/blip_core.js`) sets the deck up from `BLIP_GAMES` an
 `web/controller.js` turns its events (and the keyboard, a gamepad and Rally's dials) into the game's keys, and
 `web/blip.css` ("Around the control deck") styles what is around it and the deck's panel, through its custom
 properties and `::part()`.
+
+## The shared link
+
+Pairing by sound (the blip-beep), the WebRTC link and the lockstep live in the separate blip-net repository, with no
+ties to Blip, and are tested there: every connectivity case (the air, microphones, networks that keep devices apart,
+IPv6, several networks, drops, hostile peers, going on together). `game.html`, `lobby.html` and `sw.js` (`NET`) load
+its `dist/blip-net.js` from jsDelivr at a tag, and the workspace's `blip-net` crate is pinned to the same tag. Blip's
+own net tests are gameplay: real games paired end to end. To try an untagged build, run them with
+`BLIP_NET=../blip-net/dist/blip-net.js`.
 
 ## Generated files
 
@@ -76,7 +85,7 @@ npm run test:visual              # every game starts and responds (BLIP_VISUAL_G
 npm run test:playthrough         # every bot playthrough (BLIP_PLAYTHROUGH_GAME=serpent for one)
 node tools/fun_report.mjs [game] # fun score per game; CI fails a PR that lowers one (crates/blip/src/bot/FUN.md)
 node tools/bot_bench.mjs <game>  # mean RESULT stats over seeds, to measure a bot change
-npm run test:net                 # two devices paired by beep: the air, microphones, the link, desync (also in test:web)
+npm run test:net                 # Play with a friend: real games paired end to end (also in test:web)
 node tools/net_replay.mjs [game] # a match recorded and replayed natively plays the same
 ```
 
@@ -88,10 +97,12 @@ muted; native playtests set `BLIP_SILENT=1` and on Linux use `xvfb-run` when the
 
 ## Two devices
 
+There is no local two-player: a second player is always on their own device ("Play with a friend").
+
 A match runs both copies of the game in lockstep: every tick each device sends its keys and finger, and a tick plays
 once both seats' inputs are in (`net::DELAY` ticks after the press). There is no server of any kind: the devices pair by
-sound, the blip-beep (`web/blip_beep.js`: the host beeps its WebRTC offer, the guest beeps its answer), then talk over a
-WebRTC data channel on the local network (host candidates only; no STUN, no TURN). Players see this as "jacking in".
+sound, the blip-beep (blip-net: the host beeps its WebRTC offer, the guest beeps its answer), then talk over a
+WebRTC data channel on the local network (host candidates only; no STUN, no TURN). Players see this as "Play with a friend".
 
 A game offered for two devices (`net: true` in `BLIP_GAMES`) must play the same on both:
 
@@ -104,8 +115,7 @@ A game offered for two devices (`net: true` in `BLIP_GAMES`) must play the same 
   fits WASD + F/G for one and the arrows + J/K for two).
 
 Check a game with `node tools/net_replay.mjs <game>` (record, replay and a tampered replay must differ) and
-`npm run test:net` (pages paired through a simulated air: noise, lost and crossing beeps, crowds, recordings,
-microphones, leaving, outages, desync).
+`npm run test:net` (real games paired through a simulated air: own sides, cards, coins, kiosk, lobby, desync).
 
 ## Playtest bots
 

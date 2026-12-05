@@ -76,7 +76,7 @@ for (const g of games) {
     `  <header class="page-intro">`,
     `    <h1>${esc(g.name)}: ${esc(g.genre.toLowerCase())}, free to play online</h1>`,
     `    <p>${esc(g.blurb)}${inspired}</p>`,
-    `    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, ${g.two ? 'for one or two players' : 'for one player'}. No download or sign-up.${g.controls ? ' Controls: ' + esc(g.controls) + '.' : ''}</p>`,
+    `    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, ${g.two ? 'alone or with a friend on their own device' : 'for one player'}. No download or sign-up.${g.controls ? ' Controls: ' + esc(g.controls) + '.' : ''}</p>`,
     `    <p><a href="../book/${g.slug}.html" tabindex="-1">How to play ${esc(g.name)}, with tips and the story of ${esc(g.original || 'the original')}</a></p>`,
     `    <nav aria-label="More games"><a href="../" tabindex="-1">${SITE_NAME}</a>: ${others}</nav>`,
     `  </header>`,

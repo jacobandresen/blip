@@ -104,7 +104,7 @@ async fn main() {
         g.now += dt;
         let solo = g.mode == Mode::Solo && !g.demo && !blip.screenshot_mode && !blip::bot::active();
         if !solo || g.state == State::Title { p2_waiting = false; }
-        else if matches!(g.state, State::Select | State::Vs | State::RoundIntro | State::RoundEnd) && any_pressed(P2.punch) { p2_waiting = true; }
+        else if blip::two_players_allowed() && matches!(g.state, State::Select | State::Vs | State::RoundIntro | State::RoundEnd) && any_pressed(P2.punch) { p2_waiting = true; }
 
         if blip.screenshot_mode { shots::pose(&mut g, &mut shot_frame); }
         // The demo lasts one round, or until somebody wants the machine.
@@ -123,7 +123,7 @@ async fn main() {
             }
             State::RoundIntro => update_round_intro(&mut g, dt),
             // Here comes a new challenger: player two's punch button, in a game they are not in.
-            State::Fight if solo && (any_pressed(P2.punch) || p2_waiting) => { p2_waiting = false; challenge(&mut g); }
+            State::Fight if solo && blip::two_players_allowed() && (any_pressed(P2.punch) || p2_waiting) => { p2_waiting = false; challenge(&mut g); }
             State::Fight => update_fight(&mut g, dt),
             State::Challenger => update_challenger(&mut g, dt),
             State::Bonus => update_bonus_stage(&mut g, dt),

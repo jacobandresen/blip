@@ -175,17 +175,19 @@ test('every file the service worker caches offline exists', async () => {
   assert.deepEqual(files.filter((f) => !existsSync(new URL(f, web))), []);
 });
 
-test('the deck from jsDelivr is cached offline at the tag the pages load', async () => {
+test('the deck and blip-net from jsDelivr are cached offline at the tags the pages load', async () => {
   const { readFileSync } = await import('node:fs');
   const web = new URL('../web/', import.meta.url);
   const sw = readFileSync(new URL('sw.js', web), 'utf8');
-  const deck = sw.match(/var DECK = "([^"]+)"/)[1];
-  const cached = [...sw.matchAll(/DECK \+ "([^"]+)"/g)].map((m) => deck + m[1]);
+  const cached = ['DECK', 'NET'].flatMap((v) => {
+    const base = sw.match(new RegExp('var ' + v + ' = "([^"]+)"'))[1];
+    return [...sw.matchAll(new RegExp(v + ' \\+ "([^"]+)"', 'g'))].map((m) => base + m[1]);
+  });
   // The arcade (index.html) shows its decks through machine-deck.html frames.
-  for (const [page, count] of [['index.html', 0], ['game.html', 1], ['machine-deck.html', 1]]) {
+  for (const [page, count] of [['index.html', 0], ['game.html', 2], ['machine-deck.html', 1], ['lobby.html', 1]]) {
     const urls = [...readFileSync(new URL(page, web), 'utf8').matchAll(/"(https:\/\/cdn\.jsdelivr\.net\/[^"]+)"/g)].map((m) => m[1]);
-    assert.equal(urls.length, count, `${page} loads the deck's one script`);
-    assert.deepEqual(urls.filter((u) => !cached.includes(u)), [], `${page}'s deck is cached by sw.js`);
+    assert.equal(urls.length, count, `${page} loads the deck's and blip-net's scripts`);
+    assert.deepEqual(urls.filter((u) => !cached.includes(u)), [], `${page}'s scripts are cached by sw.js`);
   }
 });
 

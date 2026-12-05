@@ -232,7 +232,7 @@ for (const [index, [slug, title]] of GAMES.entries()) {
         screen: visible('canvas'),
         deck: visible('#topbar blip-deck'),
         move: visible('[part~="stick"],[part~="dpad"],#paddle-dial,#touch-strip'),
-        action: visible('[part~="button"],#paddle-dial-p2,#touch-strip'),
+        action: visible('[part~="button"],#paddle-dial,#touch-strip'),
       };
     });
     assert.equal(game.slug, slug);
