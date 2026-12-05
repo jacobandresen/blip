@@ -14,3 +14,4 @@ engine = ["dep:macroquad"]
 [dependencies]
 macroquad = { workspace = true, optional = true }
 png = { workspace = true }
+blip-net = { workspace = true }

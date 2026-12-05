@@ -136,7 +136,7 @@ fn update_title(g: &mut Game, dt: f32) {
     g.demo.events.clear();
     if blip::bot::active() { bot::title(); }
     // J on the title is player two too: player one's coin starts the game, and player two's goes in as they join.
-    if key_pressed(seat_keys(1)[2]) {
+    if blip::two_players_allowed() && key_pressed(seat_keys(1)[2]) {
         web::spend_coin();
         g.start_game();
         g.p2_waiting = true;
@@ -145,7 +145,7 @@ fn update_title(g: &mut Game, dt: f32) {
 
 fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
     // J joins player two and lights the kiosk's second station; pressed between rounds, as the next round starts.
-    if key_pressed(seat_keys(1)[2]) { g.p2_waiting = true; }
+    if blip::two_players_allowed() && key_pressed(seat_keys(1)[2]) { g.p2_waiting = true; }
     if g.p2_waiting && g.world.join_human(1) {
         g.p2_waiting = false;
         g.humans = 2;
@@ -333,13 +333,12 @@ fn draw_title(blip: &Blip, g: &Game, pit: &Texture2D) {
     blip.draw_attract_bar();
     let by = web::controls();
     blip.draw_start_prompt(392.0);
-    blip.draw_panel(36.0, 420.0, WIN_W as f32 - 72.0, 108.0, 1.0);
+    blip.draw_panel(36.0, 420.0, WIN_W as f32 - 72.0, 90.0, 1.0);
     blip.draw_centered(by.pick("GREEN VIPER: A/D TURN", "GREEN VIPER: STICK LEFT/RIGHT", "GREEN VIPER: DRAG LEFT/RIGHT"),
         430.0, 2.0, BLIP_CREAM);
     blip.draw_centered("CONSTANT MOVEMENT", 450.0, 2.0, BLIP_CREAM);
     blip.draw_centered("GROWING TRAILS STAY ALL ROUND", 468.0, 2.0, BLIP_CREAM);
     blip.draw_centered("DIM GAPS ARE PASSABLE", 486.0, 2.0, HOLE);
-    blip.draw_centered("P2: LEFT/RIGHT TURN, J TO JOIN", 504.0, 2.0, arena::seat_colour(1));
 }
 
 fn draw_over(blip: &Blip, g: &Game) {

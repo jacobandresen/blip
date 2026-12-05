@@ -114,14 +114,13 @@ var BLIP_GAMES = {
                          touch: { kind: 'drag', hint: 'Tap to launch', mouseHint: 'Point to move &middot; Click to launch' } },
   defender:  { name: 'DEFENDER', legend: 'MOVE · FIRE', accent: '200, 50, 200', touchControls: [['MOVE',['DRAG']],['FIRE',['HOLD']]], controls: [['MOVE',['←','→'],['A','D']],['FIRE',['SPACE']]],
                          touch: { kind: 'drag', hint: 'Hold to fire', mouseHint: 'Point to move &middot; Hold the button to fire' } },
-  rally:              { name: 'RALLY', legend: 'BAT · SERVE',    accent: '220, 50, 50', net: true, touchControls: [['1 PLAYER',['TAP LEFT']],['2 PLAYERS',['TAP RIGHT']],['MOVE BAT',['DRAG']]], controls: [['YOUR BAT',['W','S'],['↑','↓']],['2ND PLAYER',['I','K']],['SERVE',['SPACE']]],
+  rally:              { name: 'RALLY', legend: 'BAT · SERVE',    accent: '220, 50, 50', net: true, touchControls: [['START',['TAP']],['MOVE BAT',['DRAG']]], controls: [['YOUR BAT',['W','S'],['↑','↓']],['SERVE',['SPACE']]],
                          touch: { kind: 'paddles', hint: 'Drag up or down', mouseHint: 'Point up or down &middot; Click to serve' } },
   meteors:            { name: 'METEORS', legend: 'TURN · THRUST · FIRE',  accent: '180, 180, 180', touchControls: [['TURN AND THRUST',['DRAG']],['FIRE',['TOUCH FIRE']],['HYPERSPACE',['TOUCH HYPERSPACE']]], controls: [['TURN',['←','→'],['A','D']],['THRUST',['↑'],['W']],['FIRE',['SPACE']],['HYPERSPACE',['Z']]],
                          touch: { kind: 'action', hint: 'Drag to turn and thrust', actions: ['FIRE', 'HYPER'] },
                          buttons: [{ key: ' ', code: 'Space', label: 'FIRE' }, { key: 'z', code: 'KeyZ', label: 'HYPER' }] },
-  // Two caps; holding toward hits high. `players: 2` enables the second station; `keys` maps P1 to WASD.
+  // Two caps; holding toward hits high. `keys` maps P1 to WASD.
   brawler:            { name: 'BRAWLER', legend: 'MOVE · PUNCH · KICK', accent: '220, 60, 40', net: true, touchControls: [['MOVE',['DRAG']],['PUNCH',['TOUCH PUNCH']],['KICK',['TOUCH KICK']]], controls: [['MOVE',['←','→'],['A','D']],['PUNCH',['SPACE'],['F']],['KICK',['Z'],['G']]],
-                         players: 2,
                          touch: { kind: 'action', hint: 'Drag to move', actions: ['PUNCH', 'KICK'] },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'PUNCH' },
                                    { key: 'g', code: 'KeyG', label: 'KICK' }],
@@ -130,8 +129,7 @@ var BLIP_GAMES = {
   // A tribute to Bubble Bobble. Two caps: bubble (fire) and jump; up
   // jumps too. Like Brawler, player one is WASD so the arrows are player
   // two's, who drops in with their own bubble or jump.
-  bubbler:            { name: 'BUBBLER', sticker: 'かわいい', legend: 'RUN · BUBBLE · JUMP', accent: '120, 210, 255', net: true, touchControls: [['RUN',['SLIDE']],['BUBBLE',['TAP']],['JUMP',['FLICK UP']]], controls: [['RUN',['←','→'],['A','D']],['BUBBLE',['SPACE'],['F']],['JUMP',['↑'],['W']],['2ND PLAYER',['J','K']]],
-                         players: 2,
+  bubbler:            { name: 'BUBBLER', sticker: 'かわいい', legend: 'RUN · BUBBLE · JUMP', accent: '120, 210, 255', net: true, touchControls: [['RUN',['SLIDE']],['BUBBLE',['TAP']],['JUMP',['FLICK UP']]], controls: [['RUN',['←','→'],['A','D']],['BUBBLE',['SPACE'],['F']],['JUMP',['↑'],['W']]],
                          touch: { kind: 'platform', hint: 'Touch to bubble &middot; slide to run &middot; swipe up to jump',
                                   mouseHint: 'Drag to run &middot; click to bubble &middot; drag up to jump' },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'BUBBLE' },
@@ -144,16 +142,14 @@ var BLIP_GAMES = {
                          stick: { engage: 11, release: 6, maxR: 58, hyst: 12 } },
   // Viper-inspired trail arena: relative left/right turns, passable dim gaps.
   // Space only starts/restarts; J joins player two. Drag steers by horizontal position.
-  adder:              { name: 'ADDER', legend: 'TURN LEFT · RIGHT', accent: '224, 160, 52', net: true, touchControls: [['STEER',['DRAG']],['START',['TAP']]], controls: [['TURN',['A','D'],['←','→']],['START',['SPACE']],['2ND PLAYER JOINS',['J']]],
-                         players: 2,
+  adder:              { name: 'ADDER', legend: 'TURN LEFT · RIGHT', accent: '224, 160, 52', net: true, touchControls: [['STEER',['DRAG']],['START',['TAP']]], controls: [['TURN',['A','D'],['←','→']],['START',['SPACE']]],
                          buttons: [{ key: ' ', code: 'Space', label: 'START' }],
                          keys: Object.assign({}, TWO_PLAYER_KEYS, { p2button2: TWO_PLAYER_KEYS.p2button1 }),
                          touch: { kind: 'drag', hint: 'Drag left/right to steer &middot; tap to start',
                                   mouseHint: 'Point left/right to steer &middot; click to start' } },
   // A maze shooter in the spirit of Wizard of Wor: 4-way stick, A casts a
   // bolt down the corridor, B casts reveal. Two caps on a snappable stick.
-  warlock:            { name: 'WARLOCK', legend: 'MOVE · BOLT · REVEAL', accent: '150, 60, 200', net: true, cabinetTitle: true, touchControls: [['MOVE',['DRAG']],['BOLT',['TOUCH BOLT']],['REVEAL',['TOUCH REVEAL']]], controls: [['MOVE',['←','↑','↓','→'],['W','A','S','D']],['BOLT',['SPACE'],['F']],['REVEAL',['Z'],['G']],['2ND PLAYER',['J','K']]],
-                         players: 2,
+  warlock:            { name: 'WARLOCK', legend: 'MOVE · BOLT · REVEAL', accent: '150, 60, 200', net: true, cabinetTitle: true, touchControls: [['MOVE',['DRAG']],['BOLT',['TOUCH BOLT']],['REVEAL',['TOUCH REVEAL']]], controls: [['MOVE',['←','↑','↓','→'],['W','A','S','D']],['BOLT',['SPACE'],['F']],['REVEAL',['Z'],['G']]],
                          touch: { kind: 'action', hint: 'Drag to move', actions: ['BOLT', 'REVEAL'] },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'BOLT' },
                                    { key: 'g', code: 'KeyG', label: 'REVEAL' }],
@@ -162,8 +158,7 @@ var BLIP_GAMES = {
   // A paper round in the spirit of Paperboy: houses on both sides, A throws left and B right. The stick steers
   // (a damped, handlebar-like pull) and pedals. A second player climbs on the back of the tandem: the front seat
   // steers and throws left, the back seat pedals and throws right.
-  rounds:             { name: 'ROUNDS', legend: 'STEER · THROW LEFT · RIGHT', accent: '240, 120, 150', net: true, touchControls: [['STEER AND PEDAL',['DRAG']],['THROW LEFT',['TOUCH LEFT']],['THROW RIGHT',['TOUCH RIGHT']]], controls: [['STEER',['A','D'],['←','→']],['FASTER · SLOWER',['W','S'],['↑','↓']],['THROW LEFT',['F'],['SPACE']],['THROW RIGHT',['G'],['Z']],['2ND PLAYER',['J','K']]],
-                         players: 2,
+  rounds:             { name: 'ROUNDS', legend: 'STEER · THROW LEFT · RIGHT', accent: '240, 120, 150', net: true, touchControls: [['STEER AND PEDAL',['DRAG']],['THROW LEFT',['TOUCH LEFT']],['THROW RIGHT',['TOUCH RIGHT']]], controls: [['STEER',['A','D'],['←','→']],['FASTER · SLOWER',['W','S'],['↑','↓']],['THROW LEFT',['F'],['SPACE']],['THROW RIGHT',['G'],['Z']]],
                          touch: { kind: 'action', hint: 'Drag to steer and pedal', actions: ['LEFT', 'RIGHT'] },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'LEFT' },
                                    { key: 'g', code: 'KeyG', label: 'RIGHT' }],
@@ -171,8 +166,7 @@ var BLIP_GAMES = {
                          stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } },
   // A cube-hopper in the spirit of Q*bert: four diagonal hops and a stomp. A straight push hops the diagonal a
   // quarter turn clockwise (up hops up-right), so arrows work; a swipe snaps to the nearest diagonal.
-  kubo:               { name: 'KUBO', legend: 'HOP · STOMP', accent: '250, 196, 60', net: true, touchControls: [['HOP',['SWIPE']],['STOMP',['TAP']]], controls: [['HOP',['↑','→','↓','←'],['W','D','S','A']],['STOMP',['SPACE'],['F']],['2ND PLAYER',['J','K']]],
-                         players: 2,
+  kubo:               { name: 'KUBO', legend: 'HOP · STOMP', accent: '250, 196, 60', net: true, touchControls: [['HOP',['SWIPE']],['STOMP',['TAP']]], controls: [['HOP',['↑','→','↓','←'],['W','D','S','A']],['STOMP',['SPACE'],['F']]],
                          touch: { kind: 'swipe', diagonal: true, hint: 'Swipe to hop &middot; tap to stomp', mouseHint: 'Click and drag to hop &middot; click to stomp' },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'STOMP' }],
                          keys: TWO_PLAYER_KEYS },
@@ -185,10 +179,9 @@ var BLIP_GAMES = {
                          stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } }
 };
 
-// Two can play: a second station, or a key for the second player (Rally's dials share one).
+// Two can play: with a friend, on two devices (Play with a friend).
 function blipTwoPlayer(slug) {
-  var g = BLIP_GAMES[slug];
-  return g.players === 2 || /2(ND)? PLAYER/.test(JSON.stringify(g.controls || []));
+  return !!BLIP_GAMES[slug].net;
 }
 
 // Pick out the game slug from a shell-page URL, e.g. "/blip/serpent/index.html"
@@ -199,10 +192,9 @@ function blipGameFromPath(pathname) {
   return g ? Object.assign({ slug: m[1], players: 1, touch: null, cabinetTitle: false }, g) : null;
 }
 
-/* The game's control deck (<blip-deck>, from jsDelivr), set up from BLIP_GAMES: two stations, the second idle in a
- * one-player game; the game's buttons by their legends; the page's controller and layout. A cabinet in the arcade's
- * aisle shows its game's deck (machine-deck.html?game=<slug>). <html data-players / data-seats> keep blip's own
- * dressing (lamps, dials) in step. */
+/* The game's control deck (<blip-deck>, from jsDelivr), set up from BLIP_GAMES: one player at each device (a friend
+ * plays on their own); the game's buttons by their legends; the page's controller and layout. A cabinet in the arcade's
+ * aisle shows its game's deck (machine-deck.html?game=<slug>). */
 function blipBuildDeck() {
   var deck = document.querySelector('blip-deck'), root = document.documentElement;
   var game = blipGameFromPath(window.BLIP_DECK_GAME ? '/' + window.BLIP_DECK_GAME + '/' : location.pathname);
@@ -210,23 +202,18 @@ function blipBuildDeck() {
   if (root.hasAttribute('data-deck-preview')) root.setAttribute('data-machine', game.slug);
   var labels = (game.buttons || [{}]).map(function (b) { return b.label || game.capLabel || 'FIRE'; });
   deck.setAttribute('buttons', JSON.stringify(labels));
-  deck.setAttribute('seats', '2');
-  deck.toggleAttribute('solo', game.players !== 2);
   deck.setAttribute('controls', root.getAttribute('data-controls') === 'pad' ? 'pad' : 'stick');
   deck.setAttribute('layout', root.getAttribute('data-layout') || 'upright');
   deck.setAttribute('aria-label', 'Controls');
-  root.setAttribute('data-players', '2');
-  if (game.players === 2) root.removeAttribute('data-seats');
-  else root.setAttribute('data-seats', '1');
-  if (game.touch && blipHasTouch()) deck.parentElement.appendChild(blipTouchStrip(game.touch, game.players));
+  if (game.touch && blipHasTouch()) deck.parentElement.appendChild(blipTouchStrip(game.touch));
 }
 
-/* The touch strip: a glass trackpad in place of the deck, halves for two players, action buttons and a 2P JOIN. */
-function blipTouchStrip(touch, seats) {
+/* The touch strip: a glass trackpad in place of the deck, and action buttons. One player at each device: nothing for
+ * the computer's side. */
+function blipTouchStrip(touch) {
   var kind = touch.kind;
-  var twoTouch = seats === 2 && (kind === 'drag' || kind === 'action');
-  var halves = kind === 'paddles' || kind === 'platform' || twoTouch ? ['P1', '2P'] : [''];
-  var actions = kind === 'action' ? Array.from({ length: twoTouch ? 2 : 1 }, function (_, player) {
+  var halves = [''];
+  var actions = kind === 'action' ? Array.from({ length: 1 }, function (_, player) {
     return '<div class="ts-actions" data-player="' + player + '">' + touch.actions.map(function (label, i) {
       return '<div class="ts-action" data-button="' + (i + 1) + '">' + label + '</div>';
     }).join('') + '</div>';
@@ -238,8 +225,7 @@ function blipTouchStrip(touch, seats) {
     return '<div class="ts-half" data-slot="' + i + '">' + (label ? '<span class="ts-tag">' + label + '</span>' : '') + '</div>';
   }).join('') + actions + '<span class="ts-demo"></span><span class="ts-thumb"></span><span class="ts-arrow"></span>' +
     '<span class="ts-hint for-touch">' + (kind === 'drag' ? 'Drag to move &middot; ' : '') + touch.hint + '</span>' +
-    '<span class="ts-hint for-mouse">' + (touch.mouseHint || touch.hint) + '</span>' +
-    (kind === 'platform' || twoTouch ? '<button class="ts-join" type="button"><span class="tj-plus">+</span>2P JOIN</button>' : '') + '</div>';
+    '<span class="ts-hint for-mouse">' + (touch.mouseHint || touch.hint) + '</span></div>';
   return strip;
 }
 

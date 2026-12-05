@@ -668,7 +668,6 @@ fn draw_title(blip: &Blip) {
     let by = web::controls();
     blip.draw_centered(by.pick("ARROWS OR WASD TO HOP", "STICK TO HOP", "SWIPE TO HOP"), h * 0.70 + 40.0, 2.0, BLIP_CREAM);
     blip.draw_centered(by.pick("SPACE TO STOMP", "BUTTON TO STOMP", "TAP TO STOMP"), h * 0.70 + 62.0, 2.0, BLIP_CREAM);
-    if by == web::Controls::Keys { blip.draw_centered("J FOR TWO PLAYERS", h * 0.70 + 84.0, 2.0, HERO[1]); }
     blip.draw_attract_bar();
 }
 

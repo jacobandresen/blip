@@ -50,8 +50,7 @@ const PIECES = {
   button: '[part~="button"]',
   stick: '[part~="stick"]',
   strip: '.ts-glass',
-  join: '.ts-join',
-  creditLamp: '.deck-credit-lamp, .deck-second-lamp',
+  creditLamp: '.deck-credit-lamp',
   homeSwitch: '#home-switch-btn',
 };
 

@@ -114,7 +114,7 @@ async fn main() {
         let was = g.state;
         match g.state {
             State::Title | State::Over => p2_waiting = false,
-            _ => if !g.two_player && key_pressed(BLIP_KEY_J) { p2_waiting = true; },
+            _ => if !g.two_player && blip::two_players_allowed() && key_pressed(BLIP_KEY_J) { p2_waiting = true; },
         }
         match g.state {
             State::Title => update_title(&mut g, dt, t),
@@ -188,7 +188,7 @@ fn update_title(g: &mut Game, dt: f32, t: f32) {
     g.bike_d += 50.0 * dt;
     if g.bike_d > g.end_d() { g.bike_d = LOT; }
     g.bike_x = 240.0 + (t * 0.7).sin() * 40.0;
-    if key_pressed(BLIP_KEY_J) {
+    if blip::two_players_allowed() && key_pressed(BLIP_KEY_J) {
         web::spend_coin();
         web::spend_coin();
         web::set_mode(true);

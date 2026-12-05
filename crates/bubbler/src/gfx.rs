@@ -58,8 +58,6 @@ fn title_text(image: &mut Image, text: &str, y: i32, color: [u8; 4]) {
 
 fn title_info(mode: usize) -> Vec<u8> {
     let mut image = Image::new(624, 92);
-    let join = ["P2 PRESS J TO JOIN", "P2 PRESS BUBBLE TO JOIN", "P2 TOUCH TO JOIN"][mode];
-    title_text(&mut image, join, 6, [165, 215, 255, 255]);
     let hints = [
         ["MOVE A D   JUMP W   BUBBLE F", "HOLD JUMP TO RIDE BUBBLES"],
         ["PAD MOVES   BUTTONS BUBBLE AND JUMP", "HOLD JUMP TO RIDE BUBBLES"],

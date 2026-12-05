@@ -1111,7 +1111,7 @@ body.cabinet-page .screen-bezel {bottom:0!important}
   box-shadow:inset 1px 0 #fff2,inset -1px 0 #0009,0 8px 10px #000b}
 .machine-deck {position:absolute;left:0;right:0;top:0;height:var(--deck-height,42px);overflow:hidden;}
 .machine-deck iframe[data-loaded] {opacity:1}
-/* blip-deck 2.0 on an 800px page: its panel spans y 614–800, so 1400px wide (the cap lifted) keeps the cabinet deck 42px tall. */
+/* blip-deck 3.0 on an 800px page: its panel spans y 614–800, so 1400px wide (the cap lifted) keeps the cabinet deck 42px tall. */
 .machine-deck iframe {transition:opacity .35s;position:absolute;left:0;top:0;width:var(--deck-page-w,1400px);height:var(--deck-page-h,800px);border:0;background:transparent;
   transform-origin:0 0;transform:scale(var(--deck-scale,.2314)) translate(var(--deck-shift-x,0px),var(--deck-shift,-614px))}
 .machine-deck-cheek {position:absolute;top:0;left:0;width:calc(var(--deck-height,42px) * .45);height:var(--deck-height,42px);transform-origin:0 0;transform:rotateY(90deg);

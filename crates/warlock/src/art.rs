@@ -1604,8 +1604,7 @@ impl Art {
             c(0.78, 0.76, 0.72, 1.0),
             BLIP_BLACK,
         );
-        const TIPS: [&str; 8] = [
-            "J JOINS A SECOND WIZARD",
+        const TIPS: [&str; 7] = [
             "REVEAL BESIDE A RUNE TO CLEANSE IT",
             "THE SCRYING GLASS SEES WRAITHS",
             "STRIKE THE WHELP FOR DOUBLE",
@@ -1614,11 +1613,8 @@ impl Art {
             "REVEAL THEN BOLT: A LANCE",
             "MONSTERS MAY DROP POTIONS",
         ];
-        // A new tip every four seconds; the first says how the second player joins.
-        let tip = match (t / 4.0) as usize % TIPS.len() {
-            0 => by.pick(TIPS[0], "2ND STATION JOINS WITH A", "2ND PLAYER TAPS 2P JOIN"),
-            n => TIPS[n],
-        };
+        // A new tip every four seconds.
+        let tip = TIPS[(t / 4.0) as usize % TIPS.len()];
         let fade = ((t / 4.0).fract() * 8.0).min(1.0).min((1.0 - (t / 4.0).fract()) * 8.0);
         blip.draw_centered_outlined(tip, WIN_W as f32 / 2.0, 522.0, 2.0, c(0.86, 0.66, 0.3, fade), with_a(BLIP_BLACK, fade));
     }

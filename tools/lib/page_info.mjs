@@ -35,7 +35,7 @@ const DESCRIPTION = {
   kubo: 'Kubo, a free cube-hopping game and a tribute to Q*bert: hop the pyramid, light every cube, dodge dice and shadows, ride springs and balloons.',
   coast: 'Coast, a free road-trip racing game and a tribute to OutRun: race the clock along a sunny coast in an open-top roadster, left or right at every fork.',
 };
-/** Two-player games played together rather than against each other. */
+/** Games played with a friend together rather than against each other. */
 const COOP = new Set(['bubbler', 'warlock', 'rounds', 'kubo']);
 
 const MANUAL = readFileSync(path.join(WEB_DIR, 'games.html'), 'utf8');
@@ -77,7 +77,7 @@ export function gameInfo(slug) {
   const original = plain((history.match(/<h4 class="manual-original">([\s\S]*?)<\/h4>/) || [, ''])[1]);
   const origin = plain((history.match(/<p class="manual-origin">([\s\S]*?)<\/p>/) || [, ''])[1]);
   if (!blurb) throw new Error(`web/games.html has no manual-game-blurb for ${slug}`);
-  const two = game.players === 2 || /2(ND)? PLAYER/.test(JSON.stringify(game.controls || []));
+  const two = !!game.net; // with a friend, each on their own device
   const controls = (game.controls || []).map(([label, keys, alt]) =>
     `${label.charAt(0) + label.slice(1).toLowerCase()}: ${keys.join(' ')}${alt ? ' or ' + alt.join(' ') : ''}`).join('; ');
   const genre = GENRE[slug] || 'Arcade game';
@@ -85,7 +85,7 @@ export function gameInfo(slug) {
     slug, name, genre, blurb, original, origin, two, controls, coop: COOP.has(slug),
     url: `${SITE}${slug}/`, image: `${SITE}${slug}/screenshot.png`,
     title: `${name} \u2013 ${genre}, free online | ${SITE_NAME}`,
-    description: DESCRIPTION[slug] || clip(`${blurb} Free in your browser${two ? ', for one or two players' : ''}.`),
+    description: DESCRIPTION[slug] || clip(`${blurb} Free in your browser${two ? ', alone or with a friend' : ''}.`),
   };
 }
 

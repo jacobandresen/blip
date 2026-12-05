@@ -48,7 +48,7 @@
   </script>
   <style>:root[data-launching] body{visibility:hidden}</style>
   <script src="../howler.min.js"></script>
-  <script src="../blip_core.js?v=26"></script>
+  <script src="../blip_core.js?v=28"></script>
   <script>(function () {
     var g = blipGameFromPath(location.pathname);
     if (!g) return;
@@ -58,18 +58,18 @@
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
   <script src="../cabinet.js?v=120"></script>
-  <link rel="stylesheet" href="../blip.css?v=207">
+  <link rel="stylesheet" href="../blip.css?v=212">
   <script src="../controller.js?v=2" defer></script>
-  <script src="../game.js?v=30" defer blocking="render"></script>
-  <script src="../blip_beep.js?v=4" defer></script>
-  <script src="../blip_net.js?v=10" defer></script>
+  <script src="../game.js?v=35" defer blocking="render"></script>
+  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.2.0/dist/blip-net.js" defer></script>
+  <script src="../blip_net.js?v=17" defer></script>
 </head>
 <body class="cabinet-page">
   <!-- page-intro -->
   <header class="page-intro">
     <h1>Rounds: paper round bike game, free to play online</h1>
     <p>A paper round in the spirit of Paperboy (Atari Games, 1985), moved to Copenhagen at dawn: a cargo bike from Noerrebrogade over Dronning Louises Bro, past Rundetaarn to Amalienborg, papers for both sides of the street. Each day brings its own weather and ends on the quay at Nyhavn. Deliver well and the round grows; miss and it shrinks. A tribute to Paperboy (Atari Games · arcade · 1985 · John Salwitz, Dave Ralston, Russel Dawe, Carl Bedard), with its own name, rules and look.</p>
-    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, for one or two players. No download or sign-up. Controls: Steer: A D or ← →; Faster · slower: W S or ↑ ↓; Throw left: F or SPACE; Throw right: G or Z; 2nd player: J K.</p>
+    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, alone or with a friend on their own device. No download or sign-up. Controls: Steer: A D or ← →; Faster · slower: W S or ↑ ↓; Throw left: F or SPACE; Throw right: G or Z.</p>
     <p><a href="../book/rounds.html" tabindex="-1">How to play Rounds, with tips and the story of Paperboy</a></p>
     <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a>: <a href="../serpent/" tabindex="-1">Serpent</a> · <a href="../bouncer/" tabindex="-1">Bouncer</a> · <a href="../defender/" tabindex="-1">Defender</a> · <a href="../rally/" tabindex="-1">Rally</a> · <a href="../meteors/" tabindex="-1">Meteors</a> · <a href="../brawler/" tabindex="-1">Brawler</a> · <a href="../bubbler/" tabindex="-1">Bubbler</a> · <a href="../raider/" tabindex="-1">Raider</a> · <a href="../adder/" tabindex="-1">Adder</a> · <a href="../warlock/" tabindex="-1">Warlock</a> · <a href="../kubo/" tabindex="-1">Kubo</a> · <a href="../coast/" tabindex="-1">Coast</a></nav>
   </header>
@@ -98,14 +98,10 @@
       <div class="dial-cap"><div id="dial-hand"></div></div>
       <div id="dial-label">P1</div>
     </div>
-    <div id="paddle-dial-p2">
-      <div class="dial-cap"><div id="dial-hand-p2"></div></div>
-      <div id="dial-label-p2">2P</div>
-    </div>
    </blip-deck>
   </div>
   <script>blipBuildDeck();</script>
-  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v2.0.0/dist/blip-deck.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.0.0/dist/blip-deck.js"></script>
 
   <div id="need-coin-overlay">
     <div class="nco-panel blip-box">
@@ -113,7 +109,7 @@
       <div class="pc-legend nco-legend"></div>
       <div class="nco-sub nco-go"><span class="nco-pc">PRESS <kbd>SPACE</kbd> TO PLAY</span><span class="nco-touch">TAP HERE TO INSERT A COIN</span></div>
       <div class="nco-sub nco-how"><span class="nco-pc">Space inserts a coin and starts · or press 5 for a coin</span><span class="nco-touch">Then tap again to start</span></div>
-      <a class="nco-net" href="?jack=1">JACK IN: PLAY ON TWO DEVICES</a>
+      <a class="nco-net" href="?friend=1"><svg viewBox="0 0 10 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 0h2v2H1zM0 2h4v4H0zM7 0h2v2H7zM6 2h4v4H6z"/></svg>Play with a friend</a>
     </div>
   </div>
 

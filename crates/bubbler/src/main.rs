@@ -793,7 +793,7 @@ async fn main() {
         }
         let solo = !g.two_up;
         let inp = [read(if solo { &SOLO } else { &P1_KEYS }), read(&P2_KEYS)];
-        let p2_start = key_pressed(BLIP_KEY_J) || key_pressed(BLIP_KEY_K);
+        let p2_start = blip::two_players_allowed() && (key_pressed(BLIP_KEY_J) || key_pressed(BLIP_KEY_K));
 
         if !frozen {
             update_screen(&mut g, dt, inp, p2_start, &sfx, !blip.screenshot_mode || shot_frame > 400);
@@ -832,7 +832,7 @@ fn update_screen(g: &mut Game, dt: f32, inp: [Input; 2], p2_start: bool, sfx: &S
         }
         State::Intro => update_intro(g, dt, sfx),
         State::Play => {
-            if !g.p[1].joined && (key_pressed(BLIP_KEY_J) || key_pressed(BLIP_KEY_K)) { g.join_player_two(); }
+            if !g.p[1].joined && p2_start { g.join_player_two(); }
             if play { update_play(g, dt, inp, sfx); }
         }
         State::Clear => update_clear(g, dt, inp, sfx),

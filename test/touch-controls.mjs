@@ -117,37 +117,6 @@ test('action touch zones steer and hold game buttons without a pad', async (t) =
   }
 });
 
-test('Brawler gives both touch players independent movement and attacks', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { hasTouch: true, viewport: { width: 810, height: 1080 } });
-  await page.goto(`${origin}/brawler/index.html`);
-  await gameReady(page);
-  await insertCoins(page);
-  const result = await page.evaluate(() => {
-    blipSetMode(1);
-    const canvas = document.querySelector('canvas');
-    const glass = document.querySelector('.ts-glass').getBoundingClientRect();
-    const steer = document.querySelector('.ts-half[data-slot="1"]');
-    const kick = document.querySelector('.ts-actions[data-player="1"] .ts-action[data-button="2"]');
-    const keys = [];
-    canvas.addEventListener('keydown', (e) => keys.push(['down', e.key]));
-    canvas.addEventListener('keyup', (e) => keys.push(['up', e.key]));
-    const send = (target, type, id, x) => target.dispatchEvent(new PointerEvent(type, {
-      bubbles: true, cancelable: true, pointerId: id, pointerType: 'mouse', clientX: x, clientY: glass.top + 30,
-    }));
-    const x = glass.left + glass.width * .62;
-    send(steer, 'pointerdown', 1, x);
-    send(steer, 'pointermove', 1, x + 40);
-    send(kick, 'pointerdown', 2, glass.right - 25);
-    send(kick, 'pointerup', 2, glass.right - 25);
-    send(steer, 'pointerup', 1, x + 40);
-    return { keys, visible: getComputedStyle(kick).display !== 'none' };
-  });
-  assert.equal(result.visible, true);
-  for (const [type, key] of [['down', 'ArrowRight'], ['up', 'ArrowRight'], ['down', 'k'], ['up', 'k']]) {
-    assert.ok(result.keys.some((event) => event[0] === type && event[1] === key), `${type} ${key}`);
-  }
-});
-
 test('two real touch contacts keep Brawler steering and attacking together', async (t) => {
   const { page, origin, cdp } = await openPhone(t, { width: 810, height: 1080 });
   await page.goto(`${origin}/brawler/index.html`);
@@ -161,20 +130,22 @@ test('two real touch contacts keep Brawler steering and attacking together', asy
     canvas.addEventListener('keyup', (e) => window.__touchKeys.push(['up', e.key]));
   });
   const glass = await page.locator('.ts-glass').boundingBox();
-  const kick = await page.locator('.ts-actions[data-player="1"] .ts-action[data-button="2"]').boundingBox();
-  const steer = { id: 1, x: glass.x + glass.width * .61, y: glass.y + glass.height * .45 };
-  const attack = { id: 2, x: kick.x + kick.width / 2, y: kick.y + kick.height / 2 };
+  const steer = { id: 1, x: glass.x + glass.width * .2, y: glass.y + glass.height * .45 };
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [steer] });
+  await page.waitForTimeout(100);
+  // measured with the finger down: the strip settles into its touch layout on the first contact
+  const kick = await page.locator('.ts-action[data-button="2"]').first().boundingBox();
+  const attack = { id: 2, x: kick.x + kick.width / 2, y: kick.y + kick.height / 2 };
   steer.x += 45;
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [steer] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [steer, attack] });
   const held = await page.evaluate(() => window.__touchKeys);
-  assert.ok(held.some(([type, key]) => type === 'down' && key === 'ArrowRight'));
-  assert.ok(held.some(([type, key]) => type === 'down' && key === 'k'));
+  assert.ok(held.some(([type, key]) => type === 'down' && key === 'd'));
+  assert.ok(held.some(([type, key]) => type === 'down' && key === 'g'));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const released = await page.evaluate(() => window.__touchKeys);
-  assert.ok(released.some(([type, key]) => type === 'up' && key === 'ArrowRight'));
-  assert.ok(released.some(([type, key]) => type === 'up' && key === 'k'));
+  assert.ok(released.some(([type, key]) => type === 'up' && key === 'd'));
+  assert.ok(released.some(([type, key]) => type === 'up' && key === 'g'));
 });
 
 test('changing controller style releases a held touch direction', async (t) => {
@@ -215,21 +186,3 @@ test('control choices and card fit an iPhone landscape safe area', async (t) => 
   }
 });
 
-// Every touch game with a second seat: 2P JOIN stays off the trackpad, so player one's thumbs never land on it.
-const apart = (a, b) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
-for (const { slug } of GAMES.filter((game) => game.players === 2 && ['action', 'drag', 'platform'].includes(game.touch?.kind))) {
-  for (const [shape, viewport] of [['upright', { width: 390, height: 844 }], ['upright on an SE', { width: 320, height: 568 }], ['sideways', { width: 844, height: 390 }]]) {
-    test(`${slug}: 2P JOIN stays off the trackpad on an iPhone held ${shape}`, async (t) => {
-      const { page, origin } = await openPage(t, 'chromium', { hasTouch: true, isMobile: true, viewport });
-      await page.route('**/*.wasm', () => {});          // the deck belongs to the shell; no game needs to run
-      await page.goto(`${origin}/${slug}/index.html`);
-      await page.evaluate(() => document.documentElement.setAttribute('data-open', ''));
-      const join = await page.locator('.ts-join').boundingBox();
-      assert.ok(join && join.width > 0, '2P JOIN shows');
-      for (const selector of ['#touch-strip .ts-glass', '#touch-strip .ts-actions[data-player="0"]']) {
-        const box = await page.locator(selector).count() ? await page.locator(selector).boundingBox() : null;
-        if (box && box.width > 0) assert.ok(apart(join, box), `2P JOIN ${JSON.stringify(join)} lies over ${selector} ${JSON.stringify(box)}`);
-      }
-    });
-  }
-}

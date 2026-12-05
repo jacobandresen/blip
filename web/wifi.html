@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" class="lobby-page">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="google" content="notranslate">
+  <meta name="theme-color" content="#120f24">
+  <title>BLIP – Share Wi-Fi from a phone</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico?v=5">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=5">
+  <script src="blip_core.js?v=28"></script>
+  <link rel="stylesheet" href="blip.css?v=213">
+</head>
+<body>
+  <a class="blip-logo" href="index.html" aria-label="BLIP — cabinet"><img class="blip-logo-mark" src="blip-logo.svg" alt=""></a>
+  <main class="lobby wifi-help">
+    <h1>Share Wi-Fi from a phone</h1>
+    <p class="lobby-intro">Some Wi-Fi won't let devices talk to each other: school, café, hotel and guest Wi-Fi often don't. No problem. One phone shares its own Wi-Fi, and the other device joins it.</p>
+    <section class="lobby-box">
+      <h2>📱 iPhone or iPad</h2>
+      <ol class="lobby-steps">
+        <li><b>1</b>Settings &gt; Personal Hotspot</li>
+        <li><b>2</b>Turn on Allow Others to Join</li>
+        <li><b>3</b>Keep that screen open till your friend has joined</li>
+      </ol>
+    </section>
+    <section class="lobby-box">
+      <h2>🤖 Android</h2>
+      <ol class="lobby-steps">
+        <li><b>1</b>Settings &gt; Network &amp; internet &gt; Hotspot &amp; tethering</li>
+        <li><b>2</b>Turn on Wi-Fi hotspot</li>
+        <li><b>3</b>Tap it to see its name and password</li>
+      </ol>
+      <p class="lobby-note-static">On some phones it's Connections &gt; Mobile Hotspot.</p>
+    </section>
+    <section class="lobby-box">
+      <h2>🤝 Then</h2>
+      <ol class="lobby-steps">
+        <li><b>📶</b>On the other device: Wi-Fi &gt; pick the hotspot &gt; type its password</li>
+        <li><b>🎮</b>Both open Blip &gt; Play with a friend</li>
+      </ol>
+      <p class="lobby-note-static">The hotspot needs mobile data switched on. Blip itself sends nothing over the internet: the two devices talk straight to each other.</p>
+    </section>
+    <p class="lobby-intro"><a class="lobby-wifi wifi-back" href="lobby.html">Back</a></p>
+  </main>
+  <script>
+    // Back where the player came from (a game's card, the lobby); the lobby when opened on its own.
+    document.querySelector('.wifi-back').addEventListener('click', function (e) { if (history.length > 1) { e.preventDefault(); history.back(); } });
+  </script>
+</body>
+</html>

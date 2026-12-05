@@ -457,7 +457,7 @@ test('an icon\'s menu opens the game\'s page in the Guide', async (t) => {
   assert.equal(await page.locator('#article .large-title').textContent(), 'Adder');
 });
 
-test('a two-device game\'s menu jacks in to that game; a one-player game\'s menu has no such item', async (t) => {
+test('a two-device game\'s menu pairs up for that game; a one-player game\'s menu has no such item', async (t) => {
   const { page, origin } = await phone(t);
   await page.goto(`${origin}/home.html`);
   await page.locator('#app-grid [data-slug="serpent"]').dispatchEvent('contextmenu');
@@ -466,8 +466,8 @@ test('a two-device game\'s menu jacks in to that game; a one-player game\'s menu
   await page.locator('#sheet-backdrop').click({ force: true }).catch(() => {});
   await page.locator('#app-grid [data-slug="kubo"]').dispatchEvent('contextmenu');
   await page.locator('[data-action="together"]').click();
-  await arrivedAt(page, `${origin}/kubo/index.html?jack=1`);
-  await page.locator('#net-card .net-msg', { hasText: 'JACK IN: KUBO' }).waitFor();
+  await arrivedAt(page, `${origin}/kubo/index.html?friend=1`);
+  await page.locator('#net-card .net-msg', { hasText: 'Play KUBO with a friend' }).waitFor();
 });
 
 test('each game page names itself and links its own manifest and icon', async (t) => {

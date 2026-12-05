@@ -191,10 +191,9 @@ pub fn draw_title(blip: &Blip, g: &Game, hi: i32, t: f32) {
     if hi > 0 { blip.draw_message(&format!("HI {hi}"), cx, cy + 96.0, 2.0, BLIP_GOLD, 1.0); }
     blip.draw_start_prompt(WIN_H as f32 * 0.52);
     let by = blip::web::controls();
-    blip.draw_panel(48.0, 318.0, WIN_W as f32 - 96.0, 82.0, 1.0);
+    blip.draw_panel(48.0, 318.0, WIN_W as f32 - 96.0, 60.0, 1.0);
     label(blip, by.pick("A D STEER  W S SPEED", "STICK STEERS AND PEDALS", "DRAG TO STEER AND PEDAL"), cx, 330.0, 2.0, BLIP_WHITE);
     label(blip, by.pick("F THROWS LEFT  G RIGHT", "A THROWS LEFT  B RIGHT", "TAP LEFT OR RIGHT TO THROW"), cx, 354.0, 2.0, BLIP_WHITE);
-    label(blip, by.pick("J: TWO ON A TANDEM", "2P JOINS ON THE BACK", "2P JOINS ON THE BACK"), cx, 378.0, 2.0, rgb([160, 230, 170]));
     let _ = BLIP_BLACK;
 }
 

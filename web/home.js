@@ -380,7 +380,7 @@ actionSheet.addEventListener('click', function (e) {
   else if (action === 'install') launch(slug, from, slug + '/?install');
   else if (action === 'edit') setEditing(true);
   else if (action === 'guide') { leaving = true; location.href = 'guide.html#/t/game-' + slug; }
-  else if (action === 'together') launch(slug, from, slug + '/index.html?jack=1');
+  else if (action === 'together') launch(slug, from, slug + '/index.html?friend=1');
 });
 
 var setSound = document.getElementById('set-sound');

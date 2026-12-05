@@ -161,6 +161,8 @@ for (const slug of SLUGS) {
     const page = await openManual(t, 'controls');
     await page.evaluate((game) => showManualPage(manualGameStarts[game], 0), slug);
     await page.waitForFunction((game) => document.querySelector(`#manual-left-content [data-manual-game="${game}"]`), slug);
+    // under the full suite's load the screenshot can still be on its way (measured 2026-12-05: one game in a run)
+    await page.waitForFunction(() => document.querySelector('#manual-left-content .manual-figure img')?.naturalWidth > 0, null, { timeout: 10000 }).catch(() => {});
     const spread = await page.evaluate(() => {
       const figure = document.querySelector('#manual-left-content .manual-figure img');
       const blurb = document.querySelector('#manual-left-content .manual-game-blurb');

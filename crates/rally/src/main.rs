@@ -142,7 +142,8 @@ fn update_title(g: &mut Game) {
     // dial (or press Space) for one player against the CPU.
     let one = p1_dial_spun() || touch_began(g, 0) || btn1_pressed();
     // Two devices always play each other.
-    if key_pressed(KeyCode::Key2) || p2_dial_spun() || touch_began(g, 1) || (one && blip::net::active()) {
+    let two = blip::two_players_allowed() && (key_pressed(KeyCode::Key2) || p2_dial_spun() || touch_began(g, 1));
+    if two || (one && blip::net::active()) {
         g.mode = Mode::TwoPlayer;
         web::set_mode(true);
         // Two players, two coins.
@@ -290,8 +291,7 @@ fn draw_title(blip: &Blip) {
     blip.fill_rect(ball_x, ball_y, BALL_SZ, BALL_SZ, BLIP_CREAM);
     blip.draw_logo("RALLY", (WIN_W / 2) as f32, cy - 40.0, 5.0, BLIP_GOLD);
     // Moving a paddle (dial or keys) picks the mode; there is no menu.
-    blip.draw_centered("MOVE LEFT PADDLE: 1 PLAYER",   cy + 14.0, 2.0, BLIP_WHITE);
-    blip.draw_centered("MOVE RIGHT PADDLE: 2 PLAYERS", cy + 36.0, 2.0, BLIP_WHITE);
+    blip.draw_centered("MOVE YOUR PADDLE TO PLAY", cy + 14.0, 2.0, BLIP_WHITE);
 }
 
 fn draw_serve(blip: &Blip, g: &Game) {
