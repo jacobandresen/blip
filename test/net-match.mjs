@@ -720,6 +720,40 @@ test('a sender whose mic will not open is told why: the mic catches the answer, 
   await none.waitForFunction(() => /No mic on this device/.test(document.querySelector('#net-card')?.textContent));
 });
 
+test('a guest phone steers its own bat: the trackpad below the picture, and the dial follows that bat', async (t) => {
+  const r = await room(t);
+  const host = await r.open('/rally/index.html', { name: 'host' });
+  const guest = await r.open('/rally/index.html?controls=touch', { name: 'guest', phone: true });
+  await Promise.all([gameReady(host), gameReady(guest)]);
+  await guest.locator('.friend-tab').tap();
+  await guest.locator('#net-card .net-act[data-seat="2"]').tap();
+  await guest.waitForURL(/seat=2/);
+  await pairUp(guest);
+  await host.locator('.friend-tab').click();
+  await host.locator('#net-card .net-act[data-seat="1"]').click();
+  await host.waitForURL(/seat=1/);
+  await pairUp(host);
+  await Promise.all([gameReady(host), gameReady(guest, PAIRED)]);
+  await insertCoins(host);
+  await Promise.all([statusIs(host, 'playing', PAIRED), statusIs(guest, 'playing', PAIRED)]);
+  await guest.waitForFunction(() => !document.getElementById('net-card').classList.contains('visible'), null, { timeout: 6000 });
+  // The trackpad is below the picture: the finger is off the canvas, and moving it still moves the bat.
+  const pad = await guest.locator('#touch-strip .ts-glass').boundingBox();
+  const cdp = await guest.context().newCDPSession(guest);
+  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 1 })) });
+  const x = pad.x + pad.width * 0.6;
+  // The finger comes down on the title, which starts the game; held, it does not serve, so the ball waits.
+  await touch('touchStart', [[x, pad.y + pad.height * 0.2]]);
+  await guest.waitForFunction(() => window.__pads && window.__pads[1] === 0.5, null, { timeout: 5000 });
+  for (let i = 1; i <= 12; i++) { await touch('touchMove', [[x, pad.y + pad.height * (0.2 + i * 0.05)]]); await guest.waitForTimeout(40); }
+  // As far as the same drag moves it playing alone (0.5 to 0.88), on both screens; the host's bat stays put.
+  for (const p of [guest, host]) await p.waitForFunction(() => window.__pads[1] > 0.8 && window.__pads[0] === 0.5, null, { timeout: 3000 });
+  await touch('touchEnd', []);
+  // The guest's dial shows the guest's bat.
+  const [turned, right] = await guest.evaluate(() => [document.getElementById('dial-hand').style.transform, window.__pads[1]]);
+  assert.ok(Math.abs(parseFloat(turned.slice(7)) - (right - 0.5) * 3 * Math.PI) < 1e-3, turned);
+});
+
 /** Both players mash their keys for `ms`: each device's keys in a fixed, seeded order. */
 async function mash(page, seed, ms) {
   const keys = ['w', 'a', 's', 'd', ' ', 'f', 'g', 'ArrowLeft', 'ArrowRight', 'ArrowUp'];

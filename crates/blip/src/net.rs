@@ -145,10 +145,16 @@ pub(crate) fn any_tapped() -> bool {
     with(|n| n.now[0].tapped | n.now[1].tapped != 0)
 }
 
+/// A finger may be off the picture: Rally's trackpad sits below it (on a phone held upright, over two picture
+/// heights down) and steers by how far the finger moves. The wire carries -8..9 of the canvas, a step of 1/3855.
+const TOUCH_LO: f32 = -8.0;
+const TOUCH_SPAN: f32 = 17.0;
+
 /// Touch slot `slot` this tick (0 the host's finger, 1 the guest's), as fractions of the canvas.
 pub(crate) fn touch(slot: usize) -> Option<(f32, f32, bool)> {
     let t = with(|n| n.now.get(slot).and_then(|i| i.touch))?;
-    Some((t.x as f32 / 65535.0, t.y as f32 / 65535.0, t.down))
+    let f = |v: u16| v as f32 / 65535.0 * TOUCH_SPAN + TOUCH_LO;
+    Some((f(t.x), f(t.y), t.down))
 }
 
 /// Called every displayed frame: keys that went down, so a tap during a wait still counts.
@@ -178,7 +184,7 @@ fn local_input(n: &mut Net, touch: Option<(f32, f32, bool)>) -> Input {
             }
         }
     }
-    let q = |v: f32| (v.clamp(0.0, 1.0) * 65535.0).round() as u16;
+    let q = |v: f32| ((v.clamp(TOUCH_LO, TOUCH_LO + TOUCH_SPAN) - TOUCH_LO) / TOUCH_SPAN * 65535.0).round() as u16;
     let touch = touch.map(|(x, y, down)| Touch { x: q(x), y: q(y), down });
     Input { held, tapped, touch }
 }
