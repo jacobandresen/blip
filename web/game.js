@@ -375,8 +375,10 @@ window.blipSetMode = function () {};
   var SWEEP = 3 * Math.PI;
   // Called every frame; only a change restyles the knob.
   var l0 = null;
-  window.blipPaddles = function (left) {
-    if (h1 && left !== l0) { l0 = left; h1.style.transform = 'rotate(' + ((left - 0.5) * SWEEP) + 'rad)'; }
+  window.blipPaddles = function (left, right) {
+    // In a match the guest's bat is the right one.
+    var mine = window.blipNetMatch && blipNetMatch.seat === 2 ? right : left;
+    if (h1 && mine !== l0) { l0 = mine; h1.style.transform = 'rotate(' + ((mine - 0.5) * SWEEP) + 'rad)'; }
   };
 }());
 
