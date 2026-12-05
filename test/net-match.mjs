@@ -764,6 +764,42 @@ test('a guest phone steers its own bat with its dial, on both screens, and its d
   assert.ok(Math.abs(parseFloat(turned.slice(7)) - (right - 0.5) * 3 * Math.PI) < 1e-3, turned);
 });
 
+test('the Share Wi-Fi screen shows this device\'s steps first, and tells devices apart', async (t) => {
+  const r = await room(t);
+  const page = await r.open('/wifi.html', { name: 'wifi' });
+  const mine = () => page.evaluate(() => [...document.querySelectorAll('.wifi-mine [data-block]')].map((b) => b.dataset.block + ': ' + b.textContent.replace(/\s+/g, ' ').trim()));
+  const first = {
+    iphone: [/^share-iphone: 📱 Share from this phone.*Personal Hotspot.*Allow Others to Join/, /^join-phone: 📶 Or join a friend's phone/],
+    android: [/^share-android: 🤖 Share from this phone.*Hotspot & tethering.*Wi-Fi hotspot/, /^join-phone: 📶 Or join/],
+    ipad: [/^phone-on: 📱 Turn on a friend's hotspot.*Personal Hotspot.*Wi-Fi hotspot/, /^join-phone: 📶 Then join it from this iPad/],
+    windows: [/^phone-on: 📱 Turn on a friend's hotspot/, /^join-windows: 💻 Then join it from this computer.*taskbar/],
+    mac: [/^phone-on: 📱 Turn on a friend's hotspot/, /^join-mac: 💻 Then join it from this Mac.*menu bar/],
+  };
+  for (const [device, want] of Object.entries(first)) {
+    await page.goto(r.origin + '/wifi.html?device=' + device);
+    const got = await mine();
+    assert.equal(got.length, want.length, device);
+    want.forEach((re, i) => assert.match(got[i], re, device));
+    assert.equal(await page.locator('.wifi-more').evaluate((d) => d.open), false, 'the rest folded away');
+    const text = await page.locator('main').textContent();
+    assert.match(text, /Play with a friend/);
+    assert.doesNotMatch(text, /server|code|table|jack|adult|grown|parent|teacher/i, device);
+  }
+  // The browser's own word for the device.
+  const ua = {
+    iphone: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', platform: 'iPhone', maxTouchPoints: 5 },
+    ipad: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15', platform: 'MacIntel', maxTouchPoints: 5 },
+    android: { userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', platform: 'Linux armv81', maxTouchPoints: 5, userAgentData: { platform: 'Android' } },
+    windows: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', platform: 'Win32', maxTouchPoints: 0, userAgentData: { platform: 'Windows' } },
+    mac: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15', platform: 'MacIntel', maxTouchPoints: 0 },
+    general: { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', platform: 'Linux x86_64', maxTouchPoints: 0, userAgentData: { platform: 'Linux' } },
+  };
+  for (const [device, nav] of Object.entries(ua)) assert.equal(await page.evaluate((n) => blipWifiDevice(n), nav), device);
+  // Unforced here (headless Chromium on Linux): every phone's way in, then any device joins.
+  await page.goto(r.origin + '/wifi.html');
+  assert.deepEqual((await mine()).map((s) => s.split(':')[0]), ['share-iphone', 'share-android', 'join-any']);
+});
+
 /** Both players mash their keys for `ms`: each device's keys in a fixed, seeded order. */
 async function mash(page, seed, ms) {
   const keys = ['w', 'a', 's', 'd', ' ', 'f', 'g', 'ArrowLeft', 'ArrowRight', 'ArrowUp'];

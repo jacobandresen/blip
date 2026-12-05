@@ -15,35 +15,105 @@
   <a class="blip-logo" href="index.html" aria-label="BLIP — cabinet"><img class="blip-logo-mark" src="blip-logo.svg" alt=""></a>
   <main class="lobby wifi-help">
     <h1>Share Wi-Fi from a phone</h1>
-    <p class="lobby-intro">Some Wi-Fi won't let devices talk to each other: school, café, hotel and guest Wi-Fi often don't. No problem. One phone shares its own Wi-Fi, and the other device joins it.</p>
+    <p class="lobby-intro">School, café, hotel and guest Wi-Fi often won't let devices talk. Easy fix: one phone shares its Wi-Fi, the other device joins it.</p>
+    <div class="wifi-mine"></div>
+    <details class="lobby-box wifi-more" open>
+      <summary class="lobby-note-static">Other devices</summary>
+      <section class="lobby-box" data-block="share-iphone">
+        <h2 data-mine="📱 Share from this phone">📱 iPhone shares</h2>
+        <ol class="lobby-steps">
+          <li><b>1</b><strong>Settings &gt; Personal Hotspot</strong></li>
+          <li><b>2</b>Turn on <strong>Allow Others to Join</strong></li>
+          <li><b>3</b>Stay on that screen till your friend joins</li>
+        </ol>
+        <p class="lobby-note-static">Friend can't see it? Turn on <strong>Maximize Compatibility</strong> there too.</p>
+      </section>
+      <section class="lobby-box" data-block="share-android">
+        <h2 data-mine="🤖 Share from this phone">🤖 Android shares</h2>
+        <ol class="lobby-steps">
+          <li><b>1</b><strong>Settings &gt; Network &amp; internet &gt; Hotspot &amp; tethering</strong></li>
+          <li><b>2</b>Turn on <strong>Wi-Fi hotspot</strong></li>
+          <li><b>3</b>Tap it to see its name and password</li>
+        </ol>
+        <p class="lobby-note-static">Samsung: <strong>Settings &gt; Connections &gt; Mobile Hotspot and Tethering</strong>.</p>
+      </section>
+      <section class="lobby-box" data-block="phone-on">
+        <h2 data-mine="📱 Turn on a friend's hotspot">📱 Turn on the phone's hotspot</h2>
+        <p class="lobby-note-static">iPhone: <strong>Settings &gt; Personal Hotspot</strong> &gt; turn on <strong>Allow Others to Join</strong></p>
+        <p class="lobby-note-static">Android: <strong>Settings &gt; Network &amp; internet &gt; Hotspot &amp; tethering</strong> &gt; turn on <strong>Wi-Fi hotspot</strong></p>
+      </section>
+      <section class="lobby-box" data-block="join-phone">
+        <h2 data-mine="📶 Or join a friend's phone" data-mine-ipad="📶 Then join it from this iPad">📶 iPhone, iPad or Android joins</h2>
+        <ol class="lobby-steps">
+          <li><b>1</b><strong>Settings &gt; Wi-Fi</strong></li>
+          <li><b>2</b>Tap your friend's phone</li>
+          <li><b>3</b>Type its password</li>
+        </ol>
+      </section>
+      <section class="lobby-box" data-block="join-windows">
+        <h2 data-mine="💻 Then join it from this computer">💻 Windows joins</h2>
+        <ol class="lobby-steps">
+          <li><b>1</b>Click the <strong>Wi-Fi icon</strong> on the taskbar, bottom right</li>
+          <li><b>2</b>Click <strong>&gt;</strong> by Wi-Fi, pick your friend's phone</li>
+          <li><b>3</b><strong>Connect</strong> and type its password</li>
+        </ol>
+      </section>
+      <section class="lobby-box" data-block="join-mac">
+        <h2 data-mine="💻 Then join it from this Mac">💻 Mac joins</h2>
+        <ol class="lobby-steps">
+          <li><b>1</b>Click the <strong>Wi-Fi icon</strong> in the menu bar, top right</li>
+          <li><b>2</b>Pick your friend's phone</li>
+          <li><b>3</b>Type its password</li>
+        </ol>
+      </section>
+      <section class="lobby-box" data-block="join-any">
+        <h2 data-mine-general="📶 Then the other device joins">📶 Any device joins</h2>
+        <ol class="lobby-steps">
+          <li><b>1</b>Open its <strong>Wi-Fi</strong> list</li>
+          <li><b>2</b>Pick the phone</li>
+          <li><b>3</b>Type its password</li>
+        </ol>
+      </section>
+    </details>
     <section class="lobby-box">
-      <h2>📱 iPhone or iPad</h2>
-      <ol class="lobby-steps">
-        <li><b>1</b>Settings &gt; Personal Hotspot</li>
-        <li><b>2</b>Turn on Allow Others to Join</li>
-        <li><b>3</b>Keep that screen open till your friend has joined</li>
-      </ol>
-    </section>
-    <section class="lobby-box">
-      <h2>🤖 Android</h2>
-      <ol class="lobby-steps">
-        <li><b>1</b>Settings &gt; Network &amp; internet &gt; Hotspot &amp; tethering</li>
-        <li><b>2</b>Turn on Wi-Fi hotspot</li>
-        <li><b>3</b>Tap it to see its name and password</li>
-      </ol>
-      <p class="lobby-note-static">On some phones it's Connections &gt; Mobile Hotspot.</p>
-    </section>
-    <section class="lobby-box">
-      <h2>🤝 Then</h2>
-      <ol class="lobby-steps">
-        <li><b>📶</b>On the other device: Wi-Fi &gt; pick the hotspot &gt; type its password</li>
-        <li><b>🎮</b>Both open Blip &gt; Play with a friend</li>
-      </ol>
-      <p class="lobby-note-static">The hotspot needs mobile data switched on. Blip itself sends nothing over the internet: the two devices talk straight to each other.</p>
+      <h2>🎮 Both on the phone's Wi-Fi?</h2>
+      <p class="lobby-note-static">Tap <strong>Play with a friend</strong> again. The phone that shares plays too. Its hotspot needs mobile data on, but Blip sends nothing over the internet: the two devices talk straight to each other.</p>
     </section>
     <p class="lobby-intro"><a class="lobby-wifi wifi-back" href="lobby.html">Back</a></p>
   </main>
   <script>
+    // Which device this is, from the browser (or ?device= for tests): an iPad on iPadOS reports a Mac with touch.
+    window.blipWifiDevice = function (nav) {
+      nav = nav || navigator;
+      var ua = nav.userAgent || '', p = (nav.userAgentData && nav.userAgentData.platform) || nav.platform || '';
+      if (/iPhone|iPod/.test(ua + ' ' + p)) return 'iphone';
+      if (/iPad/.test(ua + ' ' + p) || (/Mac/.test(ua + ' ' + p) && nav.maxTouchPoints > 1)) return 'ipad';
+      if (/Android/i.test(ua + ' ' + p)) return 'android';
+      if (/Win/i.test(p) || /Windows/.test(ua)) return 'windows';
+      if (/Mac/i.test(p) || /Macintosh/.test(ua)) return 'mac';
+      return 'general';
+    };
+    // This device's steps first; the rest stay under Other devices.
+    var WIFI_MINE = {
+      iphone: ['share-iphone', 'join-phone'], android: ['share-android', 'join-phone'], ipad: ['phone-on', 'join-phone'],
+      windows: ['phone-on', 'join-windows'], mac: ['phone-on', 'join-mac'], general: ['share-iphone', 'share-android', 'join-any']
+    };
+    (function () {
+      var forced = (/[?&]device=(\w+)/.exec(location.search) || [])[1];
+      var device = WIFI_MINE[forced] ? forced : window.blipWifiDevice();
+      var mine = document.querySelector('.wifi-mine'), more = document.querySelector('.wifi-more');
+      document.documentElement.setAttribute('data-device', device);
+      WIFI_MINE[device].forEach(function (name) {
+        var block = more.querySelector('[data-block="' + name + '"]'), h = block.querySelector('h2');
+        var title = h.getAttribute('data-mine-' + device) || (device !== 'general' && h.getAttribute('data-mine'));
+        if (title) h.textContent = title;
+        mine.appendChild(block);
+      });
+      // The phone-on lines repeat the share steps: only for a device that joins.
+      var on = more.querySelector('[data-block="phone-on"]');
+      if (on) more.removeChild(on);
+      more.open = false;
+    })();
     // Back where the player came from (a game's card, the lobby); the lobby when opened on its own.
     document.querySelector('.wifi-back').addEventListener('click', function (e) { if (history.length > 1) { e.preventDefault(); history.back(); } });
   </script>
