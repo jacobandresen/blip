@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en" class="game-page">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="google" content="notranslate">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BLIP">
+  <title>Coast – Road-trip racing game, free online | BLIP Arcade</title>
+  <!-- page-info -->
+  <meta name="description" content="Coast, a free road-trip racing game and a tribute to OutRun: race the clock along a sunny coast in an open-top roadster, left or right at every fork.">
+  <link rel="canonical" href="https://jacobandresen.github.io/blip/coast/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BLIP Arcade">
+  <meta property="og:title" content="Coast – Road-trip racing game, free online | BLIP Arcade">
+  <meta property="og:description" content="Coast, a free road-trip racing game and a tribute to OutRun: race the clock along a sunny coast in an open-top roadster, left or right at every fork.">
+  <meta property="og:url" content="https://jacobandresen.github.io/blip/coast/">
+  <meta property="og:image" content="https://jacobandresen.github.io/blip/coast/screenshot.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Coast – Road-trip racing game, free online | BLIP Arcade">
+  <meta name="twitter:description" content="Coast, a free road-trip racing game and a tribute to OutRun: race the clock along a sunny coast in an open-top roadster, left or right at every fork.">
+  <meta name="twitter:image" content="https://jacobandresen.github.io/blip/coast/screenshot.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Coast","url":"https://jacobandresen.github.io/blip/coast/","image":"https://jacobandresen.github.io/blip/coast/screenshot.png","description":"A tribute to OutRun (Sega, 1986): a summer road trip along an imaginary coast in an open-top roadster, a friend at the wheel and a dog in the passenger seat. Race the clock from Salthaven: every checkpoint adds time, and at the end of every stage the road forks, left the gentler way and right the harder one. Five stages make a trip; sixteen routes lead to five destinations, from Sunset Isle to Golden Marina.","genre":"Road-trip racing game","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","playMode":"SinglePlayer","numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":1},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"BLIP Arcade","item":"https://jacobandresen.github.io/blip/"},{"@type":"ListItem","position":2,"name":"Coast","item":"https://jacobandresen.github.io/blip/coast/"}]}</script>
+  <!-- /page-info -->
+  <!-- The game's own folder: saved to a home screen, it is its own app. -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/x-icon" href="../favicon.ico?v=5">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=5">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg?v=5">
+  <link rel="apple-touch-icon" href="icon-180.png?v=29">
+  <!-- Stepped into from the arcade: nothing is painted until game.js has laid the page out, so the browser keeps the
+       arcade's last frame up meanwhile (data-launching, cleared by game.js). -->
+  <script>
+    try {
+      var l=JSON.parse(sessionStorage.getItem('blip-cabinet-launch')||'null');
+      if(l&&Date.now()-l.at<15000&&location.pathname.endsWith('/'+l.slug+'/index.html')){
+        if(l.native){
+          document.documentElement.setAttribute('data-machine-handoff','');
+          var p=new Image();p.src=l.art;
+        } else {
+          document.documentElement.setAttribute('data-launching','');
+          setTimeout(function(){document.documentElement.removeAttribute('data-launching');},3000);
+        }
+      }
+    } catch(e) {}
+  </script>
+  <style>:root[data-launching] body{visibility:hidden}</style>
+  <script src="../howler.min.js"></script>
+  <script src="../blip_core.js?v=28"></script>
+  <script>(function () {
+    var g = blipGameFromPath(location.pathname);
+    if (!g) return;
+    if (g.name === 'RALLY') document.documentElement.setAttribute('data-dials','');
+    if (g.net) document.documentElement.setAttribute('data-net-game','');
+    var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
+    document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
+  }());</script>
+  <script src="../cabinet.js?v=120"></script>
+  <link rel="stylesheet" href="../blip.css?v=212">
+  <script src="../controller.js?v=2" defer></script>
+  <script src="../game.js?v=35" defer blocking="render"></script>
+  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.2.0/dist/blip-net.js" defer></script>
+  <script src="../blip_net.js?v=17" defer></script>
+</head>
+<body class="cabinet-page">
+  <!-- page-intro -->
+  <header class="page-intro">
+    <h1>Coast: road-trip racing game, free to play online</h1>
+    <p>A tribute to OutRun (Sega, 1986): a summer road trip along an imaginary coast in an open-top roadster, a friend at the wheel and a dog in the passenger seat. Race the clock from Salthaven: every checkpoint adds time, and at the end of every stage the road forks, left the gentler way and right the harder one. Five stages make a trip; sixteen routes lead to five destinations, from Sunset Isle to Golden Marina. A tribute to OutRun (Sega · arcade · 1986 · Yu Suzuki), with its own name, rules and look.</p>
+    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, for one player. No download or sign-up. Controls: Steer: ← → or A D; Gas: SPACE or F; Brake: Z or G.</p>
+    <p><a href="../book/coast.html" tabindex="-1">How to play Coast, with tips and the story of OutRun</a></p>
+    <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a>: <a href="../serpent/" tabindex="-1">Serpent</a> · <a href="../bouncer/" tabindex="-1">Bouncer</a> · <a href="../defender/" tabindex="-1">Defender</a> · <a href="../rally/" tabindex="-1">Rally</a> · <a href="../meteors/" tabindex="-1">Meteors</a> · <a href="../brawler/" tabindex="-1">Brawler</a> · <a href="../bubbler/" tabindex="-1">Bubbler</a> · <a href="../raider/" tabindex="-1">Raider</a> · <a href="../adder/" tabindex="-1">Adder</a> · <a href="../warlock/" tabindex="-1">Warlock</a> · <a href="../rounds/" tabindex="-1">Rounds</a> · <a href="../kubo/" tabindex="-1">Kubo</a></nav>
+  </header>
+  <!-- /page-intro -->
+
+  <a class="blip-logo" href="../index.html" aria-label="BLIP — cabinet"><img class="blip-logo-mark" src="../blip-logo.svg" alt=""></a>
+
+  <button id="insert-coin-btn"></button>
+
+
+
+  <div id="loader">
+    <div id="status">LOADING</div>
+    <div id="bar-outer"><div id="bar-inner"></div></div>
+  </div>
+
+  <!-- The fixed bar has no transform (iOS Safari clips a transformed fixed
+       box); the deck inside it (<blip-deck>) carries the tilt. -->
+  <div id="topbar" class="kiosk-bar">
+   <div class="deck-housing" aria-hidden="true"></div>
+   <blip-deck>
+    <!-- Paddle dials: rally only. Mounted in the deck like the stick —
+         two spinner knobs on the tilted panel, P1 left / P2 right.
+         game.js reveals them and wires the touch spin. -->
+    <div id="paddle-dial">
+      <div class="dial-cap"><div id="dial-hand"></div></div>
+      <div id="dial-label">P1</div>
+    </div>
+   </blip-deck>
+  </div>
+  <script>blipBuildDeck();</script>
+  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.0.0/dist/blip-deck.js"></script>
+
+  <div id="need-coin-overlay">
+    <div class="nco-panel blip-box">
+      <div class="nco-msg">HOW TO PLAY</div>
+      <div class="pc-legend nco-legend"></div>
+      <div class="nco-sub nco-go"><span class="nco-pc">PRESS <kbd>SPACE</kbd> TO PLAY</span><span class="nco-touch">TAP HERE TO INSERT A COIN</span></div>
+      <div class="nco-sub nco-how"><span class="nco-pc">Space inserts a coin and starts · or press 5 for a coin</span><span class="nco-touch">Then tap again to start</span></div>
+      <a class="nco-net" href="?friend=1"><svg viewBox="0 0 10 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 0h2v2H1zM0 2h4v4H0zM7 0h2v2H7zM6 2h4v4H6z"/></svg>Play with a friend</a>
+    </div>
+  </div>
+
+  <!-- #marquee-bar (per-game backlit name sign) is injected by game.js -->
+  <span class="machine-speaker" aria-hidden="true"></span>
+  <div id="arcade-bezel" class="screen-bezel">
+  </div>
+  <div class="cabinet-glass"></div>
+  <canvas id="glcanvas" oncontextmenu="event.preventDefault()" tabindex="1"></canvas>
+
+  <script src="../mq_js_bundle.js?v=1"></script>
+  <script src="../howler_audio_plugin.js"></script>
+  <script>document.addEventListener('DOMContentLoaded',function(){(window.blipNetReady||Promise.resolve()).then(function(){load("index.wasm");});},{once:true});</script>
+
+</body>
+</html>
