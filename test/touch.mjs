@@ -109,18 +109,15 @@ for (const slug of ['bouncer', 'defender']) {
   });
 }
 
-test('Rally: a finger on the strip drags the bat by distance, at the picture\'s scale', async (t) => {
+test('Rally on a phone plays by its dial: no touch strip, and the How to play card says so', async (t) => {
   const p = await phone(t, 'rally');
-  const { x, y, w, h } = await p.strip();
-  const canvasHeight = await p.page.evaluate(() => document.getElementById('glcanvas').getBoundingClientRect().height);
-  const read = async () => { await p.page.waitForTimeout(150); return p.page.evaluate(() => blipTouchPos(0, 1)); };
-  const left = x + w * 0.25;                     // player one's half; the middle is the line between the players
-  await p.down(1, left, y + 10);
-  const before = await read();
-  await p.move(1, left, y + 10 + 50);
-  const after = await read();
-  assert.ok(Math.abs((after - before) * canvasHeight - 50) < 1, 'fifty pixels of finger are fifty pixels of picture');
+  const page = p.page;
+  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-touch')), false);
+  assert.ok(await page.locator('#paddle-dial').isVisible());
+  assert.equal(await page.evaluate(() => { const s = document.getElementById('touch-strip'); return !!s && getComputedStyle(s).display !== 'none'; }), false);
+  assert.deepEqual(BLIP_RALLY_TOUCH, await page.evaluate(() => BLIP_GAMES.rally.touchControls));
 });
+const BLIP_RALLY_TOUCH = [['MOVE YOUR BAT', ['SPIN THE DIAL']], ['SERVE', ['TAP']]];
 
 test('Bubbler: touch blows a bubble, a slide runs, a flick up jumps, a lift stops', async (t) => {
   const p = await phone(t, 'bubbler');

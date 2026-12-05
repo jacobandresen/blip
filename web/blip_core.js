@@ -101,7 +101,7 @@ function blipSetControls(choice) {
  * marquee and bezel glow on each game page. `accent` is an "r, g, b" triple
  * so CSS can build solid and translucent colours. */
 // `buttons` map deck caps; `stick` accepts engage/release and maxR pixels plus hysteresis degrees.
-// `touch.kind`: drag follows a finger, swipe steers by flick, paddles split bats,
+// `touch.kind`: drag follows a finger, swipe steers by flick,
 // platform runs/blows/jumps, action steers by dragging and has holdable actions.
 // `legend` is the control list printed on the cabinet's screen in the arcade.
 // `capLabel` is printed on the panel by a one-button game's caps (default FIRE; a two-button game labels its `buttons`).
@@ -114,8 +114,8 @@ var BLIP_GAMES = {
                          touch: { kind: 'drag', hint: 'Tap to launch', mouseHint: 'Point to move &middot; Click to launch' } },
   defender:  { name: 'DEFENDER', legend: 'MOVE · FIRE', accent: '200, 50, 200', touchControls: [['MOVE',['DRAG']],['FIRE',['HOLD']]], controls: [['MOVE',['←','→'],['A','D']],['FIRE',['SPACE']]],
                          touch: { kind: 'drag', hint: 'Hold to fire', mouseHint: 'Point to move &middot; Hold the button to fire' } },
-  rally:              { name: 'RALLY', legend: 'BAT · SERVE',    accent: '220, 50, 50', net: true, touchControls: [['START',['TAP']],['MOVE BAT',['DRAG']]], controls: [['YOUR BAT',['W','S'],['↑','↓']],['SERVE',['SPACE']]],
-                         touch: { kind: 'paddles', hint: 'Drag up or down', mouseHint: 'Point up or down &middot; Click to serve' } },
+  // Rally plays by its dial on every device: no touch strip.
+  rally:              { name: 'RALLY', legend: 'BAT · SERVE',    accent: '220, 50, 50', net: true, touchControls: [['MOVE YOUR BAT',['SPIN THE DIAL']],['SERVE',['TAP']]], controls: [['YOUR BAT',['W','S'],['↑','↓']],['SERVE',['SPACE']]] },
   meteors:            { name: 'METEORS', legend: 'TURN · THRUST · FIRE',  accent: '180, 180, 180', touchControls: [['TURN AND THRUST',['DRAG']],['FIRE',['TOUCH FIRE']],['HYPERSPACE',['TOUCH HYPERSPACE']]], controls: [['TURN',['←','→'],['A','D']],['THRUST',['↑'],['W']],['FIRE',['SPACE']],['HYPERSPACE',['Z']]],
                          touch: { kind: 'action', hint: 'Drag to turn and thrust', actions: ['FIRE', 'HYPER'] },
                          buttons: [{ key: ' ', code: 'Space', label: 'FIRE' }, { key: 'z', code: 'KeyZ', label: 'HYPER' }] },

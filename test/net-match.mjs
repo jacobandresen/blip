@@ -611,6 +611,7 @@ test('a Wi-Fi that keeps phones apart is told on both within seconds, with the w
   assert.match(await guest.locator('main').textContent(), /Personal Hotspot[\s\S]*Wi-Fi hotspot/);
 });
 
+
 test('iOS mode: two iPhone apps play with a friend from the game\'s own page, stay apps, keep their screens on', async (t) => {
   const r = await room(t);
   // An own-icon iPhone app: standalone, ?app, Safari's Audio Session and Wake Lock.
@@ -720,11 +721,14 @@ test('a sender whose mic will not open is told why: the mic catches the answer, 
   await none.waitForFunction(() => /No mic on this device/.test(document.querySelector('#net-card')?.textContent));
 });
 
-test('a guest phone steers its own bat: the trackpad below the picture, and the dial follows that bat', async (t) => {
+test('a guest phone steers its own bat with its dial, on both screens, and its dial follows that bat', async (t) => {
   const r = await room(t);
   const host = await r.open('/rally/index.html', { name: 'host' });
-  const guest = await r.open('/rally/index.html?controls=touch', { name: 'guest', phone: true });
+  const guest = await r.open('/rally/index.html', { name: 'guest', phone: true });
   await Promise.all([gameReady(host), gameReady(guest)]);
+  // Rally plays by its dial on a phone too: no touch strip.
+  assert.equal(await guest.evaluate(() => document.documentElement.hasAttribute('data-touch')), false);
+  assert.ok(await guest.locator('#paddle-dial').isVisible());
   await guest.locator('.friend-tab').tap();
   await guest.locator('#net-card .net-act[data-seat="2"]').tap();
   await guest.waitForURL(/seat=2/);
@@ -735,21 +739,27 @@ test('a guest phone steers its own bat: the trackpad below the picture, and the 
   await pairUp(host);
   await Promise.all([gameReady(host), gameReady(guest, PAIRED)]);
   await insertCoins(host);
-  await Promise.all([statusIs(host, 'playing', PAIRED), statusIs(guest, 'playing', PAIRED)]);
+  await playing(host, guest);
   await guest.waitForFunction(() => !document.getElementById('net-card').classList.contains('visible'), null, { timeout: 6000 });
-  // The trackpad is below the picture: the finger is off the canvas, and moving it still moves the bat.
-  const pad = await guest.locator('#touch-strip .ts-glass').boundingBox();
+  // A turn and a half of the dial, clockwise: the guest's bat goes down on both screens; the host's stays.
+  const cap = await guest.locator('#paddle-dial .dial-cap').boundingBox();
   const cdp = await guest.context().newCDPSession(guest);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 1 })) });
-  const x = pad.x + pad.width * 0.6;
-  // The finger comes down on the title, which starts the game; held, it does not serve, so the ball waits.
-  await touch('touchStart', [[x, pad.y + pad.height * 0.2]]);
-  await guest.waitForFunction(() => window.__pads && window.__pads[1] === 0.5, null, { timeout: 5000 });
-  for (let i = 1; i <= 12; i++) { await touch('touchMove', [[x, pad.y + pad.height * (0.2 + i * 0.05)]]); await guest.waitForTimeout(40); }
-  // As far as the same drag moves it playing alone (0.5 to 0.88), on both screens; the host's bat stays put.
-  for (const p of [guest, host]) await p.waitForFunction(() => window.__pads[1] > 0.8 && window.__pads[0] === 0.5, null, { timeout: 3000 });
+  const cx = cap.x + cap.width / 2, cy = cap.y + cap.height / 2, R = cap.width * 0.35;
+  // The spin serves too, and a point puts the bats back in the middle: the furthest each screen saw counts.
+  await Promise.all([host, guest].map((p) => p.evaluate(() => {
+    window.__far = [0.5, 0.5];
+    const fn = window.blipPaddles;
+    window.blipPaddles = (l, r) => { window.__far = [Math.max(window.__far[0], l), Math.max(window.__far[1], r)]; fn(l, r); };
+  })));
+  await touch('touchStart', [[cx + R, cy]]);
+  for (let a = 0.25; a < Math.PI * 3; a += 0.25) {
+    await touch('touchMove', [[cx + R * Math.cos(a), cy + R * Math.sin(a)]]);
+    await guest.waitForTimeout(16);
+  }
+  for (const p of [guest, host]) await p.waitForFunction(() => window.__far[1] > 0.6 && window.__far[0] === 0.5, null, { timeout: 3000 });
   await touch('touchEnd', []);
-  // The guest's dial shows the guest's bat.
+  await guest.waitForTimeout(100);
   const [turned, right] = await guest.evaluate(() => [document.getElementById('dial-hand').style.transform, window.__pads[1]]);
   assert.ok(Math.abs(parseFloat(turned.slice(7)) - (right - 0.5) * 3 * Math.PI) < 1e-3, turned);
 });
