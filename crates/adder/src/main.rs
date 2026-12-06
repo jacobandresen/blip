@@ -150,7 +150,7 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
         g.p2_waiting = false;
         g.humans = 2;
         web::spend_coin();
-        web::mode_changed();
+        web::set_mode(true);
     }
 
     let steers = gather(g);
@@ -190,7 +190,7 @@ async fn main() {
     let mut blip = Blip::new(WIN_W, WIN_H);
     let mut g = Game::new();
     // Leave station two available for a mid-game join from the title screen.
-    web::mode_changed();
+    web::set_players(2);
     let pit = blip::load_png(blip::png!("pit"));
 
     let sfx = Sounds::load().await;

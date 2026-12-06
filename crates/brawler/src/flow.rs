@@ -63,7 +63,7 @@ fn title_menu(g: &mut Game, m: [MenuIn; 2]) -> Option<Cue> {
     // came. It cannot be toggled back off.
     if g.menu == 0 && m[1].fire {
         g.menu = 1;
-        web::mode_changed();
+        web::set_mode(true);
         return Some(Cue::Step);
     }
     // The title is where the mode is chosen, on a stick and one
@@ -73,7 +73,7 @@ fn title_menu(g: &mut Game, m: [MenuIn; 2]) -> Option<Cue> {
         // The second station appears as the cursor lands on 2
         // PLAYERS, not on confirm: choosing is asking what two looks
         // like.
-        web::mode_changed();
+        web::set_players(if g.menu == 1 { 1 } else { TITLE_OPEN });
         return Some(Cue::Step);
     }
     // Once the second station is claimed, either player may
@@ -81,7 +81,7 @@ fn title_menu(g: &mut Game, m: [MenuIn; 2]) -> Option<Cue> {
     // the player who put the coin in.
     if m[0].fire || (g.menu == 1 && m[1].fire) {
         g.mode = if g.menu == 0 { Mode::Solo } else { Mode::Versus };
-        web::mode_changed();
+        web::set_mode(g.mode == Mode::Versus);
         // a two-player game takes two coins: this is player two's
         if g.mode == Mode::Versus { web::spend_coin(); }
         g.state = State::Select;
@@ -239,7 +239,7 @@ pub(crate) fn update_challenger(g: &mut Game, dt: f32) {
     *g = Game::new();
     g.mode = Mode::Versus;
     g.menu = 1;
-    web::mode_changed();
+    web::set_mode(true);
     // a two-player game takes two coins: this is player two's
     web::spend_coin();
     g.state = State::Select;

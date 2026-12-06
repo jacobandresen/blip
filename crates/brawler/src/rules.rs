@@ -131,6 +131,10 @@ pub(crate) fn grounded_move(inp: Input, close: bool) -> Option<MoveId> {
 /// fires an attack the player has forgotten asking for.
 pub(crate) const BUFFER: f32 = 10.0 * F;
 
+/// What the shell is told while the title screen is up: a cabinet with
+/// its second station lit and nobody at it yet. See `blip::web::set_players`.
+pub(crate) const TITLE_OPEN: i32 = 2;
+
 /// A blocked special still chips a sixth of its damage (normals chip
 /// nothing). Without it two good blockers time out (seven rounds in twelve);
 /// chip makes holding back cost something.

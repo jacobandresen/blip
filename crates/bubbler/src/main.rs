@@ -533,7 +533,7 @@ impl Game {
         }
         self.run_best = 0;
         self.two_up = two;
-        web::mode_changed();
+        web::set_players(if two { 1 } else { 2 });
         self.load_round(blip::bot::level(ROUNDS));
         self.state = State::Intro;
         self.state_t = 0.0;
@@ -546,7 +546,7 @@ impl Game {
         p.score = 0;
         p.place();
         self.two_up = true;
-        web::mode_changed();
+        web::set_players(1);
         web::spend_coin(); // player two's coin: two players, two coins
     }
 
@@ -754,7 +754,7 @@ async fn main() {
     // Bright filled blocks twitter under the full interlace (see Brawler).
     blip.set_interlace(0.5);
     let mut g = Game::new();
-    web::mode_changed();
+    web::set_players(2);
 
     let sfx = Sounds::load().await;
     // The theme, and the same tune faster for HURRY UP.
@@ -863,7 +863,7 @@ fn update_screen(g: &mut Game, dt: f32, inp: [Input; 2], p2_start: bool, sfx: &S
 fn back_to_title(g: &mut Game) {
     g.state = State::Title;
     g.two_up = false;
-    web::mode_changed();
+    web::set_players(2);
 }
 
 /// A round's opening: the gang pops into place, then play.

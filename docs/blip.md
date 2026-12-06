@@ -84,7 +84,7 @@ On the web the deck, touch strip and gamepad arrive as the same key events.
 ```rust
 use blip::web;
 web::spend_coin();           // a game started
-web::mode_changed();         // a title or a start: the page lets go of held keys
+web::set_mode(true);         // two players
 web::report_score(score);    // game over: the page keeps the browser's best
 web::high_score();           // that best, 0 before one exists
 web::controls();             // keyboard, deck or touch, for prompts
