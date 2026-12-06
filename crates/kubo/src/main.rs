@@ -154,7 +154,7 @@ impl Game {
         }
         self.two_up = two;
         self.level = self.p[0].sess.level;
-        web::set_players(if two { 1 } else { 2 });
+        web::mode_changed();
         blip::bot::levels(STAGES.len());
         self.load_stage();
     }
@@ -195,7 +195,7 @@ impl Game {
         h.sess.level = self.level;
         h.place(at, SAFE_SECS);
         self.two_up = true;
-        web::set_players(1);
+        web::mode_changed();
         web::spend_coin(); // player two's coin
     }
 
@@ -740,7 +740,7 @@ async fn main() {
     blip.set_bloom(0.35);
     blip::bot::arena(0.0, BOARD_TOP, WIN_W as f32, WIN_H as f32 - BOARD_TOP);
     let mut g = Game::new();
-    web::set_players(2);
+    web::mode_changed();
     let sfx = Sounds::load().await;
     let mut music = Jukebox::new("kubo", &["TWINKLE", "HOPSCOTCH", "NIGHTLIGHT", "CIRCUIT"]);
     if blip.screenshot_mode { stage_card(&mut g); }

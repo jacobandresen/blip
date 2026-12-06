@@ -145,14 +145,14 @@ fn update_title(g: &mut Game) {
     let two = blip::two_players_allowed() && (key_pressed(KeyCode::Key2) || p2_dial_spun() || touch_began(g, 1));
     if two || (one && blip::net::active()) {
         g.mode = Mode::TwoPlayer;
-        web::set_mode(true);
+        web::mode_changed();
         // Two players, two coins.
         web::spend_coin();
         web::spend_coin();
         g.start_game();
     } else if one {
         g.mode = Mode::OnePlayer;
-        web::set_mode(false);
+        web::mode_changed();
         web::spend_coin();
         g.start_game();
     }

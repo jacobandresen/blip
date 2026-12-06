@@ -623,7 +623,7 @@ impl Game {
         self.banner = Some(("FRIENDLY FIRE IS OFF. YOU'RE WELCOME".to_string(), 2.0));
         blip::bot::add("join", 1.0);
         web::spend_coin();
-        web::set_mode(true);
+        web::mode_changed();
     }
 
     // ---- queries (all read-only, no `&mut self`) --------------------------
@@ -966,7 +966,7 @@ async fn main() {
     let mut blip = Blip::new(WIN_W, WIN_H);
     let mut g = Game::new();
     // Leave the second station available for a mid-game co-op join.
-    web::set_players(2);
+    web::mode_changed();
     g.sfx = Some(Sounds::load().await);
     let mut music = Jukebox::new("warlock", &["DUNGEON", "TOWER", "THEME", "DEPTHS"]);
     let mut art = art::Art::new();
