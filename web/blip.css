@@ -1,5 +1,5 @@
 /* ==== Around the control deck ==== <blip-deck> (from the blip-deck repository) draws itself; these are blip's
-   parts around it: the bar that holds it, its housing, Rally's dials, the touch strip, the credit lamps. */
+   parts around it: the bar that holds it, its housing, the touch strip, the credit lamps. */
 
 /* ---- The bar ---- Fixed to the foot of the screen, as tall as the deck in it. Sideways the deck has no panel: the
    bar covers the screen and the deck stands its controls in the gutters, letting every other touch through. */
@@ -27,19 +27,9 @@
 :root[data-appstyle] #topbar > blip-deck { --blip-deck-panel: linear-gradient(180deg, #1c1c1e, #0e0e10); }
 /* The touch strip fills the bar in place of the deck's controls: a glass a thumb can work, over 100px tall. */
 :root[data-touch][data-layout="upright"] #topbar > blip-deck { height: 168px; }
-/* Rally plays on its dials, and the touch strip replaces the controls: the panel stays, its stations go. */
-:root:is([data-dials], [data-touch]) #topbar > blip-deck::part(station) { visibility: hidden; }
+/* The touch strip replaces the controls: the panel stays, its stations go. */
+:root[data-touch] #topbar > blip-deck::part(station) { visibility: hidden; }
 
-/* Rally's spinners sideways: thumb-sized, in the bottom corners. */
-:root[data-layout="landscape"] #paddle-dial {
-  width: 96px;
-  height: 96px;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
-}
-:root[data-layout="landscape"] #paddle-dial { left: max(8px, env(safe-area-inset-left, 0px)); }
-:root[data-layout="landscape"] #paddle-dial::before { width: 88px; height: 18px; }
-:root[data-layout="landscape"] #dial-label { top: -14px; font-size: 8px; }
-:root[data-layout="landscape"] #paddle-dial { pointer-events: auto; }
 .deck-credit-lamp {
   --lamp:74,222,128;
   --on:0;
@@ -135,122 +125,6 @@ body.cabinet-page .deck-housing {
 @media (max-width: 340px) {
   .deck-credit-lamp {width:36px;padding-left:14px}
 }
-/* ---- Paddle dials (Rally) ---- --dial is a knob's size, --ctl-cx its centre's distance from the panel's edge. */
-:root[data-dials] {--dial: clamp(56px, 12vw, 92px); --ctl-cx: 50%}
-/* Two spinner knobs lying on the tilted
-   deck panel, chrome caps standing proud on translateZ, P1 left and P2
-   right. game.js shows them and drives the spin. */
-#paddle-dial {
-  display: none;
-  position: absolute;
-  z-index: 4;
-  bottom: calc(50% - var(--dial) / 2);
-  width: var(--dial);
-  height: var(--dial);
-  border-radius: 50%;
-  /* the housing the knob sits in, sunk into the deck */
-  background: radial-gradient(circle at 50% 40%, #313136 0%, #17171a 55%, #08080a 100%);
-  box-shadow:
-    0 2px 5px rgba(0, 0, 0, 0.6),
-    inset 0 2px 5px rgba(0, 0, 0, 0.75),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
-
-  -webkit-touch-callout: none;
-  pointer-events: auto;
-
-  transform-style: preserve-3d;
-}
-#paddle-dial { left: calc(var(--ctl-cx) - var(--dial) / 2); }
-:root[data-dials] #paddle-dial { display: block; }
-:root[data-dials] #dial-label { display: none; }
-/* soft contact shadow on the panel below the raised cap */
-#paddle-dial::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: -3px;
-  width: 92%;
-  height: 12px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.5) 0%, transparent 72%);
-  pointer-events: none;
-}
-/* the raised knob body — brushed-chrome rim, lifted off the deck plane */
-.dial-cap {
-  position: absolute;
-  inset: 5px;
-  border-radius: 50%;
-  transform: translateZ(5px);
-  background: conic-gradient(from -50deg, #e4e6e9, #8a8d92 24%, #45474b 50%, #8a8d92 76%, #e4e6e9 100%);
-  box-shadow: inset 0 1px #fff9,0 2px 0 #73757a,0 4px 0 #292b2e,0 6px 0 #101113,2px 9px 6px #000c,4px 14px 13px #0007;
-}
-/* the turning top: knurled grip + a domed centre + a pointer groove.
-   game.js sets transform:rotate() here, so nothing else may set transform. */
-#dial-hand {
-  position: absolute;
-  inset: 2.5px;
-  border-radius: 50%;
-  background:
-    radial-gradient(ellipse at 33% 22%,#ffffff29,transparent 48%),
-    radial-gradient(circle,transparent 61%,#08090a 63% 65%,transparent 67%),
-    repeating-conic-gradient(from 0deg, #48494d 0 3deg, #1a1b1e 5deg 9deg, #35363a 10deg);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-    inset 0 3px 5px rgba(255, 255, 255, 0.12),
-    inset 0 -4px 7px rgba(0, 0, 0, 0.55);
-  transform-origin: 50% 50%;
-  transition: box-shadow .05s;
-}
-/* pointer groove — points to 12 o'clock at rotate(0), in the cabinet accent */
-#dial-hand::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 4px;
-  width: 4px;
-  height: 42%;
-  transform: translateX(-50%);
-  border-radius: 2px;
-  background: rgb(var(--cab));
-  box-shadow: 0 0 6px rgba(var(--cab), 0.85);
-}
-/* domed centre hub */
-#dial-hand::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 34%;
-  height: 34%;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #58585c, #232326 70%, #141416);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-}
-#paddle-dial.active #dial-hand {
-  box-shadow:
-    inset 0 0 0 1px rgba(var(--cab), 0.5),
-    inset 0 3px 5px rgba(255, 255, 255, 0.14),
-    inset 0 -4px 7px rgba(0, 0, 0, 0.55),
-    0 0 12px rgba(var(--cab), 0.4);
-}
-#dial-label {
-  position: absolute;
-  top: -13px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-family: 'Press Start 2P', 'Courier New', monospace;
-  font-size: 6px;
-  letter-spacing: 1px;
-  color: rgba(var(--cab), 0.8);
-  text-shadow: 0 0 6px rgba(var(--cab), 0.5);
-  -webkit-font-smoothing: none;
-  pointer-events: none;
-}
-/* P2 dial in one-player mode: not grabbable and cooled in colour, but it
-   turns with the CPU's paddle (window.blipPaddles). The label reads CPU. */
 /* ---- Touch strip ---- TOUCH chosen on a game that has one (<html
    data-touch>): the pad's bar with its controls removed (game.js
    hit-tests touches by rect, so hidden is not enough), dressed as a laptop's
@@ -476,20 +350,11 @@ body.cabinet-page .ts-demo {background:#e8cea42b;box-shadow:0 0 0 1px #e8cea43b,
   filter:brightness(.8);
   box-shadow:0 0 0 2px #0008,0 1px 2px #0009,inset 0 3px 6px #0008;
 }
-/* Rally's spinners: the knurled knob on a black skirt, in the sticks' washer plastic. */
-:root:not([data-appstyle]) .dial-cap {
-  background:radial-gradient(ellipse 70% 45% at 40% 22%,#ffffff2e,#0000 70%),radial-gradient(circle at 50% 45%,#2c2d31 0,#151619 58%,#060607 100%);
-  box-shadow:inset 0 1px 1px #ffffff40,inset 0 -2px 3px #000c,0 2px 0 #1a1b1e,0 4px 0 #0b0b0d,2px 9px 6px #000c,4px 14px 13px #0007;
-}
 /* The deck preview (machine-deck.html) is only the deck, on the cabinet behind it. */
 :root[data-deck-preview] {--cabinet-width:100vw;background:transparent!important;overflow:hidden}
-:root[data-dials][data-layout="landscape"] {--dial: 84px; --ctl-cx: calc(max(10px, env(safe-area-inset-left, 0px)) + 42px);}
 :root[data-touch] .deck-credit-lamp {display:none}
 :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) :is(#topbar, #arcade-bezel, .cabinet-glass) {
   display: none;
-}
-:root[data-dials][data-layout="landscape"] #paddle-dial {
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
 }
 body.cabinet-page .ts-hint {color:#c2b49c;font-family:'Courier New',monospace;}
 :root:not([data-appstyle]) .deck-credit-lamp {
@@ -1126,8 +991,6 @@ canvas {
   bottom:0;
 }
 
-/* Rally: the same panel as every game, the dials in the cross's slots and
-   the cross's size. Its sticks, pads and caps are hidden, not removed. */
 :root {
      --cabinet-trim:rgba(255,255,255,.1);
      --plastic-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");

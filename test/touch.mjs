@@ -113,11 +113,62 @@ test('Rally on a phone plays by its dial: no touch strip, and the How to play ca
   const p = await phone(t, 'rally');
   const page = p.page;
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-touch')), false);
-  assert.ok(await page.locator('#paddle-dial').isVisible());
+  assert.ok(await page.locator('blip-deck [part~="dial"]').isVisible());
   assert.equal(await page.evaluate(() => { const s = document.getElementById('touch-strip'); return !!s && getComputedStyle(s).display !== 'none'; }), false);
   assert.deepEqual(BLIP_RALLY_TOUCH, await page.evaluate(() => BLIP_GAMES.rally.touchControls));
 });
 const BLIP_RALLY_TOUCH = [['MOVE YOUR BAT', ['SPIN THE DIAL']], ['SERVE', ['TAP']]];
+
+test('Rally\'s bat follows the deck\'s dial: half a turn, grabbed beside the knob, moves it a third of its travel', async (t) => {
+  const p = await phone(t, 'rally');
+  const page = p.page;
+  const box = await page.locator('blip-deck [part~="dial"]').boundingBox();
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2, R = box.width * 0.62;   // on the ring, off the knob
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 1 })) });
+  const spin = async (from, to) => {
+    const step = Math.sign(to - from) * 0.1;
+    await touch('touchStart', [[cx + R * Math.cos(from), cy + R * Math.sin(from)]]);
+    for (let a = from + step; Math.abs(a - from) <= Math.abs(to - from) + 1e-6; a += step) {
+      await touch('touchMove', [[cx + R * Math.cos(a), cy + R * Math.sin(a)]]);
+      await page.waitForTimeout(16);
+    }
+  };
+  const bat = () => page.evaluate(() => blipDial.position());
+  // Turns start the game (a start puts the bats in the middle): turn a little until the bat answers, then let it settle.
+  for (let i = 0; i < 6 && await bat() === 0.5; i++) {
+    await spin(0, 0.6);
+    await touch('touchEnd', []);
+    await page.waitForTimeout(500);
+  }
+  // The CPU scores on an idle bat, and a point puts the bats back in the middle: a turn caught by one tries again.
+  const tries = [];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await page.waitForTimeout(500);
+    const from = await bat();
+    await spin(0, Math.PI);
+    const want = Math.min(1, from + 1 / 3);   // a third of the travel: half of the knob's 1½ turns
+    await page.waitForFunction((want) => Math.abs(blipDial.position() - want) < 0.06, want, { timeout: 3000 }).catch(() => {});
+    const to = await bat();
+    await touch('touchEnd', []);
+    tries.push({ from, to, want });
+    if (Math.abs(to - want) < 0.06) break;
+    // Back up, for room to turn down again.
+    await spin(0, -Math.PI);
+    await touch('touchEnd', []);
+  }
+  const last = tries.at(-1);
+  assert.ok(Math.abs(last.to - last.want) < 0.06, `half a turn did not move the bat a third of its travel: ${JSON.stringify(tries)}`);
+});
+
+test('Rally\'s SERVE button on the deck serves, as Space does', async (t) => {
+  const p = await phone(t, 'rally');
+  const cap = await p.page.locator('blip-deck [part~="button"]').boundingBox();
+  await p.down(1, cap.x + cap.width / 2, cap.y + cap.height / 2);
+  await p.page.waitForTimeout(60);
+  await p.up(1);
+  assert.match(await p.keys(), /\+Space -Space/);
+});
 
 test('Bubbler: touch blows a bubble, a slide runs, a flick up jumps, a lift stops', async (t) => {
   const p = await phone(t, 'bubbler');

@@ -231,8 +231,8 @@ for (const [index, [slug, title]] of GAMES.entries()) {
         controls: BLIP_GAMES[blipGameFromPath(location.pathname)?.slug]?.touchControls?.length || 0,
         screen: visible('canvas'),
         deck: visible('#topbar blip-deck'),
-        move: visible('[part~="stick"],[part~="dpad"],#paddle-dial,#touch-strip'),
-        action: visible('[part~="button"],#paddle-dial,#touch-strip'),
+        move: visible('[part~="stick"],[part~="dpad"],[part~="dial"],#touch-strip'),
+        action: visible('[part~="button"],[part~="dial"],#touch-strip'),
       };
     });
     assert.equal(game.slug, slug);
@@ -262,7 +262,7 @@ for (const [index, [slug, title]] of GAMES.entries()) {
       document.querySelector('canvas').addEventListener('keydown', (event) => window.__cabinetActionKeys.push(event.code));
     });
     const mode = await page.evaluate(() => blipControls());
-    if (slug === 'rally') await page.locator('#paddle-dial').tap({ timeout: 15000 });
+    if (slug === 'rally') await page.locator('blip-deck [part~="dial"]').tap({ timeout: 15000 });
     else if (mode === 'touch' && await page.evaluate(() => BLIP_GAMES[blipGameFromPath(location.pathname).slug]?.touch?.kind === 'action')) {
       // action games steer on the trackpad and fire from their own touch button
       await page.locator('#touch-strip .ts-action[data-button="1"]').first().tap({ timeout: 15000 });

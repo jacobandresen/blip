@@ -50,8 +50,8 @@ for (const engine of ['chromium']) {
     assert.equal(await page.locator('blip-deck [part~="dpad"]').first().isVisible(), false, 'the pad is hidden');
     assert.equal(await page.locator('blip-deck [part~="stick"]').first().isVisible(), false);
     await page.goto(`${origin}/rally/index.html`);
-    await page.waitForSelector('#paddle-dial');
-    assert.equal(await page.locator('#paddle-dial').isVisible(), true, 'Rally retains its dials');
+    await page.waitForSelector('blip-deck [part~="dial"]');
+    assert.equal(await page.locator('blip-deck [part~="dial"]').isVisible(), true, 'Rally keeps its dial');
   });
 }
 

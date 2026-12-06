@@ -189,9 +189,6 @@ function pageMatch() {
     words(NO_LINK);
     return null;
   }
-  // One player at each device: Rally's own dial is the left one, whichever bat it moves.
-  var dialLabel = document.getElementById('dial-label');
-  if (dialLabel) dialLabel.textContent = 'YOU';
   var handed = seat === 2 ? takeHandOff(game.slug, code) : null;
   if (handed) code = handed.code;
   if (seat === 1 && !code) code = tableCode(cryptoRandom);
