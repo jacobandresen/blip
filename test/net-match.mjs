@@ -847,6 +847,14 @@ for (const game of ['adder', 'brawler', 'bubbler', 'warlock', 'rounds', 'kubo'])
   });
 }
 
+test('brawler: in a friend\'s match the host\'s start goes straight to both players choosing fighters', async (t) => {
+  const { host, guest } = await table(t, { game: 'brawler', hostInit: playersInit, guestInit: playersInit });
+  await Promise.all([statusIs(host, 'playing', PAIRED), statusIs(guest, 'playing', PAIRED)]);
+  await host.locator('#glcanvas').focus();
+  await hold(host, ' ', 120);                         // no 1 or 2 PLAYERS to choose, and no join from the guest
+  for (const p of [host, guest]) await p.waitForFunction(() => window.__players.at(-1) === 1, null, { timeout: 15000 });
+});
+
 // ---- Uneven devices and a poor link ----
 
 test('a 30 Hz phone-sized guest on a lossy, laggy link stays in step with a desktop host', async (t) => {

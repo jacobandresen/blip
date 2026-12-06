@@ -94,20 +94,6 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
         draw_head(blip, &look, 1.0, head, V(head.0 - 3.0, head.1 + 15.0), Mood::Calm);
     }
 
-    // In a friend's match the mode is chosen on a stick and one button, because that is all a cabinet has: the line
-    // you are on is lit, the other is glass. Alone at a screen there is one mode.
-    let dark = BlipColor { r: 0.42, g: 0.30, b: 0.46, a: 1.0 };
-    let two = blip::two_players_allowed();
-    let modes: &[&str] = if two { &["1 PLAYER", "2 PLAYERS"] } else { &["1 PLAYER"] };
-    for (i, label) in modes.iter().enumerate() {
-        let y = if two { 176.0 + i as f32 * 32.0 } else { 192.0 };
-        if g.menu == i {
-            blip.draw_centered_outlined(label, cx, y, 3.0, blip::BLIP_GOLD, INK);
-        } else {
-            blip.draw_centered(label, y, 3.0, dark);
-        }
-    }
-
     // The controls. Two buttons: punch, then kick; the stick picks the height. A friend plays on their own device with
     // the same keys. A phone has the deck's pads, red cap and blue, and no keys to name.
     let dim = BlipColor { r: 0.74, g: 0.78, b: 0.86, a: 1.0 };
@@ -123,13 +109,7 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
     // The prompt, on the boards: the one line that has to be found. It
     // breathes with the menu line; a sign this size blinking is a strobe.
     blip.draw_centered_outlined("PRESS PUNCH TO START", cx, 348.0, 3.0, blip::BLIP_GOLD, INK);
-    let start = match (two, keys) {
-        (true, true) => "W S CHOOSE     F OR SPACE START",
-        (true, false) => "UP DOWN CHOOSE     PUNCH START",
-        (false, true) => "F OR SPACE START",
-        (false, false) => "PUNCH START",
-    };
-    blip.draw_centered(start, 376.0, 2.0, dim);
+    blip.draw_centered(if keys { "F OR SPACE START" } else { "PUNCH START" }, 376.0, 2.0, dim);
     // The record to beat, when the kiosk knows of one.
     let hi = web::high_score();
     if hi > 0 {
