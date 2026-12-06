@@ -81,11 +81,16 @@ for (const engine of ['chromium']) {
             !document.getElementById('game-grid').hasAttribute('data-aisle-moving'));
         }
         const mask = await attractMask(page), first = await screen.screenshot();
-        // A strip frame is a third of a second at 1x; 0.4 s at 4x spans several.
-        await page.waitForTimeout(400);
-        const second = await screen.screenshot();
+        // A strip frame is a third of a second at 1x; 0.4 s at 4x spans several. A loaded machine can hold a frame
+        // longer (this failed under the full browser run): look again for up to 3 s.
+        let second, difference;
+        for (const until = Date.now() + 3000; ;) {
+          await page.waitForTimeout(400);
+          second = await screen.screenshot();
+          difference = await imageDifference(page, first, second, 12, mask);
+          if (difference.fraction > 0 || Date.now() > until) break;
+        }
         await writeFile(new URL(`${engine}-desktop-${game}-${state}.png`, dir), second);
-        const difference = await imageDifference(page, first, second, 12, mask);
         assert.ok(difference.fraction > 0, `${game}, ${state}: game pixels change while the overlay is present`);
         report.push({ game, state, difference });
       }
