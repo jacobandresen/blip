@@ -144,7 +144,7 @@ fn update_title(g: &mut Game, dt: f32) {
 }
 
 fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
-    // J joins player two and lights the kiosk's second station; pressed between rounds, as the next round starts.
+    // J joins player two (the other device in a match); pressed between rounds, as the next round starts.
     if blip::two_players_allowed() && key_pressed(seat_keys(1)[2]) { g.p2_waiting = true; }
     if g.p2_waiting && g.world.join_human(1) {
         g.p2_waiting = false;
@@ -189,7 +189,7 @@ async fn main() {
     blip::bot::playthroughs(bot::PLAYTHROUGHS);
     let mut blip = Blip::new(WIN_W, WIN_H);
     let mut g = Game::new();
-    // Leave station two available for a mid-game join from the title screen.
+    // A friend may join mid-game from their own device.
     web::set_players(2);
     let pit = blip::load_png(blip::png!("pit"));
 

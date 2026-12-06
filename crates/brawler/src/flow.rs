@@ -70,9 +70,8 @@ fn title_menu(g: &mut Game, m: [MenuIn; 2]) -> Option<Cue> {
     // button, because that is all a cabinet has.
     if m[0].back || m[0].fwd {
         g.menu = 1 - g.menu;
-        // The second station appears as the cursor lands on 2
-        // PLAYERS, not on confirm: choosing is asking what two looks
-        // like.
+        // The page hears the choice as the cursor lands on 2 PLAYERS,
+        // not on confirm.
         web::set_players(if g.menu == 1 { 1 } else { TITLE_OPEN });
         return Some(Cue::Step);
     }

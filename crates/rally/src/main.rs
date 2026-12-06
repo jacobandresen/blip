@@ -138,8 +138,8 @@ fn move_paddles(g: &mut Game, dt: f32) {
 }
 
 fn update_title(g: &mut Game) {
-    // Spin the P2 dial (or press "2") for a two-player game; spin your own
-    // dial (or press Space) for one player against the CPU.
+    // Spin your own dial (or press Space) for one player against the CPU; player two's dial or "2" starts two
+    // (a match or a bot run).
     let one = p1_dial_spun() || touch_began(g, 0) || btn1_pressed();
     // Two devices always play each other.
     let two = blip::two_players_allowed() && (key_pressed(KeyCode::Key2) || p2_dial_spun() || touch_began(g, 1));

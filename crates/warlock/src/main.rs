@@ -599,8 +599,8 @@ impl Game {
         self.fx.clear();
     }
 
-    /// J (the second station's button) joins a second wizard in co-op, lights
-    /// the kiosk's second station and charges the extra credit.
+    /// Player two's J (the other device in a match) joins a second wizard in
+    /// co-op and charges the extra credit.
     fn try_join(&mut self) {
         if self.two_player || !blip::two_players_allowed() || !key_pressed(BLIP_KEY_J) {
             return;
@@ -965,7 +965,7 @@ async fn main() {
     blip::bot::playthroughs(bot::PLAYTHROUGHS);
     let mut blip = Blip::new(WIN_W, WIN_H);
     let mut g = Game::new();
-    // Leave the second station available for a mid-game co-op join.
+    // A friend may join mid-game for co-op, from their own device.
     web::set_players(2);
     g.sfx = Some(Sounds::load().await);
     let mut music = Jukebox::new("warlock", &["DUNGEON", "TOWER", "THEME", "DEPTHS"]);

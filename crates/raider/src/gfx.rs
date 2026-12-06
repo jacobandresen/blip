@@ -1188,32 +1188,6 @@ fn boat() -> Vec<u8> {
 const CLOUD_TEX_W: i32 = 40;
 const CLOUD_TEX_H: i32 = 26;
 
-/// Cheap 2D hash -> [0, 1). Different `seed`s give unrelated noise fields.
-fn cloud_hash(x: i32, y: i32, seed: u32) -> f32 {
-    let mut h = (x as u32)
-        .wrapping_mul(374_761_393)
-        .wrapping_add((y as u32).wrapping_mul(668_265_263))
-        .wrapping_add(seed.wrapping_mul(2_246_822_519));
-    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
-    h ^= h >> 16;
-    (h & 0x00FF_FFFF) as f32 / 0x0100_0000 as f32
-}
-
-/// Smoothstep-interpolated value noise at a continuous (x, y).
-fn value_noise(x: f32, y: f32, seed: u32) -> f32 {
-    let (x0, y0) = (x.floor(), y.floor());
-    let (fx, fy) = (x - x0, y - y0);
-    let (sx, sy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
-    let (xi, yi) = (x0 as i32, y0 as i32);
-    let n00 = cloud_hash(xi, yi, seed);
-    let n10 = cloud_hash(xi + 1, yi, seed);
-    let n01 = cloud_hash(xi, yi + 1, seed);
-    let n11 = cloud_hash(xi + 1, yi + 1, seed);
-    let nx0 = n00 + (n10 - n00) * sx;
-    let nx1 = n01 + (n11 - n01) * sx;
-    nx0 + (nx1 - nx0) * sy
-}
-
 /// One cloud sprite variant. `seed` picks the noise field (so each variant
 /// is a different cloud, not a recolour of the same one).
 fn cloud_sprite(seed: u32) -> Vec<u8> {

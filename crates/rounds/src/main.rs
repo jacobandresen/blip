@@ -99,7 +99,7 @@ async fn main() {
     let mut blip = Blip::new(WIN_W, WIN_H);
     blip.set_bloom(0.35);
     let mut g = Game::new();
-    // The back seat of the tandem stays open for a second rider.
+    // The tandem's back seat stays open for a friend on their own device.
     web::set_players(2);
     let sfx = Sounds::load().await;
     let mut music = Jukebox::new("rounds", &["MORNING", "RUSH", "CANAL"]);
