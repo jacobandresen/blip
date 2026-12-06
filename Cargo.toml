@@ -27,7 +27,7 @@ publish = false
 macroquad = { version = "0.4", features = ["audio"] }
 png = "0.17"
 blip = { path = "crates/blip" }
-blip-net = { git = "https://github.com/jacobandresen/blip-net", tag = "v1.2.0" }
+blip-net = { git = "https://github.com/jacobandresen/blip-net", tag = "v1.3.0" }
 
 [profile.release]
 opt-level = "z"

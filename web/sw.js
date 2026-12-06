@@ -1,9 +1,9 @@
-var CACHE = "blip-v1026";
+var CACHE = "blip-v1027";
 
 // The control deck, from jsDelivr at a pinned tag (github.com/jacobandresen/blip-deck): cached like our own files.
 var DECK = "https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.0.0/";
 // Pairing and the link for Play with a friend (github.com/jacobandresen/blip-net), the same way.
-var NET = "https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.2.0/";
+var NET = "https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.3.0/";
 
 var ASSETS = [
   "/blip/",
