@@ -32,7 +32,8 @@ for (const file of linkers) {
   const before = committed(file), now = readFileSync(full, 'utf8');
   let text = now;
   for (const name of names) {
-    const pattern = new RegExp(`(${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\?v=)(\\d+)`, 'g');
+    // Only this file's own name: icon-192.png must not bump guide-icon-192.png.
+    const pattern = new RegExp(`((?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\?v=)(\\d+)`, 'g');
     text = text.replace(pattern, (whole, prefix, version) => {
       // Bump a link only while it still carries its committed version.
       const old = before.match(new RegExp(`${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\d+)`));
@@ -46,7 +47,9 @@ for (const file of linkers) {
 
 const sw = path.join(web, 'sw.js'), swText = readFileSync(sw, 'utf8');
 const cache = /var CACHE = "blip-v(\d+)";/;
-const [, current] = swText.match(cache), [, last] = committed('web/sw.js').match(cache) || [, current];
+const found = swText.match(cache);
+if (!found) throw new Error(`web/sw.js has no line like ${cache}: bump its cache by hand`);
+const [, current] = found, [, last] = committed('web/sw.js').match(cache) || [, current];
 if (current === last) {
   writeFileSync(sw, swText.replace(cache, `var CACHE = "blip-v${Number(current) + 1}";`));
   console.log(`service worker cache blip-v${Number(current) + 1}`);
