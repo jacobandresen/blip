@@ -166,7 +166,7 @@ impl Session {
         let result = self.lose_life();
         if result == LifeResult::GameOver {
             timer.start(GAME_OVER_MIN_WAIT);
-            crate::web::report_score(self.score);
+            self.report();
         } else {
             timer.start(respawn);
         }

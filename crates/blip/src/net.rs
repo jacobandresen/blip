@@ -7,7 +7,7 @@
 //! the other device's inputs for it have arrived. Every [`CHECK_EVERY`] ticks both sides compare a checksum of the
 //! random numbers and of what the game folds in with [`mix`]; a mismatch ends the match.
 //!
-//! In a match the game sees one local two-player cabinet: the host's keys arrive as player one's and the guest's as
+//! In a match the game sees two seats: the host's keys arrive as player one's and the guest's as
 //! player two's ([`seat_keys`] says which), the host's finger as touch slot 0 and the guest's as slot 1. Time is
 //! the tick count at 60 Hz and the random numbers start from the match's seed.
 //!
@@ -158,7 +158,7 @@ pub(crate) fn touch(slot: usize) -> Option<(f32, f32, bool)> {
 }
 
 /// Called every displayed frame: keys that went down, so a tap during a wait still counts.
-pub(crate) fn note_taps() {
+fn note_taps() {
     let mut taps = 0;
     for k in KEYS { if macroquad::input::is_key_pressed(k) || crate::bot::pressed(k) { taps |= bit(k); } }
     with(|n| n.pending |= taps);

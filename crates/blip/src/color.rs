@@ -1,4 +1,4 @@
-//! The blip colour palette: the original eleven named constants, and the blip look's (`crate::look`), which every
+//! The blip colour palette: the original named constants, and the blip look's (`crate::look`), which every
 //! game draws its outlines, HUD and boxes in. Define a game's own colours with `Color { r, g, b, a }` (0.0–1.0).
 
 use macroquad::color::Color;
@@ -19,11 +19,9 @@ pub const BLIP_RED: Color = rgb(220, 50, 50); // danger, lives, player hats
 pub const BLIP_GREEN: Color = rgb(50, 200, 50); // pickups, health, go signals
 pub const BLIP_BLUE: Color = rgb(50, 100, 220); // water, shields, cold things
 pub const BLIP_CYAN: Color = rgb(0, 200, 200); // HUD "HI" label
-pub const BLIP_MAGENTA: Color = rgb(200, 50, 200); // portals, special items
 pub const BLIP_YELLOW: Color = rgb(230, 220, 50); // score, coins, highlights
 pub const BLIP_ORANGE: Color = rgb(230, 130, 20); // HUD "LIVES" label, fire
 pub const BLIP_GRAY: Color = rgb(120, 120, 120); // inactive / dim text
-pub const BLIP_DARKGRAY: Color = rgb(50, 50, 50); // separator lines, shadows
 
 // ---- the blip look (`crate::look`): the palette every game draws its outlines, HUD and boxes in.
 pub const BLIP_INK: Color = from_rgb(crate::look::INK);
