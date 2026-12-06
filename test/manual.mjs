@@ -19,30 +19,39 @@ for (const width of [1280, 390]) {
     const { page, origin } = await openPage(t, 'chromium', { viewport: { width, height: 900 } });
     await page.goto(`${origin}/index.html`);
     const book = page.locator('#manual-book');
-    const pocket = await book.boundingBox();
-    assert.ok(pocket.x > width / 2, 'the book is stored on the right of the fascia');
+    assert.ok((await book.boundingBox()).x > width / 2, 'the book is stored on the right of the fascia');
 
-    // The book in flight, seen at its first or last frame: it starts and ends as the book standing in the holder.
-    const flight = (end) => page.evaluate((last) => {
-      const book = document.querySelector('.manual-transit'), flying = book.getAnimations()[0];
-      flying.pause();
-      flying.currentTime = last ? flying.effect.getComputedTiming().endTime - 1 : 0;
-      const box = book.getBoundingClientRect();
-      flying.play();
-      return { left: box.left, top: box.top, width: box.width };
-    }, end);
-    const atPocket = (frame) =>
-      Math.abs(frame.left - pocket.x) < 1 && Math.abs(frame.top - pocket.y) < 1 && Math.abs(frame.width - pocket.width) < 1;
+    // The next flight, caught in the page the frame it starts (a round trip per step lost it under load): its first
+    // and last frames, and the pocket then. It starts and ends as the book standing in the holder.
+    const nextFlight = () => page.evaluate(() => new Promise((resolve) => {
+      const look = () => {
+        const book = document.querySelector('.manual-transit'), flying = book && book.getAnimations()[0];
+        if (!flying) return requestAnimationFrame(look);
+        const was = flying.currentTime;
+        flying.pause();
+        const at = (time) => { flying.currentTime = time; const r = book.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width }; };
+        const first = at(0), last = at(flying.effect.getComputedTiming().endTime - 1);
+        flying.currentTime = was;
+        flying.play();
+        const p = document.getElementById('manual-book').getBoundingClientRect();
+        resolve({ first, last, pocket: { left: p.left, top: p.top, width: p.width } });
+      };
+      look();
+    }));
+    const atPocket = (frame, pocket) =>
+      Math.abs(frame.left - pocket.left) < 1 && Math.abs(frame.top - pocket.top) < 1 && Math.abs(frame.width - pocket.width) < 1;
 
+    let flight = nextFlight();
     await book.click();
-    await page.waitForSelector('.manual-transit');
-    assert.ok(atPocket(await flight(false)), 'it leaves from the pocket');
+    let f = await flight;
+    assert.ok(atPocket(f.first, f.pocket), 'it leaves from the pocket');
     await page.waitForFunction(() => !document.getElementById('manual-overlay').inert);
     assert.equal(await book.evaluate((el) => getComputedStyle(el).visibility), 'hidden', 'the pocket is empty while it is open');
 
+    flight = nextFlight();
     await page.getByRole('button', { name: 'Close manual', exact: true }).click();
-    await page.waitForSelector('.manual-transit');
-    assert.ok(atPocket(await flight(true)), 'it returns to the pocket');
+    f = await flight;
+    assert.ok(atPocket(f.last, f.pocket), 'it returns to the pocket');
     await page.waitForFunction(() => document.getElementById('manual-overlay').hidden);
     assert.equal(await book.evaluate((el) => getComputedStyle(el).visibility), 'visible');
     assert.equal(await book.evaluate((el) => document.activeElement === el), true, 'focus returns to the book');
