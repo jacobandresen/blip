@@ -370,15 +370,17 @@ window.blipSetMode = function () {};
 // Called from WASM (rally) every frame with both paddle positions (0 top .. 1
 // bottom), so the dial turns under keyboard play too.
 (function () {
-  var h1 = document.getElementById('dial-hand');
+  var deck = document.querySelector('blip-deck');
   // Full paddle travel ≈ 1½ turns of the knob, geared like a real spinner.
   var SWEEP = 3 * Math.PI;
-  // Called every frame; only a change restyles the knob.
-  var l0 = null;
+  // Called every frame; only a change turns the deck's dial.
+  var mine = null, shown = null;
+  // The bat this device turns, for the dial to steer it (BlipController.bindDial).
+  window.blipDial = { sweep: SWEEP, position: function () { return mine; } };
   window.blipPaddles = function (left, right) {
     // In a match the guest's bat is the right one.
-    var mine = window.blipNetMatch && blipNetMatch.seat === 2 ? right : left;
-    if (h1 && mine !== l0) { l0 = mine; h1.style.transform = 'rotate(' + ((mine - 0.5) * SWEEP) + 'rad)'; }
+    mine = window.blipNetMatch && blipNetMatch.seat === 2 ? right : left;
+    if (mine !== shown && deck && deck.turnTo) { shown = mine; deck.turnTo((mine - 0.5) * SWEEP); }
   };
 }());
 
@@ -617,11 +619,11 @@ if (!FREE_PLAY && getCoins() <= 0) overlay.classList.add('visible');
 // for every page, in blip_core.js).
 blipApplyLayout();
 
-/** The deck's controls (its documented parts) and Rally's dials and the touch strip: what the picture keeps clear of. */
+/** The deck's controls (its documented parts) and the touch strip: what the picture keeps clear of. */
 function deckControls(bar) {
   var deck = bar.querySelector('blip-deck'), own = deck && deck.shadowRoot;
-  var parts = own ? Array.prototype.slice.call(own.querySelectorAll('[part~="stick"], [part~="dpad"], [part~="button"]')) : [];
-  return parts.concat(Array.prototype.slice.call(bar.querySelectorAll('#paddle-dial, #touch-strip .ts-half')));
+  var parts = own ? Array.prototype.slice.call(own.querySelectorAll('[part~="stick"], [part~="dpad"], [part~="dial"], [part~="button"]')) : [];
+  return parts.concat(Array.prototype.slice.call(bar.querySelectorAll('#touch-strip .ts-half')));
 }
 
 /** Reserve the panel through the highest visible control, including any part
@@ -990,7 +992,7 @@ canvas.addEventListener('webglcontextlost', function (e) {
   }, 1200);
 }, false);
 
-// Pad, stick, keyboard and gamepad presses become canvas key events via BlipController; Rally uses bindDial().
+// Pad, stick, keyboard and gamepad presses become canvas key events via BlipController; Rally's dial uses bindDial().
 
 var isRally = window.location.pathname.indexOf('/rally/') !== -1;
 
@@ -1483,30 +1485,26 @@ window.addEventListener('keydown', function (e) {
     return { release: release, resync: resync };
   }
 
-  // ---- Rally: hide both deck controllers, run the paddle dials ----
+  // ---- Rally: the deck's dial steers the bat ----
   if (isRally) {
-    // Same panel as every other game (data-dials swaps its controls for
-    // the dials in kiosk-sized slots; see blip.css).
-    root.setAttribute('data-dials', '');
-
-    var dialP1 = document.getElementById('paddle-dial');
-
     if (blipHasTouch()) {
-      // A tap on the canvas (not on a dial) = Space — start 1P / launch /
-      // any-key during a rally.
+      // A tap on the canvas = Space — start 1P / launch / any-key during a rally.
       canvas.addEventListener('touchstart', function (e) {
         if (blipControls() === 'touch') return;
-        if (e.target && e.target.closest && e.target.closest('#paddle-dial')) return;
         e.preventDefault();
         if (!coinGated()) { dispatch({ key: ' ', code: 'Space' }, 'keydown'); dispatch({ key: ' ', code: 'Space' }, 'keyup'); }
       }, { passive: false });
-
-      BlipController.bindDial(dialP1, {
-        up:   { key: 'ArrowUp',   code: 'ArrowUp' },
-        down: { key: 'ArrowDown', code: 'ArrowDown' },
-        tap:  { key: ' ', code: 'Space' }
-      });
     }
+    // a finger, a mouse or a pen
+    BlipController.bindDial(document.querySelector('blip-deck'), {
+      up:   { key: 'ArrowUp',   code: 'ArrowUp' },
+      down: { key: 'ArrowDown', code: 'ArrowDown' },
+      tap:  { key: ' ', code: 'Space' },
+      sweep: blipDial.sweep,
+      position: blipDial.position,
+      // A match plays a key DELAY ticks late: let go about that much travel early (blip_net.js sets the match later).
+      get lead() { return window.blipNetMatch ? 0.12 : 0.03; }
+    });
     return;
   }
 
@@ -1548,15 +1546,15 @@ window.addEventListener('keydown', function (e) {
   function placeLamp() {
     placementFrame=0;
     var bounds=panel.getBoundingClientRect();
-    // over a station's stick or cross (the deck's documented parts), else a dial or the touch strip's half
+    // over a station's stick, cross or dial (the deck's documented parts), else the touch strip's half
     function center(who,selector,fallback) {
     var station=panel.shadowRoot&&panel.shadowRoot.querySelectorAll('[part~="station"]')[who];
-    var control=!root.matches('[data-dials],[data-touch]')&&station&&Array.prototype.find.call(station.querySelectorAll('[part~="stick"],[part~="dpad"]'),function(e){return e.getBoundingClientRect().width>0;});
+    var control=!root.matches('[data-touch]')&&station&&Array.prototype.find.call(station.querySelectorAll('[part~="stick"],[part~="dpad"],[part~="dial"]'),function(e){return e.getBoundingClientRect().width>0;});
     var part=control||bar.querySelector(selector),rect=part&&part.getBoundingClientRect();
     var x=rect&&rect.width>0?(rect.left+rect.right)/2:bounds.left+bounds.width*fallback;
     return Math.max(22,Math.min(bounds.width-22,x-bounds.left));
     }
-    lamp.style.left=center(0,'#paddle-dial,#touch-strip .ts-half[data-slot="0"]',.25)+'px';
+    lamp.style.left=center(0,'#touch-strip .ts-half[data-slot="0"]',.25)+'px';
   }
   function scheduleLamp(){if(!placementFrame)placementFrame=requestAnimationFrame(placeLamp);}
   window.addEventListener('resize',scheduleLamp);

@@ -728,7 +728,7 @@ test('a guest phone steers its own bat with its dial, on both screens, and its d
   await Promise.all([gameReady(host), gameReady(guest)]);
   // Rally plays by its dial on a phone too: no touch strip.
   assert.equal(await guest.evaluate(() => document.documentElement.hasAttribute('data-touch')), false);
-  assert.ok(await guest.locator('#paddle-dial').isVisible());
+  assert.ok(await guest.locator('blip-deck [part~="dial"]').isVisible());
   await guest.locator('.friend-tab').tap();
   await guest.locator('#net-card .net-act[data-seat="2"]').tap();
   await guest.waitForURL(/seat=2/);
@@ -742,7 +742,7 @@ test('a guest phone steers its own bat with its dial, on both screens, and its d
   await playing(host, guest);
   await guest.waitForFunction(() => !document.getElementById('net-card').classList.contains('visible'), null, { timeout: 6000 });
   // A turn and a half of the dial, clockwise: the guest's bat goes down on both screens; the host's stays.
-  const cap = await guest.locator('#paddle-dial .dial-cap').boundingBox();
+  const cap = await guest.locator('blip-deck [part~="dial"]').boundingBox();
   const cdp = await guest.context().newCDPSession(guest);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 1 })) });
   const cx = cap.x + cap.width / 2, cy = cap.y + cap.height / 2, R = cap.width * 0.35;
@@ -760,8 +760,8 @@ test('a guest phone steers its own bat with its dial, on both screens, and its d
   for (const p of [guest, host]) await p.waitForFunction(() => window.__far[1] > 0.6 && window.__far[0] === 0.5, null, { timeout: 3000 });
   await touch('touchEnd', []);
   await guest.waitForTimeout(100);
-  const [turned, right] = await guest.evaluate(() => [document.getElementById('dial-hand').style.transform, window.__pads[1]]);
-  assert.ok(Math.abs(parseFloat(turned.slice(7)) - (right - 0.5) * 3 * Math.PI) < 1e-3, turned);
+  const [turned, right] = await guest.evaluate(() => [document.querySelector('blip-deck').shadowRoot.querySelector('.station').style.getPropertyValue('--turn'), window.__pads[1]]);
+  assert.ok(Math.abs(parseFloat(turned) - (right - 0.5) * 3 * Math.PI) < 1e-3, turned);
 });
 
 test('the Share Wi-Fi screen shows this device\'s steps first, and tells devices apart', async (t) => {

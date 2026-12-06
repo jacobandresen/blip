@@ -66,7 +66,7 @@ function blipApplyControls() {
   var fixed = blipFrontendControls();
   var touch = fixed === 'touch' && !!(game && game.touch) && blipHasTouch();
   root.setAttribute('data-controls', fixed === 'stick' ? 'stick' : 'pad');
-  document.querySelectorAll('blip-deck').forEach(function (deck) { deck.setAttribute('controls', fixed === 'stick' ? 'stick' : 'pad'); });
+  document.querySelectorAll('blip-deck').forEach(function (deck) { deck.setAttribute('controls', blipDeckControls()); });
   if (touch) root.setAttribute('data-touch', game.touch.kind);
   else root.removeAttribute('data-touch');
 }
@@ -115,7 +115,7 @@ var BLIP_GAMES = {
   defender:  { name: 'DEFENDER', legend: 'MOVE · FIRE', accent: '200, 50, 200', touchControls: [['MOVE',['DRAG']],['FIRE',['HOLD']]], controls: [['MOVE',['←','→'],['A','D']],['FIRE',['SPACE']]],
                          touch: { kind: 'drag', hint: 'Hold to fire', mouseHint: 'Point to move &middot; Hold the button to fire' } },
   // Rally plays by its dial on every device: no touch strip.
-  rally:              { name: 'RALLY', legend: 'BAT · SERVE',    accent: '220, 50, 50', net: true, touchControls: [['MOVE YOUR BAT',['SPIN THE DIAL']],['SERVE',['TAP']]], controls: [['YOUR BAT',['W','S'],['↑','↓']],['SERVE',['SPACE']]] },
+  rally:              { name: 'RALLY', legend: 'BAT · SERVE',    accent: '220, 50, 50', net: true, capLabel: 'SERVE', touchControls: [['MOVE YOUR BAT',['SPIN THE DIAL']],['SERVE',['TAP']]], controls: [['YOUR BAT',['W','S'],['↑','↓']],['SERVE',['SPACE']]] },
   meteors:            { name: 'METEORS', legend: 'TURN · THRUST · FIRE',  accent: '180, 180, 180', touchControls: [['TURN AND THRUST',['DRAG']],['FIRE',['TOUCH FIRE']],['HYPERSPACE',['TOUCH HYPERSPACE']]], controls: [['TURN',['←','→'],['A','D']],['THRUST',['↑'],['W']],['FIRE',['SPACE']],['HYPERSPACE',['Z']]],
                          touch: { kind: 'action', hint: 'Drag to turn and thrust', actions: ['FIRE', 'HYPER'] },
                          buttons: [{ key: ' ', code: 'Space', label: 'FIRE' }, { key: 'z', code: 'KeyZ', label: 'HYPER' }] },
@@ -193,6 +193,12 @@ function blipGameFromPath(pathname) {
   return g ? Object.assign({ slug: m[1], players: 1, touch: null, cabinetTitle: false }, g) : null;
 }
 
+/** The deck's controller: Rally's dial (<html data-dials>), else the page's stick or pad. */
+function blipDeckControls() {
+  var root = document.documentElement;
+  return root.hasAttribute('data-dials') ? 'dial' : root.getAttribute('data-controls') === 'pad' ? 'pad' : 'stick';
+}
+
 /* The game's control deck (<blip-deck>, from jsDelivr), set up from BLIP_GAMES: one player at each device (a friend
  * plays on their own); the game's buttons by their legends; the page's controller and layout. A cabinet in the arcade's
  * aisle shows its game's deck (machine-deck.html?game=<slug>). */
@@ -203,7 +209,7 @@ function blipBuildDeck() {
   if (root.hasAttribute('data-deck-preview')) root.setAttribute('data-machine', game.slug);
   var labels = (game.buttons || [{}]).map(function (b) { return b.label || game.capLabel || 'FIRE'; });
   deck.setAttribute('buttons', JSON.stringify(labels));
-  deck.setAttribute('controls', root.getAttribute('data-controls') === 'pad' ? 'pad' : 'stick');
+  deck.setAttribute('controls', blipDeckControls());
   deck.setAttribute('layout', root.getAttribute('data-layout') || 'upright');
   deck.setAttribute('aria-label', 'Controls');
   if (game.touch && blipHasTouch()) deck.parentElement.appendChild(blipTouchStrip(game.touch));

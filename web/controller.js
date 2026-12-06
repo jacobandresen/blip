@@ -1,4 +1,4 @@
-/* BlipController: the game page's input layer. The <blip-deck>'s presses, Rally's dials, the keyboard and a gamepad
+/* BlipController: the game page's input layer. The <blip-deck>'s presses and dial, the keyboard and a gamepad
  * all set logical names (up … right, button1 … button4, p2up … p2button4, start, select); a held name becomes a key
  * event on the game's canvas. The deck lights itself; input from elsewhere is mirrored on it with deck.press(). */
 (function () {
@@ -74,8 +74,8 @@
   }
 
   function releaseAll() {
-    decks.forEach(function (deck) { deck.release(); });
     dials.forEach(function (stop) { stop(); });
+    decks.forEach(function (deck) { deck.release(); });
     for (var n in held) if (held[n]) set(n, false);
   }
 
@@ -86,14 +86,17 @@
     deck.addEventListener('blip-input', function (e) { set(e.detail.name, e.detail.down, { fromDeck: true }); });
   }
 
-  // A spinner (Rally's paddle): turning past `dead` radians holds o.up or o.down, until the turn stops for idleMs or
-  // reverses; a press that hardly turns is a tap (o.tap key, o.onTap). o.onInteract fires on every grab.
-  function bindDial(dial, o) {
-    if (!dial) return;
+  // The deck's dial (Rally's paddle): the bat follows the knob. Each blip-turn moves a target along the bat's travel,
+  // o.sweep radians end to end (as the deck's hand is drawn), and o.up or o.down is held until o.position() (0 top ..
+  // 1 bottom) is there, let go o.lead seconds of travel early (a match plays keys a few ticks late). A grab that hardly
+  // turns is a tap (o.tap key, o.onTap). o.onInteract fires on every grab.
+  function bindDial(deck, o) {
+    if (!deck) return;
     o = o || {};
-    var dead = o.dead == null ? 0.018 : o.dead, idleMs = o.idleMs == null ? 70 : o.idleMs;
-    var last = null, pid = null, total = 0, acc = 0, idle = null, rect = null, hold = { up: false, down: false };
-    function angleAt(x, y) { return Math.atan2(y - (rect.top + rect.height / 2), x - (rect.left + rect.width / 2)); }
+    // NEAR: the bat stops this close (of its travel); JUMP: a bigger step was the game moving it; TAP: radians.
+    var NEAR = 0.005, JUMP = 0.08, GIVE_UP_MS = 400, TAP = 0.08;
+    var grabbed = false, total = 0, target = null, raf = null, letGo = 0, movedAt = 0;
+    var seen = null, seenAt = 0, speed = 0, hold = { up: false, down: false };
     function dir(up, down) {
       [['up', up], ['down', down]].forEach(function (p) {
         if (p[1] === hold[p[0]]) return;
@@ -102,43 +105,57 @@
         emitKey(o[p[0]], p[1] ? 'keydown' : 'keyup');
       });
     }
-    function clearIdle() { clearTimeout(idle); idle = null; }
-    function stop() { clearIdle(); dir(false, false); dial.classList.remove('active'); last = pid = rect = null; acc = 0; }
-    dials.push(stop);
-    dial.addEventListener('pointerdown', function (e) {
-      e.preventDefault();
-      if (pid !== null) return;
-      if (o.onInteract) o.onInteract();
-      pid = e.pointerId;
-      try { dial.setPointerCapture(pid); } catch (err) {}
-      rect = dial.getBoundingClientRect();
-      last = angleAt(e.clientX, e.clientY);
-      total = 0;
-      dial.classList.add('active');
-    });
-    dial.addEventListener('pointermove', function (e) {
-      if (e.pointerId !== pid) return;
-      e.preventDefault();
-      var a = angleAt(e.clientX, e.clientY), d = ((a - last + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
-      last = a;
-      total += Math.abs(d);
-      // the turn accumulates, so a slow, careful one still crosses the dead band
-      acc += d;
-      if (acc > dead) { acc = 0; dir(false, true); } else if (acc < -dead) { acc = 0; dir(true, false); }
-      clearIdle();
-      idle = setTimeout(function () { idle = null; acc = 0; dir(false, false); }, idleMs);
-    });
-    function end(e) {
-      if (e.type !== 'pointercancel' && e.pointerId !== pid) return;
-      if (e.type === 'pointerup' && total < 0.08) {
+    function stop() {
+      if (raf) cancelAnimationFrame(raf);
+      raf = target = seen = null; speed = 0;
+      dir(false, false);
+    }
+    function steer(now) {
+      raf = null;
+      var p = o.position();
+      if (seen === null || p !== seen) movedAt = now;
+      // Let go, the bat finishes the turn; one that stops short (a paused game, a wall) is given up.
+      if (typeof p !== 'number' || target === null || (!grabbed && now - Math.max(letGo, movedAt) > GIVE_UP_MS)) return stop();
+      // The game put the bat somewhere (a start, a point): the target moves with it.
+      if (seen !== null && Math.abs(p - seen) > JUMP) { target = Math.min(1, Math.max(0, target + p - seen)); seen = null; }
+      // How fast the bat goes, to let go in time.
+      if (seen !== null && now > seenAt) speed += (Math.abs(p - seen) / ((now - seenAt) / 1000) - speed) * 0.3;
+      seen = p; seenAt = now;
+      var off = target - p, near = NEAR + speed * (o.lead || 0);
+      dir(off < -near, off > near);
+      if (!grabbed && !hold.up && !hold.down) return stop();
+      raf = requestAnimationFrame(steer);
+    }
+    function free() {
+      grabbed = false;
+      letGo = performance.now();
+      if (!raf) target = null; // nothing turned
+    }
+    // let go before the deck does, so its release is not read as a tap
+    dials.push(function () { free(); stop(); });
+    deck.addEventListener('blip-input', function (e) {
+      if (e.detail.name !== 'dial') return;
+      if (e.detail.down) {
+        grabbed = true;
+        total = 0;
+        if (o.onInteract) o.onInteract();
+        // Grabbed again while the bat still runs to the last turn: that turn goes on.
+        if (!raf) { var at = o.position(); target = typeof at === 'number' ? at : null; }
+        return;
+      }
+      if (!grabbed) return;
+      if (total < TAP && !document.hidden) {
         if (o.onTap) o.onTap();
         if (o.tap) { click('menu'); emitKey(o.tap, 'keydown'); emitKey(o.tap, 'keyup'); }
       }
-      stop();
-    }
-    dial.addEventListener('pointerup', end);
-    dial.addEventListener('pointercancel', end);
-    dial.addEventListener('lostpointercapture', function (e) { if (e.pointerId === pid) stop(); });
+      free();
+    });
+    deck.addEventListener('blip-turn', function (e) {
+      if (e.detail.name !== 'dial' || !grabbed) return;
+      total += Math.abs(e.detail.turn);
+      if (target !== null) target = Math.min(1, Math.max(0, target + e.detail.turn / o.sweep));
+      if (!raf) raf = requestAnimationFrame(steer);
+    });
   }
 
   // The physical keyboard already reaches the game: this only lights the deck to match.

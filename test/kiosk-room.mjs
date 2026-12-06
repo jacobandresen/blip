@@ -20,7 +20,7 @@ for (const engine of ['chromium']) {
       await page.waitForFunction((game) => document.querySelector('.card-focused')?.dataset.machine === game &&
         !document.getElementById('game-grid').hasAttribute('data-aisle-moving'), game);
       const deck = page.locator('.card-focused iframe').contentFrame();
-      const control = deck.locator(game === 'rally' ? '#paddle-dial' : 'blip-deck [part~="stick"]').first();
+      const control = deck.locator(game === 'rally' ? 'blip-deck [part~="dial"]' : 'blip-deck [part~="stick"]').first();
       await control.waitFor({ state: 'visible' });
       assert.equal(await deck.locator('html').getAttribute('data-fullscreen'), null, `${game}: preview retains its deck`);
       // Painted and on top: the control is what its frame finds at its own centre (an element screenshot is no

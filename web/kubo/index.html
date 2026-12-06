@@ -48,7 +48,7 @@
   </script>
   <style>:root[data-launching] body{visibility:hidden}</style>
   <script src="../howler.min.js"></script>
-  <script src="../blip_core.js?v=30"></script>
+  <script src="../blip_core.js?v=31"></script>
   <script>(function () {
     var g = blipGameFromPath(location.pathname);
     if (!g) return;
@@ -58,11 +58,11 @@
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
   <script src="../cabinet.js?v=120"></script>
-  <link rel="stylesheet" href="../blip.css?v=213">
-  <script src="../controller.js?v=2" defer></script>
-  <script src="../game.js?v=38" defer blocking="render"></script>
+  <link rel="stylesheet" href="../blip.css?v=214">
+  <script src="../controller.js?v=3" defer></script>
+  <script src="../game.js?v=39" defer blocking="render"></script>
   <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.3.0/dist/blip-net.js" defer></script>
-  <script src="../blip_net.js?v=18" defer></script>
+  <script src="../blip_net.js?v=19" defer></script>
 </head>
 <body class="cabinet-page">
   <!-- page-intro -->
@@ -90,18 +90,10 @@
        box); the deck inside it (<blip-deck>) carries the tilt. -->
   <div id="topbar" class="kiosk-bar">
    <div class="deck-housing" aria-hidden="true"></div>
-   <blip-deck>
-    <!-- Paddle dials: rally only. Mounted in the deck like the stick —
-         two spinner knobs on the tilted panel, P1 left / P2 right.
-         game.js reveals them and wires the touch spin. -->
-    <div id="paddle-dial">
-      <div class="dial-cap"><div id="dial-hand"></div></div>
-      <div id="dial-label">P1</div>
-    </div>
-   </blip-deck>
+   <blip-deck></blip-deck>
   </div>
   <script>blipBuildDeck();</script>
-  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.0.0/dist/blip-deck.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.1.0/dist/blip-deck.js"></script>
 
   <div id="need-coin-overlay">
     <div class="nco-panel blip-box">
