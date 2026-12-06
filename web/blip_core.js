@@ -183,6 +183,7 @@ var BLIP_GAMES = {
 function blipTwoPlayer(slug) {
   return !!BLIP_GAMES[slug].net;
 }
+function blipPlayers(slug) { return blipTwoPlayer(slug) ? '1 or 2 players' : '1 player'; }
 
 // Pick out the game slug from a shell-page URL, e.g. "/blip/serpent/index.html"
 // or "/serpent/" both resolve to "serpent". Returns null off the game pages.
@@ -208,22 +209,16 @@ function blipBuildDeck() {
   if (game.touch && blipHasTouch()) deck.parentElement.appendChild(blipTouchStrip(game.touch));
 }
 
-/* The touch strip: a glass trackpad in place of the deck, and action buttons. One player at each device: nothing for
- * the computer's side. */
+/* The touch strip: a glass trackpad in place of the deck, and action buttons. One player at each device. */
 function blipTouchStrip(touch) {
   var kind = touch.kind;
-  var halves = [''];
-  var actions = kind === 'action' ? Array.from({ length: 1 }, function (_, player) {
-    return '<div class="ts-actions" data-player="' + player + '">' + touch.actions.map(function (label, i) {
-      return '<div class="ts-action" data-button="' + (i + 1) + '">' + label + '</div>';
-    }).join('') + '</div>';
-  }).join('') : '';
+  var actions = kind === 'action' ? '<div class="ts-actions">' + touch.actions.map(function (label, i) {
+    return '<div class="ts-action" data-button="' + (i + 1) + '">' + label + '</div>';
+  }).join('') + '</div>' : '';
   var strip = document.createElement('div');
   strip.id = 'touch-strip';
   strip.setAttribute('aria-hidden', 'true');
-  strip.innerHTML = '<div class="ts-glass">' + halves.map(function (label, i) {
-    return '<div class="ts-half" data-slot="' + i + '">' + (label ? '<span class="ts-tag">' + label + '</span>' : '') + '</div>';
-  }).join('') + actions + '<span class="ts-demo"></span><span class="ts-thumb"></span><span class="ts-arrow"></span>' +
+  strip.innerHTML = '<div class="ts-glass"><div class="ts-half" data-slot="0"></div>' + actions + '<span class="ts-demo"></span><span class="ts-thumb"></span><span class="ts-arrow"></span>' +
     '<span class="ts-hint for-touch">' + (kind === 'drag' ? 'Drag to move &middot; ' : '') + touch.hint + '</span>' +
     '<span class="ts-hint for-mouse">' + (touch.mouseHint || touch.hint) + '</span></div>';
   return strip;

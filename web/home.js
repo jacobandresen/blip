@@ -353,7 +353,7 @@ function openActions(slug, from) {
   actionSlug = slug; actionFrom = from;
   if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {}
   var game = BLIP_GAMES[slug];
-  document.getElementById('action-title').textContent = blipTitleCase(game.name) + ' \u00b7 ' + (blipTwoPlayer(slug) ? '1 or 2 players' : '1 player');
+  document.getElementById('action-title').textContent = blipTitleCase(game.name) + ' \u00b7 ' + blipPlayers(slug);
   var icon = from.querySelector('.app-icon').getBoundingClientRect();
   lift.querySelector('img').src = slug + '/icon-192.png?v=30';
   actionSheet.querySelector('[data-action=together]').hidden = !game.net;
@@ -480,7 +480,6 @@ document.addEventListener('keydown', function (e) {
 var searchSheet = document.getElementById('search-sheet');
 var searchInput = document.getElementById('search-input');
 var searchResults = document.getElementById('search-results');
-function genreOf(slug) { return blipTwoPlayer(slug) ? '1 or 2 players' : '1 player'; }
 function renderSearch() {
   var q = searchInput.value.trim().toLowerCase();
   var hits = Object.keys(BLIP_GAMES).filter(function (slug) {
@@ -488,7 +487,7 @@ function renderSearch() {
   });
   searchResults.innerHTML = hits.length ? hits.map(function (slug, i) {
     return '<li><button type="button" data-slug="' + slug + '"' + (i === 0 && q ? ' class="first"' : '') + '><img src="' + slug + '/icon-192.png?v=30" alt=""><span>' +
-      blipTitleCase(BLIP_GAMES[slug].name) + '<small>' + genreOf(slug) + '</small></span></button></li>';
+      blipTitleCase(BLIP_GAMES[slug].name) + '<small>' + blipPlayers(slug) + '</small></span></button></li>';
   }).join('') : '<li class="search-none">No games match “' + escapeHtml(searchInput.value.trim()) + '”.</li>';
 }
 function openSearch(first) {

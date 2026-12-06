@@ -401,7 +401,7 @@ document.getElementById('insert-coin-btn').addEventListener('click', function ()
 
 // The wall itself is a coin slot: a click on it is a credit.
 overlay.addEventListener('click', function (e) {
-  if (e.target.closest && e.target.closest('a')) return;   // the way to the lobby is not a coin
+  if (e.target.closest && e.target.closest('a')) return;   // Play with a friend is not a coin
   if (e.isTrusted && !returningToCabinet && getCoins() < MAX_COINS) coinIn();
   try { canvas.focus(); } catch (err) {}
 });
@@ -1025,8 +1025,8 @@ window.addEventListener('keydown', function (e) {
   var game = GAME;
   var buttonSpecs = (game && game.buttons) || [{ key: ' ', code: 'Space' }];
   var primary = buttonSpecs[0] || { key: ' ', code: 'Space' };
-  // blipBuildDeck has set the deck up from BLIP_GAMES (two stations, the game's
-  // buttons). Rally has dials instead of the stick and pad, and hides them below.
+  // blipBuildDeck has set the deck up from BLIP_GAMES (the game's buttons). Rally
+  // has dials instead of the stick and pad, and hides them below.
   var twoUp = !isRally;
   var root = document.documentElement;
 
@@ -1097,14 +1097,14 @@ window.addEventListener('keydown', function (e) {
     if (!touchSpec || !blipHasTouch()) return none;
     var kind = touchSpec.kind;
     var SWIPE_PX = 22;                 // a flick this long turns the snake
-    var slots = [null, null];          // { id, x, y, pressed, mouse } in canvas fractions
+    var pad = null;                    // the finger or pointer on the trackpad: { id, x, y, pressed, mouse, rect }, canvas fractions
     var swipe = null;                  // { id, x, y, moved }
     var fireHeld = false;
     var rect = null;
 
     var strip = document.getElementById('touch-strip');
     var bar = document.getElementById('topbar');
-    var glass = strip.querySelector('.ts-glass');
+    var glass = strip.querySelector('.ts-glass'), half = strip.querySelector('.ts-half');
 
     // The trackpad is never wider than the game's picture: the canvas
     // letterboxed to the size the game reported (blip_picture).
@@ -1141,12 +1141,12 @@ window.addEventListener('keydown', function (e) {
     // 0 = nothing, 1 = a PC's pointer hovering, 2 = pressed.
     window.blipTouchDown = function (slot) {
       if (coinGated()) return 0;
-      var t = slots[slot];
+      var t = slot ? null : pad;
       return t ? (t.pressed ? 2 : 1) : 0;
     };
     window.blipTouchPos = function (slot, axis) {
       if (coinGated()) return 0;
-      var t = slots[slot];
+      var t = slot ? null : pad;
       return t ? (axis ? t.y : t.x) : 0;
     };
     window.blipHaptic = function () {
@@ -1166,8 +1166,6 @@ window.addEventListener('keydown', function (e) {
       r = r || rect;
       return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
     }
-    // One player at each device: the whole surface is theirs (a friend plays on their own device).
-    function slotFor() { return 0; }
     function setFire(down) {
       if (down === fireHeld) return;
       fireHeld = down;
@@ -1183,13 +1181,11 @@ window.addEventListener('keydown', function (e) {
         var sr = glass.getBoundingClientRect();
         thumb.style.transform = 'translateX(' + (rect.left + t.x * rect.width - sr.left) + 'px)';
       }
-      var held = !!(slots[0] || slots[1] || swipe);
+      var held = !!(pad || swipe);
       strip.classList.toggle('held', held);
       // The demo finger has made its point once the player has touched.
       if (held) strip.classList.add('used');
-      Array.prototype.forEach.call(strip.querySelectorAll('.ts-half'), function (h, i) {
-        h.classList.toggle('held', !!slots[i]);
-      });
+      half.classList.toggle('held', !!pad);
     }
     function flashArrow(dir) {
       arrow.setAttribute('data-dir', dir);
@@ -1204,26 +1200,16 @@ window.addEventListener('keydown', function (e) {
 
     // A PC plays the trackpad like a laptop's: the pointer moves the paddle
     // just by hovering over it (or the picture), a click is the tap.
-    function mouseSlot() {
-      for (var i = 0; i < slots.length; i++) if (slots[i] && slots[i].mouse) return i;
-      return -1;
-    }
     function onSurface(e) {
       return e.target === canvas || !!(e.target && e.target.closest && e.target.closest('.ts-glass'));
     }
     function placeMouse(e, pressed) {
-      var slot = slotFor(e), was = mouseSlot();
-      // Held, the click stays with the bat it started on.
-      if (was !== -1 && slots[was].pressed) slot = was;
-      else if (was !== -1 && was !== slot) slots[was] = null;
       var f = frac(e);
-      slots[slot] = { id: e.pointerId, x: f.x, y: f.y, pressed: pressed, mouse: true };
-      return slot;
+      return (pad = { id: e.pointerId, x: f.x, y: f.y, pressed: pressed, mouse: true });
     }
     function dropMouse() {
-      var m = mouseSlot();
-      if (m === -1) return;
-      slots[m] = null;
+      if (!pad || !pad.mouse) return;
+      pad = null;
       if (kind === 'drag') setFire(false);
       showThumb(null);
     }
@@ -1237,30 +1223,19 @@ window.addEventListener('keydown', function (e) {
     window.addEventListener('pointermove', noteInput, true);
 
     // Touch-down blows a bubble (release missed drags); slides run and upward flicks jump.
-    // Player-two gestures use the right half; BlipController injects the keys.
+    // BlipController injects the keys: the run is left or right, a bubble button1, a jump button2.
     var RUN_PX = 10, FLICK_PX = 20, LEASH_PX = 28;
-    var plat = {};                     // pointerId -> { who, x0, y0, dir }
-    // Once player two is in, the right half (of the trackpad, or of the
-    // screen sideways) is theirs, with the same gestures on their keys.
-    var PLAT_NAMES = [
-      { left: 'left', right: 'right', bubble: 'button1', jump: 'button2' },
-      { left: 'p2left', right: 'p2right', bubble: 'p2button1', jump: 'p2button2' }];
-    function whoOf() { return 0; }
+    var plat = {};                     // pointerId -> { x0, y0, dir }
     function lightZones() {
-      var lit = {};
-      for (var id in plat) lit[plat[id].who] = true;
-      Array.prototype.forEach.call(strip.querySelectorAll('.ts-half'), function (h, i) {
-        h.classList.toggle('held', !!lit[i]);
-      });
       var any = Object.keys(plat).length > 0;
+      half.classList.toggle('held', any);
       strip.classList.toggle('held', any);
       if (any) strip.classList.add('used');
     }
     function runTo(p, dir) {
-      var n = PLAT_NAMES[p.who];
       if (dir === p.dir) return;
-      if (p.dir) BlipController.set(n[p.dir], false, { silentClick: true });
-      if (dir) BlipController.set(n[dir], true, { silentClick: true });
+      if (p.dir) BlipController.set(p.dir, false, { silentClick: true });
+      if (dir) BlipController.set(dir, true, { silentClick: true });
       p.dir = dir;
     }
     function tapButton(name) {
@@ -1269,8 +1244,8 @@ window.addEventListener('keydown', function (e) {
       if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} }
     }
     function platDown(e) {
-      var p = plat[e.pointerId] = { who: whoOf(e), x0: e.clientX, y0: e.clientY, dir: null };
-      tapButton(PLAT_NAMES[p.who].bubble);
+      plat[e.pointerId] = { x0: e.clientX, y0: e.clientY, dir: null };
+      tapButton('button1');
       lightZones();
     }
     function platMove(e) {
@@ -1280,7 +1255,7 @@ window.addEventListener('keydown', function (e) {
       if (dx > LEASH_PX) { p.x0 = e.clientX - LEASH_PX; dx = LEASH_PX; }
       if (dx < -LEASH_PX) { p.x0 = e.clientX + LEASH_PX; dx = -LEASH_PX; }
       runTo(p, dx > RUN_PX ? 'right' : dx < -RUN_PX ? 'left' : null);
-      if (p.y0 - e.clientY > FLICK_PX) { tapButton(PLAT_NAMES[p.who].jump); p.y0 = e.clientY; }
+      if (p.y0 - e.clientY > FLICK_PX) { tapButton('button2'); p.y0 = e.clientY; }
       else if (e.clientY > p.y0) p.y0 = e.clientY;
     }
     function platUp(e) {
@@ -1297,62 +1272,55 @@ window.addEventListener('keydown', function (e) {
     // running picks up again on its next move.
     function resync() {
       for (var id in plat) plat[id].dir = null;
-      if (kind === 'action') Object.keys(actionSteer).forEach(function (who) { actionSteer[who].held = {}; });
+      if (steer) steer.held = {};
     }
 
     // Action games share a relative thumb area and holdable touch actions.
-    var actionSteer = {}, actionFingers = {};
-    function actionWho() { return 0; }
-    function actionName(who, name) { return who ? 'p2' + name : name; }
+    var steer = null;                  // the steering thumb: { id, x, y, held }
+    var actionFingers = {};            // pointerId -> the button it holds
+    function steering(id) { return !!steer && steer.id === id; }
     function steerAction(e) {
-      var steer = Object.values(actionSteer).find(function (item) { return item.id === e.pointerId; });
-      if (!steer) return;
+      if (!steering(e.pointerId)) return;
       var dx = e.clientX - steer.x, dy = e.clientY - steer.y;
       var next = { left: dx < -14, right: dx > 14, up: dy < -14, down: dy > 14 };
       ['left', 'right', 'up', 'down'].forEach(function (name) {
         if (next[name] === steer.held[name]) return;
-        BlipController.set(actionName(steer.who, name), next[name], { silentClick: true });
+        BlipController.set(name, next[name], { silentClick: true });
         steer.held[name] = next[name];
       });
       strip.classList.add('used');
       strip.classList.add('held');
     }
     function releaseAction(id) {
-      Object.keys(actionSteer).forEach(function (who) {
-        var steer = actionSteer[who];
-        if (steer.id !== id) return;
+      if (steer && String(steer.id) === String(id)) {
         Object.keys(steer.held).forEach(function (name) {
-          if (steer.held[name]) BlipController.set(actionName(steer.who, name), false, { silentClick: true });
+          if (steer.held[name]) BlipController.set(name, false, { silentClick: true });
         });
-        delete actionSteer[who];
-      });
-      if (actionFingers[id]) {
-        var entry = actionFingers[id], button = entry.button, who = entry.who;
+        steer = null;
+      }
+      if (id in actionFingers) {
+        var button = actionFingers[id];
         delete actionFingers[id];
-        if (!Object.keys(actionFingers).some(function (key) {
-          return actionFingers[key].who === who && actionFingers[key].button === button;
-        })) {
-          BlipController.set(actionName(who, 'button' + button), false);
-          var zone = strip.querySelector('.ts-actions[data-player="' + who + '"] .ts-action[data-button="' + button + '"]');
+        if (!Object.keys(actionFingers).some(function (key) { return actionFingers[key] === button; })) {
+          BlipController.set('button' + button, false);
+          var zone = strip.querySelector('.ts-action[data-button="' + button + '"]');
           if (zone) zone.classList.remove('held');
         }
       }
-      if (!Object.keys(actionSteer).length && !Object.keys(actionFingers).length) strip.classList.remove('held');
+      if (!steer && !Object.keys(actionFingers).length) strip.classList.remove('held');
     }
     function actionDown(e) {
       if (kind !== 'action' || blipControls() !== 'touch' || ignored(e) || coinGated()) return false;
       var zone = e.target.closest && e.target.closest('.ts-action');
       if (zone) {
-        var button = Number(zone.dataset.button), who = Number(zone.parentElement.dataset.player);
-        actionFingers[e.pointerId] = { who: who, button: button };
-        BlipController.set(actionName(who, 'button' + button), true);
+        var button = Number(zone.dataset.button);
+        actionFingers[e.pointerId] = button;
+        BlipController.set('button' + button, true);
         zone.classList.add('held');
         strip.classList.add('held', 'used');
         return true;
       } else if (onSurface(e)) {
-        var side = actionWho(e);
-        if (actionSteer[side]) return true;
-        actionSteer[side] = { id: e.pointerId, who: side, x: e.clientX, y: e.clientY, held: {} };
+        if (!steer) steer = { id: e.pointerId, x: e.clientX, y: e.clientY, held: {} };
         strip.classList.add('held', 'used');
         return true;
       }
@@ -1373,7 +1341,7 @@ window.addEventListener('keydown', function (e) {
       if (kind !== 'action') return;
       for (var i = 0; i < e.changedTouches.length; i++) {
         var touch = actionTouch(e.changedTouches[i]);
-        if (Object.values(actionSteer).some(function (item) { return item.id === touch.pointerId; })) {
+        if (steering(touch.pointerId)) {
           steerAction(touch); e.preventDefault();
         }
       }
@@ -1389,7 +1357,7 @@ window.addEventListener('keydown', function (e) {
       if (actionDown(e)) e.preventDefault();
     }, { passive: false });
     window.addEventListener('pointermove', function (e) {
-      if (kind === 'action' && e.pointerType === 'mouse' && Object.values(actionSteer).some(function (item) { return item.id === e.pointerId; })) {
+      if (kind === 'action' && e.pointerType === 'mouse' && steering(e.pointerId)) {
         e.preventDefault(); steerAction(e);
       }
     }, { passive: false });
@@ -1421,14 +1389,13 @@ window.addEventListener('keydown', function (e) {
         placeMouse(e, true);
         if (kind === 'drag') setFire(true);
       } else {
-        var slot = slotFor(e);
         // A second finger would take the control from the first, and lifting it would drop both.
-        if (slots[slot] && !slots[slot].mouse) return;
+        if (pad && !pad.mouse) return;
         var r = surfaceRect(e), f = frac(e, r);
-        slots[slot] = { id: e.pointerId, x: f.x, y: f.y, pressed: true, mouse: false, rect: r };
-        if (kind === 'drag' && slot === 0) setFire(true);
+        pad = { id: e.pointerId, x: f.x, y: f.y, pressed: true, mouse: false, rect: r };
+        if (kind === 'drag') setFire(true);
       }
-      showThumb(slots[0]);
+      showThumb(pad);
     }, { passive: false });
 
     window.addEventListener('pointermove', function (e) {
@@ -1459,20 +1426,17 @@ window.addEventListener('keydown', function (e) {
         return;
       }
       if (e.pointerType === 'mouse' && kind === 'drag') {
-        var m = mouseSlot();
-        var held = m !== -1 && slots[m].pressed;
+        var held = !!(pad && pad.mouse && pad.pressed);
         if (blipControls() !== 'touch' || coinGated() || (!held && !onSurface(e))) { dropMouse(); return; }
         if (!held) rect = surfaceRect(e);
-        showThumb(slots[placeMouse(e, held)]);
+        showThumb(placeMouse(e, held));
         return;
       }
-      for (var i = 0; i < slots.length; i++) {
-        var t = slots[i];
-        if (!t || t.id !== e.pointerId) continue;
+      if (pad && pad.id === e.pointerId) {
         e.preventDefault();
-        var f = frac(e, t.rect);
-        t.x = f.x; t.y = f.y;
-        if (i === 0) showThumb(t);
+        var f = frac(e, pad.rect);
+        pad.x = f.x; pad.y = f.y;
+        showThumb(pad);
       }
     }, { passive: false });
 
@@ -1481,15 +1445,13 @@ window.addEventListener('keydown', function (e) {
         if (!swipe.moved && e.type === 'pointerup') tapKey(primary);
         swipe = null;
       }
-      for (var i = 0; i < slots.length; i++) {
-        var t = slots[i];
-        if (!t || t.id !== e.pointerId) continue;
+      if (pad && pad.id === e.pointerId) {
         // The mouse goes back to hovering if it is still over the trackpad.
-        if (t.mouse && e.type === 'pointerup' && onSurface(e)) t.pressed = false;
-        else slots[i] = null;
+        if (pad.mouse && e.type === 'pointerup' && onSurface(e)) pad.pressed = false;
+        else pad = null;
       }
-      if (kind === 'drag' && !(slots[0] && slots[0].pressed)) setFire(false);
-      showThumb(slots[0]);
+      if (kind === 'drag' && !(pad && pad.pressed)) setFire(false);
+      showThumb(pad);
     }
     window.addEventListener('pointerup', end);
     // iOS cancels fingers that are still down when a second one moves
@@ -1500,17 +1462,16 @@ window.addEventListener('keydown', function (e) {
       document.addEventListener(t, function (e) { if (!e.touches.length) release(); }, { passive: true });
     });
     document.documentElement.addEventListener('mouseleave', function () {
-      var m = mouseSlot();
-      if (m !== -1 && !slots[m].pressed) dropMouse();
+      if (pad && pad.mouse && !pad.pressed) dropMouse();
     });
 
     function release() {
       platRelease();
       if (kind === 'action') {
-        Object.keys(actionSteer).forEach(function (who) { releaseAction(actionSteer[who].id); });
+        if (steer) releaseAction(steer.id);
         Object.keys(actionFingers).forEach(releaseAction);
       }
-      slots[0] = slots[1] = null;
+      pad = null;
       swipe = null;
       setFire(false);
       showThumb(null);
@@ -1531,9 +1492,6 @@ window.addEventListener('keydown', function (e) {
     var dialP1 = document.getElementById('paddle-dial');
 
     if (blipHasTouch()) {
-      var rallyMode = null;               // null = title, 0 = 1P, 1 = 2P
-      var applyMode = function (m) { rallyMode = m; window.blipSetMode(m); };
-
       // A tap on the canvas (not on a dial) = Space — start 1P / launch /
       // any-key during a rally.
       canvas.addEventListener('touchstart', function (e) {
@@ -1541,15 +1499,12 @@ window.addEventListener('keydown', function (e) {
         if (e.target && e.target.closest && e.target.closest('#paddle-dial')) return;
         e.preventDefault();
         if (!coinGated()) { dispatch({ key: ' ', code: 'Space' }, 'keydown'); dispatch({ key: ' ', code: 'Space' }, 'keyup'); }
-        if (rallyMode === null) applyMode(0);
       }, { passive: false });
 
       BlipController.bindDial(dialP1, {
         up:   { key: 'ArrowUp',   code: 'ArrowUp' },
         down: { key: 'ArrowDown', code: 'ArrowDown' },
-        tap:  { key: ' ', code: 'Space' },
-        onTap:      function () { if (rallyMode === null) applyMode(0); },
-        onInteract: function () { if (rallyMode === null) applyMode(0); }
+        tap:  { key: ' ', code: 'Space' }
       });
     }
     return;
@@ -1558,7 +1513,7 @@ window.addEventListener('keydown', function (e) {
   // Called from WASM when a game changes mode (0 one player, 1 two, 2 a title open to a second): one player at each
   // device, so the shell only lets go of every key. This runs inside the game's frame: a key-up injected now re-enters
   // miniquad's event handler and panics, so let go once the frame returns.
-  if (twoUp) window.blipSetMode = function () {
+  window.blipSetMode = function () {
     queueMicrotask(function () {
       BlipController.releaseAll();
       touchPlay.resync();
