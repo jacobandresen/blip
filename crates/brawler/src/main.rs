@@ -179,7 +179,12 @@ fn track(g: &Game) -> Option<usize> {
 
 /// The title and the fighter select: a title nobody touches starts showing the game off.
 fn update_title_menus(g: &mut Game, dt: f32) {
-    let m = read_menu(g);
+    let mut m = read_menu(g);
+    // One player at each screen: 2 PLAYERS is a friend's match, on their own device (Play with a friend).
+    if !blip::two_players_allowed() {
+        m[1] = MenuIn::default();
+        if g.state == State::Title { m[0].back = false; m[0].fwd = false; }
+    }
     let touched = m.iter().any(|m| m.back || m.fwd || m.fire);
     g.idle = if touched || g.state != State::Title { 0.0 } else { g.idle + dt };
     if let Some(cue) = update_menus(g, m) {
