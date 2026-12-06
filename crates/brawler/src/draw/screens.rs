@@ -94,11 +94,13 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
         draw_head(blip, &look, 1.0, head, V(head.0 - 3.0, head.1 + 15.0), Mood::Calm);
     }
 
-    // The mode, chosen on a stick and one button because that is all a
-    // cabinet has. The line you are on is lit; the other is glass.
+    // In a friend's match the mode is chosen on a stick and one button, because that is all a cabinet has: the line
+    // you are on is lit, the other is glass. Alone at a screen there is one mode.
     let dark = BlipColor { r: 0.42, g: 0.30, b: 0.46, a: 1.0 };
-    for (i, label) in ["1 PLAYER", "2 PLAYERS"].iter().enumerate() {
-        let y = 176.0 + i as f32 * 32.0;
+    let two = blip::two_players_allowed();
+    let modes: &[&str] = if two { &["1 PLAYER", "2 PLAYERS"] } else { &["1 PLAYER"] };
+    for (i, label) in modes.iter().enumerate() {
+        let y = if two { 176.0 + i as f32 * 32.0 } else { 192.0 };
         if g.menu == i {
             blip.draw_centered_outlined(label, cx, y, 3.0, blip::BLIP_GOLD, INK);
         } else {
@@ -106,42 +108,28 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
         }
     }
 
-    // Both players' controls, padded to the same width so the columns line
-    // up.
+    // The controls. Two buttons: punch, then kick; the stick picks the height. A friend plays on their own device with
+    // the same keys. A phone has the deck's pads, red cap and blue, and no keys to name.
     let dim = BlipColor { r: 0.74, g: 0.78, b: 0.86, a: 1.0 };
-    let p1c = BlipColor { r: 1.0, g: 0.35, b: 0.35, a: 1.0 };
-    let p2c = BlipColor { r: 0.40, g: 0.72, b: 1.0, a: 1.0 };
-    // Two buttons each: punch, then kick. The stick picks the height.
-    // A phone has the deck's pads, red cap and blue, and no keys to name.
     let keys = web::controls() == web::Controls::Keys;
-    let rows: [(&str, &str, bool); 2] = if keys {[
-        ("P1", "W A S D   F PUNCH  G KICK", true),
-        ("P2", "ARROWS    J PUNCH  K KICK", false),
-    ]} else {[
-        ("P1", "STICK   RED PUNCH  BLUE KICK", true),
-        ("P2", "THE SAME ON THE SECOND PAD", false),
-    ]};
+    let body = if keys { "W A S D   F PUNCH  G KICK" } else { "STICK   RED PUNCH  BLUE KICK" };
     let x = (WIN_W as f32 - 32.0 * 12.0) / 2.0;
-    blip.draw_panel(x - 18.0, 236.0, 32.0 * 12.0 + 36.0, 86.0, 0.9);
-    for (i, (tag, body, one)) in rows.iter().enumerate() {
-        let y = 250.0 + i as f32 * 22.0;
-        // Player two greys out on the one-player line: the row is still
-        // there to say the mode exists, without claiming those keys do
-        // anything in the game you are about to start.
-        let live = *one || g.menu == 1;
-        let tint = if live { 1.0 } else { 0.45 };
-        let col = if *one { p1c } else { p2c };
-        blip.draw_text(tag, x, y, 2.0, BlipColor { a: tint, ..col });
-        blip.draw_text(body, x + 48.0, y, 2.0, BlipColor { a: tint, ..dim });
-    }
+    blip.draw_panel(x - 18.0, 236.0, 32.0 * 12.0 + 36.0, 64.0, 0.9);
+    blip.draw_centered(body, 250.0, 2.0, dim);
     // Size 2 for the rules and the keys (at 1 a phone shows them 4px tall),
     // so the rule is cut to what fits between the two fighters.
-    blip.draw_centered("TOWARD HITS HIGH   BOTH IS SPECIAL", 298.0, 2.0, dim);
+    blip.draw_centered("TOWARD HITS HIGH   BOTH IS SPECIAL", 276.0, 2.0, dim);
 
     // The prompt, on the boards: the one line that has to be found. It
     // breathes with the menu line; a sign this size blinking is a strobe.
     blip.draw_centered_outlined("PRESS PUNCH TO START", cx, 348.0, 3.0, blip::BLIP_GOLD, INK);
-    blip.draw_centered(if keys { "W S CHOOSE     F OR SPACE START" } else { "UP DOWN CHOOSE     PUNCH START" }, 376.0, 2.0, dim);
+    let start = match (two, keys) {
+        (true, true) => "W S CHOOSE     F OR SPACE START",
+        (true, false) => "UP DOWN CHOOSE     PUNCH START",
+        (false, true) => "F OR SPACE START",
+        (false, false) => "PUNCH START",
+    };
+    blip.draw_centered(start, 376.0, 2.0, dim);
     // The record to beat, when the kiosk knows of one.
     let hi = web::high_score();
     if hi > 0 {
