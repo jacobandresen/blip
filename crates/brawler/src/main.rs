@@ -86,7 +86,7 @@ async fn main() {
 
     // Say so before the slow part (the themes take a second or two), or the
     // loading screen shows a dead second station.
-    web::set_players(TITLE_OPEN);
+    web::mode_changed();
 
     let sfx = Sounds::load().await;
     let mut music = Jukebox::new("brawler", &[
@@ -166,7 +166,7 @@ const SELECT_TRACK: usize = 9;
 /// A machine back at its title, the second station open again.
 fn fresh_game() -> Game {
     let g = Game::new();
-    web::set_players(TITLE_OPEN);
+    web::mode_changed();
     g
 }
 

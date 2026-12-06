@@ -100,7 +100,7 @@ async fn main() {
     blip.set_bloom(0.35);
     let mut g = Game::new();
     // The back seat of the tandem stays open for a second rider.
-    web::set_players(2);
+    web::mode_changed();
     let sfx = Sounds::load().await;
     let mut music = Jukebox::new("rounds", &["MORNING", "RUSH", "CANAL"]);
     if blip.screenshot_mode { pose_for_screenshot(&mut g); }
@@ -123,7 +123,7 @@ async fn main() {
                 if !g.two_player && p2_waiting {
                     p2_waiting = false;
                     web::spend_coin();
-                    web::set_mode(true);
+                    web::mode_changed();
                     g.join();
                 }
                 let (steer, pedal, throws) = hands(g.two_player);
@@ -191,7 +191,7 @@ fn update_title(g: &mut Game, dt: f32, t: f32) {
     if blip::two_players_allowed() && key_pressed(BLIP_KEY_J) {
         web::spend_coin();
         web::spend_coin();
-        web::set_mode(true);
+        web::mode_changed();
         g.start(false);
         g.join();
     } else if coin_start() {
@@ -206,13 +206,13 @@ fn update_over(g: &mut Game, dt: f32) {
             Some(true) => g.continue_day(),
             Some(false) => {
                 g.post_score();
-                web::set_players(2);
+                web::mode_changed();
                 g.state = State::Title;
             }
             None => if g.cont.ticked() { g.cues.push(Cue::Ting); },
         }
     } else if play_again(&mut g.wait, dt) {
-        web::set_players(2);
+        web::mode_changed();
         g.start(false);
     }
 }

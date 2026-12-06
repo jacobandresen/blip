@@ -44,17 +44,10 @@ pub fn spend_coin() {
     unsafe { blip_spend_coin(); }
 }
 
-/// Notify the kiosk shell which game mode was selected (0 = 1P/CPU, 1 = 2P).
-pub fn set_mode(two_player: bool) {
-    set_players(i32::from(two_player));
-}
-
-/// Set players: `0` one, `1` two, `2` title screen with the second station waiting to join.
-pub fn set_players(code: i32) {
+/// The game changed mode (a title, a start, a menu choice): the page lets go of every key held, so none carries over.
+pub fn mode_changed() {
     #[cfg(target_arch = "wasm32")]
-    unsafe { blip_set_mode(code); }
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = code;
+    unsafe { blip_set_mode(0); }
 }
 
 /// Report the two paddle positions (each 0.0 = top … 1.0 = bottom of travel)

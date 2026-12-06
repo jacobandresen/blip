@@ -183,8 +183,8 @@ if timer.tick(dt) { respawn(); }</code></pre><span class="pill">Session</span><s
 fx.burst(x, y, 10, 90.0, BLIP_CYAN);
 fx.update(dt);
 fx.draw(&amp;blip);</code></pre><span class="pill">Fx</span><span class="pill">Pooled</span></div>
-        <div class="api-card"><h3>Cabinet bridge</h3><p>Coins, player count, high scores, controls, touch, and haptics. On native builds, browser-only calls safely do nothing.</p><pre><code>web::spend_coin();
-web::set_players(1);
+        <div class="api-card"><h3>Cabinet bridge</h3><p>Coins, mode changes, high scores, controls, touch, and haptics. On native builds, browser-only calls safely do nothing.</p><pre><code>web::spend_coin();
+web::mode_changed();
 web::report_score(session.score);</code></pre><span class="pill">blip::web</span></div>
       </div>
       <div class="effect-example">

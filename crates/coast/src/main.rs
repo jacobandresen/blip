@@ -498,7 +498,7 @@ async fn main() {
     blip.set_bloom(0.3);
     let art = draw::Art::load();
     let mut g = Game::new();
-    web::set_players(0);
+    web::mode_changed();
     let sfx = Sounds::load().await;
     let mut music = Jukebox::new("coast", &["SEA_BREEZE", "SUNNY_SIDE", "COAST_LINE", "POSTCARD"]);
     let mut mix = mix::Mix::default();
