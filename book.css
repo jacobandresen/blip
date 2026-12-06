@@ -1,0 +1,38 @@
+/* The manual as pages to read (web/book/, made by tools/make_page_info.mjs): the cloth-bound book's paper and ink. */
+@font-face {font-family:'Press Start 2P';src:url(press-start-2p.woff2) format('woff2');font-display:swap}
+:root {--paper:#f7efd9;--ink:#2a1f2e;--muted:#6b5b63;--cloth:#3b2a4a;--gold:#c8961e;color-scheme:light}
+* {box-sizing:border-box}
+body.book {margin:0;background:var(--cloth);color:var(--ink);font:1.0625rem/1.6 Georgia,'Times New Roman',serif}
+.book-bar {display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:.6rem 1rem;color:#efe3c8;font:.85rem/1.4 system-ui,sans-serif}
+.book-bar a {color:#f5d77a}
+.book-logo img {display:block;height:32px;width:auto}
+.book-page {max-width:44rem;margin:0 auto;padding:2rem 1.5rem 2.5rem;background:var(--paper);box-shadow:0 0 0 6px #2a1d36,0 12px 40px #0008}
+.book-page h1 {font:1.6rem/1.3 'Press Start 2P',monospace;margin:.2em 0 .4em;letter-spacing:.02em}
+.book-page h2 {font:.95rem/1.5 'Press Start 2P',monospace;margin:2em 0 .6em;color:var(--cloth)}
+.book-page h3 {font-size:1.1rem;margin:1.6em 0 .4em}
+.book-lede, .manual-origin, .manual-sources, figcaption {color:var(--muted)}
+.book-lede {font-style:italic;margin-top:0}
+.manual-sources, figcaption {font-size:.85rem}
+figure {margin:1.5rem 0;text-align:center}
+img {max-width:100%;height:auto}
+.manual-figure img {image-rendering:pixelated;border:3px solid var(--ink);border-radius:4px}
+.manual-credit {display:block}
+.keytable {border-collapse:collapse;margin:1rem 0;width:100%}
+.keytable td {border-bottom:1px solid #d8c9a6;padding:.35rem .5rem;vertical-align:top}
+.keytable td:first-child {font-weight:bold;white-space:nowrap}
+.manual-tip {margin:1.5rem 0;padding:.8rem 1rem;border-left:4px solid var(--gold);background:#efe2bf}
+.manual-tip p {margin:0 0 .3rem;font:.7rem/1.4 'Press Start 2P',monospace}
+.book-play {margin:1.6rem 0;text-align:center}
+.play-button {display:inline-block;padding:.8rem 1.4rem;border-radius:6px;background:#f6c344;color:var(--ink);font:.85rem/1.3 'Press Start 2P',monospace;text-decoration:none;box-shadow:0 4px 0 #9a6f12}
+.play-button:hover, .play-button:focus-visible {background:#ffd86a}
+.book-games {list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:1rem}
+.book-games a {display:flex;flex-direction:column;gap:.25rem;color:inherit;text-decoration:none}
+.book-games img {border:3px solid var(--ink);border-radius:4px;image-rendering:pixelated;aspect-ratio:8/9;object-fit:cover}
+.book-games span {font-size:.85rem;color:var(--muted)}
+.book-chapters li {margin:.4rem 0}
+.book-turn {display:flex;justify-content:space-between;gap:1rem;margin-top:2.5rem;font:.75rem/1.4 'Press Start 2P',monospace}
+.book-foot {padding:1.2rem 1rem 2rem;text-align:center;color:#efe3c8;font:.85rem/1.6 system-ui,sans-serif}
+.book-foot a {color:#f5d77a}
+a {color:#7a3d8c}
+table.operators img {max-width:96px}
+@media (max-width:540px) {.book-page {padding:1.2rem 1rem 2rem}.book-page h1 {font-size:1.25rem}}
