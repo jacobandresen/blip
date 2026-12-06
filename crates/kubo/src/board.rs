@@ -3,7 +3,7 @@
 
 use super::*;
 
-pub type Cell = (i32, i32);
+pub use blip::grid::Cell;
 
 /// The four hops, as (rows, columns): up-left, up-right, down-left, down-right.
 pub const HOPS: [Cell; 4] = [(-1, -1), (-1, 1), (1, -1), (1, 1)];

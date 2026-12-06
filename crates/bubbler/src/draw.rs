@@ -403,7 +403,7 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
         let a = (1.4 - p.t).clamp(0.0, 1.0);
         let s = format!("{}", p.value);
         let sz = 2.0 * (1.0 + 0.5 * (1.0 - blip::ease_out_cubic(p.t / 0.18)));
-        let w = s.len() as f32 * 6.0 * sz;
+        let w = blip::text_width(&s, sz);
         let x = (p.x - w / 2.0).clamp(TILE + 2.0, WIN_W as f32 - TILE - 2.0 - w);
         blip.draw_text(&s, x + 1.0, p.y + 1.0, sz, col(PLUM, a * 0.8));
         blip.draw_text(&s, x, p.y, sz, BlipColor { a, ..p.c });

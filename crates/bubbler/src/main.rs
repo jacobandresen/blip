@@ -399,7 +399,7 @@ struct Game {
     state_t: f32,
     hurry: bool,
     shake: f32,
-    two_up: bool, // player two is at the cabinet (joined this game)
+    two_up: bool, // player two joined this game (a match or a bot run)
     hop_cd: f32,  // until a toy's hop may squeak again
     extend: bool, // the last clear gave a life back
 }

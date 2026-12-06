@@ -15,7 +15,7 @@ impl Game {
 
     pub(super) fn held_dir(&self, idx: usize) -> Option<Dir> {
         // Player one uses WASD; alone, the arrows are theirs too. Player two
-        // uses the arrows (the deck's second station).
+        // uses the arrows (the guest's keys in a match).
         let (w_up, w_down, w_left, w_right) = if idx == 0 {
             let arrows = !self.two_player;
             (

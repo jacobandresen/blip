@@ -84,8 +84,7 @@ async fn main() {
     }
     let mut g = Game::new();
 
-    // Say so before the slow part (the themes take a second or two), or the
-    // loading screen shows a dead second station.
+    // Say so before the slow part (the themes take a second or two).
     web::set_players(TITLE_OPEN);
 
     let sfx = Sounds::load().await;
@@ -163,7 +162,7 @@ const STAGE_TRACK: [usize; STAGES] = [0, 1, 3, 4, 5, 6, 7, 8, 10, 0, 11];
 /// front of a noisy game reads as not loaded.
 const SELECT_TRACK: usize = 9;
 
-/// A machine back at its title, the second station open again.
+/// A machine back at its title.
 fn fresh_game() -> Game {
     let g = Game::new();
     web::set_players(TITLE_OPEN);
