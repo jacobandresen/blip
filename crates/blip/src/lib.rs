@@ -144,8 +144,8 @@ engine! {
         BlipSound, Jukebox, LoopVoice,
     };
     pub use color::{
-        blend, hsv, shade, BLIP_BLACK, BLIP_BLUE, BLIP_CREAM, BLIP_CYAN, BLIP_DARKGRAY, BLIP_DUSK, BLIP_GOLD, BLIP_GRAY,
-        BLIP_GREEN, BLIP_HEART, BLIP_INK, BLIP_LEAF, BLIP_MAGENTA, BLIP_NIGHT, BLIP_ORANGE, BLIP_PLUM, BLIP_RED,
+        blend, hsv, shade, BLIP_BLACK, BLIP_BLUE, BLIP_CREAM, BLIP_CYAN, BLIP_DUSK, BLIP_GOLD, BLIP_GRAY,
+        BLIP_GREEN, BLIP_HEART, BLIP_INK, BLIP_LEAF, BLIP_NIGHT, BLIP_ORANGE, BLIP_PLUM, BLIP_RED,
         BLIP_SEA, BLIP_SHADOW, BLIP_WHITE, BLIP_YELLOW,
     };
     pub use ctx::{window_conf, Blip};

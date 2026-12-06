@@ -391,11 +391,9 @@ impl Blip {
                 self.fx_settle = 30;
                 // Free the offscreen composite target — the shader pass that
                 // needed it is off now.
-                if self.fx_level >= 1 {
-                    if let Some(old) = self.screen_rt.take() { retire(old); }
-                    self.screen_rt_w = 0;
-                    self.screen_rt_h = 0;
-                }
+                if let Some(old) = self.screen_rt.take() { retire(old); }
+                self.screen_rt_w = 0;
+                self.screen_rt_h = 0;
             }
         } else {
             self.fx_slow_accum = (self.fx_slow_accum - ft).max(0.0);

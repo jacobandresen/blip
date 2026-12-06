@@ -119,6 +119,11 @@ impl LoopVoice {
     }
 }
 
+/// A voice let go stops: its loop would otherwise play on with nothing left to stop it.
+impl Drop for LoopVoice {
+    fn drop(&mut self) { self.stop(); }
+}
+
 enum Track {
     Idle,
     Loading(Coroutine<Option<(BlipSound, f32, f32)>>),

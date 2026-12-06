@@ -7,6 +7,7 @@ use crate::props::Kind;
 use crate::*;
 use blip::macroquad::prelude::ImageFormat;
 use blip::macroquad::texture::{Image, Texture2D};
+use blip::color::from_rgb as rgb;
 use blip::{blend, load_png, load_png_smooth, BlipColor, BLIP_INK, BLIP_RED, BLIP_SEA};
 
 pub struct Art {
@@ -51,7 +52,6 @@ impl Art {
     }
 }
 
-fn rgb(c: [u8; 3]) -> BlipColor { BlipColor::from_rgba(c[0], c[1], c[2], 255) }
 fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> BlipColor { blend(rgb(a), rgb(b), t) }
 
 /// The sky through the day, by the trip's column: morning, noon, noon, afternoon, golden evening. Top, horizon, sun.
