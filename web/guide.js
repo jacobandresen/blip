@@ -26,13 +26,6 @@ function sentence(s) {
 }
 function slugify(s) { return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
 function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
-function gameSlugByName(name) {
-  name = name.trim().toLowerCase();
-  return Object.keys(BLIP_GAMES).filter(function (s) {
-    var n = BLIP_GAMES[s].name.toLowerCase();
-    return name === n || name.split(' ').indexOf(n) >= 0;
-  })[0] || null;
-}
 
 /* ---- Restyling ---- The chapter's markup, cleaned to plain prose and
  * turned into the guide's parts: key tables into info rows, studios into
@@ -114,14 +107,14 @@ function readControls(doc) {
   });
 }
 
-function readGames(controls, history) {
+function readGames(doc) {
   var origins = {};
-  Array.prototype.forEach.call(history.querySelectorAll('.manual-game-history[data-manual-game]'), function (s) { origins[s.dataset.manualGame] = s; });
+  Array.prototype.forEach.call(doc.querySelectorAll('.manual-game-history[data-manual-game]'), function (s) { origins[s.dataset.manualGame] = s; });
   Object.keys(BLIP_GAMES).map(function (slug) { return { slug: slug, name: blipTitleCase(BLIP_GAMES[slug].name) }; })
     .sort(function (a, b) { return a.name.localeCompare(b.name); })
     .forEach(function (g) {
-      var left = controls.querySelector('[data-manual-game="' + g.slug + '"][data-side="left"]');
-      var right = controls.querySelector('[data-manual-game="' + g.slug + '"][data-side="right"]');
+      var left = doc.querySelector('[data-manual-game="' + g.slug + '"][data-side="left"]');
+      var right = doc.querySelector('[data-manual-game="' + g.slug + '"][data-side="right"]');
       var past = origins[g.slug];
       if (!left && !right) return;
       add({
@@ -131,7 +124,7 @@ function readGames(controls, history) {
         body: function () {
           var box = document.createDocumentFragment();
           var meta = el('div', 'hero-meta', '<img src="' + g.slug + '/icon-192.png?v=30" alt=""><span><b>' + (past ? 'After ' + text(past, '.manual-original') : g.name) + '</b><span class="row-sub">' +
-            (blipTwoPlayer(g.slug) ? '1 or 2 players' : '1 player') + '</span></span>');
+            blipPlayers(g.slug) + '</span></span>');
           if (!EMBED && !OWN_APP) {
             var play = meta.appendChild(el('a', 'play', 'Play'));
             play.href = g.slug + '/';
@@ -315,7 +308,7 @@ Promise.all(SOURCES.map(function (url) {
 })).then(function (pages) {
   var docs = pages.map(function (html) { return new DOMParser().parseFromString(html, 'text/html'); });
   readControls(docs[0]);
-  readGames(docs[1], docs[1]);
+  readGames(docs[1]);
   readChapter(docs[2], 'History', 'history-intro');
   readChapter(docs[3], 'Make your own', 'make-intro');
   readChapter(docs[4], 'About', 'about-intro');

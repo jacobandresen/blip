@@ -73,8 +73,6 @@ var NO_LINK = ["This browser can't play with a friend", 'Try another browser'];
 // Where the Wi-Fi is the trouble, the card offers the Share Wi-Fi screen (wifi.html).
 var WIFI_HELP = { blocked: 1, 'blocked-networks': 1, unheard: 1, slow: 1, nonet: 1, toolong: 1 };
 var WIFI_LABEL = '📶 Share Wi-Fi from a phone';
-// Two players, in pixels: the mark of Play with a friend.
-var DUO = '<svg viewBox="0 0 10 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 0h2v2H1zM0 2h4v4H0zM7 0h2v2H7zM6 2h4v4H6z"/></svg>';
 
 // An offer heard here for another page: kept a moment for that page, which answers it.
 function handOff(r, bytes) {
@@ -387,7 +385,7 @@ function seatCoins(match) {
   }
 }
 
-Object.assign(BlipNet, { playWithFriend: playWithFriend, WORDS: WORDS, BEEP_WORDS: BEEP_WORDS, WIFI_HELP: WIFI_HELP, DUO: DUO });
+Object.assign(BlipNet, { playWithFriend: playWithFriend, WORDS: WORDS, BEEP_WORDS: BEEP_WORDS, WIFI_HELP: WIFI_HELP });
 if (typeof document !== 'undefined' && document.documentElement && document.documentElement.classList.contains('game-page')) {
   root.blipNetMatch = pageMatch();
   if (root.blipNetMatch) seatCoins(root.blipNetMatch);

@@ -302,8 +302,6 @@ body.cabinet-page .deck-housing {
   letter-spacing: .06em; 
 }
 :root[data-touch="action"] .ts-action.held { background: rgba(255,255,255,.26); }
-:root[data-touch="action"] .ts-actions[data-player="1"] { display: none; }
-:root[data-touch="action"] .ts-half + .ts-half { display: none; }
 :root[data-touch="action"] .ts-half.held { background: rgba(255,255,255,.05); }
 :root[data-touch="action"][data-layout="landscape"] #touch-strip {
   display: block; position: fixed;
@@ -313,17 +311,9 @@ body.cabinet-page .deck-housing {
 :root[data-touch="action"][data-layout="landscape"] .ts-glass {
   top: 0; bottom: 8px; pointer-events: auto;
 }
-.ts-half + .ts-half { border-left: 1px solid rgba(0, 0, 0, 0.3); box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.05); }
-:root[data-touch="paddles"] .ts-half.held { background: rgba(255, 255, 255, 0.05); }
-.ts-tag,
 .ts-hint {
   position: absolute;
-
   pointer-events: none;
-}
-.ts-tag { top: 8px; left: 11px; font-size: 10px; font-weight: 600; letter-spacing: 0.3px; }
-.ts-half + .ts-half .ts-tag { left: auto; right: 11px; }
-.ts-hint {
   bottom: 9px;
   left: 0;
   right: 0;
@@ -332,43 +322,6 @@ body.cabinet-page .deck-housing {
   font-weight: 500;
   letter-spacing: 0.2px;
 }
-/* Two players sideways: a trackpad in each gutter, P1 left and P2 right,
-   the picture fitted between them (fillCanvas measures .ts-half). Below the
-   station lamps. Paddles alone, or any touch control but the action pad with
-   a second player. */
-:root[data-layout="landscape"]:is([data-touch="paddles"]) #touch-strip {
-  display: block;
-  position: fixed;
-  inset: 0;
-  z-index: 6;
-  background: none;
-  pointer-events: none;
-}
-:root[data-layout="landscape"]:is([data-touch="paddles"]) .ts-glass { display: contents; }
-:root[data-layout="landscape"]:is([data-touch="paddles"]) .ts-half {
-  display: block;
-  position: fixed;
-  top: 140px;
-  bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px));
-  width: clamp(110px, 24vw, 240px);
-  border: 0;
-  border-radius: 12px;
-  background:
-    radial-gradient(ellipse 120% 70% at 50% 0%, rgba(255, 255, 255, 0.07), transparent 65%),
-    linear-gradient(180deg, #37383c 0%, #313236 100%);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.16),
-    inset 0 1px 2px rgba(0, 0, 0, 0.45),
-    0 4px 14px rgba(0, 0, 0, 0.5);
-  pointer-events: auto;
-}
-:root[data-layout="landscape"]:is([data-touch="paddles"]) .ts-half:first-child {
-  left: max(12px, calc(env(safe-area-inset-left, 0px) + 6px));
-}
-:root[data-layout="landscape"]:is([data-touch="paddles"]) .ts-half + .ts-half {
-  right: max(12px, calc(env(safe-area-inset-right, 0px) + 6px));
-}
-/* Rally has no P2 lamp in that corner: the trackpad says whose it is. */
 /* A PC reads the pointer's hint, a touch screen the finger's, until one
    is used (data-input, set by game.js). */
 .ts-hint.for-mouse { display: none; }
@@ -409,13 +362,7 @@ body.cabinet-page .deck-housing {
 }
 :root[data-touch="drag"] .ts-demo { animation: ts-demo-drag 3.2s ease-in-out infinite; }
 :root[data-touch="swipe"] .ts-demo { animation: ts-demo-swipe 2.4s ease-out infinite; }
-:root[data-touch="paddles"] .ts-demo { margin-left: -13px; left: 25%; animation: ts-demo-bat 2.8s ease-in-out infinite; }
 :root[data-touch="platform"] .ts-demo { animation: ts-demo-run 3s ease-in-out infinite; }
-/* Bubbler: one surface for one player; the P1 / 2P halves once two are in. */
-:root[data-touch="platform"] .ts-half + .ts-half,
-:root[data-touch="platform"] .ts-tag,
-:root[data-touch="drag"] .ts-half + .ts-half,
-:root[data-touch="drag"] .ts-tag { display: none; }
 /* 2P JOIN has its own target; the rest of the strip stays with P1 until P2 joins. */
 /* On the screen, never on the trackpad: upright at the picture's top-right (game.js places it), sideways in the corner. */
 .tj-plus { font-size: 14px; line-height: 1; font-weight: 500; }
@@ -442,13 +389,6 @@ body.cabinet-page .deck-housing {
   72%  { transform: translate(-12cqw, 0); }
   80%  { opacity: 1; transform: translate(-12cqw, -22cqh); }
   90%, 100% { opacity: 0; transform: translate(-12cqw, -22cqh) scale(1.25); }
-}
-@keyframes ts-demo-bat {
-  0%   { opacity: 0; transform: translateY(-18cqh) scale(1.25); }
-  10%  { opacity: 1; transform: translateY(-18cqh) scale(1); }
-  50%  { transform: translateY(18cqh); }
-  85%  { opacity: 1; transform: translateY(-8cqh); }
-  95%, 100% { opacity: 0; transform: translateY(-8cqh) scale(1.25); }
 }
 /* the flick just read (swipe games) */
 .ts-arrow {
@@ -497,8 +437,7 @@ body.cabinet-page .ts-demo {background:#e8cea42b;box-shadow:0 0 0 1px #e8cea43b,
   background: #1c1c1e; box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .14); border-radius: 18px;
 }
 :root[data-appstyle] #touch-strip.held .ts-glass { background: #242426; }
-:root[data-appstyle] .ts-hint,
-:root[data-appstyle] .ts-tag { font-family: var(--app-font) !important; }
+:root[data-appstyle] .ts-hint { font-family: var(--app-font) !important; }
 :root[data-machine]:not([data-appstyle])[data-layout="upright"] #topbar .deck-housing {
   border-inline:3px solid var(--trim);border-top-color:#060608;
   box-shadow:0 0 0 1px #0a080b,0 -4px 9px #0007,inset 1px 0 #fff2,inset -1px 0 #0009;
@@ -526,7 +465,6 @@ body.cabinet-page .ts-demo {background:#e8cea42b;box-shadow:0 0 0 1px #e8cea43b,
 :root:not([data-appstyle]) body.cabinet-page .ts-demo {background:#ffffff26;box-shadow:0 0 0 1px #ffffff33,0 0 12px #ffffff1a}
 :root:not([data-appstyle]) body.cabinet-page .ts-action {--c:#d9302a;--c-hi:#ff8c76;--c-lo:#7a0d07}
 :root:not([data-appstyle]) body.cabinet-page .ts-action[data-button="2"] {--c:#2756c8;--c-hi:#86a8ff;--c-lo:#0f2266}
-:root:not([data-appstyle]) body.cabinet-page .ts-actions[data-player="1"] .ts-action[data-button="2"] {--c:#139a7a;--c-hi:#74e6c6;--c-lo:#064a3a}
 :root[data-touch="action"]:not([data-appstyle]) body.cabinet-page .ts-action {
   border:0;border-radius:14px;color:#fff;text-shadow:0 1px 2px #0009;
   background:
@@ -553,10 +491,7 @@ body.cabinet-page .ts-demo {background:#e8cea42b;box-shadow:0 0 0 1px #e8cea43b,
 :root[data-dials][data-layout="landscape"] #paddle-dial {
   bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
 }
-:root[data-layout="landscape"]:is([data-touch="paddles"]) :is(.ts-tag, .ts-hint, .ts-thumb, .ts-demo, .ts-arrow) {
-  display: none;
-}
-body.cabinet-page :is(.ts-tag,.ts-hint) {color:#c2b49c;font-family:'Courier New',monospace;}
+body.cabinet-page .ts-hint {color:#c2b49c;font-family:'Courier New',monospace;}
 :root:not([data-appstyle]) .deck-credit-lamp {
   width:34px;height:20px;padding:0;border:0;border-radius:4px;
   font:700 8px/20px 'Courier New',monospace;letter-spacing:.5px;text-align:center;
@@ -569,7 +504,7 @@ body.cabinet-page :is(.ts-tag,.ts-hint) {color:#c2b49c;font-family:'Courier New'
   box-shadow:0 0 0 2px #060607,0 0 0 3px #ffffff1a,0 3px 5px #000b,0 0 calc(12px * var(--on)) rgb(var(--lamp) / .5),inset 0 -2px 3px #0007;
 }
 :root:not([data-appstyle]) .deck-credit-lamp::before {content:none}
-:root:not([data-appstyle]) body.cabinet-page :is(.ts-tag,.ts-hint) {color:#9da2aa}
+:root:not([data-appstyle]) body.cabinet-page .ts-hint {color:#9da2aa}
 
 /* A machine's marquee: the backlit sign over its screen, the game's name printed bold over its own motif.
    The arcade's cabinets and the game page's top bar show the same sign; it is the same machine. */
