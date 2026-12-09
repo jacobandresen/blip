@@ -53,6 +53,17 @@ pub const RED_RPM: f32 = 7000.0;
 /// A shift: seconds the drive is cut while the clutch swaps gears.
 pub const SHIFT_SECS: f32 = 0.16;
 
+// ---- nitrous ---------------------------------------------------------------------------------------------------
+/// Bottles held at most, seconds a shot lasts, and what it does: the top speed doubled and the pull this many times the
+/// engine's at rest, unfading. Past it the car eases back to its top at the coast-down rate plus the drag.
+pub const NITRO_MAX: u8 = 3;
+/// Bottles a trip starts with.
+pub const NITRO_START: u8 = 1;
+pub const BOOST_SECS: f32 = 6.0;
+pub const BOOST: f32 = 2.0;
+const BOOST_PULL: f32 = 1.6;
+const OVER_DRAG: f32 = MAX_SPEED * 0.35;
+
 // ---- damage --------------------------------------------------------------------------------------------------
 /// What each knock does to the car, as a share of a wreck: a scrape along the rail, a knock from traffic (more the
 /// faster the two meet), a crash into the scenery (more the faster). Four knocks at speed or two crashes wreck it.
@@ -141,6 +152,9 @@ pub struct Player {
     /// The damage, 0 sound to 1 wrecked, and the side it pulls to.
     pub damage: f32,
     pub pull: f32,
+    /// Nitrous bottles held, and seconds left of a shot.
+    pub nitro: u8,
+    pub boost: f32,
 }
 
 /// A damped spring's place and speed.
@@ -163,7 +177,7 @@ impl Player {
     pub fn new(z: f32) -> Player {
         Player { z, x: 0.0, speed: 0.0, mode: Mode::Drive, t: 0.0, safe: 0.0, lean: 0.0, scrub: 0.0, off: 0.0, back_x: 0.0,
             vx: 0.0, heading: Spring::default(), cam: 0.0, wheel: 0.0, gear: 0, rpm: IDLE_RPM, shift: 0.0, from_gear: 0, since_shift: 9.0, braking: false, roll: Spring::default(), pitch: Spring::default(),
-            bounce: Spring::default(), felt: 0.0, damage: 0.0, pull: 1.0 }
+            bounce: Spring::default(), felt: 0.0, damage: 0.0, pull: 1.0, nitro: NITRO_START, boost: 0.0 }
     }
 
     pub fn pct(&self) -> f32 { self.speed / MAX_SPEED }
@@ -242,8 +256,10 @@ impl Player {
         self.gearbox(c.gas && !c.brake, dt);
         let r = self.rpm / RED_RPM;
         let torque = if self.shift > 0.0 { 0.3 } else { 1.0 + 0.12 * ((std::f32::consts::PI * r).sin() - 0.7) };
-        if c.brake { self.speed -= BRAKE * dt; }
-        else if c.gas { self.speed += ACCEL * dt * (1.0 - 0.8 * pct) * torque; }
+        self.boost = (self.boost - dt).max(0.0);
+        if c.brake { self.speed -= BRAKE * dt; self.boost = 0.0; }
+        else if self.boost > 0.0 { self.speed += ACCEL * dt * BOOST_PULL; }
+        else if c.gas { self.speed += ACCEL * dt * (1.0 - 0.8 * pct).max(0.0) * torque; }
         else { self.speed -= COAST * dt; }
         // Steering, weaker at walking pace; the bend's push grows with the square of the speed.
         let steer = c.steer.clamp(-1.0, 1.0);
@@ -270,7 +286,9 @@ impl Player {
         if let Some((top, drag)) = top {
             if self.speed > top * MAX_SPEED { self.speed = (self.speed - drag * dt).max(top * MAX_SPEED); }
         }
-        self.speed = self.speed.clamp(0.0, MAX_SPEED * (1.0 - DAMAGE_SLOW * self.damage));
+        let top = MAX_SPEED * (1.0 - DAMAGE_SLOW * self.damage) * if self.boost > 0.0 { BOOST } else { 1.0 };
+        if self.speed > top { self.speed = (self.speed - OVER_DRAG * dt).max(top); }
+        self.speed = self.speed.max(0.0);
         self.lean += (steer - self.lean) * (dt * 8.0).min(1.0);
         self.z += self.speed * dt;
         self.body(road, push, (self.vx - was_vx) / dt, (self.speed - was_speed) / dt, dt);
@@ -358,6 +376,14 @@ impl Player {
     }
 
     pub fn wrecked(&self) -> bool { self.damage >= 1.0 }
+
+    /// Fire a bottle of nitrous, if one is held and none is burning.
+    pub fn fire_nitro(&mut self) -> bool {
+        if self.nitro == 0 || self.boost > 0.0 || self.mode != Mode::Drive { return false; }
+        self.nitro -= 1;
+        self.boost = BOOST_SECS;
+        true
+    }
 
     pub fn rebase(&mut self, side: i8) { self.x -= side as f32; self.back_x -= side as f32; }
 }

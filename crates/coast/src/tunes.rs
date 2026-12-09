@@ -97,6 +97,42 @@ fn steel(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     }
 }
 
+/// Voices in close harmony singing "ooh": three a few cents apart, each a saw breathed through the vowel's two
+/// formants (about 320 and 800 Hz), with a singer's vibrato that comes in as the note is held.
+fn choir(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
+    let (mut f1, mut f2, mut f3) = (Svf::default(), Svf::default(), Svf::default());
+    let mut ph = [0.0f32, 0.37, 0.71];
+    let det = [-0.08, 0.0, 0.07];
+    let mut rng = Rng(midi as u32 * 131 + at as u32);
+    for i in 0..len + secs(0.25) {
+        let t = i as f32 / SR;
+        let vib = 0.16 * ((t - 0.15) / 0.3).clamp(0.0, 1.0) * (TAU * 5.4 * t).sin();
+        let env = (t / 0.07).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.12).exp() } else { 1.0 };
+        let mut x = 0.0;
+        for k in 0..3 { let d = hz(midi as f32 + det[k] + vib) / SR; ph[k] += d; x += saw(ph[k], d); }
+        let x = x / 3.0 + noise(&mut rng) * 0.04;
+        let y = f1.step(x, 320.0, 0.25).1 + f2.step(x, 800.0, 0.3).1 * 0.45 + f3.step(x, 2500.0, 0.5).1 * 0.08;
+        put(buf, at + i, y * env * vol);
+    }
+}
+
+/// The surf guitar: a plucked string, bright on the pick and fading quick, its pitch dipped and back by the
+/// tremolo arm as it rings, for the reverb to wash.
+fn twang(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
+    let mut flt = Svf::default();
+    let mut ph = 0.0f32;
+    for i in 0..len + secs(0.25) {
+        let t = i as f32 / SR;
+        let dip = -0.25 * ((t - 0.12) / 0.15).clamp(0.0, 1.0) * (1.0 - ((t - 0.3) / 0.2).clamp(0.0, 1.0));
+        let d = hz(midi as f32 + dip) / SR;
+        ph += d;
+        let off = if i > len { (-((i - len) as f32 / SR) / 0.06).exp() } else { 1.0 };
+        let x = saw(ph, d) * 0.7 + square(ph + 0.25, d, 0.3) * 0.3;
+        let y = flt.step(x, 900.0 + 3800.0 * (-t / 0.09).exp(), 0.45).0;
+        put(buf, at + i, (y * 1.8).tanh() * (t / 0.002).min(1.0) * (0.45 + 0.55 * (-t / 0.35).exp()) * off * vol);
+    }
+}
+
 /// Synth brass: three saws a few cents apart through a low-pass that opens with the note's swell.
 fn brass(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let f = hz(midi as f32);
@@ -338,9 +374,11 @@ const AMIN9: Ch = (45, [3, 7, 10, 14]);
 const DMIN9: Ch = (50, [3, 7, 10, 14]);
 const GMIN9: Ch = (43, [3, 7, 10, 14]);
 const C9: Ch = (48, [4, 10, 14, 19]);
+const A: Ch = (45, [0, 4, 7, 12]);
+const BMIN: Ch = (47, [0, 3, 7, 12]);
 
 #[derive(Clone, Copy, PartialEq)]
-enum LeadVoice { Synth, Steel, Piano, Guitar, Sax }
+enum LeadVoice { Synth, Steel, Piano, Guitar, Sax, Twang }
 
 /// A song's parts: the intro, the verse (A), the chorus (B) with its own tune, chords, groove and bass line, a solo
 /// over the chorus's chords, and the breakdown (the chorus's chords, no tune, the drums out and building back).
@@ -380,6 +418,8 @@ struct Tune {
     /// Sixteenth-note octave bass, else eighths; brass stabs; a cowbell on the off-beats; how hard the drums play.
     bass16: bool,
     brass: bool,
+    /// Close-harmony "ooh"s on the chords, a falsetto over them in the chorus (surf pop).
+    oohs: bool,
     cowbell: bool,
     drums: f32,
     seed: u32,
@@ -537,7 +577,13 @@ impl Tune {
                         else if s == steps - 1 && half == 1 { root + 7 } else if up { root + 12 } else { root };
                     bass(&mut low, h0 + s * len, len * 4 / 5, note, if up && self.bass16 { 0.28 } else { 0.38 });
                 }
-                for nn in voiced(ch) { pad(&mut pads, h0, 4 * e, nn, if full { 0.07 } else { 0.05 }); }
+                if self.oohs {
+                    let v = voiced(ch);
+                    for nn in v { choir(&mut pads, h0, 4 * e - e / 3, nn, if chorus { 0.06 } else { 0.04 }); }
+                    if chorus { choir(&mut pads, h0, 4 * e - e / 3, v[3] + 12, 0.035); }
+                } else {
+                    for nn in voiced(ch) { pad(&mut pads, h0, 4 * e, nn, if full { 0.07 } else { 0.05 }); }
+                }
                 // The electric piano on the off-beats.
                 for s in [1, 3] {
                     for nn in voiced(ch) { epiano(&mut keys, h0 + s * e, e, nn + 12, if self.lead == LeadVoice::Piano { 0.035 } else { 0.06 }); }
@@ -565,6 +611,7 @@ impl Tune {
                     LeadVoice::Piano => epiano(&mut tune, at, l, m, 0.3),
                     LeadVoice::Guitar => guitar(&mut tune, at, l, m, from, 0.2),
                     LeadVoice::Sax => sax(&mut tune, at, l, m, from, 0.26),
+                    LeadVoice::Twang => twang(&mut tune, at, l, m, 0.3),
                 }
                 if full && pl.part != Part::Solo { steel(&mut tune, at, l, m + 12, 0.08); }
                 prev = m;
@@ -627,6 +674,37 @@ impl Tune {
 }
 
 /// Sea Breeze: G major, a steel pan over brass stabs and a cowbell: the sunny one.
+/// High Tide: D major and quick, surf pop: a twanging guitar on the tune over voices in close harmony, a falsetto
+/// over them in the chorus; an original hook on the old I, vi, IV, V.
+const HIGH_TIDE: Tune = Tune {
+    bpm: 162.0,
+    key: 2, minor: false,
+    melody: &[
+        [81, H, 78, H, 81, 83, 81, H],
+        [78, H, 74, H, 78, H, R, R],
+        [79, 81, 83, H, 81, H, 79, H],
+        [76, H, H, H, R, R, 81, H],
+        [81, H, 78, H, 81, 83, 86, H],
+        [83, H, 81, H, 78, H, R, R],
+        [79, H, 78, 76, 81, H, 79, 76],
+        [74, H, H, H, R, R, R, R],
+    ],
+    chords: &[[D, D], [BMIN, BMIN], [G, G], [A, A], [D, D], [BMIN, BMIN], [EMIN7, A], [D, D]],
+    chorus: &[
+        [83, H, H, 81, 79, H, 81, H],
+        [85, H, H, 83, 81, H, R, R],
+        [86, H, H, 85, 83, H, 81, H],
+        [78, H, 81, H, 83, H, R, R],
+        [83, H, H, 81, 79, H, 81, H],
+        [85, H, 86, H, 88, H, 86, H],
+        [83, H, 81, H, 79, H, 78, 76],
+        [81, H, H, H, R, R, R, R],
+    ],
+    chorus_chords: &[[G, G], [A, A], [D, D], [BMIN, BMIN], [G, G], [A, A], [EMIN7, EMIN7], [A, A]],
+    lead: LeadVoice::Twang, alt: LeadVoice::Steel, solo: LeadVoice::Twang,
+    bass16: false, oohs: true, brass: false, cowbell: false, drums: 0.85, seed: 0xC0A5_0006,
+};
+
 const SEA_BREEZE: Tune = Tune {
     bpm: 138.0,
     key: 7, minor: false,
@@ -653,7 +731,7 @@ const SEA_BREEZE: Tune = Tune {
     ],
     chorus_chords: &[[CMAJ7, CMAJ7], [D, D], [EMIN7, EMIN7], [AMIN7, D], [CMAJ7, D], [EMIN7, AMIN7], [CMAJ7, D], [D, D]],
     lead: LeadVoice::Steel, alt: LeadVoice::Piano, solo: LeadVoice::Steel,
-    bass16: false, brass: true, cowbell: true, drums: 0.9, seed: 0xC0A5_0001,
+    bass16: false, oohs: false, brass: true, cowbell: true, drums: 0.9, seed: 0xC0A5_0001,
 };
 
 /// Sunny Side: C major, the electric piano carrying a skipping tune, the bass bouncing: windows down.
@@ -683,7 +761,7 @@ const SUNNY_SIDE: Tune = Tune {
     ],
     chorus_chords: &[[AMIN7, AMIN7], [DMIN7, G], [CMAJ7, CMAJ7], [FMAJ7, FMAJ7], [AMIN7, AMIN7], [DMIN7, DMIN7], [FMAJ7, G], [G, G]],
     lead: LeadVoice::Piano, alt: LeadVoice::Steel, solo: LeadVoice::Sax,
-    bass16: false, brass: true, cowbell: false, drums: 0.85, seed: 0xC0A5_0002,
+    bass16: false, oohs: false, brass: true, cowbell: false, drums: 0.85, seed: 0xC0A5_0002,
 };
 
 /// Coast Line: A minor at a gallop, a gliding synth lead over sixteenth octaves: the fast one.
@@ -713,7 +791,7 @@ const COAST_LINE: Tune = Tune {
     ],
     chorus_chords: &[[FMAJ7, FMAJ7], [G, G], [AMIN, AMIN], [AMIN, G], [FMAJ7, FMAJ7], [G, G], [E, E], [E, E]],
     lead: LeadVoice::Synth, alt: LeadVoice::Guitar, solo: LeadVoice::Guitar,
-    bass16: true, brass: false, cowbell: false, drums: 1.0, seed: 0xC0A5_0003,
+    bass16: true, oohs: false, brass: false, cowbell: false, drums: 1.0, seed: 0xC0A5_0003,
 };
 
 /// Smooth FM: F major at an easy walk, jazz-funk in the way of a racing game's menus: ninth chords on the electric
@@ -744,7 +822,7 @@ const SMOOTH_FM: Tune = Tune {
     ],
     chorus_chords: &[[BBMAJ9, BBMAJ9], [AMIN9, AMIN9], [GMIN9, GMIN9], [FMAJ9, FMAJ9], [BBMAJ9, BBMAJ9], [AMIN9, AMIN9], [GMIN9, C9], [FMAJ9, FMAJ9]],
     lead: LeadVoice::Sax, alt: LeadVoice::Piano, solo: LeadVoice::Piano,
-    bass16: true, brass: true, cowbell: false, drums: 0.75, seed: 0xC0A5_0005,
+    bass16: true, oohs: false, brass: true, cowbell: false, drums: 0.75, seed: 0xC0A5_0005,
 };
 
 /// Postcard, over the title: a slow ballad, the electric piano alone over pads and a soft gated snare.
@@ -774,7 +852,7 @@ const POSTCARD: Tune = Tune {
     ],
     chorus_chords: &[[AMIN7, AMIN7], [EMIN7, EMIN7], [FMAJ7, FMAJ7], [CMAJ7, G], [AMIN7, AMIN7], [DMIN7, DMIN7], [FMAJ7, FMAJ7], [G, G]],
     lead: LeadVoice::Piano, alt: LeadVoice::Sax, solo: LeadVoice::Sax,
-    bass16: false, brass: false, cowbell: false, drums: 0.55, seed: 0xC0A5_0004,
+    bass16: false, oohs: false, brass: false, cowbell: false, drums: 0.55, seed: 0xC0A5_0004,
 };
 
 // ---- the live loops: engine, tyres, brakes, gravel, wind, surf, traffic ------------------------------------------
@@ -848,6 +926,92 @@ fn engine_load(rpm: f32, dull: f32, load: f32) -> Vec<f32> {
         let src = out.clone();
         for pass in 0..3 { for i in 0..n { let y = lp.step(src[i], 700.0, 0.8).0; if pass == 2 { out[i] = y; } } }
     }
+    let r = rms(&out);
+    for v in out.iter_mut() { *v *= 0.3 / r; }
+    out
+}
+
+/// The roadster's V8 at `rpm`: a cross-plane crank firing 1-8-4-3-6-5-7-2, so each bank's four cylinders fire at
+/// uneven intervals (90, 180, 270 degrees apart) into its own exhaust: two pipes of unevenly spaced pulses whose
+/// beat is the V8's burble, at half the firing rate and the engine cycle's. Each pipe rings at its own length (the
+/// booms a few hertz apart); the crankshaft hums at its turning rate and its second order, the timing chain whines
+/// faintly above, and the valve train ticks sixteen times a cycle. `load` 1 is the throttle open (hard firings, the
+/// intake's roar pulsing with them, driven into saturation); 0 the overrun: soft uneven firings, the ticks and chain
+/// heard over them, and the exhaust popping.
+fn v8(rpm: f32, load: f32) -> Vec<f32> {
+    let cycles = (0.25 * rpm / 120.0).round().max(2.0) as usize;
+    let mut n = (cycles as f32 * 120.0 / rpm * SR).round() as usize;
+    n += n % 2;
+    let fires = cycles * 8;
+    // Banks in the firing order (odd cylinders on the left), and each cylinder a little unlike the others.
+    const BANK: [usize; 8] = [0, 1, 1, 0, 1, 0, 0, 1];
+    const AMP: [f32; 8] = [1.0, 0.84, 0.95, 0.8, 0.92, 0.83, 1.0, 0.87];
+    let mut rng = Rng(0x0E78);
+    let mut pops = Rng(0xC4AD);
+    let mut pipes = [vec![0.0f32; n], vec![0.0f32; n]];
+    let mut ticks = vec![0.0f32; n];
+    let w = (0.0011 * SR) as usize;
+    let hard = 0.45 + 0.55 * load;
+    for k in 0..fires {
+        let at = (k as f32 * n as f32 / fires as f32).round() as isize;
+        let (b, a) = (BANK[k % 8], AMP[k % 8] * hard * if load < 0.5 { 0.75 + 0.5 * rng.next_f32() } else { 1.0 });
+        for j in 0..w * 5 {
+            let idx = (at + j as isize).rem_euclid(n as isize) as usize;
+            let t = j as f32 / w as f32;
+            let pulse = if j < w { (PI * t).sin() } else { 0.0 };
+            pipes[b][idx] += a * (pulse + noise(&mut rng) * 0.35 * (-t).exp());
+        }
+        if load < 0.5 && pops.next_f32() < 0.08 {
+            let at = at + (w * 2) as isize;
+            for j in 0..w * 3 {
+                let idx = (at + j as isize).rem_euclid(n as isize) as usize;
+                pipes[b][idx] += noise(&mut rng) * 1.5 * (-(j as f32) / w as f32).exp();
+            }
+        }
+        // Two valves close for every firing: a tick each.
+        for v in 0..2 {
+            let at = at + (n as f32 / fires as f32 * (0.3 + 0.4 * v as f32)) as isize;
+            for j in 0..w / 2 {
+                let idx = (at + j as isize).rem_euclid(n as isize) as usize;
+                ticks[idx] += noise(&mut rng) * (-(j as f32) * 6.0 / w as f32).exp();
+            }
+        }
+    }
+    let hi = rpm / ENGINE_HIGH;
+    let mut filters = [[Svf::default(), Svf::default(), Svf::default()], [Svf::default(), Svf::default(), Svf::default()]];
+    let mut click = Svf::default();
+    let mut intake = Svf::default();
+    let mut parts = [vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n]];
+    let mut ir = Rng(0x1A7E);
+    let env: Vec<f32> = (0..n).map(|i| pipes[0][i].abs() + pipes[1][i].abs()).collect();
+    for pass in 0..3 {
+        let mut glow = 0.0f32;
+        for i in 0..n {
+            // The two pipes, the right one a little longer: its boom and body a few hertz lower.
+            let (mut boom, mut body, mut rasp) = (0.0, 0.0, 0.0);
+            for (b, f) in filters.iter_mut().enumerate() {
+                let x = pipes[b][i];
+                let l = 1.0 - 0.09 * b as f32;
+                boom += f[0].step(x, (72.0 + 34.0 * hi) * l, 0.3).1;
+                body += f[1].step(x, (190.0 + 90.0 * hi) * l, 0.32).1;
+                rasp += f[2].step(x, 900.0 + 700.0 * hi, 0.5).1;
+            }
+            let tick = click.step(ticks[i], 3200.0, 0.6).2;
+            glow += (env[i] - glow) * 0.02;
+            let roar = intake.step(noise(&mut ir), 520.0 + 500.0 * hi, 0.5).1 * glow;
+            let ph = i as f32 / n as f32;
+            // The crank turning (once a revolution, and its second order) and the chain's whine 36 teeth round.
+            let revs = (cycles * 2) as f32;
+            let crank = (TAU * ph * revs).sin() * 0.6 + (TAU * ph * revs * 2.0).sin() + (TAU * ph * revs * 36.0).sin() * 0.08;
+            if pass == 2 { parts[0][i] = boom; parts[1][i] = body; parts[2][i] = rasp; parts[3][i] = tick; parts[4][i] = roar; parts[5][i] = crank; }
+        }
+    }
+    for p in parts.iter_mut() { let r = rms(p); if r > 0.0 { for v in p.iter_mut() { *v /= r; } } }
+    let weights = [1.0, 0.6 + 0.2 * load, (0.08 + 0.45 * hi) * (0.3 + 0.7 * load), 0.05 + 0.08 * (1.0 - load), 0.25 * load * (0.3 + hi), 0.12];
+    let mut out: Vec<f32> = (0..n).map(|i| (0..6).map(|k| parts[k][i] * weights[k]).sum::<f32>()).collect();
+    normalize(&mut out, 1.0);
+    let drive = 1.4 + 1.2 * load;
+    for v in out.iter_mut() { *v = (*v * drive).tanh(); }
     let r = rms(&out);
     for v in out.iter_mut() { *v *= 0.3 / r; }
     out
@@ -1052,6 +1216,53 @@ fn gull_sfx(kind: u32) -> Vec<u8> {
     encode_pcm16_half(&limit_pcm16(&buf, 16_000.0))
 }
 
+/// Nitrous: the valve's hiss as it opens, then the engine's roar swelling under the rush of gas for the shot's three
+/// seconds, the exhaust crackling as it fades.
+fn nitro_sfx() -> Vec<u8> {
+    let n = secs(3.2);
+    let mut rng = Rng(0x4170);
+    let (mut hiss, mut roar, mut body) = (Svf::default(), Svf::default(), Svf::default());
+    let mut ph = 0.0f32;
+    let buf: Vec<f32> = (0..n).map(|i| {
+        let t = i as f32 / SR;
+        let w = noise(&mut rng);
+        let valve = hiss.step(w, 5200.0, 0.9).1 * (-t / 0.25).exp() * 1.2;
+        let swell = (t / 0.4).min(1.0) * ((3.2 - t) / 0.8).clamp(0.0, 1.0);
+        let f = 70.0 + 60.0 * (t / 2.5).min(1.0);
+        ph += f / SR;
+        let saw = (ph.fract() * 2.0 - 1.0) + 0.5 * ((ph * 2.0).fract() * 2.0 - 1.0);
+        let low = body.step(saw * 0.8 + w * 0.3, 380.0, 0.6).0;
+        let rush = roar.step(w, 1600.0, 0.5).1 * 0.45;
+        let crackle = if t > 2.2 && rng.next_f32() < 0.004 { 2.0 } else { 0.0 } * w;
+        (valve + (low * 1.4 + rush) * swell + crackle).tanh() * 0.9
+    }).collect();
+    let mut buf = buf;
+    normalize(&mut buf, 1.0);
+    encode_pcm16_half(&limit_pcm16(&buf, 18_000.0))
+}
+
+/// The shift up: the throttle snapped shut on the V8 at speed, its firings falling from 5800 to 4300 rpm in a fifth of
+/// a second, rung through the exhaust's boom, and a pop or two of unburnt fuel in the pipes.
+fn shift_sfx() -> Vec<u8> {
+    let n = secs(0.32);
+    let mut rng = Rng(0x5B1A);
+    let (mut boom, mut body) = (Svf::default(), Svf::default());
+    let mut ph = 0.0f32;
+    let mut buf: Vec<f32> = (0..n).map(|i| {
+        let t = i as f32 / SR;
+        let rpm = 4300.0 + 1500.0 * (-t / 0.07).exp();
+        let was = ph;
+        ph += rpm / 15.0 / SR;
+        let fire = if ph.floor() != was.floor() { 1.0 } else { 0.0 };
+        let x = fire * 6.0 + noise(&mut rng) * 0.15;
+        let pop = if t > 0.08 && rng.next_f32() < 0.0012 { noise(&mut rng) * 8.0 } else { 0.0 };
+        let y = boom.step(x + pop, 110.0, 0.3).1 + body.step(x + pop, 420.0, 0.4).1 * 0.6;
+        (y * 1.5).tanh() * (t / 0.004).min(1.0) * (-t / 0.12).exp()
+    }).collect();
+    normalize(&mut buf, 1.0);
+    encode_pcm16_half(&limit_pcm16(&buf, 18_000.0))
+}
+
 /// Between stations: crackling static and a whistle sliding down.
 fn static_sfx() -> Vec<u8> {
     let mut rng = Rng(41);
@@ -1160,6 +1371,8 @@ pub fn sounds() -> Vec<Asset> {
         ("sounds/goal.wav", goal_sfx()),
         ("sounds/time_up.wav", time_up_sfx()),
         ("sounds/tick.wav", tick_sfx()),
+        ("sounds/nitro.wav", nitro_sfx()),
+        ("sounds/shift.wav", shift_sfx()),
         ("sounds/gull.wav", gull_sfx(0)),
         ("sounds/gull2.wav", gull_sfx(1)),
         ("sounds/gull3.wav", gull_sfx(2)),
@@ -1175,8 +1388,8 @@ pub fn sounds() -> Vec<Asset> {
         ("sounds/traffic_near.wav", loop_wav(engine_wave(3300.0, 1.0))),
         ("sounds/traffic_far.wav", loop_wav(engine_wave(2700.0, 1.0))),
     ];
-    for (k, name) in ENGINES.iter().enumerate() { out.push((name, loop_wav(engine_wave(band_rpm(k), 0.0)))); }
-    for (k, name) in OVERRUNS.iter().enumerate() { out.push((name, loop_wav(engine_load(band_rpm(k), 0.0, 0.0)))); }
+    for (k, name) in ENGINES.iter().enumerate() { out.push((name, loop_wav(v8(band_rpm(k), 1.0)))); }
+    for (k, name) in OVERRUNS.iter().enumerate() { out.push((name, loop_wav(v8(band_rpm(k), 0.0)))); }
     out
 }
 
@@ -1184,6 +1397,7 @@ pub fn sounds() -> Vec<Asset> {
 pub fn music() -> Vec<(String, Vec<u8>)> {
     blip::wav::tunes(&[
         ("SEA_BREEZE", &|| SEA_BREEZE.render()),
+        ("HIGH_TIDE", &|| HIGH_TIDE.render()),
         ("SUNNY_SIDE", &|| SUNNY_SIDE.render()),
         ("COAST_LINE", &|| COAST_LINE.render()),
         ("SMOOTH_FM", &|| SMOOTH_FM.render()),
@@ -1211,7 +1425,7 @@ mod tests {
 
     #[test]
     fn the_engine_bands_are_even_in_loudness_and_rise_in_pitch() {
-        let levels: Vec<f32> = (0..ENGINE_BANDS).map(|k| rms(&engine_wave(band_rpm(k), 0.0))).collect();
+        let levels: Vec<f32> = (0..ENGINE_BANDS).map(|k| rms(&v8(band_rpm(k), 1.0))).collect();
         for l in &levels { assert!((l - 0.3).abs() < 0.01, "{levels:?}"); }
         // The firing note (two firings a revolution) carries the pitch: each band is strongest at its own firing rate
         // and not at the other's. Zero crossings counted the boom's ring between low-rev firings instead (107 a
@@ -1225,6 +1439,11 @@ mod tests {
         };
         let firing = |k: usize| band_rpm(k) / 30.0;
         let (lo, hi) = (engine_wave(band_rpm(2), 1.0), engine_wave(band_rpm(12), 1.0));
+        let p = [power(&lo, firing(2)), power(&lo, firing(12)), power(&hi, firing(2)), power(&hi, firing(12))];
+        assert!(p[0] > p[1] * 2.0 && p[3] > p[2] * 2.0, "{p:?}");
+        // The V8 fires four times a revolution.
+        let firing = |k: usize| band_rpm(k) / 15.0;
+        let (lo, hi) = (v8(band_rpm(2), 1.0), v8(band_rpm(12), 1.0));
         let p = [power(&lo, firing(2)), power(&lo, firing(12)), power(&hi, firing(2)), power(&hi, firing(12))];
         assert!(p[0] > p[1] * 2.0 && p[3] > p[2] * 2.0, "{p:?}");
     }

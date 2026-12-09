@@ -172,9 +172,9 @@ var BLIP_GAMES = {
                          keys: TWO_PLAYER_KEYS },
   // A coastal road trip in the spirit of OutRun: the stick steers, A is the gas and B the brake (both down brakes).
   // Automatic gears; the road forks left (gentler) or right (harder) at the end of every stage.
-  coast:              { name: 'COAST', legend: 'STEER · GAS · BRAKE', accent: '40, 180, 150', touchControls: [['STEER',['DRAG']],['GAS',['TOUCH GAS']],['BRAKE',['TOUCH BRAKE']]], controls: [['STEER',['←','→'],['A','D']],['GAS',['SPACE'],['F']],['BRAKE',['Z'],['G']]],
-                         touch: { kind: 'action', hint: 'Drag to steer', actions: ['GAS', 'BRAKE'] },
-                         buttons: [{ key: 'f', code: 'KeyF', label: 'GAS' },
+  coast:              { name: 'COAST', legend: 'STEER · GAS · NITRO · BRAKE', accent: '40, 180, 150', touchControls: [['STEER',['DRAG']],['GAS',['ALWAYS ON']],['NITRO',['TOUCH NITRO']],['BRAKE',['TOUCH BRAKE']]], controls: [['STEER',['←','→'],['A','D']],['GAS',['↑'],['W']],['NITRO',['SPACE'],['F']],['BRAKE',['Z','↓'],['G','S']]],
+                         touch: { kind: 'action', hint: 'Drag to steer', actions: ['NITRO', 'BRAKE'] },
+                         buttons: [{ key: 'f', code: 'KeyF', label: 'NITRO' },
                                    { key: 'g', code: 'KeyG', label: 'BRAKE' }],
                          stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } }
 };

@@ -39,6 +39,11 @@ pub const GOAL_SECS: f32 = 5.0;
 pub const TIME_UP_SECS: f32 = 4.0;
 /// How long the passenger throws up her arms after a pass too close for her.
 pub const PANIC_SECS: f32 = 1.3;
+/// Wheel track points kept (a quarter segment apart, so the last 100 segments), and the share of the caked dust the
+/// wind blows off a second.
+pub const TRACKS: usize = 400;
+pub const DIRT_FADE: f32 = 0.04;
+pub const NITRO_POINTS: i32 = 500;
 /// Seconds left when the clock starts to tick aloud.
 pub const WARN_SECS: f32 = 10.0;
 
@@ -59,18 +64,18 @@ pub const CLOSE_PER: i32 = 3;
 pub const CLOSE_MAX: i32 = 5;
 
 /// The radio's stations: what each plays.
-pub const STATIONS: [&str; 4] = ["SEA BREEZE", "SUNNY SIDE", "COAST LINE", "SMOOTH FM"];
+pub const STATIONS: [&str; 5] = ["SEA BREEZE", "SUNNY SIDE", "COAST LINE", "SMOOTH FM", "HIGH TIDE"];
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum State { Title, Radio, Count, Play, Goal, TimeUp, Results }
 
 /// Something the player hears (main loop) and the bot counts.
 #[derive(Copy, Clone, PartialEq, Debug)]
-pub enum Cue { Beep, Go, Checkpoint, Fork, Bump, Crash, Scrape, Close, Card, Goal, TimeUp, Tick }
+pub enum Cue { Beep, Go, Checkpoint, Fork, Bump, Crash, Scrape, Close, Card, Goal, TimeUp, Tick, Nitro }
 
 /// This frame's controls: the driving ones, and the presses that work the menus.
 #[derive(Copy, Clone, Default, Debug)]
-pub struct Input { pub ctl: Controls, pub left: bool, pub right: bool, pub start: bool }
+pub struct Input { pub ctl: Controls, pub left: bool, pub right: bool, pub start: bool, pub nitro: bool }
 
 pub struct Game {
     pub state: State,
@@ -101,6 +106,12 @@ pub struct Game {
     pub crashes: i32,
     /// Seconds left of the passenger's fright (seen only).
     pub panic: f32,
+    pub nitros: i32,
+    /// Seen only: the tracks the wheels have left in the verge (z, x across), and the dust caked on the car (0 to 1)
+    /// in the verge's colour, washed off slowly by the wind.
+    pub tracks: std::collections::VecDeque<(f32, f32)>,
+    pub dirt: f32,
+    pub dirt_col: [u8; 3],
     pub time_bonus: i32,
     /// The trip's checkpoints: seconds into the trip at each.
     pub splits: Vec<f32>,
@@ -123,7 +134,7 @@ impl Game {
         let mut g = Game { state: State::Title, state_t: 0.0, car: Player::new(DEMO_Z), road, cars: Vec::new(), next_id: 0,
             time: START_TIME, sess: Session::new(1), cues: Vec::new(), fx: Fx::new(), shake: Shake::new(0.4, 5.0), radio: 0,
             leg: 0, sky_x: 0.0, streak: Streak::new(CLOSE_PER, CLOSE_MAX), acc: 0.0, metres: 0.0, points: 0.0, cards: 0,
-            closes: 0, bumps: 0, crashes: 0, panic: 0.0, time_bonus: 0, splits: Vec::new(), trip_t: 0.0, over_wait: Timer::default(),
+            closes: 0, bumps: 0, crashes: 0, panic: 0.0, nitros: 0, tracks: Default::default(), dirt: 0.0, dirt_col: [180, 160, 120], time_bonus: 0, splits: Vec::new(), trip_t: 0.0, over_wait: Timer::default(),
             demo: true, plan: None, rumble_t: 0.0 };
         traffic::spawn(&mut g.cars, &g.road, 0, g.car.z, &mut g.next_id);
         g
@@ -215,6 +226,13 @@ impl Game {
                 let before = self.time;
                 self.time = (self.time - dt).max(0.0);
                 if self.time < WARN_SECS && before.ceil() != self.time.ceil() && self.time > 0.0 { self.cues.push(Cue::Tick); }
+                // Nitrous on fire.
+                if inp.nitro && self.car.fire_nitro() {
+                    self.cues.push(Cue::Nitro);
+                    self.nitros += 1;
+                    self.shake.start();
+                    blip::bot::add("nitro", 1.0);
+                }
                 self.drive(inp.ctl, dt);
                 if self.car.wrecked() && self.state == State::Play {
                     self.set(State::TimeUp);
@@ -263,6 +281,7 @@ impl Game {
             None => {}
         }
         self.rumble_t -= dt;
+        self.dirty(dt);
         if self.car.x.abs() > self.road.seg(self.car.seg()).width + 2.6 && self.car.driving() {
             // Into the thick of the scenery.
             self.car.harm(CRASH_DAMAGE * (0.5 + self.car.pct()), self.car.x.signum());
@@ -282,6 +301,23 @@ impl Game {
         }
         self.sky_x += self.road.curve(self.car.seg()) * self.car.pct() * dt * 26.0;
         self.gates(was_z);
+    }
+
+    /// The verge marked and the car dusted where it runs off the road.
+    fn dirty(&mut self, dt: f32) {
+        let c = &self.car;
+        if c.off > 0.0 && c.speed > MAX_SPEED * 0.05 {
+            let (from, to, t) = self.road.look(c.seg());
+            let v = |k: usize| from.verge[0][k] as f32 + (to.verge[0][k] as f32 - from.verge[0][k] as f32) * t;
+            self.dirt_col = [v(0) as u8, v(1) as u8, v(2) as u8];
+            self.dirt = (self.dirt + dt * 0.5 * (0.3 + c.pct())).min(1.0);
+            if self.tracks.back().is_none_or(|&(z, _)| c.z - z > SEG * 0.25) {
+                self.tracks.push_back((c.z, c.x));
+                if self.tracks.len() > TRACKS { self.tracks.pop_front(); }
+            }
+        } else {
+            self.dirt = (self.dirt - dt * DIRT_FADE).max(0.0);
+        }
     }
 
     /// Knocks and close passes.
@@ -367,6 +403,18 @@ impl Game {
             }
         }
         if self.state != State::Play { return; }
+        for k in 0..self.road.cans.len() {
+            let can = self.road.cans[k];
+            if can.taken || can.seg < from || can.seg > to || self.car.nitro >= NITRO_MAX { continue; }
+            if (self.car.x - self.road.frame_x(can.seg, 0, can.x)).abs() < 0.3 {
+                self.road.cans[k].taken = true;
+                self.car.nitro += 1;
+                self.sess.add_score(NITRO_POINTS);
+                self.fx.popup(SCREEN_W / 2.0, 280.0, "NITRO!", rgb_nitro());
+                self.cues.push(Cue::Card);
+                blip::bot::add("cans", 1.0);
+            }
+        }
         for k in 0..self.road.cards.len() {
             let card = self.road.cards[k];
             if card.taken || card.seg < from || card.seg > to { continue; }
@@ -421,6 +469,9 @@ impl Game {
     pub fn arrived(&self) -> Option<&'static str> { (self.time_bonus > 0 || self.state == State::Goal).then(|| self.stage().name) }
 }
 
+/// Nitrous blue.
+pub fn rgb_nitro() -> blip::BlipColor { blip::color::from_rgb([90, 190, 255]) }
+
 /// Where the car stands at the start: just behind the line.
 /// The title's drive starts past the start line, so its arch does not stand behind the logo.
 const DEMO_Z: f32 = (GATE_AT + 14) as f32 * SEG;
@@ -428,23 +479,28 @@ pub fn start_z() -> f32 { (GATE_AT - 6) as f32 * SEG }
 
 // ---- the keys -------------------------------------------------------------------------------------------------
 
-const GAS: [blip::macroquad::input::KeyCode; 4] = [BLIP_KEY_SPACE, BLIP_KEY_F, BLIP_KEY_UP, BLIP_KEY_W];
+/// The stick pushed up is the gas, the second button or the stick back the brake, fire the nitrous. On a touch screen,
+/// with no stick to push, the throttle is open unless braking. (An open throttle for everyone helped random input as
+/// much as play: the fun report's skill fell from 1.0 to 0.74.)
+const GAS: [blip::macroquad::input::KeyCode; 2] = [BLIP_KEY_UP, BLIP_KEY_W];
 const BRAKE: [blip::macroquad::input::KeyCode; 4] = [BLIP_KEY_BUTTON2, BLIP_KEY_G, BLIP_KEY_DOWN, BLIP_KEY_S];
+const FIRE: [blip::macroquad::input::KeyCode; 2] = [BLIP_KEY_SPACE, BLIP_KEY_F];
 
 fn read() -> Input {
     let held = |keys: &[blip::macroquad::input::KeyCode]| keys.iter().any(|&k| key_held(k));
     let pressed = |keys: &[blip::macroquad::input::KeyCode]| keys.iter().any(|&k| key_pressed(k));
     let (l, r) = (held(&[BLIP_KEY_LEFT, BLIP_KEY_A]), held(&[BLIP_KEY_RIGHT, BLIP_KEY_D]));
     Input {
-        ctl: Controls { steer: r as i32 as f32 - l as i32 as f32, gas: held(&GAS), brake: held(&BRAKE) },
+        ctl: Controls { steer: r as i32 as f32 - l as i32 as f32, gas: held(&GAS) || web::controls() == web::Controls::Touch, brake: held(&BRAKE) },
         left: pressed(&[BLIP_KEY_LEFT, BLIP_KEY_A]),
         right: pressed(&[BLIP_KEY_RIGHT, BLIP_KEY_D]),
         start: pressed(&[BLIP_KEY_SPACE, BLIP_KEY_F]),
+        nitro: pressed(&FIRE),
     }
 }
 
 blip::sounds!(pub Sounds {
-    beep, go, checkpoint, fork, bump, crash, scrape, close, card, goal, time_up, tick, gull, gull2, gull3, radio_static = "static",
+    beep, go, checkpoint, fork, bump, crash, scrape, close, card, nitro, shift, goal, time_up, tick, gull, gull2, gull3, radio_static = "static",
     squeal, brake, squeak, gravel, wind_low, wind_high, wind_whistle, surf, traffic_near, traffic_far,
     engine: [blip::BlipSound; mix::ENGINE_BANDS] = [
         sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"), sound!("engine4"), sound!("engine5"),
@@ -465,7 +521,7 @@ fn play_cues(g: &mut Game, sfx: &Sounds) {
         let (s, v) = match c {
             Cue::Beep => (&sfx.beep, 0.7), Cue::Go => (&sfx.go, 0.8), Cue::Checkpoint => (&sfx.checkpoint, 0.8),
             Cue::Fork => (&sfx.fork, 0.6), Cue::Bump => (&sfx.bump, 0.8), Cue::Crash => (&sfx.crash, 0.9),
-            Cue::Scrape => (&sfx.scrape, 0.5), Cue::Close => (&sfx.close, 0.6), Cue::Card => (&sfx.card, 0.7),
+            Cue::Scrape => (&sfx.scrape, 0.5), Cue::Close => (&sfx.close, 0.6), Cue::Card => (&sfx.card, 0.7), Cue::Nitro => (&sfx.nitro, 0.8),
             Cue::Goal => (&sfx.goal, 0.9), Cue::TimeUp => (&sfx.time_up, 0.9), Cue::Tick => (&sfx.tick, 0.6),
         };
         play_sfx_volume(s, v);
@@ -532,7 +588,7 @@ async fn main() {
     let mut g = Game::new();
     web::set_players(0);
     let sfx = Sounds::load().await;
-    let mut music = Jukebox::new("coast", &["SEA_BREEZE", "SUNNY_SIDE", "COAST_LINE", "SMOOTH_FM", "POSTCARD"]);
+    let mut music = Jukebox::new("coast", &["SEA_BREEZE", "SUNNY_SIDE", "COAST_LINE", "SMOOTH_FM", "HIGH_TIDE", "POSTCARD"]);
     let mut mix = mix::Mix::default();
     let mut hair = roadster::Hair::new();
     if blip.screenshot_mode { scene(&mut g); hair.settle(&g); }

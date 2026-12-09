@@ -251,15 +251,26 @@ fn three_quarter(w: u32, h: u32, wall: Rgb, roof: Rgb, side_x: f32, front: (f32,
     p.bar((apex, ridge), (fx1 + over - (fx0 - apex), ridge), 1.4, shade(roof, 0.6));
     p.rect(fx0 - over, eave + 1.0, fx1 - fx0 + 2.0 * over, 2.5, shade(roof, 0.5));
     if chimney {
-        let cx = fx1 - (fx1 - fx0) * 0.3;
-        let brick = [168, 86, 70];
-        p.rect(cx, ridge - 10.0, 10.0, 18.0, brick).down(lift(brick, 0.1), shade(brick, 0.8));
-        p.rect(cx - 1.5, ridge - 12.0, 13.0, 3.0, [120, 112, 108]);
+        // A chimney at each gable end, rendered like the walls, with its cap and pots.
+        for cx in [apex - 5.0, fx1 + over - (fx0 - apex) - 8.0] {
+            p.rect(cx, ridge - 12.0, 12.0, 16.0, shade(wall, 0.94)).down(wall, shade(wall, 0.8));
+            p.rect(cx - 1.5, ridge - 14.0, 15.0, 3.0, [120, 112, 108]);
+            p.rect(cx + 2.0, ridge - 18.0, 3.0, 4.0, [176, 96, 70]).rect(cx + 7.0, ridge - 18.0, 3.0, 4.0, [176, 96, 70]);
+        }
     }
     // The plinth.
     p.rect(fx0, ground - 5.0, fx1 - fx0, 5.0, [150, 146, 140]);
     p.poly(&[(side_x, ground - 7.0), (fx0, ground - 5.0), (fx0, ground), (side_x, ground - 3.0)], [112, 108, 104]);
     p
+}
+
+/// A window with a shutter either side, painted.
+fn shuttered(p: &mut Paint, x: f32, y: f32, w: f32, h: f32, c: Rgb) {
+    for sx in [x - 2.0 - w * 0.45, x + w + 2.0] {
+        p.rect(sx, y - 2.0, w * 0.45, h + 4.0, c).down(lift(c, 0.1), shade(c, 0.85));
+        for k in 1..4 { p.rect(sx + 1.0, y - 2.0 + k as f32 * (h + 4.0) / 4.0, w * 0.45 - 2.0, 1.0, shade(c, 0.7)); }
+    }
+    window(p, x, y, w, h);
 }
 
 /// A window in its white frame: glass bright with the sky at its top, a glazing bar across, the sill's shadow under it.
@@ -283,8 +294,9 @@ fn door(p: &mut Paint, x: f32, y: f32, w: f32, h: f32, c: Rgb) {
 fn house() -> Vec<u8> {
     let (side_x, fx0, fx1, eave, ridge, ground) = (6.0, 40.0, 142.0, 58.0, 18.0, 126.0);
     let mut p = three_quarter(148, 130, [246, 240, 228], [196, 82, 62], side_x, (fx0, fx1), eave, ridge, ground, true, false);
-    for x in [52.0, 76.0, 116.0] { window(&mut p, x, 76.0, 16.0, 20.0); }
-    door(&mut p, 96.0, 90.0, 14.0, 32.0, [66, 108, 92]);
+    let shutter = [70, 170, 168];
+    for x in [56.0, 120.0] { shuttered(&mut p, x, 76.0, 14.0, 20.0, shutter); }
+    door(&mut p, 92.0, 90.0, 14.0, 32.0, [52, 96, 150]);
     window(&mut p, 18.0, 80.0, 10.0, 16.0);
     p.png()
 }

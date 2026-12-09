@@ -107,6 +107,8 @@ pub struct Road {
     pub segs: Vec<Seg>,
     pub props: Vec<Vec<Prop>>,
     pub cards: Vec<Card>,
+    /// Nitrous bottles standing on the road, one a stage (none on the first).
+    pub cans: Vec<Card>,
     /// The stages so far, the side each fork was taken (0 not yet), and the segment each began at.
     pub route: Vec<usize>,
     pub taken: Vec<i8>,
@@ -128,7 +130,7 @@ impl Road {
             off += d;
             if k < FORK { d += FORK_CURVE; }
         }
-        let mut r = Road { segs: Vec::new(), props: Vec::new(), cards: Vec::new(), route: Vec::new(), taken: Vec::new(),
+        let mut r = Road { segs: Vec::new(), props: Vec::new(), cards: Vec::new(), cans: Vec::new(), route: Vec::new(), taken: Vec::new(),
             starts: Vec::new(), split: Vec::new(), goal: None, apart };
         r.build(first);
         r
@@ -315,6 +317,12 @@ impl Road {
             let seg = first_body + (body_end - first_body) * (2 * k + 1) / (2 * n);
             let lane = (hash(k as i32, 7, seed) * 3.0) as usize % 3;
             self.cards.push(Card { seg, x: LANES[lane], taken: false });
+        }
+        // A nitrous bottle two fifths of the way along, between the postcards, on a stage after the first.
+        if leg > 0 {
+            let seg = first_body + (body_end - first_body) * 2 / 5 + 3;
+            let lane = (hash(leg as i32, 11, seed) * 3.0) as usize % 3;
+            self.cans.push(Card { seg, x: LANES[lane], taken: false });
         }
     }
 
