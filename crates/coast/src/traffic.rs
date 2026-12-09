@@ -61,7 +61,7 @@ pub fn spawn(cars: &mut Vec<Car>, road: &Road, leg: usize, player_z: f32, next_i
     let start = road.starts[leg] + LEAD - 20;
     let end = road.segs.iter().rposition(|s| s.leg == leg && s.width <= 1.0 && s.fork.is_none()).unwrap_or(start);
     if end <= start { return; }
-    let n = ((end - start) as f32 / 100.0 * st.cars) as usize;
+    let n = ((end - start) as f32 / 100.0 * st.cars * crate::levels::TRAFFIC) as usize;
     let seed = road.route[leg] as u32 * 104_729 + leg as u32;
     let lo = Road::index(player_z) + CLEAR_AHEAD;
     for k in 0..n {

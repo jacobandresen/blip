@@ -11,7 +11,7 @@ use crate::car::{Mode, Player, GEARS};
 use crate::road::{Road, HORIZON, XS, YS};
 use crate::Game;
 use blip::color::from_rgb as rgb;
-use blip::{blend, Blip, BlipColor, BLIP_INK};
+use blip::{blend, Blip, BlipColor, BLIP_INK, BLIP_WHITE};
 
 pub type V3 = [f32; 3];
 
@@ -38,12 +38,13 @@ const COCKPIT: (f32, f32) = (380.0, 730.0);
 
 /// The body's top line along the car: the tail, the rear deck, the scuttle and the bonnet falling to the nose.
 fn top(z: f32) -> f32 {
-    let pts = [(0.0, 212.0), (28.0, 238.0), (380.0, 246.0), (730.0, 252.0), (800.0, 250.0), (1120.0, 228.0), (LEN, 198.0)];
+    // A rounded tail falling away to the bumper, the deck, the scuttle, and the long bonnet sloping to the nose.
+    let pts = [(0.0, 176.0), (18.0, 206.0), (60.0, 228.0), (140.0, 242.0), (380.0, 248.0), (730.0, 252.0), (800.0, 250.0), (1120.0, 224.0), (LEN, 186.0)];
     for w in pts.windows(2) {
         let ((z0, y0), (z1, y1)) = (w[0], w[1]);
         if z <= z1 { return y0 + (y1 - y0) * ((z - z0) / (z1 - z0)).clamp(0.0, 1.0); }
     }
-    198.0
+    186.0
 }
 
 /// The sides' lower edge: the sills, rising round the wheel arches.
@@ -74,7 +75,7 @@ impl Pose {
         let rough = if c.off > 0.0 { 5.0 } else { 1.5 };
         let buzz = (blip::math::hash((c.z / 40.0) as i32, 3, 11) - 0.5) * rough * c.pct().min(1.0) * 2.0;
         Pose { yaw, grade: grade(&g.road, c), roll: c.roll.at, pitch: c.pitch.at * 0.035, lift: c.bounce.at * 6.0 + buzz,
-            steer: c.lean * 0.35, spin: c.z / WHEEL_R, dx }
+            steer: c.wheel, spin: c.z / WHEEL_R, dx }
     }
 
     /// A point of the body (sprung): rolled, pitched and lifted, then as a point of the whole car.
@@ -127,8 +128,8 @@ fn sub(a: V3, b: V3) -> V3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
 fn add(a: V3, b: V3) -> V3 { [a[0] + b[0], a[1] + b[1], a[2] + b[2]] }
 fn mul(a: V3, k: f32) -> V3 { [a[0] * k, a[1] * k, a[2] * k] }
 
-/// The sun, high and a little ahead to the right (the sky draws it ahead).
-const SUN: V3 = [0.34, 0.86, 0.38];
+/// The sun, high, to the right and a little behind (the scenery's shadows fall left and away, draw.rs).
+const SUN: V3 = [0.42, 0.86, -0.2];
 /// Where the camera is, in the car's frame.
 const EYE: V3 = [0.0, CAM_UP, -CAM_BACK];
 
@@ -156,14 +157,15 @@ impl Model {
     fn over(&mut self) { if let Some(f) = self.faces.last_mut() { f.over = 10.0; } }
 }
 
-const PAINT: [u8; 3] = [64, 164, 206];
-const STRIPE: [u8; 3] = [246, 234, 204];
+/// A 1950s roadster's metallic paint, Tropical Turquoise, and the cream of its seats' piping and its whitewalls.
+const PAINT: [u8; 3] = [52, 150, 160];
+const CREAM: [u8; 3] = [246, 238, 214];
 const CHROME: [u8; 3] = [214, 218, 226];
 const TYRE: [u8; 3] = [46, 42, 52];
 const LEATHER: [u8; 3] = [170, 112, 74];
 const DARK: [u8; 3] = [40, 42, 54];
 
-fn build(pose: &Pose, braking: bool) -> Model {
+fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
     let mut m = Model { faces: Vec::new() };
     // Wheels: twelve-sided drums, the tread turning, the front pair steered; the hub caps outside.
     for (k, &az) in AXLES.iter().enumerate() {
@@ -187,7 +189,11 @@ fn build(pose: &Pose, braking: bool) -> Model {
             let out = mul(axis, side);
             let disc = |r: f32, x: f32| (0..n).map(|i| at(i as f32 / n as f32 * std::f32::consts::TAU, x, r)).collect::<Vec<_>>();
             m.face(pose, false, &disc(WHEEL_R, side * 40.0), out, [58, 54, 66], Kind::Solid);
-            m.face(pose, false, &disc(WHEEL_R * 0.62, side * 41.0), out, [196, 200, 210], Kind::Decal);
+            m.face(pose, false, &disc(WHEEL_R * 0.86, side * 40.5), out, CREAM, Kind::Decal);
+            m.face(pose, false, &disc(WHEEL_R * 0.66, side * 40.8), out, [58, 54, 66], Kind::Decal);
+            m.over();
+            m.face(pose, false, &disc(WHEEL_R * 0.58, side * 41.0), out, [196, 200, 210], Kind::Decal);
+            m.over();
             m.shiny(0.6);
             m.face(pose, false, &disc(WHEEL_R * 0.2, side * 42.0), out, [120, 124, 136], Kind::Decal);
             m.over();
@@ -196,7 +202,7 @@ fn build(pose: &Pose, braking: bool) -> Model {
     }
     // The body along its length: the sides over the sills and arches, the shoulders and the top (open over the cockpit
     // but for the door tops), with the stripe down the middle.
-    let mut zs: Vec<f32> = vec![0.0, 28.0, COCKPIT.0, COCKPIT.1, 800.0, 1120.0, LEN];
+    let mut zs: Vec<f32> = vec![0.0, 18.0, 60.0, 140.0, COCKPIT.0, COCKPIT.1, 800.0, 1120.0, LEN];
     for a in AXLES { let mut z = a - ARCH_R; while z <= a + ARCH_R + 0.1 { zs.push(z); z += ARCH_R / 4.0; } }
     zs.sort_by(|a, b| a.partial_cmp(b).unwrap());
     zs.dedup_by(|a, b| (*a - *b).abs() < 1.0);
@@ -221,31 +227,83 @@ fn build(pose: &Pose, braking: bool) -> Model {
             let n = norm([0.0, z1 - z0, -(t1 - t0)]);
             m.face(pose, true, &[[-WT, t0, z0], [WT, t0, z0], [WT, t1, z1], [-WT, t1, z1]], n, PAINT, Kind::Solid);
             m.shiny(0.8);
-            m.face(pose, true, &[[-18.0, t0 + 0.5, z0], [18.0, t0 + 0.5, z0], [18.0, t1 + 0.5, z1], [-18.0, t1 + 0.5, z1]], n, STRIPE, Kind::Decal);
         }
+        // The chrome spear along each flank, between the arches.
+        if zm > AXLES[0] + ARCH_R && zm < AXLES[1] - ARCH_R {
+            for side in [-1.0f32, 1.0] {
+                let x = side * (W + 0.5);
+                m.face(pose, true, &[[x, 168.0, z0], [x, 168.0, z1], [x, 176.0, z1], [x, 176.0, z0]], [side, 0.0, 0.0], CHROME, Kind::Decal);
+                m.shiny(1.0);
+            }
+        }
+    }
+    // Dents and scrapes, more as the damage grows: dark hollows pressed into the flanks, deck and tail, the paint
+    // scraped bright round them.
+    let dents = (damage * 10.0) as usize;
+    for k in 0..dents.min(10) {
+        let h = |s: i32| blip::math::hash(k as i32, s, 613);
+        let (rx, ry) = (14.0 + 12.0 * h(1), 8.0 + 6.0 * h(2));
+        let ring = |c: V3, n: V3, s: f32| -> Vec<V3> {
+            (0..8).map(|i| {
+                let a = i as f32 / 8.0 * std::f32::consts::TAU;
+                if n[0] != 0.0 { add(c, [0.0, a.sin() * ry * s, a.cos() * rx * s]) }
+                else if n[1] != 0.0 { add(c, [a.cos() * rx * s, 0.0, a.sin() * ry * s]) } else { add(c, [a.cos() * rx * s, a.sin() * ry * s, 0.0]) }
+            }).collect()
+        };
+        let (c, n) = match k % 3 {
+            0 | 1 => { let side = if h(3) < 0.5 { -1.0 } else { 1.0 }; let z = 80.0 + h(4) * 1000.0; ([side * (W + 0.6), 120.0 + h(5) * (top(z) - 160.0), z], [side, 0.0, 0.0]) }
+            _ => { let x = (h(6) - 0.5) * 300.0; ([x, 100.0 + h(7) * 50.0, -0.7], [0.0, 0.0, -1.0]) }
+        };
+        m.face(pose, true, &ring(c, n, 1.3), n, blip_shade(PAINT, 0.86), Kind::Decal);
+        m.face(pose, true, &ring(c, n, 0.9), n, blip_shade(PAINT, 0.66), Kind::Decal);
+        m.over();
+        // The crease's bright edge where the light catches it.
+        m.face(pose, true, &ring(add(c, mul([n[2], 1.0, n[0]], 3.0)), n, 0.45), n, blip_lift(PAINT, 0.35), Kind::Decal);
+        m.over();
     }
     // The tail: its face, the lights (bright under the brake), the plate, the stripe, the bumper and the exhausts.
     let back = [0.0, 0.0, -1.0];
     m.face(pose, true, &[[-W, 58.0, 0.0], [W, 58.0, 0.0], [W, top(0.0) - 18.0, 0.0], [WT, top(0.0), 0.0], [-WT, top(0.0), 0.0], [-W, top(0.0) - 18.0, 0.0]], back, PAINT, Kind::Solid);
-    m.face(pose, true, &[[-18.0, 134.0, -0.5], [18.0, 134.0, -0.5], [18.0, top(0.0), -0.5], [-18.0, top(0.0), -0.5]], back, STRIPE, Kind::Decal);
     let lamp = if braking { [255, 70, 70] } else { [214, 44, 52] };
     for side in [-1.0f32, 1.0] {
         let ring = |rx: f32, ry: f32, cx: f32| (0..12).map(|i| { let a = i as f32 / 12.0 * std::f32::consts::TAU; [cx + a.cos() * rx, 150.0 + a.sin() * ry, -0.6] }).collect::<Vec<_>>();
-        m.face(pose, true, &ring(42.0, 26.0, side * 168.0), back, lamp, Kind::Decal);
-        m.face(pose, true, &ring(14.0, 8.0, side * 160.0 - 10.0), back, [255, 196, 186], Kind::Decal);
+        // Round lamps in chrome bezels, the 1950s way.
+        m.face(pose, true, &ring(30.0, 30.0, side * 176.0), back, CHROME, Kind::Decal);
+        m.shiny(1.0);
+        // The right lamp cracked and dead once the car is a third wrecked.
+        let broken = side > 0.0 && damage > 0.35;
+        m.face(pose, true, &ring(23.0, 23.0, side * 176.0), back, if broken { [96, 40, 44] } else { lamp }, Kind::Decal);
+        m.over();
+        if broken {
+            for (a, b) in [([-14.0, 10.0], [6.0, -4.0]), ([6.0, -4.0], [16.0, 12.0]), ([6.0, -4.0], [2.0, -20.0])] {
+                let (p, q) = ([side * 176.0 + a[0], 150.0 + a[1], -0.8], [side * 176.0 + b[0], 150.0 + b[1], -0.8]);
+                m.face(pose, true, &[p, q, add(q, [0.0, 2.5, 0.0]), add(p, [0.0, 2.5, 0.0])], back, [220, 220, 226], Kind::Decal);
+                m.over();
+            }
+        }
+        m.face(pose, true, &ring(8.0, 8.0, side * 176.0 - 7.0), back, [255, 196, 186], Kind::Decal);
         m.over();
     }
-    m.face(pose, true, &[[-58.0, 82.0, -0.6], [58.0, 82.0, -0.6], [58.0, 124.0, -0.6], [-58.0, 124.0, -0.6]], back, [250, 240, 212], Kind::Decal);
+    m.face(pose, true, &[[-58.0, 96.0, -0.6], [58.0, 96.0, -0.6], [58.0, 134.0, -0.6], [-58.0, 134.0, -0.6]], back, [28, 28, 34], Kind::Decal);
     for k in 0..4 {
         let x = -40.0 + k as f32 * 22.0;
-        m.face(pose, true, &[[x, 92.0, -0.7], [x + 14.0, 92.0, -0.7], [x + 14.0, 114.0, -0.7], [x, 114.0, -0.7]], back, [40, 52, 80], Kind::Decal);
+        m.face(pose, true, &[[x, 104.0, -0.7], [x + 14.0, 104.0, -0.7], [x + 14.0, 126.0, -0.7], [x, 126.0, -0.7]], back, [214, 214, 222], Kind::Decal);
         m.over();
     }
-    m.face(pose, true, &[[-258.0, 52.0, -20.0], [258.0, 52.0, -20.0], [258.0, 84.0, -20.0], [-258.0, 84.0, -20.0]], back, CHROME, Kind::Solid);
+    // The bumper, hanging off its left mount once the car is badly knocked about.
+    let sag = ((damage - 0.55) / 0.2).clamp(0.0, 1.0) * 30.0;
+    let (l, r) = (-sag, 0.0);
+    m.face(pose, true, &[[-258.0, 52.0 + l, -20.0], [258.0, 52.0 + r, -20.0], [258.0, 84.0 + r, -20.0], [-258.0, 84.0 + l, -20.0]], back, CHROME, Kind::Solid);
     m.shiny(1.0);
-    m.face(pose, true, &[[-258.0, 84.0, -20.0], [258.0, 84.0, -20.0], [258.0, 84.0, 4.0], [-258.0, 84.0, 4.0]], [0.0, 1.0, 0.0], CHROME, Kind::Solid);
+    m.face(pose, true, &[[-258.0, 84.0 + l, -20.0], [258.0, 84.0 + r, -20.0], [258.0, 84.0 + r, 4.0], [-258.0, 84.0 + l, 4.0]], [0.0, 1.0, 0.0], CHROME, Kind::Solid);
     m.shiny(1.0);
-    for x in [-150.0f32, -112.0] {
+    // The bumper's overriders, standing up from it either side of the plate.
+    for x in [-96.0f32, 96.0] {
+        m.face(pose, true, &[[x - 10.0, 52.0, -24.0], [x + 10.0, 52.0, -24.0], [x + 8.0, 118.0, -14.0], [x - 8.0, 118.0, -14.0]], norm([0.0, 0.15, -1.0]), CHROME, Kind::Solid);
+        m.shiny(1.0);
+    }
+    {
+        let x = -150.0f32;
         let ring = |r: f32, z: f32| (0..10).map(|i| { let a = i as f32 / 10.0 * std::f32::consts::TAU; [x + a.cos() * r, 40.0 + a.sin() * r, z] }).collect::<Vec<_>>();
         m.face(pose, true, &ring(14.0, -24.0), back, CHROME, Kind::Solid);
         m.face(pose, true, &ring(9.0, -24.5), back, [26, 24, 32], Kind::Decal);
@@ -297,7 +355,37 @@ fn lit(f: &Face, centre: V3) -> BlipColor {
     let h = norm(add(norm(SUN), v));
     let glint = dot(f.n, h).max(0.0).powi(24) * f.shine;
     let k = 0.62 + 0.42 * diffuse;
+    if f.col == PAINT || f.col == CHROME { return metal(f, v, k, h); }
     let c = f.col.map(|x| ((x as f32 * k) + 255.0 * glint * 0.6).min(255.0) as u8);
+    rgb(c)
+}
+
+/// Metallic paint and chrome: they mirror the world, tinted by the metal (fully for chrome), so a face turned up shows
+/// the sky, one turned down the road, with the bright horizon between; the paint's flakes spread the sun's highlight
+/// wide under a sharp clear-coat glint.
+fn metal(f: &Face, v: V3, k: f32, h: V3) -> BlipColor {
+    let chrome = f.col == CHROME;
+    let r = sub(mul(f.n, 2.0 * dot(f.n, v)), v);
+    let up = r[1];
+    let sky = [150.0, 200.0, 236.0];
+    let horizon = [236.0, 240.0, 236.0];
+    let ground = [70.0, 66.0, 74.0];
+    let env: [f32; 3] = std::array::from_fn(|i| {
+        if up > 0.08 { horizon[i] + (sky[i] - horizon[i]) * ((up - 0.08) / 0.5).min(1.0) }
+        else if up > -0.04 { horizon[i] } else { ground[i] + (horizon[i] - ground[i]) * (1.0 + (up + 0.04) / 0.3).max(0.0) }
+    });
+    let nh = dot(f.n, h).max(0.0);
+    let flake = nh.powi(6) * 0.25;
+    let clear = nh.powi(64) * 0.9;
+    let c: [u8; 3] = std::array::from_fn(|i| {
+        let base = f.col[i] as f32;
+        let x = if chrome { env[i] * 0.9 + 25.0 } else {
+            // Paint: its colour in the light, the world's reflection tinted by it, a little of it untinted (the clear coat).
+            let fresnel = 0.12 + 0.5 * (1.0 - dot(f.n, v).abs()).powi(3);
+            base * k * 0.75 + env[i] * base / 255.0 * 0.45 + env[i] * fresnel * 0.35
+        };
+        (x + 255.0 * (flake * if chrome { 0.3 } else { 1.0 } + clear)).min(255.0)
+    }).map(|x: f32| x as u8);
     rgb(c)
 }
 
@@ -306,10 +394,10 @@ fn fill_poly(blip: &Blip, pts: &[(f32, f32)], col: BlipColor) {
 }
 
 /// Draw the roadster at screen x `cx` (the car's line), and the two in it through `people`, which is handed the pose
-/// and the projection's centre once the cockpit's far side is drawn.
-pub fn draw(blip: &Blip, g: &Game, cx: f32, people: &dyn Fn(&Pose)) {
+/// once the cockpit's far side is drawn, and again (`true`) once the whole car is, for what lies over its door.
+pub fn draw(blip: &Blip, g: &Game, cx: f32, people: &dyn Fn(&Pose, bool)) {
     let pose = Pose::of(g);
-    let model = build(&pose, g.car.braking && g.car.speed > 1.0);
+    let model = build(&pose, g.car.braking && g.car.speed > 1.0, g.car.damage);
     // Faces turned to the camera (glass is seen through either way), farthest first; marks on a face just after it.
     let mut order: Vec<(f32, usize)> = model.faces.iter().enumerate().filter_map(|(k, f)| {
         let c = mul(f.pts.iter().fold([0.0; 3], |a, &p| add(a, p)), 1.0 / f.pts.len() as f32);
@@ -345,8 +433,15 @@ pub fn draw(blip: &Blip, g: &Game, cx: f32, people: &dyn Fn(&Pose)) {
                 for i in 0..p.len() { let q = p[(i + 1) % p.len()]; blip.draw_line(p[i].0, p[i].1, q.0, q.1, BlipColor { a: 0.6, ..BLIP_INK }); }
             }
         }
-        if pass { people(&pose); }
+        if pass { people(&pose, false); }
     }
+    people(&pose, true);
+}
+
+/// Where the bonnet's front is on screen, for the steam of a damaged car.
+pub fn bonnet(g: &Game, cx: f32) -> (f32, f32) {
+    let (x, y, _) = project(Pose::of(g).body([0.0, top(1000.0), 1000.0]), cx);
+    (x, y)
 }
 
 /// Where the rear wheels meet the road on screen, for the smoke and dust.
@@ -368,7 +463,8 @@ pub const HEAD_R: f32 = 31.0;
 const WHEEL_HUB: V3 = [DRIVER_X, 246.0, 650.0];
 const WHEEL_RIM: f32 = 62.0;
 const WHEEL_TILT: f32 = 0.45;
-const LOCK: f32 = 1.6;
+/// The steering's ratio: the wheel turns this many times the front wheels.
+const RATIO: f32 = 5.0;
 /// The gear lever's foot on the console, and its gate: across for each pair of gears, forward or back.
 const LEVER: V3 = [-6.0, 196.0, 610.0];
 
@@ -405,24 +501,57 @@ fn limb(blip: &Blip, pose: &Pose, cx: f32, a: V3, b: V3, r: f32, col: BlipColor)
     blip.fill_capsule(pa.0, pa.1, pb.0, pb.1, ra, rb, col);
 }
 
+/// A jointed arm, shoulder to elbow to hand, `r` units thick at each, drawn as one figure: its ink round both parts,
+/// then the farther part and the nearer over it, each lit on its upper side and shaded under; with `shadow`, the shadow
+/// it casts on the car first (the sun high to the right: down and to the left).
+fn arm(blip: &Blip, pose: &Pose, cx: f32, joints: [V3; 3], r: [f32; 3], col: BlipColor, shadow: bool) {
+    let p = joints.map(|j| project(pose.body(j), cx));
+    let rad: [f32; 3] = std::array::from_fn(|k| r[k] * scale(p[k].2));
+    let seg = |k: usize, grow: f32, dx: f32, dy: f32, c: BlipColor| {
+        blip.fill_capsule(p[k].0 + dx, p[k].1 + dy, p[k + 1].0 + dx, p[k + 1].1 + dy, rad[k] + grow, rad[k + 1] + grow, c);
+    };
+    if shadow {
+        let s = BlipColor { a: 0.3, ..BLIP_INK };
+        let off = rad[1] * 0.9;
+        seg(0, 0.0, -off, off * 1.2, s);
+        seg(1, 0.0, -off, off * 1.2, s);
+    }
+    seg(0, 1.0, 0.0, 0.0, BLIP_INK);
+    seg(1, 1.0, 0.0, 0.0, BLIP_INK);
+    let under = blend(col, BLIP_INK, 0.22);
+    let top = blend(col, BLIP_WHITE, 0.18);
+    // Farther part first (the larger distance from the camera).
+    let order = if p[0].2 + p[1].2 > p[1].2 + p[2].2 { [0, 1] } else { [1, 0] };
+    for k in order {
+        seg(k, 0.0, 0.0, 0.0, under);
+        let lift = (rad[k] + rad[k + 1]) * 0.18;
+        blip.fill_capsule(p[k].0, p[k].1 - lift, p[k + 1].0, p[k + 1].1 - lift, rad[k] * 0.62, rad[k + 1] * 0.62, col);
+        blip.fill_capsule(p[k].0, p[k].1 - lift * 2.0, p[k + 1].0, p[k + 1].1 - lift * 2.0, rad[k] * 0.25, rad[k + 1] * 0.25, top);
+    }
+}
+
 /// A ball of the body (a head, a shoulder, a knob): its screen centre and radius, drawn ringed in ink.
 fn ball(blip: &Blip, pose: &Pose, cx: f32, p: V3, rx: f32, ry: f32, col: BlipColor) -> (f32, f32, f32) {
     let (x, y, zc) = project(pose.body(p), cx);
     let k = scale(zc);
     blip.fill_ellipse(x, y, rx * k + 1.0, ry * k * (YS / XS) + 1.0, 0.0, BLIP_INK);
-    blip.fill_ellipse(x, y, rx * k, ry * k * (YS / XS), 0.0, col);
+    blip.fill_ellipse(x, y, rx * k, ry * k * (YS / XS), 0.0, blend(col, BLIP_INK, 0.18));
+    // Lit from high on the right: the light side up and to the right, the shade under and to the left.
+    blip.fill_ellipse(x + rx * k * 0.12, y - ry * k * 0.12, rx * k * 0.82, ry * k * (YS / XS) * 0.8, 0.0, col);
+    blip.fill_ellipse(x + rx * k * 0.3, y - ry * k * 0.34, rx * k * 0.35, ry * k * (YS / XS) * 0.3, 0.0, blend(col, BLIP_WHITE, 0.16));
     (x, y, k)
 }
 
 /// The two in the car, from the far side in: the steering wheel and the gear lever, the driver's arms, both bodies
 /// and heads (swaying with the force of the turns), then the passenger's hair over her back.
-pub fn occupants(blip: &Blip, g: &Game, pose: &Pose, cx: f32, hair: &Hair) {
+pub fn occupants(blip: &Blip, g: &Game, pose: &Pose, cx: f32, hair: &Hair, over_door: bool) {
     let c = &g.car;
     let sway = c.felt * 10.0;
     let skin = rgb([222, 168, 130]);
+    if over_door { passenger_arm(blip, g, pose, cx, hair, skin); return; }
     let shirt = rgb([238, 236, 228]);
     // The steering wheel: rim and spokes turned by the stick.
-    let turn = -c.lean * LOCK;
+    let turn = -(c.wheel * RATIO).clamp(-2.4, 2.4);
     let n = 16;
     for i in 0..n {
         let (a0, a1) = (i as f32 / n as f32 * std::f32::consts::TAU, (i + 1) as f32 / n as f32 * std::f32::consts::TAU);
@@ -442,8 +571,12 @@ pub fn occupants(blip: &Blip, g: &Game, pose: &Pose, cx: f32, hair: &Hair) {
     for (side, hand) in [(-1.0f32, left_hand), (1.0, right_hand)] {
         let shoulder = [DRIVER_X + sway + side * 48.0, SHOULDER.0, SHOULDER.1];
         let elbow = add(mul(add(shoulder, hand), 0.5), [side * 40.0, -26.0, 0.0]);
-        limb(blip, pose, cx, shoulder, elbow, 15.0, shirt);
-        limb(blip, pose, cx, elbow, hand, 11.0, skin);
+        // The ink round both parts first, so neither's ring crosses the other.
+        let (ps, pe, ph) = (project(pose.body(shoulder), cx), project(pose.body(elbow), cx), project(pose.body(hand), cx));
+        blip.fill_capsule(ps.0, ps.1, pe.0, pe.1, 15.0 * scale(ps.2) + 1.0, 15.0 * scale(pe.2) + 1.0, BLIP_INK);
+        blip.fill_capsule(pe.0, pe.1, ph.0, ph.1, 11.0 * scale(pe.2) + 1.0, 11.0 * scale(ph.2) + 1.0, BLIP_INK);
+        blip.fill_capsule(pe.0, pe.1, ph.0, ph.1, 11.0 * scale(pe.2), 11.0 * scale(ph.2), skin);
+        blip.fill_capsule(ps.0, ps.1, pe.0, pe.1, 15.0 * scale(ps.2), 15.0 * scale(pe.2), shirt);
         ball(blip, pose, cx, hand, 11.0, 11.0, skin);
     }
     // The driver: shoulders, neck and ears, short dark hair that flicks in the wind.
@@ -459,11 +592,57 @@ pub fn occupants(blip: &Blip, g: &Game, pose: &Pose, cx: f32, hair: &Hair) {
         let l = (6.0 + 8.0 * wind) * hk;
         blip.fill_capsule(bx, by, bx + a.cos() * l, by + a.sin() * l, 1.6, 0.6, rgb([66, 44, 36]));
     }
-    // The passenger: shoulders in a coral top, her neck, the back of her head under the hair.
+    // The passenger's inner arm, its hand in her lap (the outer one lies over the door: passenger_arm).
     let coral = rgb([238, 122, 102]);
+    let inner = [PASSENGER_X + sway - 50.0, SHOULDER.0, SHOULDER.1];
+    let fr = fright(g);
+    let wave = (blip::now() * 19.0 + 1.3).sin() * 18.0;
+    let lerp = |a: V3, b: V3| add(a, mul(sub(b, a), fr));
+    let lap_elbow = lerp([PASSENGER_X - 46.0, SHOULDER.0 - 70.0, SHOULDER.1 + 20.0], [PASSENGER_X - 88.0, HEAD.0 + 10.0, HEAD.1]);
+    let lap_hand = lerp([PASSENGER_X - 10.0, SHOULDER.0 - 90.0, SHOULDER.1 + 90.0], [PASSENGER_X - 70.0 + wave, HEAD.0 + 95.0, HEAD.1 + 10.0]);
+    arm(blip, pose, cx, [inner, lap_elbow, lap_hand], [13.0, 11.0, 9.0], skin, false);
+    if fr > 0.5 { ball(blip, pose, cx, lap_hand, 9.0, 9.0, skin); }
+    // The passenger: shoulders in a coral top, her neck, the back of her head under the hair.
     ball(blip, pose, cx, [PASSENGER_X + sway * 0.5, SHOULDER.0, SHOULDER.1], 62.0, 28.0, coral);
     limb(blip, pose, cx, [PASSENGER_X + sway * 0.7, SHOULDER.0 + 10.0, SHOULDER.1 + 4.0], [PASSENGER_X + sway, HEAD.0 - 10.0, HEAD.1], 12.0, blend(skin, BLIP_INK, 0.15));
     hair.draw(blip, pose, cx);
+}
+
+/// How far the passenger has her arms up in a fright, 0 to 1: up fast, held, down again.
+fn fright(g: &Game) -> f32 {
+    let p = g.panic;
+    if p <= 0.0 { return 0.0; }
+    let gone = crate::PANIC_SECS - p;
+    (gone / 0.12).min(p / 0.3).min(1.0)
+}
+
+/// The passenger's outer arm, drawn over the car: the elbow on the door, the hand resting on the sill or, now and then
+/// on a fast straight, held out in the wind, riding it up and down.
+fn passenger_arm(blip: &Blip, g: &Game, pose: &Pose, cx: f32, hair: &Hair, skin: BlipColor) {
+    let c = &g.car;
+    let sway = c.felt * 10.0;
+    let t = blip::now();
+    let cycle = (t / 18.0).fract() * 18.0;
+    let out = (((cycle - 9.0) / 0.8).min((17.0 - cycle) / 0.8)).clamp(0.0, 1.0) * ((hair.wind - 0.45) / 0.25).clamp(0.0, 1.0)
+        * (1.0 - (c.lean.abs() / 0.4).min(1.0));
+    let sill_y = top(470.0);
+    let rest = [W - 12.0, sill_y + 16.0, 590.0];
+    let wave = (t * 1.7).sin() * 22.0 + (t * 4.3).sin() * 6.0;
+    let flown = [W + 95.0, sill_y + 55.0 + wave, 450.0];
+    let mut hand = add(rest, mul(sub(flown, rest), out));
+    let mut elbow = add([W - 4.0, sill_y + 18.0, 470.0], mul([40.0, 14.0, -10.0], out));
+    let shoulder = [PASSENGER_X + sway + 52.0, SHOULDER.0, SHOULDER.1];
+    // A fright: the arm flung up, the hand waving over her head.
+    let fright = fright(g);
+    if fright > 0.0 {
+        let wave = (t * 22.0).sin() * 18.0;
+        let up_hand = [PASSENGER_X + 70.0 + wave, HEAD.0 + 95.0, HEAD.1 + 10.0];
+        let up_elbow = [PASSENGER_X + 88.0, HEAD.0 + 10.0, HEAD.1];
+        hand = add(hand, mul(sub(up_hand, hand), fright));
+        elbow = add(elbow, mul(sub(up_elbow, elbow), fright));
+    }
+    arm(blip, pose, cx, [shoulder, elbow, hand], [13.0, 11.0, 9.0], skin, true);
+    ball(blip, pose, cx, hand, 10.0 + 3.0 * out, 8.0 - 2.0 * out, skin);
 }
 
 // ---- the passenger's hair ------------------------------------------------------------------------------------------

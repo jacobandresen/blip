@@ -361,7 +361,8 @@ fn prop(blip: &Blip, g: &Game, art: &Art, sl: &Slice, p: &crate::road::Prop, k: 
     if x + w < -40.0 || x - w > SCREEN_W + 40.0 { return; }
     let tint = BlipColor { a: 1.0 - fog, ..BLIP_WHITE };
     let bob = if p.kind == Kind::Boat || p.kind == Kind::Buoy { (blip::now() * 1.6 + sl.i as f32).sin() * h * 0.03 } else { 0.0 };
-    if info.solid && !matches!(p.kind, Kind::Boat | Kind::Buoy) && w > 6.0 { blip.draw_shadow(x, n.y, w * 0.9); }
+    if !matches!(p.kind, Kind::Boat | Kind::Buoy) && w > 3.0 { cast_shadow(tex, x, n.y, w, h, fog); }
+    if info.solid && !matches!(p.kind, Kind::Boat | Kind::Buoy) && w > 6.0 { blip.draw_shadow(x, n.y, w * 0.6); }
     let sways = matches!(p.kind, Kind::Pine | Kind::Birch | Kind::Palm | Kind::Apple | Kind::Bush | Kind::DuneGrass | Kind::Heather);
     if sways && w > 8.0 {
         // The sea wind bends trees and grass inland, more in the gusts, the top most; drawn in bands sheared
@@ -401,6 +402,26 @@ fn prop(blip: &Blip, g: &Game, art: &Art, sl: &Slice, p: &crate::road::Prop, k: 
             let a = a0 + b as f32 * std::f32::consts::TAU / 3.0;
             blip.draw_line_ex(hx, hy, hx + a.cos() * len, hy + a.sin() * len, thick, col);
         }
+    }
+}
+
+/// The shadow a picture standing at (x, ground) casts in the afternoon sun (high, to the right and a little behind, as
+/// the roadster is lit): its silhouette laid on the ground away from the camera and to the left, drawn in bands, the
+/// top falling farthest. (Away, as each slice's ground is drawn after the ground beyond it and would cover a shadow
+/// falling toward the camera.)
+fn cast_shadow(tex: &Texture2D, x: f32, ground: f32, w: f32, h: f32, fog: f32) {
+    let bands = if w > 30.0 { 10 } else { 4 };
+    let (tw, th) = (tex.width(), tex.height());
+    let (long, side) = (0.2, 0.55);
+    let tint = BlipColor { a: 0.34 * (1.0 - fog), ..BLIP_INK };
+    for b in 0..bands {
+        let (u0, u1) = (b as f32 / bands as f32, (b + 1) as f32 / bands as f32);
+        let um = (u0 + u1) / 2.0;
+        draw_texture_ex(tex, x - w / 2.0 - (1.0 - um) * h * side, ground - (1.0 - u0) * h * long, tint, DrawTextureParams {
+            dest_size: Some(vec2(w, (u1 - u0) * h * long)),
+            source: Some(Rect::new(0.0, th * u0, tw, th * (u1 - u0))),
+            ..Default::default()
+        });
     }
 }
 
@@ -491,7 +512,18 @@ fn roadster(blip: &Blip, g: &Game, hair: &crate::roadster::Hair) {
     let now = blip::now();
     let [l, r] = crate::roadster::rear_wheels(g, cx);
     blip.draw_shadow((l.0 + r.0) / 2.0, (l.1 + r.1) / 2.0 + 4.0, (r.0 - l.0).abs().max(120.0) * 1.25);
-    crate::roadster::draw(blip, g, cx, &|pose| crate::roadster::occupants(blip, g, pose, cx, hair));
+    // Steam from under the bonnet of a car past half wrecked, beyond the two in the car.
+    if c.damage > 0.5 {
+        let (bx, by) = crate::roadster::bonnet(g, cx);
+        let thick = ((c.damage - 0.5) / 0.5).min(1.0);
+        for k in 0..5 {
+            let t = (now * 1.3 + k as f32 * 0.2).fract();
+            let drift = (now * 2.0 + k as f32 * 1.7).sin() * 8.0;
+            blip.fill_circle(bx + drift + (k as f32 - 2.0) * 6.0, by - 6.0 - t * 40.0 * (0.4 + 0.6 * c.pct().max(0.2)), 5.0 + t * 14.0,
+                BlipColor { a: (0.25 + 0.3 * thick) * (1.0 - t), ..rgb([228, 228, 232]) });
+        }
+    }
+    crate::roadster::draw(blip, g, cx, &|pose, late| crate::roadster::occupants(blip, g, pose, cx, hair, late));
     let y = (l.1 + r.1) / 2.0;
     let puff = |px: f32, k: f32| {
         let t = (now * 6.0 + k).fract();
@@ -554,6 +586,16 @@ fn hud(blip: &Blip, g: &Game) {
     blip.draw_panel(gx, SCREEN_H - 50.0, 34.0, 44.0, 0.9);
     let gear = format!("{}", g.car.gear + 1);
     blip.draw_text(&gear, (gx + 17.0 - blip::text_width(&gear, 4.0) / 2.0).round(), SCREEN_H - 42.0, 4.0, if g.car.shift > 0.0 { BLIP_WHITE } else { BLIP_GOLD });
+    // The damage, bottom right: a bar filling green to gold to red, blinking near a wreck.
+    let dmg = g.car.damage;
+    let (dx, cells) = (w - 16.0 - 10.0 * 9.0, 10);
+    blip.draw_text_outlined("DAMAGE", dx, SCREEN_H - 32.0, 2.0, BLIP_CREAM, BLIP_INK);
+    let warn = dmg > 0.7 && blip::blink(4.0);
+    for k in 0..cells {
+        let on = (k as f32) < (dmg * cells as f32).ceil() && dmg > 0.0;
+        let c = if warn { BLIP_WHITE } else if k >= 7 { BLIP_RED } else if k >= 4 { BLIP_GOLD } else { rgb([110, 220, 140]) };
+        blip.fill_rect(dx + k as f32 * 9.0, SCREEN_H - 14.0, 7.0, 6.0, if on { c } else { BlipColor { a: 0.45, ..BLIP_INK } });
+    }
     overlays(blip, g);
 }
 
@@ -573,7 +615,7 @@ fn overlays(blip: &Blip, g: &Game) {
         State::Play if g.state_t < 1.0 && g.leg == 0 && g.trip_t < 1.0 => {
             blip.draw_logo("GO!", w / 2.0, 120.0, 8.0, rgb([110, 220, 140]));
         }
-        State::TimeUp => { blip.draw_logo("TIME UP", w / 2.0, 150.0, 7.0, BLIP_RED); }
+        State::TimeUp => { blip.draw_logo(if g.car.wrecked() { "WRECKED" } else { "TIME UP" }, w / 2.0, 150.0, 7.0, BLIP_RED); }
         State::Goal => {
             blip::draw_fireworks(blip, g.state_t, (0.0, 60.0, w, 200.0), &[BLIP_GOLD, BLIP_RED, BLIP_SEA, BLIP_CREAM]);
             blip.draw_logo("GOAL!", w / 2.0, 110.0, 8.0, BLIP_GOLD);
@@ -677,7 +719,7 @@ fn results(blip: &Blip, g: &Game) {
     blip.draw_attract_bar();
     blip.draw_panel(40.0, 40.0, w - 80.0, h - 70.0, 1.0);
     let arrived = g.arrived();
-    let (title, col) = if arrived.is_some() { ("TRIP DONE", BLIP_GOLD) } else { ("TIME UP", BLIP_RED) };
+    let (title, col) = if arrived.is_some() { ("TRIP DONE", BLIP_GOLD) } else if g.car.wrecked() { ("WRECKED", BLIP_RED) } else { ("TIME UP", BLIP_RED) };
     blip.draw_logo(title, w / 2.0, 58.0, 5.0, col);
     let place_line = match arrived { Some(name) => format!("YOU REACHED {name}"), None => format!("YOU STOPPED IN {}", g.stage().name) };
     blip.draw_centered(&place_line, 110.0, 2.0, BLIP_CREAM);

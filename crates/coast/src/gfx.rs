@@ -210,25 +210,92 @@ fn dune_grass() -> Vec<u8> {
     p.png()
 }
 
+/// A house seen three-quarters on from the road, as a driver passes it: the sunlit front, the gable end in shade
+/// receding to the left, the roof's tiles in courses with the eaves' shadow under them, framed windows with their
+/// sills, glass bright with the sky at the top, the door on its step, the plinth.
+#[allow(clippy::too_many_arguments)]
+fn three_quarter(w: u32, h: u32, wall: Rgb, roof: Rgb, side_x: f32, front: (f32, f32), eave: f32, ridge: f32, ground: f32,
+    chimney: bool, boards: bool) -> Paint {
+    let mut p = Paint::new(w, h);
+    let (fx0, fx1) = front;
+    let apex = (side_x + fx0) / 2.0;
+    let side = shade(wall, 0.72);
+    // The gable end, in shade, a little lower at its far corner.
+    p.poly(&[(side_x, eave + 5.0), (fx0, eave), (fx0, ground), (side_x, ground - 3.0)], side).down(shade(side, 1.05), shade(side, 0.85));
+    p.poly(&[(side_x, eave + 5.0), (apex, ridge), (fx0, eave)], side);
+    // The front, lit, darker toward the ground.
+    p.rect(fx0, eave, fx1 - fx0, ground - eave, wall).down(lift(wall, 0.08), shade(wall, 0.9));
+    if boards {
+        let mut y = eave + 6.0;
+        while y < ground - 4.0 {
+            p.rect(fx0, y, fx1 - fx0, 1.0, shade(wall, 0.86));
+            p.poly(&[(side_x, y + 5.0 * (1.0 - (y - eave) / (ground - eave))), (fx0, y), (fx0, y + 1.0), (side_x, y + 1.0 + 5.0 * (1.0 - (y - eave) / (ground - eave)))], shade(side, 0.88));
+            y += 6.0;
+        }
+    }
+    // The eaves' shadow on the front.
+    p.rect(fx0, eave, fx1 - fx0, 6.0, shade(wall, 0.72));
+    // The roof: its front slope over the front, the tile courses, the barge board on the gable.
+    let over = 4.0;
+    let roof_pts = [(fx0 - over, eave + 2.0), (fx1 + over, eave + 2.0), (fx1 + over - (fx0 - apex), ridge), (apex, ridge)];
+    p.poly(&roof_pts, roof).down(lift(roof, 0.12), shade(roof, 0.82));
+    let rows = ((eave - ridge) / 6.0) as i32;
+    for k in 1..rows {
+        let t = k as f32 / rows as f32;
+        let y = ridge + (eave + 2.0 - ridge) * t;
+        let x0 = apex + (fx0 - over - apex) * t;
+        let x1 = fx1 + over - (fx0 - apex) + (fx0 - apex) * t;
+        p.poly(&[(x0, y), (x1, y), (x1, y + 1.2), (x0, y + 1.2)], shade(roof, 0.7));
+    }
+    p.bar((side_x - 2.0, eave + 6.0), (apex, ridge - 1.0), 1.6, shade(roof, 0.55));
+    p.bar((apex, ridge), (fx1 + over - (fx0 - apex), ridge), 1.4, shade(roof, 0.6));
+    p.rect(fx0 - over, eave + 1.0, fx1 - fx0 + 2.0 * over, 2.5, shade(roof, 0.5));
+    if chimney {
+        let cx = fx1 - (fx1 - fx0) * 0.3;
+        let brick = [168, 86, 70];
+        p.rect(cx, ridge - 10.0, 10.0, 18.0, brick).down(lift(brick, 0.1), shade(brick, 0.8));
+        p.rect(cx - 1.5, ridge - 12.0, 13.0, 3.0, [120, 112, 108]);
+    }
+    // The plinth.
+    p.rect(fx0, ground - 5.0, fx1 - fx0, 5.0, [150, 146, 140]);
+    p.poly(&[(side_x, ground - 7.0), (fx0, ground - 5.0), (fx0, ground), (side_x, ground - 3.0)], [112, 108, 104]);
+    p
+}
+
+/// A window in its white frame: glass bright with the sky at its top, a glazing bar across, the sill's shadow under it.
+fn window(p: &mut Paint, x: f32, y: f32, w: f32, h: f32) {
+    p.rect(x - 2.0, y - 2.0, w + 4.0, h + 4.0, WHITE);
+    p.rect(x, y, w, h, GLASS).down([170, 206, 230], [52, 70, 96]);
+    p.rect(x + w / 2.0 - 0.75, y, 1.5, h, WHITE).rect(x, y + h * 0.45, w, 1.5, WHITE);
+    p.rect(x - 3.0, y + h + 2.0, w + 6.0, 2.5, lift(WHITE, 0.0)).rect(x - 3.0, y + h + 4.5, w + 6.0, 1.5, [150, 146, 140]);
+}
+
+/// A door in its frame on a step, the panels picked out darker.
+fn door(p: &mut Paint, x: f32, y: f32, w: f32, h: f32, c: Rgb) {
+    p.rect(x - 2.0, y - 2.0, w + 4.0, h + 2.0, WHITE);
+    p.rect(x, y, w, h, c).down(lift(c, 0.1), shade(c, 0.8));
+    p.rect(x + 2.5, y + 3.0, w - 5.0, h * 0.35, shade(c, 0.85)).rect(x + 2.5, y + h * 0.5, w - 5.0, h * 0.4, shade(c, 0.85));
+    p.oval(x + w - 3.5, y + h * 0.5, 1.2, 1.2, [220, 190, 90]);
+    p.rect(x - 4.0, y + h, w + 8.0, 3.0, [176, 172, 166]);
+}
+
+/// A villa: white rendered walls, a red tiled roof and its chimney.
 fn house() -> Vec<u8> {
-    let mut p = Paint::new(104, 92);
-    let roof = [200, 80, 64];
-    p.rect(8.0, 40.0, 88.0, 50.0, [246, 240, 228]);
-    p.poly(&[(2.0, 42.0), (26.0, 8.0), (78.0, 8.0), (102.0, 42.0)], roof).rect(2.0, 40.0, 100.0, 4.0, shade(roof, 0.75));
-    p.rect(70.0, 4.0, 10.0, 16.0, [170, 90, 80]);
-    for x in [18.0, 72.0] { p.rect(x, 52.0, 16.0, 16.0, GLASS).rect(x + 7.0, 52.0, 2.0, 16.0, WHITE); }
-    p.rect(44.0, 60.0, 16.0, 30.0, [90, 130, 170]);
+    let (side_x, fx0, fx1, eave, ridge, ground) = (6.0, 40.0, 142.0, 58.0, 18.0, 126.0);
+    let mut p = three_quarter(148, 130, [246, 240, 228], [196, 82, 62], side_x, (fx0, fx1), eave, ridge, ground, true, false);
+    for x in [52.0, 76.0, 116.0] { window(&mut p, x, 76.0, 16.0, 20.0); }
+    door(&mut p, 96.0, 90.0, 14.0, 32.0, [66, 108, 92]);
+    window(&mut p, 18.0, 80.0, 10.0, 16.0);
     p.png()
 }
 
+/// A fisher's cottage: painted boards, a slate roof.
 fn cottage() -> Vec<u8> {
-    let mut p = Paint::new(88, 84);
-    let wall = [120, 170, 210];
-    p.rect(8.0, 36.0, 72.0, 46.0, wall);
-    for k in 0..6 { p.rect(8.0, 40.0 + k as f32 * 7.0, 72.0, 1.0, shade(wall, 0.85)); }
-    p.poly(&[(2.0, 38.0), (44.0, 4.0), (86.0, 38.0)], [70, 74, 92]);
-    p.rect(16.0, 48.0, 14.0, 14.0, WHITE).rect(18.0, 50.0, 10.0, 10.0, GLASS);
-    p.rect(52.0, 54.0, 16.0, 28.0, [246, 230, 190]);
+    let (side_x, fx0, fx1, eave, ridge, ground) = (4.0, 30.0, 112.0, 50.0, 14.0, 106.0);
+    let mut p = three_quarter(118, 110, [120, 170, 210], [70, 74, 92], side_x, (fx0, fx1), eave, ridge, ground, false, true);
+    window(&mut p, 42.0, 66.0, 14.0, 16.0);
+    window(&mut p, 90.0, 66.0, 14.0, 16.0);
+    door(&mut p, 66.0, 72.0, 14.0, 30.0, [246, 230, 190]);
     p.png()
 }
 

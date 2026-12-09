@@ -59,10 +59,11 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
         ..Playthrough::DEFAULT
     },
     Playthrough {
-        name: "a careless driver is knocked and drives on",
+        // Knocks dent the car and slow it (car.rs DAMAGE_SLOW): five knocks cost this driver the first checkpoint.
+        name: "a careless driver is knocked about and the damage costs the trip",
         settings: &[("CARELESS", "1")],
         seconds: 120.0,
-        goals: &[AtLeast("hit_bump", 1.0), AtLeast("level", 2.0)],
+        goals: &[AtLeast("hit_bump", 3.0), Ends("over")],
         ..Playthrough::DEFAULT
     },
     Playthrough {
