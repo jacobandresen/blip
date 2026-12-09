@@ -5,7 +5,7 @@
 use crate::levels::{place, Far, Look, COLUMNS, STAGES};
 use crate::props::Kind;
 use crate::*;
-use blip::macroquad::prelude::ImageFormat;
+use blip::macroquad::prelude::{draw_texture_ex, vec2, DrawTextureParams, ImageFormat, Rect};
 use blip::macroquad::texture::{Image, Texture2D};
 use blip::color::from_rgb as rgb;
 use blip::{blend, load_png_smooth, BlipColor, BLIP_INK, BLIP_RED, BLIP_SEA};
@@ -175,6 +175,19 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
     let (roads, count) = g.road.roads(i);
     if ground.is_some() {
         blip.fill_rect(0.0, f.y, SCREEN_W, n.y - f.y, c(|l| l.grass));
+        // The land as a patchwork of fields, each a shade lighter or darker, changing every few hundred metres.
+        if sl.n < 120 {
+            let (cx, w) = (roads[0].0, roads[0].1 + VERGE);
+            for side in [-1.0f32, 1.0] {
+                for k in 0..3 {
+                    let h = blip::math::hash((i / 24) as i32 * 2 + (side > 0.0) as i32, k, 71);
+                    let (a, b) = (cx + side * (w + 1.5 + 3.0 * k as f32), cx + side * (w + 4.5 + 3.0 * k as f32));
+                    let shade = if h < 0.5 { BLIP_INK } else { BLIP_WHITE };
+                    let col = BlipColor { a: 0.07 * (2.0 * h - 1.0).abs() * (1.0 - fog), ..shade };
+                    blip.fill_quad((n.at(a), n.y), (n.at(b), n.y), (f.at(b), f.y), (f.at(a), f.y), col);
+                }
+            }
+        }
         // Water beyond the verge on its side.
         let water = if count == 1 { to.water } else { 0 };
         if water != 0 {
@@ -196,9 +209,19 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
             quad(-verge, verge, c(|l| l.verge));
             quad(-w - (KERB - 1.0), w + (KERB - 1.0), c(|l| l.kerb));
             quad(-w, w, c(|l| l.road));
+            // Worn into the asphalt: darker tracks where the wheels run, in each lane; solid white lines at the edges.
+            let lanes = (w * 3.0).round().max(1.0) as i32;
+            let track = BlipColor { a: 0.1 * (1.0 - fog), ..BLIP_INK };
+            for k in 0..lanes {
+                let mid = -w + 2.0 * w * (k as f32 + 0.5) / lanes as f32;
+                let half = w / lanes as f32;
+                for s in [-0.45f32, 0.45] { quad(mid + s * half - 0.06, mid + s * half + 0.06, track); }
+            }
+            let edge = blend(BLIP_WHITE, haze, fog);
+            quad(-w + 0.03, -w + 0.06, edge);
+            quad(w - 0.06, w - 0.03, edge);
             if alt == 0 {
                 let lane = blend(BLIP_CREAM, haze, fog);
-                let lanes = (w * 3.0).round().max(1.0) as i32;
                 for k in 1..lanes {
                     let lx = -w + 2.0 * w * k as f32 / lanes as f32;
                     quad(lx - 0.018, lx + 0.018, lane);
@@ -339,7 +362,28 @@ fn prop(blip: &Blip, g: &Game, art: &Art, sl: &Slice, p: &crate::road::Prop, k: 
     let tint = BlipColor { a: 1.0 - fog, ..BLIP_WHITE };
     let bob = if p.kind == Kind::Boat || p.kind == Kind::Buoy { (blip::now() * 1.6 + sl.i as f32).sin() * h * 0.03 } else { 0.0 };
     if info.solid && !matches!(p.kind, Kind::Boat | Kind::Buoy) && w > 6.0 { blip.draw_shadow(x, n.y, w * 0.9); }
-    blip.draw_texture_tinted(tex, x - w / 2.0, n.y - h + bob, w, h, tint);
+    let sways = matches!(p.kind, Kind::Pine | Kind::Birch | Kind::Palm | Kind::Apple | Kind::Bush | Kind::DuneGrass | Kind::Heather);
+    if sways && w > 8.0 {
+        // The sea wind bends trees and grass inland, more in the gusts, the top most; drawn in bands sheared
+        // across, the base still.
+        let t = blip::now();
+        let phase = (sl.i * 3 + k) as f32;
+        let lean = 0.035 + 0.025 * (t * 0.7 + phase * 0.3).sin() + 0.015 * (t * 2.3 + phase).sin();
+        let bands = 8;
+        let (tw, th) = (tex.width(), tex.height());
+        for b in 0..bands {
+            let u0 = b as f32 / bands as f32;
+            let up = 1.0 - (u0 + 0.5 / bands as f32);
+            let dx = lean * w * up * up;
+            draw_texture_ex(tex, x - w / 2.0 + dx, n.y - h + h * u0, tint, DrawTextureParams {
+                dest_size: Some(vec2(w, h / bands as f32 + 0.5)),
+                source: Some(Rect::new(0.0, th * u0, tw, th / bands as f32)),
+                ..Default::default()
+            });
+        }
+    } else {
+        blip.draw_texture_tinted(tex, x - w / 2.0, n.y - h + bob, w, h, tint);
+    }
     if p.kind == Kind::Lighthouse && w > 3.0 {
         // The lamp turns: a flash every four seconds, from the lantern 26 px down the 150 px picture.
         let flash = ((blip::now() * std::f32::consts::TAU / 4.0 + sl.i as f32).sin().max(0.0)).powi(6);
