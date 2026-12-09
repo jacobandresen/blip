@@ -25,6 +25,8 @@ pub struct Mix {
     /// The station last heard, for the static between stations, and the speed a moment ago, for the brakes' squeak.
     radio: usize,
     was_pct: f32,
+    /// The gear a moment ago, for the blat of a shift up.
+    was_gear: usize,
 }
 
 /// The engine's loops, as many as tunes.rs makes (the test below holds them equal).
@@ -54,15 +56,19 @@ impl Mix {
             let f = ((car.rpm / tunes_rpm::LOW).ln() / (tunes_rpm::HIGH / tunes_rpm::LOW).ln() * (ENGINE_BANDS - 1) as f32)
                 .clamp(0.0, (ENGINE_BANDS - 1) as f32 - 0.001);
             let (lo, t) = (f.floor() as usize, f.fract());
-            let level = 0.13 + 0.1 * (car.rpm / RED_RPM).min(1.0);
+            // The V8 up front of the mix, above the wind at speed (it was under it at 0.13 + 0.1).
+            let level = 0.18 + 0.14 * (car.rpm / RED_RPM).min(1.0);
             for (band, w) in [(lo, (t * std::f32::consts::FRAC_PI_2).cos()), (lo + 1, (t * std::f32::consts::FRAC_PI_2).sin())] {
                 let v = band % 2;
                 self.engine[v].set(band, &sfx.engine[band], level * w * (0.35 + 0.65 * self.load));
                 self.engine[2 + v].set(band, &sfx.overrun[band], level * w * 0.75 * (1.0 - self.load));
             }
+            // A shift up with the throttle open: the exhaust's blat as the revs drop.
+            if car.gear > self.was_gear && held_gas && car.rpm > RED_RPM * 0.55 { play_sfx_volume(&sfx.shift, 0.35 + 0.25 * pct); }
         } else {
             for e in self.engine.iter_mut() { e.stop(); }
         }
+        self.was_gear = car.gear;
         // The tyres.
         let fast = car.speed > MAX_SPEED * 0.1;
         if driving && (car.scrub > 0.01 || car.mode == Mode::Spin) { self.tyres.set(0, &sfx.squeal, 0.5); }

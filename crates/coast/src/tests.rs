@@ -414,6 +414,25 @@ fn the_car_points_where_it_steers_and_its_body_rolls_away() {
     assert!(p.yaw() < most * 0.5, "the chase camera comes round after it: {} of {}", p.yaw(), most);
 }
 
+#[test]
+fn nitrous_doubles_the_top_speed_for_its_shot_then_the_car_eases_back() {
+    let road = Road::new(0);
+    let mut p = Player::new(start_z());
+    p.speed = MAX_SPEED;
+    p.nitro = 1;
+    assert!(p.fire_nitro());
+    assert!(!p.fire_nitro(), "one shot at a time");
+    let mut top = 0.0f32;
+    for _ in 0..(BOOST_SECS / STEP) as usize {
+        p.step(&road, Controls { steer: 0.0, gas: true, brake: false }, STEP);
+        p.x = 0.0;
+        top = top.max(p.pct());
+    }
+    assert!(top > 1.8, "the shot nearly doubles the speed: {top}");
+    for _ in 0..(3.0 / STEP) as usize { p.step(&road, Controls { steer: 0.0, gas: true, brake: false }, STEP); p.x = 0.0; }
+    assert!(p.pct() < top - 0.5 && p.pct() >= 1.0, "then it eases back toward its top: {}", p.pct());
+}
+
 /// The car's heading as seen, in a lane change and through a bend: `cargo test --release -p coast yaw_trace -- --ignored
 /// --nocapture`.
 #[test]

@@ -47,6 +47,16 @@ fn top(z: f32) -> f32 {
     186.0
 }
 
+/// The wings' rise over the wheels above the deck between them, as on a 1950s British roadster (an MG A, a Healey):
+/// the rear wings swelling over the rear wheels, the front ones over the front.
+fn hump(z: f32) -> f32 {
+    let bump = |c: f32, r: f32, h: f32| h * (1.0 - ((z - c) / r).powi(2)).max(0.0).sqrt();
+    bump(180.0, 215.0, 30.0).max(bump(915.0, 185.0, 22.0))
+}
+
+/// Where the wings meet the deck across: the deck between, the wings outside.
+const DECK_X: f32 = WT - 84.0;
+
 /// The sides' lower edge: the sills, rising round the wheel arches.
 fn sill(z: f32) -> f32 {
     for a in AXLES {
@@ -162,7 +172,11 @@ const PAINT: [u8; 3] = [52, 150, 160];
 const CREAM: [u8; 3] = [246, 238, 214];
 const CHROME: [u8; 3] = [214, 218, 226];
 const TYRE: [u8; 3] = [46, 42, 52];
-const LEATHER: [u8; 3] = [170, 112, 74];
+/// The underside: black with road dirt.
+const PAN: [u8; 3] = [40, 38, 42];
+
+/// Red leather, as in the period's British roadsters.
+const LEATHER: [u8; 3] = [158, 44, 42];
 const DARK: [u8; 3] = [40, 42, 54];
 
 fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
@@ -192,10 +206,23 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
             m.face(pose, false, &disc(WHEEL_R * 0.86, side * 40.5), out, CREAM, Kind::Decal);
             m.face(pose, false, &disc(WHEEL_R * 0.66, side * 40.8), out, [58, 54, 66], Kind::Decal);
             m.over();
-            m.face(pose, false, &disc(WHEEL_R * 0.58, side * 41.0), out, [196, 200, 210], Kind::Decal);
+            // Wire wheels: a bright rim, spokes laced to the hub, the knock-off spinner.
+            m.face(pose, false, &disc(WHEEL_R * 0.6, side * 41.0), out, [150, 154, 166], Kind::Decal);
+            m.shiny(1.0);
             m.over();
+            m.face(pose, false, &disc(WHEEL_R * 0.52, side * 41.2), out, [64, 62, 72], Kind::Decal);
+            m.over();
+            for s in 0..12 {
+                let a = s as f32 / 12.0 * std::f32::consts::TAU + pose.spin;
+                let (p0, p1) = (at(a, side * 41.4, WHEEL_R * 0.12), at(a + 0.18, side * 41.4, WHEEL_R * 0.52));
+                let w = [0.0, 2.2, 0.0];
+                m.face(pose, false, &[p0, p1, add(p1, w), add(p0, w)], out, [206, 210, 220], Kind::Decal);
+                m.over();
+            }
             m.shiny(0.6);
-            m.face(pose, false, &disc(WHEEL_R * 0.2, side * 42.0), out, [120, 124, 136], Kind::Decal);
+            m.face(pose, false, &disc(WHEEL_R * 0.17, side * 42.0), out, CHROME, Kind::Decal);
+            m.shiny(1.0);
+            m.over();
             m.over();
             m.face(pose, false, &disc(WHEEL_R, -side * 40.0), mul(out, -1.0), [58, 54, 66], Kind::Solid);
         }
@@ -210,12 +237,23 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
         let (z0, z1) = (w[0], w[1]);
         let zm = (z0 + z1) / 2.0;
         let (t0, t1) = (top(z0), top(z1));
+        let (h0, h1) = (hump(z0), hump(z1));
         let open = zm > COCKPIT.0 && zm < COCKPIT.1;
         for side in [-1.0f32, 1.0] {
             let x = side * W;
-            m.face(pose, true, &[[x, sill(z0), z0], [x, sill(z1), z1], [x, t1 - 18.0, z1], [x, t0 - 18.0, z0]], [side, 0.0, 0.0], PAINT, Kind::Solid);
-            m.face(pose, true, &[[x, t0 - 18.0, z0], [x, t1 - 18.0, z1], [side * WT, t1, z1], [side * WT, t0, z0]], [side * 0.75, 0.66, 0.0], PAINT, Kind::Solid);
+            m.face(pose, true, &[[x, sill(z0), z0], [x, sill(z1), z1], [x, t1 + h1 - 18.0, z1], [x, t0 + h0 - 18.0, z0]], [side, 0.0, 0.0], PAINT, Kind::Solid);
+            m.face(pose, true, &[[x, t0 + h0 - 18.0, z0], [x, t1 + h1 - 18.0, z1], [side * WT, t1 + h1, z1], [side * WT, t0 + h0, z0]], [side * 0.75, 0.66, 0.0], PAINT, Kind::Solid);
             m.shiny(0.5);
+            if !open {
+                // The wing's crown out to the deck, and its inner flank falling to the deck.
+                let n = norm([0.0, z1 - z0, -(t1 + h1 - t0 - h0)]);
+                m.face(pose, true, &[[side * WT, t0 + h0, z0], [side * WT, t1 + h1, z1], [side * DECK_X, t1 + h1 * 0.85, z1], [side * DECK_X, t0 + h0 * 0.85, z0]], n, PAINT, Kind::Solid);
+                m.shiny(0.8);
+                if h0 + h1 > 1.0 {
+                    m.face(pose, true, &[[side * DECK_X, t0 + h0 * 0.85, z0], [side * DECK_X, t1 + h1 * 0.85, z1], [side * (DECK_X - 26.0), t1, z1], [side * (DECK_X - 26.0), t0, z0]], norm([-side * 0.6, 0.8, 0.0]), PAINT, Kind::Solid);
+                    m.shiny(0.6);
+                }
+            }
             if open {
                 let inner = side * (WT - 26.0);
                 m.face(pose, true, &[[side * WT, t0, z0], [side * WT, t1, z1], [inner, t1, z1], [inner, t0, z0]], [0.0, 1.0, 0.0], PAINT, Kind::Solid);
@@ -225,7 +263,8 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
         }
         if !open {
             let n = norm([0.0, z1 - z0, -(t1 - t0)]);
-            m.face(pose, true, &[[-WT, t0, z0], [WT, t0, z0], [WT, t1, z1], [-WT, t1, z1]], n, PAINT, Kind::Solid);
+            let dx = if h0 + h1 > 1.0 { DECK_X - 26.0 } else { DECK_X };
+            m.face(pose, true, &[[-dx, t0, z0], [dx, t0, z0], [dx, t1, z1], [-dx, t1, z1]], n, PAINT, Kind::Solid);
             m.shiny(0.8);
         }
         // The chrome spear along each flank, between the arches.
@@ -263,7 +302,11 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
     }
     // The tail: its face, the lights (bright under the brake), the plate, the stripe, the bumper and the exhausts.
     let back = [0.0, 0.0, -1.0];
-    m.face(pose, true, &[[-W, 58.0, 0.0], [W, 58.0, 0.0], [W, top(0.0) - 18.0, 0.0], [WT, top(0.0), 0.0], [-WT, top(0.0), 0.0], [-W, top(0.0) - 18.0, 0.0]], back, PAINT, Kind::Solid);
+    // The tail's face, its top following the wings' rise either side of the sunken deck.
+    let (t, h) = (top(0.0), hump(0.0));
+    let tail: Vec<V3> = [[-W, 58.0], [W, 58.0], [W, t + h - 18.0], [WT, t + h], [DECK_X, t + h * 0.85], [DECK_X - 26.0, t], [-(DECK_X - 26.0), t], [-DECK_X, t + h * 0.85], [-WT, t + h], [-W, t + h - 18.0]]
+        .iter().map(|&[x, y]| [x, y, 0.0]).collect();
+    m.face(pose, true, &tail, back, PAINT, Kind::Solid);
     let lamp = if braking { [255, 70, 70] } else { [214, 44, 52] };
     for side in [-1.0f32, 1.0] {
         let ring = |rx: f32, ry: f32, cx: f32| (0..12).map(|i| { let a = i as f32 / 12.0 * std::f32::consts::TAU; [cx + a.cos() * rx, 150.0 + a.sin() * ry, -0.6] }).collect::<Vec<_>>();
@@ -309,6 +352,8 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
         m.face(pose, true, &ring(9.0, -24.5), back, [26, 24, 32], Kind::Decal);
         m.over();
     }
+    // The underpan, seen only when a crash tips the car up: it closes the cockpit off from below.
+    m.face(pose, true, &[[-W, 58.0, 0.0], [-W, 58.0, LEN], [W, 58.0, LEN], [W, 58.0, 0.0]], [0.0, -1.0, 0.0], PAN, Kind::Solid);
     // The cockpit: its floor and dash, the two seats with their backs to the camera, the windscreen in its frame and
     // the mirrors.
     let (c0, c1) = COCKPIT;
@@ -398,6 +443,7 @@ fn fill_poly(blip: &Blip, pts: &[(f32, f32)], col: BlipColor) {
 pub fn draw(blip: &Blip, g: &Game, cx: f32, people: &dyn Fn(&Pose, bool)) {
     let pose = Pose::of(g);
     let model = build(&pose, g.car.braking && g.car.speed > 1.0, g.car.damage);
+    let dust = (g.dirt, g.dirt_col);
     // Faces turned to the camera (glass is seen through either way), farthest first; marks on a face just after it.
     let mut order: Vec<(f32, usize)> = model.faces.iter().enumerate().filter_map(|(k, f)| {
         let c = mul(f.pts.iter().fold([0.0; 3], |a, &p| add(a, p)), 1.0 / f.pts.len() as f32);
@@ -426,6 +472,12 @@ pub fn draw(blip: &Blip, g: &Game, cx: f32, people: &dyn Fn(&Pose, bool)) {
             if f.beyond != pass { continue; }
             let c = mul(f.pts.iter().fold([0.0; 3], |a, &p| add(a, p)), 1.0 / f.pts.len() as f32);
             let mut col = lit(f, c);
+            // Dust caked on the body, thickest low down and over the rear wheels: the verge's colour over the paint.
+            if dust.0 > 0.0 && f.kind != Kind::Glass && f.col != TYRE {
+                let low = (1.0 - (c[1] - 40.0) / 220.0).clamp(0.0, 1.0);
+                let k = dust.0 * (0.25 + 0.6 * low);
+                col = blend(col, blend(rgb(dust.1), BLIP_INK, 0.1), k * 0.8);
+            }
             if f.kind == Kind::Glass { col.a = 0.32; }
             fill_poly(blip, &screen(f), col);
             if f.kind == Kind::Glass {
@@ -435,7 +487,15 @@ pub fn draw(blip: &Blip, g: &Game, cx: f32, people: &dyn Fn(&Pose, bool)) {
         }
         if pass { people(&pose, false); }
     }
-    people(&pose, true);
+    // The arm over the door goes with the car's top: not when the car shows its underside.
+    let belly = model.faces.iter().any(|f| f.col == PAN && dot(f.n, sub(EYE, f.pts[0])) > 0.0);
+    if !belly { people(&pose, true); }
+}
+
+/// Where the tailpipe's end is on screen, and pixels per unit there, for the nitrous flame.
+pub fn exhaust(g: &Game, cx: f32) -> (f32, f32, f32) {
+    let (x, y, zc) = project(Pose::of(g).body([-150.0, 40.0, -30.0]), cx);
+    (x, y, scale(zc))
 }
 
 /// Where the bonnet's front is on screen, for the steam of a damaged car.

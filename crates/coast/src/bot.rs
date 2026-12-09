@@ -79,16 +79,30 @@ pub fn drive(g: &Game) {
     let mut pad = Pad::new();
     match g.state {
         State::Title | State::Radio => { pad.press_start(); }
-        State::Count => { pad.fire(); }
+        State::Count => { pad.up(); }
         State::Play | State::Goal | State::TimeUp => {
             let c = autopilot(g);
             if c.steer < -0.3 { pad.hold(BLIP_KEY_LEFT); } else if c.steer > 0.3 { pad.hold(BLIP_KEY_RIGHT); }
-            if c.brake { pad.hold(BLIP_KEY_BUTTON2); } else if c.gas { pad.fire(); }
+            // The stick up is the gas; fire is the nitrous.
+            if c.brake { pad.hold(BLIP_KEY_BUTTON2); } else if c.gas { pad.up(); }
+            if g.state == State::Play && nitro_now(g) { pad.tap_fire(); }
         }
         State::Results => {}
     }
     pad.send();
     report(g);
+}
+
+/// Fire the nitrous on a straight with the lane clear well ahead: the bends at double speed want more than the tyres
+/// give.
+fn nitro_now(g: &Game) -> bool {
+    let p = &g.car;
+    if p.nitro == 0 || p.boost > 0.0 || p.pct() < 0.7 || blip::bot::var("NONITRO").is_some() { return false; }
+    let i = p.seg();
+    if (0..70).any(|k| g.road.curve(i + k).abs() > 1.0) { return false; }
+    // No car in any lane for the shot's distance: at double speed the bot is knocked by cars changing lanes it would
+    // pass at its top (fun close calls 0.69 to 0.5 when it fired with only its own lane clear).
+    !g.cars.iter().any(|c| { let dz = c.z - p.z; dz > -CAR_LEN && dz < SEG * 120.0 })
 }
 
 /// The fork's side for leg `leg`: BLIP_BOT_ROUTE's letter (L or R), else the hash of the seed's choice.
@@ -115,7 +129,7 @@ pub fn autopilot(g: &Game) -> Controls {
     let i = p.seg();
     let careless = blip::bot::flag("CARELESS");
     // ---- speed: no faster than any bend ahead allows, given the braking distance to it.
-    let mut limit = MAX_SPEED;
+    let mut limit = MAX_SPEED * if p.boost > 0.0 { BOOST } else { 1.0 };
     for d in 0..90 {
         let v = safe_pct(road.curve(i + d)) * MAX_SPEED;
         let dist = d as f32 * SEG;
@@ -183,8 +197,8 @@ fn lane(g: &Game, careless: bool) -> f32 {
         let k = cost(x) + (x - p.x).abs() * 0.15;
         if k < best_cost { best = x; best_cost = k; }
     }
-    // A postcard within reach in a clear lane.
-    for card in &road.cards {
+    // A nitrous bottle or a postcard within reach in a clear lane.
+    for card in road.cans.iter().filter(|_| p.nitro < NITRO_MAX).chain(&road.cards) {
         if card.taken || card.seg < i + 4 || card.seg > i + 60 { continue; }
         let x = road.frame_x(card.seg, 0, card.x);
         if cost(x) < 0.5 { return x; }
