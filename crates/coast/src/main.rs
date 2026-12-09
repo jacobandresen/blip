@@ -57,7 +57,7 @@ pub const CLOSE_PER: i32 = 3;
 pub const CLOSE_MAX: i32 = 5;
 
 /// The radio's stations: what each plays.
-pub const STATIONS: [&str; 3] = ["SEA BREEZE", "SUNNY SIDE", "COAST LINE"];
+pub const STATIONS: [&str; 4] = ["SEA BREEZE", "SUNNY SIDE", "COAST LINE", "SMOOTH FM"];
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum State { Title, Radio, Count, Play, Goal, TimeUp, Results }
@@ -423,8 +423,8 @@ fn read() -> Input {
 }
 
 blip::sounds!(pub Sounds {
-    beep, go, checkpoint, fork, bump, crash, scrape, close, card, goal, time_up, tick, gull, radio_static = "static",
-    squeal, brake, squeak, gravel, wind_low, wind_high, surf, traffic_near, traffic_far,
+    beep, go, checkpoint, fork, bump, crash, scrape, close, card, goal, time_up, tick, gull, gull2, gull3, radio_static = "static",
+    squeal, brake, squeak, gravel, wind_low, wind_high, wind_whistle, surf, traffic_near, traffic_far,
     engine: [blip::BlipSound; mix::ENGINE_BANDS] = [
         sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"), sound!("engine4"), sound!("engine5"),
         sound!("engine6"), sound!("engine7"), sound!("engine8"), sound!("engine9"), sound!("engine10"), sound!("engine11"),
@@ -511,7 +511,7 @@ async fn main() {
     let mut g = Game::new();
     web::set_players(0);
     let sfx = Sounds::load().await;
-    let mut music = Jukebox::new("coast", &["SEA_BREEZE", "SUNNY_SIDE", "COAST_LINE", "POSTCARD"]);
+    let mut music = Jukebox::new("coast", &["SEA_BREEZE", "SUNNY_SIDE", "COAST_LINE", "SMOOTH_FM", "POSTCARD"]);
     let mut mix = mix::Mix::default();
     let mut hair = roadster::Hair::new();
     if blip.screenshot_mode { scene(&mut g); hair.settle(&g); }
@@ -527,7 +527,7 @@ async fn main() {
         mix.update(&g, &sfx, inp.ctl.brake, inp.ctl.gas, dt);
         hair.update(&g, dt);
         match g.state {
-            State::Title => music.play(3),
+            State::Title => music.play(STATIONS.len()),
             State::Results => music.stop(),
             _ => music.play(g.radio),
         }
