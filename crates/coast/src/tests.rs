@@ -373,3 +373,71 @@ fn every_car_met_was_in_sight_a_second_before() {
         assert!(met > 0);
     }
 }
+
+
+#[test]
+fn the_gearbox_climbs_the_gears_on_the_gas_and_comes_back_down_on_the_brake() {
+    let road = Road::new(0);
+    let mut p = Player::new(start_z());
+    let gas = Controls { gas: true, ..Controls::default() };
+    let mut top_rpm = 0.0f32;
+    let mut shifts = 0;
+    for _ in 0..(10.0 / STEP) as usize {
+        let was = p.gear;
+        p.step(&road, gas, STEP);
+        if p.gear > was { shifts += 1; }
+        top_rpm = top_rpm.max(p.rpm);
+    }
+    assert_eq!((p.gear, shifts), (GEARS.len() - 1, GEARS.len() - 1), "every gear once, in order");
+    assert!(top_rpm < RED_RPM * 1.05 && top_rpm > RED_RPM * 0.85, "{top_rpm}");
+    let brake = Controls { brake: true, ..Controls::default() };
+    while p.speed > 0.0 { p.step(&road, brake, STEP); }
+    assert_eq!(p.gear, 0);
+}
+
+#[test]
+fn the_car_points_where_it_steers_and_its_body_rolls_away() {
+    let road = Road::new(0);
+    let mut p = Player::new(start_z());
+    p.speed = MAX_SPEED * 0.6;
+    for _ in 0..(0.15 / STEP) as usize { p.step(&road, Controls { steer: 1.0, gas: true, brake: false }, STEP); }
+    assert!(p.yaw() > 0.05, "steering right points it right: {}", p.yaw());
+    assert!(p.roll.at < 0.0, "the body rolls the other way, left: {}", p.roll.at);
+}
+
+/// A run up through the gears and a lift and brake, heard as the game mixes the engine: `cargo test --release -p coast
+/// engine_drive -- --ignored` writes it to COAST_WAV (default engine_drive.wav) to listen to.
+#[test]
+#[ignore]
+fn engine_drive() {
+    use crate::tunes::{ENGINE_BANDS, ENGINE_HIGH, ENGINE_LOW};
+    let sr = 22_050.0f32;
+    let bands: Vec<Vec<i16>> = crate::tunes::sounds().into_iter().filter(|(n, _)| n.starts_with("sounds/engine"))
+        .map(|(n, w)| (n[13..n.len() - 4].parse::<usize>().unwrap(), w)).collect::<std::collections::BTreeMap<_, _>>()
+        .into_values().map(|w| w[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect()).collect();
+    let road = Road::new(0);
+    let mut p = Player::new(start_z());
+    let mut out = Vec::new();
+    let mut pos = [0usize; ENGINE_BANDS];
+    let secs = 12.0;
+    let per = (sr * STEP) as usize;
+    for k in 0..(secs / STEP) as usize {
+        let t = k as f32 * STEP;
+        let c = Controls { gas: t < 8.0, brake: t > 9.5, steer: 0.0 };
+        p.step(&road, c, STEP);
+        let f = ((p.rpm / ENGINE_LOW).ln() / (ENGINE_HIGH / ENGINE_LOW).ln() * (ENGINE_BANDS - 1) as f32).clamp(0.0, ENGINE_BANDS as f32 - 1.001);
+        let (lo, fr) = (f.floor() as usize, f.fract());
+        for _ in 0..per {
+            let mut v = 0.0;
+            for (b, w) in [(lo, (fr * std::f32::consts::FRAC_PI_2).cos()), (lo + 1, (fr * std::f32::consts::FRAC_PI_2).sin())] {
+                let s = &bands[b];
+                v += s[pos[b] % s.len()] as f32 * w;
+            }
+            for q in pos.iter_mut() { *q += 1; }
+            out.push((v * 0.8) as i16);
+            out.push((v * 0.8) as i16);
+        }
+    }
+    let path = std::env::var("COAST_WAV").unwrap_or("engine_drive.wav".into());
+    std::fs::write(path, blip::wav::encode_pcm16_mono(&out)).unwrap();
+}

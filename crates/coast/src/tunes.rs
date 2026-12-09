@@ -559,17 +559,22 @@ const POSTCARD: Tune = Tune {
 
 // ---- the live loops: engine, tyres, brakes, gravel, wind, surf, traffic ------------------------------------------
 
-/// The engine's sixteen recorded speeds, evenly spaced in pitch from idle to the red line (game: sound.rs).
-pub const ENGINE_BANDS: usize = 16;
+/// The engine's recorded speeds, evenly spaced in pitch from idle to past the red line, under 1.7 semitones apart so
+/// the game's crossfade between neighbours (mix.rs) glides; each on the throttle and off it.
+pub const ENGINE_BANDS: usize = 24;
 pub const ENGINE_LOW: f32 = 800.0;
-pub const ENGINE_HIGH: f32 = 7200.0;
+pub const ENGINE_HIGH: f32 = 7400.0;
 pub fn band_rpm(k: usize) -> f32 { ENGINE_LOW * (ENGINE_HIGH / ENGINE_LOW).powf(k as f32 / (ENGINE_BANDS - 1) as f32) }
 
 /// A four-cylinder engine at `rpm`: each firing a pulse (the four cylinders a little unequal, which gives the burble)
 /// rung through the exhaust's boom, the body's note and, at high revs, an intake rasp; the firing note and the
 /// half-speed throb under it. The loop is whole engine cycles, played through until the filters settle, so it
-/// loops without a seam; `dull` takes the rasp and the top off (another car heard from outside).
-fn engine_wave(rpm: f32, dull: f32) -> Vec<f32> {
+/// loops without a seam; `dull` takes the rasp and the top off (another car heard from outside). `load` 1 is the
+/// throttle open (hard firings, the intake's rasp, driven into saturation); 0 is the overrun: soft uneven firings and
+/// the exhaust's crackle as unburnt fuel pops in it.
+fn engine_wave(rpm: f32, dull: f32) -> Vec<f32> { engine_load(rpm, dull, 1.0) }
+
+fn engine_load(rpm: f32, dull: f32, load: f32) -> Vec<f32> {
     let cycles = (0.25 * rpm / 120.0).round().max(2.0) as usize;
     let mut n = (cycles as f32 * 120.0 / rpm * SR).round() as usize;
     n += n % 2;
@@ -577,6 +582,7 @@ fn engine_wave(rpm: f32, dull: f32) -> Vec<f32> {
     let amp = [1.0, 0.8, 0.93, 0.86];
     let jitter = [0.0, 0.03, -0.02, 0.015];
     let mut rng = Rng(0xE61E);
+    let mut pops = Rng(0xC4AC);
     let mut ex = vec![0.0f32; n];
     let w = (0.0012 * SR) as usize;
     for k in 0..fires {
@@ -586,6 +592,14 @@ fn engine_wave(rpm: f32, dull: f32) -> Vec<f32> {
             let t = j as f32 / w as f32;
             let pulse = if j < w { (PI * t).sin() } else { 0.0 };
             ex[idx] += amp[k % 4] * (pulse + noise(&mut rng) * 0.3 * (-t).exp());
+        }
+        // Off the throttle, now and then a firing pops in the exhaust: a short crack of noise.
+        if load < 0.5 && pops.next_f32() < 0.12 {
+            let at = (k as f32 * n as f32 / fires as f32) as isize + (w * 2) as isize;
+            for j in 0..w * 3 {
+                let idx = (at + j as isize).rem_euclid(n as isize) as usize;
+                ex[idx] += noise(&mut rng) * 1.6 * (-(j as f32) / w as f32).exp();
+            }
         }
     }
     let hi = rpm / ENGINE_HIGH;
@@ -603,10 +617,11 @@ fn engine_wave(rpm: f32, dull: f32) -> Vec<f32> {
         }
     }
     for p in parts.iter_mut() { let r = rms(p); if r > 0.0 { for v in p.iter_mut() { *v /= r; } } }
-    let weights = [1.0, 0.55, (0.15 + 0.45 * hi) * (1.0 - dull), 0.5];
+    let weights = [1.0, 0.55 + 0.2 * load, (0.1 + 0.55 * hi) * (0.3 + 0.7 * load) * (1.0 - dull), 0.3 + 0.3 * load];
     let mut out: Vec<f32> = (0..n).map(|i| (0..4).map(|k| parts[k][i] * weights[k]).sum::<f32>()).collect();
     normalize(&mut out, 1.0);
-    for v in out.iter_mut() { *v = (*v * 1.6).tanh(); }
+    let drive = 1.2 + 1.0 * load;
+    for v in out.iter_mut() { *v = (*v * drive).tanh(); }
     if dull > 0.0 {
         // Heard through the air: the top rolled off, settled over three loops as above.
         let mut lp = Svf::default();
@@ -811,10 +826,18 @@ fn tick_sfx() -> Vec<u8> { cosy::sfx(&cosy::glide(0.05, 1500.0, 1400.0, Tone::Pu
 
 /// The effects, as `sounds/NAME.wav`: one-shots at the full rate, loops at half.
 pub fn sounds() -> Vec<Asset> {
-    const ENGINES: [&str; ENGINE_BANDS] = ["sounds/engine0.wav", "sounds/engine1.wav", "sounds/engine2.wav",
-        "sounds/engine3.wav", "sounds/engine4.wav", "sounds/engine5.wav", "sounds/engine6.wav", "sounds/engine7.wav",
-        "sounds/engine8.wav", "sounds/engine9.wav", "sounds/engine10.wav", "sounds/engine11.wav", "sounds/engine12.wav",
-        "sounds/engine13.wav", "sounds/engine14.wav", "sounds/engine15.wav"];
+    const ENGINES: [&str; ENGINE_BANDS] = [
+        "sounds/engine0.wav", "sounds/engine1.wav", "sounds/engine2.wav", "sounds/engine3.wav", "sounds/engine4.wav", "sounds/engine5.wav",
+        "sounds/engine6.wav", "sounds/engine7.wav", "sounds/engine8.wav", "sounds/engine9.wav", "sounds/engine10.wav", "sounds/engine11.wav",
+        "sounds/engine12.wav", "sounds/engine13.wav", "sounds/engine14.wav", "sounds/engine15.wav", "sounds/engine16.wav", "sounds/engine17.wav",
+        "sounds/engine18.wav", "sounds/engine19.wav", "sounds/engine20.wav", "sounds/engine21.wav", "sounds/engine22.wav", "sounds/engine23.wav",
+    ];
+    const OVERRUNS: [&str; ENGINE_BANDS] = [
+        "sounds/overrun0.wav", "sounds/overrun1.wav", "sounds/overrun2.wav", "sounds/overrun3.wav", "sounds/overrun4.wav", "sounds/overrun5.wav",
+        "sounds/overrun6.wav", "sounds/overrun7.wav", "sounds/overrun8.wav", "sounds/overrun9.wav", "sounds/overrun10.wav", "sounds/overrun11.wav",
+        "sounds/overrun12.wav", "sounds/overrun13.wav", "sounds/overrun14.wav", "sounds/overrun15.wav", "sounds/overrun16.wav", "sounds/overrun17.wav",
+        "sounds/overrun18.wav", "sounds/overrun19.wav", "sounds/overrun20.wav", "sounds/overrun21.wav", "sounds/overrun22.wav", "sounds/overrun23.wav",
+    ];
     let mut out = vec![
         ("sounds/beep.wav", beep_sfx()),
         ("sounds/go.wav", go_sfx()),
@@ -841,6 +864,7 @@ pub fn sounds() -> Vec<Asset> {
         ("sounds/traffic_far.wav", loop_wav(engine_wave(2700.0, 1.0))),
     ];
     for (k, name) in ENGINES.iter().enumerate() { out.push((name, loop_wav(engine_wave(band_rpm(k), 0.0)))); }
+    for (k, name) in OVERRUNS.iter().enumerate() { out.push((name, loop_wav(engine_load(band_rpm(k), 0.0, 0.0)))); }
     out
 }
 
@@ -862,7 +886,7 @@ mod tests {
 
     #[test]
     fn every_loop_runs_on_into_its_start_without_a_click() {
-        for (name, wav) in sounds().iter().filter(|(n, _)| n.contains("engine") || n.contains("wind") || n.contains("surf")
+        for (name, wav) in sounds().iter().filter(|(n, _)| n.contains("engine") || n.contains("overrun") || n.contains("wind") || n.contains("surf")
             || n.contains("squeal") || n.contains("brake") || n.contains("squeak") || n.contains("gravel") || n.contains("traffic")) {
             let s = pcm(wav);
             let step = |a: i16, b: i16| (a as f32 - b as f32).abs();

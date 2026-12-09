@@ -8,10 +8,9 @@ use crate::*;
 use blip::macroquad::prelude::ImageFormat;
 use blip::macroquad::texture::{Image, Texture2D};
 use blip::color::from_rgb as rgb;
-use blip::{blend, load_png, load_png_smooth, BlipColor, BLIP_INK, BLIP_RED, BLIP_SEA};
+use blip::{blend, load_png_smooth, BlipColor, BLIP_INK, BLIP_RED, BLIP_SEA};
 
 pub struct Art {
-    pub car: [Texture2D; 3],
     pub props: Vec<Texture2D>,
     pub traffic: [[Texture2D; 4]; 3],
     /// The traffic's pictures as pixels, for the paint of their sides and roofs.
@@ -43,7 +42,6 @@ impl Art {
         let traffic: Vec<Texture2D> = names.iter().map(|n| s(png(n))).collect();
         let traffic_px = names.iter().map(|n| Image::from_file_with_format(png(n), Some(ImageFormat::Png)).expect("built-in picture")).collect();
         Art {
-            car: [load_png(blip::png!("CAR_L")), load_png(blip::png!("CAR")), load_png(blip::png!("CAR_R"))],
             props,
             traffic: std::array::from_fn(|m| std::array::from_fn(|c| traffic[m * 4 + c].clone())),
             traffic_px,
@@ -74,8 +72,8 @@ fn sky(g: &Game) -> (BlipColor, BlipColor, BlipColor) {
     (mix(from.0, to.0, t), mix(from.1, to.1, t), mix(from.2, to.2, t))
 }
 
-pub fn draw(blip: &Blip, g: &Game, art: &Art) {
-    scene(blip, g, art);
+pub fn draw(blip: &Blip, g: &Game, art: &Art, hair: &crate::roadster::Hair) {
+    scene(blip, g, art, hair);
     match g.state {
         State::Title => title(blip),
         State::Radio => radio(blip, g),
@@ -87,7 +85,7 @@ pub fn draw(blip: &Blip, g: &Game, art: &Art) {
 
 // ---- the scene ----------------------------------------------------------------------------------------------------
 
-fn scene(blip: &Blip, g: &Game, art: &Art) {
+fn scene(blip: &Blip, g: &Game, art: &Art, hair: &crate::roadster::Hair) {
     let (top, haze, sun) = sky(g);
     blip.fill_bands(0.0, 0.0, SCREEN_W, HORIZON + 2.0, 24, |t| blend(top, haze, t * t));
     let col = place(g.road.route[g.leg.min(g.road.route.len() - 1)]).0;
@@ -115,7 +113,7 @@ fn scene(blip: &Blip, g: &Game, art: &Art) {
             else { from = None; Some(f) };
         slice(blip, g, art, sl, ground, haze);
     }
-    roadster(blip, g, art);
+    roadster(blip, g, hair);
 }
 
 /// Drifting clouds, sliding with the bends.
@@ -393,35 +391,28 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32
     }
 }
 
-/// The roadster: leaning with the stick, spinning after a crash, blinking while protected, smoking when it scrubs.
-fn roadster(blip: &Blip, g: &Game, art: &Art) {
+/// The roadster (roadster.rs) behind its shadow, blinking while protected, smoking from its rear tyres when they
+/// scrub or spin and throwing up dust off the road.
+fn roadster(blip: &Blip, g: &Game, hair: &crate::roadster::Hair) {
     let c = &g.car;
-    let mut frame = if c.lean < -0.3 { 0 } else if c.lean > 0.3 { 2 } else { 1 };
-    let (w, h) = (160.0, 84.0);
-    let mut x = SCREEN_W / 2.0;
-    let y = HORIZON + YS + 6.0;
-    let mut dy = 0.0;
-    if c.off > 0.0 && c.speed > 100.0 { dy = if blip::blink(14.0) { -1.0 } else { 1.0 }; }
-    else if c.speed > MAX_SPEED * 0.5 && blip::blink(9.0) { dy = -1.0; }
-    match c.mode {
-        Mode::Spin => { frame = ((c.t * 12.0) as usize) % 3; x += (c.t * 30.0).sin() * 10.0; }
-        Mode::Bump => { x += (c.t * 50.0).sin() * 5.0; }
-        Mode::Drive => {}
-    }
     if c.safe > 0.0 && c.mode == Mode::Drive && blip::blink(10.0) { return; }
-    blip.draw_shadow(x, y - 2.0, w * 1.05);
-    blip.draw_texture(&art.car[frame], (x - w / 2.0).round(), (y - h + dy).round(), w, h);
+    let cx = SCREEN_W / 2.0;
+    let now = blip::now();
+    let [l, r] = crate::roadster::rear_wheels(g, cx);
+    blip.draw_shadow((l.0 + r.0) / 2.0, (l.1 + r.1) / 2.0 + 4.0, (r.0 - l.0).abs().max(120.0) * 1.25);
+    crate::roadster::draw(blip, g, cx, &|pose| crate::roadster::occupants(blip, g, pose, cx, hair));
+    let y = (l.1 + r.1) / 2.0;
     let puff = |px: f32, k: f32| {
-        let t = (blip::now() * 6.0 + k).fract();
-        blip.fill_circle(px + (k - 0.5) * 10.0 * t, y - 8.0 - t * 18.0, 6.0 + t * 12.0, BlipColor { a: 0.5 * (1.0 - t), ..rgb([236, 236, 236]) });
+        let t = (now * 6.0 + k).fract();
+        blip.fill_circle(px + (k - 0.5) * 10.0 * t, y - 4.0 - t * 18.0, 6.0 + t * 12.0, BlipColor { a: 0.5 * (1.0 - t), ..rgb([236, 236, 236]) });
     };
-    if c.scrub > 0.02 || c.mode == Mode::Spin { for (k, px) in [x - 58.0, x + 58.0].iter().enumerate() { puff(*px, k as f32 * 0.37); puff(*px, 0.5 + k as f32 * 0.37); } }
+    if c.scrub > 0.02 || c.mode == Mode::Spin { for (k, px) in [l.0, r.0].iter().enumerate() { puff(*px, k as f32 * 0.37); puff(*px, 0.5 + k as f32 * 0.37); } }
     if c.off > 0.0 && c.speed > MAX_SPEED * 0.15 {
         let (from, to, t) = g.road.look(c.seg());
         let dust = mix(from.verge[0], to.verge[0], t);
         for k in 0..3 {
-            let tt = (blip::now() * 5.0 + k as f32 * 0.33).fract();
-            blip.fill_circle(x + (k as f32 - 1.0) * 50.0, y - 6.0 - tt * 14.0, 5.0 + tt * 10.0, BlipColor { a: 0.6 * (1.0 - tt), ..dust });
+            let tt = (now * 5.0 + k as f32 * 0.33).fract();
+            blip.fill_circle(l.0 + (r.0 - l.0) * k as f32 / 2.0, y - 4.0 - tt * 14.0, 5.0 + tt * 10.0, BlipColor { a: 0.6 * (1.0 - tt), ..dust });
         }
     }
 }
@@ -459,11 +450,19 @@ fn hud(blip: &Blip, g: &Game) {
     let num = format!("{kmh}");
     blip.draw_text_outlined(&num, 16.0, SCREEN_H - 44.0, 4.0, BLIP_WHITE, BLIP_INK);
     blip.draw_text_outlined("KM/H", 16.0 + blip::text_width("000", 4.0) + 6.0, SCREEN_H - 30.0, 2.0, BLIP_CREAM, BLIP_INK);
-    for k in 0..12 {
-        let on = (k as f32) < g.car.pct() * 12.0;
-        let c = if k >= 9 { BLIP_RED } else if k >= 6 { BLIP_GOLD } else { rgb([110, 220, 140]) };
-        blip.fill_rect(16.0 + k as f32 * 10.0, SCREEN_H - 14.0, 8.0, 6.0, if on { c } else { BlipColor { a: 0.45, ..BLIP_INK } });
+    // The rev counter under it, Gran Turismo's way: a bar to 8000 with the red line at 7000, lighting white as the
+    // gearbox is about to shift up; the gear beside the speed.
+    let revs = g.car.rpm / 8000.0;
+    let shift = g.car.rpm > RED_RPM * 0.92 && g.car.gear + 1 < GEARS.len() && blip::blink(12.0);
+    for k in 0..16 {
+        let on = (k as f32) < revs * 16.0;
+        let c = if shift { BLIP_WHITE } else if k >= 14 { BLIP_RED } else if k >= 11 { BLIP_GOLD } else { rgb([110, 220, 140]) };
+        blip.fill_rect(16.0 + k as f32 * 8.0, SCREEN_H - 14.0, 6.0, 6.0, if on { c } else { BlipColor { a: 0.45, ..BLIP_INK } });
     }
+    let gx = 16.0 + 16.0 * 8.0 + 8.0;
+    blip.draw_panel(gx, SCREEN_H - 50.0, 34.0, 44.0, 0.9);
+    let gear = format!("{}", g.car.gear + 1);
+    blip.draw_text(&gear, (gx + 17.0 - blip::text_width(&gear, 4.0) / 2.0).round(), SCREEN_H - 42.0, 4.0, if g.car.shift > 0.0 { BLIP_WHITE } else { BLIP_GOLD });
     overlays(blip, g);
 }
 

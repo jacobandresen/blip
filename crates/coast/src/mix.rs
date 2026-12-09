@@ -2,14 +2,17 @@
 //! (squealing, on gravel or braking: one at a time, the loudest cause first), the wind rising with the speed, the
 //! sea beside a watery stage, the nearest traffic, and now and then a gull. Silent on the menus but for the sea.
 
-use crate::car::{Mode, MAX_SPEED};
+use crate::car::{Mode, MAX_SPEED, RED_RPM};
 use crate::road::SEG;
 use crate::*;
 use blip::LoopVoice;
 
 #[derive(Default)]
 pub struct Mix {
-    engine: LoopVoice,
+    /// The engine: the two bands either side of the revs (even and odd), on the throttle and off it.
+    engine: [LoopVoice; 4],
+    /// The throttle as the engine hears it: eased, and closed through a shift.
+    load: f32,
     tyres: LoopVoice,
     wind_low: LoopVoice,
     wind_high: LoopVoice,
@@ -24,7 +27,13 @@ pub struct Mix {
 }
 
 /// The engine's loops, as many as tunes.rs makes (the test below holds them equal).
-pub const ENGINE_BANDS: usize = 16;
+pub const ENGINE_BANDS: usize = 24;
+
+/// The engine bands' revs, as tunes.rs makes them (the test below holds them equal).
+mod tunes_rpm {
+    pub const LOW: f32 = 800.0;
+    pub const HIGH: f32 = 7400.0;
+}
 
 /// Traffic is heard within this many segments: the near loop close by, the far one beyond.
 const NEAR_SEGS: f32 = 4.0;
@@ -35,13 +44,24 @@ impl Mix {
         let driving = matches!(g.state, State::Count | State::Play | State::Goal | State::TimeUp);
         let car = &g.car;
         let pct = if driving { car.pct() } else { 0.0 };
-        // The engine: idle on the grid (blipping with the gas), otherwise its band by the speed.
-        let band = match g.state {
-            State::Count => Some(if held_gas { ENGINE_BANDS / 3 } else { 0 }),
-            _ if driving => Some(((pct * (ENGINE_BANDS - 1) as f32).round() as usize).min(ENGINE_BANDS - 1)),
-            _ => None,
-        };
-        match band { Some(b) => self.engine.set(b, &sfx.engine[b], 0.16 + 0.08 * pct), None => self.engine.stop() }
+        // The engine at its revs, crossfaded between the two nearest bands so the pitch glides with them, and between
+        // its sound on the throttle and off it (a shift closes the throttle for a moment, the revs dropping to the next
+        // gear's).
+        let open = driving && held_gas && !brake && car.shift <= 0.0 && car.mode == Mode::Drive;
+        self.load += (open as i32 as f32 - self.load) * (dt * 12.0).min(1.0);
+        if driving {
+            let f = ((car.rpm / tunes_rpm::LOW).ln() / (tunes_rpm::HIGH / tunes_rpm::LOW).ln() * (ENGINE_BANDS - 1) as f32)
+                .clamp(0.0, (ENGINE_BANDS - 1) as f32 - 0.001);
+            let (lo, t) = (f.floor() as usize, f.fract());
+            let level = 0.13 + 0.1 * (car.rpm / RED_RPM).min(1.0);
+            for (band, w) in [(lo, (t * std::f32::consts::FRAC_PI_2).cos()), (lo + 1, (t * std::f32::consts::FRAC_PI_2).sin())] {
+                let v = band % 2;
+                self.engine[v].set(band, &sfx.engine[band], level * w * (0.35 + 0.65 * self.load));
+                self.engine[2 + v].set(band, &sfx.overrun[band], level * w * 0.75 * (1.0 - self.load));
+            }
+        } else {
+            for e in self.engine.iter_mut() { e.stop(); }
+        }
         // The tyres.
         let fast = car.speed > MAX_SPEED * 0.1;
         if driving && (car.scrub > 0.01 || car.mode == Mode::Spin) { self.tyres.set(0, &sfx.squeal, 0.5); }
@@ -79,5 +99,8 @@ impl Mix {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn every_engine_band_made_is_loaded() { assert_eq!(super::ENGINE_BANDS, crate::tunes::ENGINE_BANDS); }
+    fn every_engine_band_made_is_loaded() {
+        assert_eq!(super::ENGINE_BANDS, crate::tunes::ENGINE_BANDS);
+        assert_eq!((super::tunes_rpm::LOW, super::tunes_rpm::HIGH), (crate::tunes::ENGINE_LOW, crate::tunes::ENGINE_HIGH));
+    }
 }

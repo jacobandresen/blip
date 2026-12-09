@@ -39,6 +39,26 @@ pub const BUMP_SECS: f32 = 0.55;
 pub const SAFE_SECS: f32 = 1.6;
 /// A crash into something standing: the spin, then the car set back on the road.
 pub const SPIN_SECS: f32 = 1.5;
+/// The tyres' lag: seconds for the car's sideways speed to settle on what the stick and the bend ask (yaw inertia and
+/// tyre relaxation), and when the tyres slide. At 0.08 s a lane change shows the car turning before it moves over; at
+/// 0.12 s the autopilot knocked twice as much traffic (fun close 0.75 to 0.33).
+pub const GRIP_LAG: f32 = 0.08;
+pub const SLIDE_LAG: f32 = 0.35;
+
+// ---- the gearbox (an automatic five-speed, Gran Turismo's rev needle to watch) ---------------------------------
+/// Each gear's top as a share of top speed: short low gears, a long fifth.
+pub const GEARS: [f32; 5] = [0.2, 0.36, 0.53, 0.74, 1.0];
+pub const IDLE_RPM: f32 = 900.0;
+pub const RED_RPM: f32 = 7000.0;
+/// A shift: seconds the drive is cut while the clutch swaps gears.
+pub const SHIFT_SECS: f32 = 0.16;
+
+// ---- the body on its springs (seen only: the rules never read it) ---------------------------------------------
+/// Roll in radians at the tyres' limit, the pitch at full braking, and the springs' rate (rad/s) and damping.
+pub const ROLL_MAX: f32 = 0.07;
+pub const PITCH_MAX: f32 = 1.0;
+const SPRING: f32 = 13.0;
+const DAMP: f32 = 0.45;
 
 /// What the driver asks this step: the stick (-1 left to 1 right) and the pedals.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -68,17 +88,80 @@ pub struct Player {
     pub off: f32,
     /// Where a spin set the car back.
     pub back_x: f32,
+    /// Sideways speed in road half-widths a second, as the tyres settle onto the line asked.
+    pub vx: f32,
+    /// The car's own sideways speed against the road beneath it (the drift plus the bend's push): where it points.
+    pub turn: f32,
+    /// The gear (0 first), the engine's revs, seconds left of a shift.
+    pub gear: usize,
+    pub rpm: f32,
+    pub shift: f32,
+    /// The gear shifted from, seconds since the shift began (the driver's hand on the lever), and the brake held.
+    pub from_gear: usize,
+    pub since_shift: f32,
+    pub braking: bool,
+    /// The body on its springs: roll (radians, positive leans right), pitch (positive nose down) and the bounce from
+    /// the road's crests and dips, each with its rate; and the sideways force felt (1 at the tyres' limit).
+    pub roll: Spring,
+    pub pitch: Spring,
+    pub bounce: Spring,
+    pub felt: f32,
+}
+
+/// A damped spring's place and speed.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Spring { pub at: f32, pub v: f32 }
+
+impl Spring {
+    /// One step toward `target`.
+    pub fn pull(&mut self, target: f32, dt: f32) {
+        let a = SPRING * SPRING * (target - self.at) - 2.0 * DAMP * SPRING * self.v;
+        self.v += a * dt;
+        self.at += self.v * dt;
+    }
 }
 
 impl Player {
     pub fn new(z: f32) -> Player {
-        Player { z, x: 0.0, speed: 0.0, mode: Mode::Drive, t: 0.0, safe: 0.0, lean: 0.0, scrub: 0.0, off: 0.0, back_x: 0.0 }
+        Player { z, x: 0.0, speed: 0.0, mode: Mode::Drive, t: 0.0, safe: 0.0, lean: 0.0, scrub: 0.0, off: 0.0, back_x: 0.0,
+            vx: 0.0, turn: 0.0, gear: 0, rpm: IDLE_RPM, shift: 0.0, from_gear: 0, since_shift: 9.0, braking: false, roll: Spring::default(), pitch: Spring::default(),
+            bounce: Spring::default(), felt: 0.0 }
     }
 
     pub fn pct(&self) -> f32 { self.speed / MAX_SPEED }
     pub fn kmh(&self) -> i32 { (self.pct() * TOP_KMH).round() as i32 }
     pub fn seg(&self) -> usize { Road::index(self.z) }
     pub fn driving(&self) -> bool { self.mode == Mode::Drive }
+
+    /// The heading against the road's, in radians (positive to the right): the car's own sideways speed over its
+    /// forward speed, so it points into a bend it holds and toward the lane it is changing to.
+    pub fn yaw(&self) -> f32 { (self.turn * ROAD_W).atan2(self.speed.max(MAX_SPEED * 0.08)) }
+
+    /// The engine standing with the car stopped: revving freely with the gas held (the start lights).
+    pub fn rev(&mut self, gas: bool, dt: f32) {
+        let want = if gas { 5200.0 } else { IDLE_RPM };
+        self.rpm += (want - self.rpm) * (dt * if gas { 4.0 } else { 2.5 }).min(1.0);
+    }
+
+    /// The gearbox: revs from the speed in the gear held (a slipping clutch from rest), shifting up near the red line
+    /// with the gas down and early without it, and down as the car slows.
+    fn gearbox(&mut self, gas: bool, dt: f32) {
+        let pct = self.pct();
+        self.shift = (self.shift - dt).max(0.0);
+        self.since_shift += dt;
+        if self.shift <= 0.0 {
+            let up = if gas { 0.94 } else { 0.55 };
+            let was = self.gear;
+            if self.gear + 1 < GEARS.len() && pct > GEARS[self.gear] * up { self.gear += 1; }
+            else if self.gear > 0 && pct < GEARS[self.gear - 1] * if gas { 0.8 } else { 0.45 } { self.gear -= 1; }
+            if self.gear != was { self.shift = SHIFT_SECS; self.from_gear = was; self.since_shift = 0.0; }
+        }
+        let road = (pct / GEARS[self.gear]).min(1.04) * RED_RPM;
+        let clutch = if self.gear == 0 && gas { 3200.0 } else { IDLE_RPM };
+        let want = road.max(clutch);
+        // The revs swing to the new gear's quickly, follow the wheels closely otherwise.
+        self.rpm += (want - self.rpm) * (dt * if self.shift > 0.0 { 18.0 } else { 30.0 }).min(1.0);
+    }
 
     /// One step of `dt` seconds on `road`. Returns what the car ran into.
     pub fn step(&mut self, road: &Road, c: Controls, dt: f32) -> Option<Hit> {
@@ -100,12 +183,23 @@ impl Player {
                 self.x += (self.back_x - self.x) * (dt * 3.0).min(1.0);
                 self.z += self.speed * dt;
                 if self.t >= SPIN_SECS { self.mode = Mode::Drive; self.t = 0.0; self.safe = SAFE_SECS; }
+                self.vx = 0.0;
+                self.turn = 0.0;
+                self.gearbox(false, dt);
+                self.roll.pull(0.0, dt);
+                self.pitch.pull(0.0, dt);
                 return None;
             }
         }
-        // Pedals: the brake wins when both are down.
+        // Pedals: the brake wins when both are down. The drive pulls a little harder in the middle of the revs and is cut
+        // during a shift (four shifts to top cost about 0.4 s of the 6.5 s run up).
+        let was_speed = self.speed;
+        self.braking = c.brake;
+        self.gearbox(c.gas && !c.brake, dt);
+        let r = self.rpm / RED_RPM;
+        let torque = if self.shift > 0.0 { 0.3 } else { 1.0 + 0.12 * ((std::f32::consts::PI * r).sin() - 0.7) };
         if c.brake { self.speed -= BRAKE * dt; }
-        else if c.gas { self.speed += ACCEL * dt * (1.0 - 0.8 * pct); }
+        else if c.gas { self.speed += ACCEL * dt * (1.0 - 0.8 * pct) * torque; }
         else { self.speed -= COAST * dt; }
         // Steering, weaker at walking pace; the bend's push grows with the square of the speed.
         let steer = c.steer.clamp(-1.0, 1.0);
@@ -117,8 +211,13 @@ impl Player {
         self.scrub = if into && demand > SQUEAL { demand - SQUEAL } else { 0.0 };
         let slide = (demand - 1.0).max(0.0);
         let rate = STEER * (pct * 3.0).min(1.0) / (1.0 + slide);
-        self.x += steer * rate * dt;
-        self.x -= push * dt;
+        // The sideways speed settles on what is asked, slower when the tyres slide.
+        let want = steer * rate - push;
+        let lag = if slide > 0.0 { SLIDE_LAG } else { GRIP_LAG };
+        let was_vx = self.vx;
+        self.vx += (want - self.vx) * (1.0 - (-dt / lag).exp());
+        self.x += self.vx * dt;
+        self.turn = self.vx + push;
         self.speed -= slide * SCRUB * dt;
         self.speed -= GRADE * (s.y1 - s.y0) / SEG * dt;
         // Off the road: the shoulder, then the grass.
@@ -131,7 +230,19 @@ impl Player {
         self.speed = self.speed.clamp(0.0, MAX_SPEED);
         self.lean += (steer - self.lean) * (dt * 8.0).min(1.0);
         self.z += self.speed * dt;
+        self.body(road, push, (self.vx - was_vx) / dt, (self.speed - was_speed) / dt, dt);
         self.collide(road)
+    }
+
+    /// The body on its springs: it rolls away from the turn (the bend's push and the car's own swerve), dives under the
+    /// brake and squats on the gas, and rises and sinks over crests and dips.
+    fn body(&mut self, road: &Road, push: f32, side_acc: f32, acc: f32, dt: f32) {
+        self.felt = (-(push + 0.5 * GRIP_LAG * side_acc) / STEER).clamp(-1.5, 1.5);
+        self.roll.pull(self.felt * ROLL_MAX, dt);
+        self.pitch.pull((-acc / BRAKE).clamp(-1.0, 1.0) * PITCH_MAX, dt);
+        let grade = |z: f32| road.height(z + SEG * 0.5) - road.height(z - SEG * 0.5);
+        let bend = (grade(self.z + SEG) - grade(self.z - SEG)) / (2.0 * SEG);
+        self.bounce.pull((bend * self.pct() * self.pct() * 0.35).clamp(-3.0, 3.0), dt);
     }
 
     /// The rail on a water side, then anything solid beside the road.
@@ -178,6 +289,8 @@ impl Player {
         self.safe = SAFE_SECS + BUMP_SECS;
         self.speed = (other_speed * 0.75).min(self.speed);
         self.x += away * 0.12;
+        self.vx = away * 0.6;
+        self.roll.v += away * 1.2;
     }
 
     /// The fork taken: the car's frame moves from the trunk to the branch.
