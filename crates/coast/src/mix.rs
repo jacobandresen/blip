@@ -16,6 +16,7 @@ pub struct Mix {
     tyres: LoopVoice,
     wind_low: LoopVoice,
     wind_high: LoopVoice,
+    wind_whistle: LoopVoice,
     surf: LoopVoice,
     traffic: LoopVoice,
     /// Seconds to the next gull, and how many have cried (picks the next wait).
@@ -70,9 +71,11 @@ impl Mix {
         else { self.tyres.stop(); }
         if driving && brake && self.was_pct >= 0.08 && pct < 0.08 { play_sfx_volume(&sfx.squeak, 0.25); }
         self.was_pct = pct;
-        // The wind round the open car.
-        self.wind_low.set(0, &sfx.wind_low, 0.2 * pct);
-        self.wind_high.set(0, &sfx.wind_high, 0.22 * pct * pct);
+        // The wind round the open car: the roar and buffeting rising with the speed, the rush of air with its square,
+        // the whistle round the screen's frame from about half speed; a breath of it at rest.
+        self.wind_low.set(0, &sfx.wind_low, 0.03 + 0.22 * pct);
+        self.wind_high.set(0, &sfx.wind_high, 0.24 * pct * pct);
+        self.wind_whistle.set(0, &sfx.wind_whistle, 0.1 * ((pct - 0.45) / 0.55).max(0.0));
         // The sea, on whichever side, faded between stages as the look is.
         let (from, to, t) = g.road.look(car.seg());
         let wet = |l: &levels::Look| if l.water != 0 { 1.0 } else { 0.0 };
@@ -83,12 +86,17 @@ impl Mix {
         if !driving || near > FAR_SEGS { self.traffic.stop(); }
         else if near < NEAR_SEGS { self.traffic.set(0, &sfx.traffic_near, 0.28 * (1.0 - near / NEAR_SEGS) + 0.06); }
         else { self.traffic.set(1, &sfx.traffic_far, 0.1 * (1.0 - (near - NEAR_SEGS) / (FAR_SEGS - NEAR_SEGS))); }
-        // A gull over the water every 7 to 15 seconds.
+        // Gulls over the water every 5 to 12 seconds, one of three calls, near or far.
         self.gull_t -= dt;
         if self.gull_t <= 0.0 {
-            if sea > 0.5 && matches!(g.state, State::Play | State::Title) { play_sfx_volume(&sfx.gull, 0.3); }
+            let n = self.gulls;
+            let h = |salt: i32| blip::math::hash(n, salt, 41);
+            if sea > 0.5 && matches!(g.state, State::Play | State::Title | State::Count | State::Goal) {
+                let call = [&sfx.gull, &sfx.gull2, &sfx.gull3][(h(5) * 3.0) as usize % 3];
+                play_sfx_volume(call, 0.14 + 0.22 * h(7));
+            }
             self.gulls += 1;
-            self.gull_t = 7.0 + blip::math::hash(self.gulls, 3, 41) * 8.0;
+            self.gull_t = 5.0 + h(3) * 7.0;
         }
         // Static as the dial turns between stations.
         if g.state == State::Radio && g.radio != self.radio { play_sfx_volume(&sfx.radio_static, 0.35); }

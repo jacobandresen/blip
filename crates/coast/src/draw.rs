@@ -186,6 +186,9 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
             if water == 1 || water == 2 {
                 blip.fill_quad((f.at(cx + w), f.y), (SCREEN_W, f.y), (SCREEN_W, n.y), (n.at(cx + w), n.y), sea);
             }
+            for side in [-1.0f32, 1.0] {
+                if water == side as i8 || water == 2 { waves(blip, sl, n, f, cx + side * w, side, haze, fog); }
+            }
         }
         for &(cx, w, _) in &roads[..count] {
             let quad = |a: f32, b: f32, col: BlipColor| blip.fill_quad((n.at(cx + a), n.y), (n.at(cx + b), n.y), (f.at(cx + b), f.y), (f.at(cx + a), f.y), col);
@@ -217,6 +220,50 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
     }
     for car in g.cars.iter().filter(|c| c.seg() == i) { traffic_car(blip, g, art, sl, car, fog); }
 }
+
+/// Waves on the water beside the road, from the shore at `shore` out on `side`: swells rolling in toward the shore
+/// every WAVE_SECS (the surf's own rhythm, tunes.rs), lifting and brightening as they near it, then breaking into a line
+/// of foam that runs up the beach and draws back; and the sun's glitter on the open water.
+#[allow(clippy::too_many_arguments)]
+fn waves(blip: &Blip, sl: &Slice, n: Pt, f: Pt, shore: f32, side: f32, haze: BlipColor, fog: f32) {
+    if sl.n > 70 || n.y - f.y < 0.5 { return; }
+    let now = blip::now();
+    let z = sl.i as f32;
+    // The swells reach the shore unevenly along it, as real ones do.
+    let along = 0.12 * (z * 0.07).sin() + 0.06 * (z * 0.19 + 1.0).sin();
+    let strip = |d0: f32, d1: f32, col: BlipColor| {
+        let (a, b) = (shore + side * d0, shore + side * d1);
+        blip.fill_quad((n.at(a), n.y), (n.at(b), n.y), (f.at(b), f.y), (f.at(a), f.y), col);
+    };
+    let light = blend(rgb([206, 232, 244]), haze, fog);
+    for k in 0..3 {
+        // Each swell: k thirds of the way through its run in from 5 half-widths out.
+        let u = ((now / WAVE_SECS + k as f32 / 3.0 + along) % 1.0 + 1.0) % 1.0;
+        let d = 5.0 * (1.0 - u);
+        let near = u * u;
+        let crest = BlipColor { a: 0.18 + 0.5 * near, ..light };
+        strip(d, d + 0.05 + 0.12 * near, crest);
+        strip(d + 0.05 + 0.12 * near, d + 0.2 + 0.25 * near, BlipColor { a: 0.18 * near, ..blend(rgb(SEA[0]), BLIP_INK, 0.3) });
+    }
+    // The break: foam running up the sand and back, thinning as it draws back.
+    let u = ((now / WAVE_SECS + along) % 1.0 + 1.0) % 1.0;
+    let run = if u < 0.25 { u / 0.25 } else { 1.0 - (u - 0.25) / 0.75 };
+    let foam = BlipColor { a: (0.5 + 0.45 * run) * (1.0 - fog), ..BLIP_WHITE };
+    strip(-0.1 * run, 0.06 + 0.14 * run, foam);
+    // Glitter: specks lit where the sun's path crosses the water, twinkling.
+    if sl.n > 20 {
+        for k in 0..3 {
+            let h = blip::math::hash(sl.i as i32, k, 59);
+            let tw = ((now * 3.0 + h * 17.0).sin() * 0.5 + 0.5).powi(4);
+            if tw < 0.3 { continue; }
+            let x = shore + side * (1.0 + h * 6.0);
+            blip.fill_rect(n.at(x), n.y - 1.0, (n.w() * 0.05).clamp(1.0, 4.0), 1.0, BlipColor { a: tw * (1.0 - fog * 0.5), ..rgb([255, 250, 230]) });
+        }
+    }
+}
+
+/// Seconds between waves breaking on the shore: the surf loop's two waves in its eight seconds (tunes.rs).
+pub const WAVE_SECS: f32 = 4.0;
 
 /// The start line, a checkpoint or the goal: an arch over the road.
 fn gate(blip: &Blip, g: &Game, sl: &Slice, fog: f32) {
@@ -555,11 +602,11 @@ fn radio(blip: &Blip, g: &Game) {
     blip.draw_panel(90.0, 80.0, w - 180.0, 240.0, 1.0);
     blip.draw_logo("RADIO", w / 2.0, 100.0, 5.0, rgb([255, 176, 96]));
     blip.draw_centered("PICK A STATION", 152.0, 2.0, BLIP_CREAM);
-    // The dial: three stations, the needle on the one picked.
+    // The dial: the stations, the needle on the one picked.
     let (x0, x1, y) = (130.0, w - 130.0, 210.0);
     blip.fill_rect(x0, y - 2.0, x1 - x0, 4.0, BLIP_CREAM);
     for (k, name) in STATIONS.iter().enumerate() {
-        let x = x0 + (x1 - x0) * (k as f32 + 0.5) / 3.0;
+        let x = x0 + (x1 - x0) * (k as f32 + 0.5) / STATIONS.len() as f32;
         let on = k == g.radio;
         blip.fill_rect(x - 1.0, y - 8.0, 2.0, 16.0, BLIP_CREAM);
         let words: Vec<&str> = name.split(' ').collect();

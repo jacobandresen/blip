@@ -1,12 +1,13 @@
 // Compiled by build.rs, and by the game for its tests: each uses part of this file.
 #![allow(dead_code)]
 
-//! COAST's sound, made at build time: an 80s radio in the dashboard (three stations and the title's ballad, each
-//! arranged for FM electric piano, synth brass, an octave synth bass and a gated-reverb drum machine), the effects,
+//! COAST's sound, made at build time: an 80s radio in the dashboard (four stations and the title's ballad, each
+//! arranged for FM electric piano, synth brass, an octave synth bass and a gated-reverb drum machine, with steel pan,
+//! synth, overdriven guitar and saxophone leads), the effects,
 //! and the loops the game mixes live: the engine at sixteen speeds, tyres, brakes, gravel, wind, surf and traffic.
 
 use blip::cosy::{self, Tone, Voice, H as HOLD};
-use blip::wav::{encode_pcm16_mono, encode_pcm16_music, fold_tail, limit_pcm16, Rng};
+use blip::wav::{encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, fold_tail, limit_pcm16, Rng};
 use blip::Asset;
 use std::f32::consts::{PI, TAU};
 
@@ -161,6 +162,47 @@ fn lead(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32) 
     }
 }
 
+/// An overdriven guitar for the solos: a saw and a square driven hard into a speaker's roll-off, each note bent up
+/// into pitch from a semitone under, vibrato widening as it is held.
+fn guitar(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32) {
+    let (mut flt, mut body) = (Svf::default(), Svf::default());
+    let (mut a, mut b) = (0.0f32, 0.4f32);
+    let start = if (midi - from).abs() <= 2 { from as f32 } else { midi as f32 - 1.0 };
+    for i in 0..len + secs(0.12) {
+        let t = i as f32 / SR;
+        let bend = start + (midi as f32 - start) * (t / 0.06).min(1.0);
+        let vib = 0.35 * ((t - 0.2) / 0.4).clamp(0.0, 1.0) * (TAU * 5.2 * t).sin();
+        let f = hz(bend + vib);
+        let d = f / SR;
+        a += d; b += d * 1.002;
+        let env = (t / 0.004).min(1.0) * (0.75 + 0.25 * (-t / 0.25).exp()) * if i > len { (-((i - len) as f32 / SR) / 0.05).exp() } else { 1.0 };
+        let x = ((saw(a, d) * 0.6 + square(b, d, 0.5) * 0.4) * 4.5).tanh();
+        let y = flt.step(x, 2600.0, 0.5).0 + body.step(x, 900.0, 0.4).1 * 0.4;
+        put(buf, at + i, y * env * vol);
+    }
+}
+
+/// A tenor saxophone: a saw breathed through two formants of the bore and the mouth, scooping up into each note,
+/// with breath noise and a slow vibrato.
+fn sax(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32) {
+    let (mut f1, mut f2, mut br) = (Svf::default(), Svf::default(), Svf::default());
+    let mut ph = 0.0f32;
+    let mut rng = Rng(midi as u32 * 77 + at as u32);
+    let start = if (midi - from).abs() <= 3 { from as f32 } else { midi as f32 - 0.6 };
+    for i in 0..len + secs(0.1) {
+        let t = i as f32 / SR;
+        let scoop = start + (midi as f32 - start) * (t / 0.05).min(1.0);
+        let vib = 0.18 * ((t - 0.25) / 0.3).clamp(0.0, 1.0) * (TAU * 4.8 * t).sin();
+        let f = hz(scoop + vib);
+        let d = f / SR;
+        ph += d;
+        let env = (t / 0.03).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.04).exp() } else { 1.0 };
+        let src = saw(ph, d) + noise(&mut rng) * 0.12 * (0.5 + 0.5 * (-t / 0.08).exp());
+        let y = f1.step(src, 650.0, 0.5).1 + f2.step(src, 1550.0, 0.6).1 * 0.7 + br.step(src, 3000.0, 0.9).1 * 0.15;
+        put(buf, at + i, (y * 1.4).tanh() * env * vol);
+    }
+}
+
 fn kick(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut ph = 0.0f32;
     for i in 0..secs(0.32) {
@@ -288,27 +330,53 @@ const DMIN7: Ch = (50, [0, 3, 7, 10]);
 /// The chord's notes from G3 up, close together.
 fn voiced(ch: Ch) -> [i32; 4] { ch.1.map(|iv| { let mut n = ch.0 + iv; while n < 55 { n += 12; } n }) }
 
-#[derive(Clone, Copy, PartialEq)]
-enum LeadVoice { Synth, Steel, Piano }
+/// Jazz chords for the smooth station, voiced without their roots (the bass has them): major and minor ninths, the
+/// dominant ninth.
+const FMAJ9: Ch = (41, [4, 7, 11, 14]);
+const BBMAJ9: Ch = (46, [4, 7, 11, 14]);
+const AMIN9: Ch = (45, [3, 7, 10, 14]);
+const DMIN9: Ch = (50, [3, 7, 10, 14]);
+const GMIN9: Ch = (43, [3, 7, 10, 14]);
+const C9: Ch = (48, [4, 10, 14, 19]);
 
-/// A song's parts: the verse (A), the chorus (B) with its own tune, chords, groove and bass line, and the breakdown
-/// (the chorus's chords, no tune, the drums out and building back).
 #[derive(Clone, Copy, PartialEq)]
-enum Part { A, B, Break }
+enum LeadVoice { Synth, Steel, Piano, Guitar, Sax }
 
-/// The form: verse, chorus, breakdown, then verse and chorus fuller (clap, sixteenth hats, brass on every stab, the
-/// tune doubled an octave up). Played as one loop, it runs back into the light verse.
-const FORM: [(Part, bool); 5] = [(Part::A, false), (Part::B, false), (Part::Break, false), (Part::A, true), (Part::B, true)];
+/// A song's parts: the intro, the verse (A), the chorus (B) with its own tune, chords, groove and bass line, a solo
+/// over the chorus's chords, and the breakdown (the chorus's chords, no tune, the drums out and building back).
+#[derive(Clone, Copy, PartialEq)]
+enum Part { Intro, A, B, Solo, Break }
+
+/// One part as played: whether the band plays full (clap, sixteenth hats, brass on every stab, the tune doubled an
+/// octave up), whether the tune is varied (ornamented, on the song's second voice), and its key shift in semitones.
+#[derive(Clone, Copy)]
+struct Play { part: Part, full: bool, vary: bool, shift: i32 }
+
+const fn play(part: Part, full: bool, vary: bool, shift: i32) -> Play { Play { part, full, vary, shift } }
+
+/// The form: a two-bar intro, verse and chorus, a solo, the breakdown, then the verse again ornamented on another
+/// voice and the last chorus a whole tone up. Played as one loop, it runs back into the intro.
+const FORM: [Play; 7] = [
+    play(Part::Intro, false, false, 0), play(Part::A, false, false, 0), play(Part::B, false, false, 0), play(Part::Solo, true, false, 0),
+    play(Part::Break, false, false, 0), play(Part::A, true, true, 0), play(Part::B, true, false, 2),
+];
 const BREAK_BARS: usize = 4;
+const INTRO_BARS: usize = 2;
 
 /// A song for the radio: a verse and a chorus of eight bars each, arranged by FORM.
 struct Tune {
     bpm: f32,
+    /// The key's tonic (pitch class, C = 0) and whether it is minor: the scale the solo and the ornaments keep to.
+    key: i32,
+    minor: bool,
     melody: &'static [[i32; 8]],
     chords: &'static [[Ch; 2]],
     chorus: &'static [[i32; 8]],
     chorus_chords: &'static [[Ch; 2]],
+    /// The tune's voice, its voice the second time round, and the solo's.
     lead: LeadVoice,
+    alt: LeadVoice,
+    solo: LeadVoice,
     /// Sixteenth-note octave bass, else eighths; brass stabs; a cowbell on the off-beats; how hard the drums play.
     bass16: bool,
     brass: bool,
@@ -317,34 +385,122 @@ struct Tune {
     seed: u32,
 }
 
+/// A note of a line: its start and length in sixteenths of the bar, and its pitch.
+type Note = (usize, usize, i32);
+
 impl Tune {
+    fn part_bars(&self, p: Part) -> usize {
+        match p { Part::Intro => INTRO_BARS, Part::A => self.melody.len(), Part::B | Part::Solo => self.chorus.len(), Part::Break => BREAK_BARS }
+    }
+
     /// The song's length in bars.
-    fn bars(&self) -> usize {
-        FORM.iter().map(|&(p, _)| match p { Part::A => self.melody.len(), Part::B => self.chorus.len(), Part::Break => BREAK_BARS }).sum()
+    fn bars(&self) -> usize { FORM.iter().map(|p| self.part_bars(p.part)).sum() }
+
+    /// Is `midi` in the song's scale?
+    fn in_key(&self, midi: i32) -> bool {
+        let steps: [i32; 7] = if self.minor { [0, 2, 3, 5, 7, 8, 10] } else { [0, 2, 4, 5, 7, 9, 11] };
+        steps.contains(&(midi - self.key).rem_euclid(12))
+    }
+
+    /// The scale note next to `midi`, up or down.
+    fn step(&self, midi: i32, up: bool) -> i32 {
+        let mut m = midi;
+        loop { m += if up { 1 } else { -1 }; if self.in_key(m) { return m; } }
+    }
+
+    /// A written bar as notes.
+    fn notes(line: &[i32; 8]) -> Vec<Note> {
+        let mut out = Vec::new();
+        let mut k = 0;
+        while k < 8 {
+            if line[k] < 0 { k += 1; continue; }
+            let mut len = 1;
+            while k + len < 8 && line[k + len] == H { len += 1; }
+            out.push((k * 2, len * 2, line[k]));
+            k += len;
+        }
+        out
+    }
+
+    /// A bar of the tune ornamented: some held notes broken into the note and a neighbour, some long ones given a
+    /// turn up and back, as a singer varies a second verse.
+    fn vary(&self, line: &[i32; 8], rng: &mut Rng) -> Vec<Note> {
+        let mut out = Vec::new();
+        for (at, len, m) in Tune::notes(line) {
+            if len >= 4 && rng.next_f32() < 0.6 {
+                let half = len / 2;
+                out.push((at, half, m));
+                out.push((at + half, len - half, self.step(m, rng.next_f32() < 0.5)));
+            } else if len >= 6 {
+                out.push((at, 2, m));
+                out.push((at + 2, 1, self.step(m, true)));
+                out.push((at + 3, len - 3, m));
+            } else {
+                out.push((at, len, m));
+            }
+        }
+        out
+    }
+
+    /// A bar of solo over `chords`: a rhythm picked from a player's stock (eighths, syncopations, sixteenth runs,
+    /// long notes), the notes walking the scale, landing on the chord's tones on the beats, every fourth bar ending a
+    /// phrase on a held chord tone. `at` is the pitch it walks from; returns the notes and where it ended.
+    fn solo_bar(&self, bar: usize, chords: [Ch; 2], at: i32, rng: &mut Rng) -> (Vec<Note>, i32) {
+        const RHYTHMS: [&str; 7] = ["1010101010101010", "1011101010111010", "1000100010001000", "1001001010010010",
+            "1111101011111010", "1000001010000000", "1010110110101000"];
+        let pat = if bar % 4 == 3 { "1010100000000000" } else { RHYTHMS[(rng.next_f32() * RHYTHMS.len() as f32) as usize % RHYTHMS.len()] };
+        let on: Vec<usize> = pat.bytes().enumerate().filter(|(_, b)| *b == b'1').map(|(k, _)| k).collect();
+        let mut p = at;
+        let mut out = Vec::new();
+        for (k, &s) in on.iter().enumerate() {
+            let len = on.get(k + 1).copied().unwrap_or(16) - s;
+            let ch = chords[s / 8];
+            let tones: Vec<i32> = (60..96).filter(|m| ch.1.iter().any(|iv| (ch.0 + iv - m).rem_euclid(12) == 0)).collect();
+            // Drift back toward the middle of the range.
+            let up = if p > 84 { false } else if p < 72 { true } else { rng.next_f32() < 0.5 };
+            p = if s % 4 == 0 || len >= 4 {
+                let want = p + if up { 2 } else { -2 };
+                *tones.iter().min_by_key(|&&m| (m - want).abs()).unwrap_or(&p)
+            } else {
+                let mut q = self.step(p, up);
+                if rng.next_f32() < 0.3 { q = self.step(q, up); }
+                q
+            };
+            out.push((s, len, p));
+        }
+        (out, p)
     }
 
     fn render(&self) -> Vec<u8> {
         let e = (60.0 / self.bpm / 2.0 * SR) as usize;
         let bar = e * 8;
-        // Each bar: its part, its bar within the part, whether the band plays full, whether it ends the part.
-        let plan: Vec<(Part, usize, bool, bool)> = FORM.iter().flat_map(|&(p, full)| {
-            let len = match p { Part::A => self.melody.len(), Part::B => self.chorus.len(), Part::Break => BREAK_BARS };
-            (0..len).map(move |bb| (p, bb, full, bb == len - 1))
+        // Each bar: how its part is played, its bar within the part, whether it ends the part.
+        let plan: Vec<(Play, usize, bool)> = FORM.iter().flat_map(|&p| {
+            let len = self.part_bars(p.part);
+            (0..len).map(move |bb| (p, bb, bb == len - 1))
         }).collect();
         let total = bar * plan.len();
         let n = total + secs(2.5);
         let mut rng = Rng(self.seed | 1);
         let (mut drums, mut low, mut pads, mut keys, mut tune) = (vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n]);
         let mut prev = 0;
-        for (b, &(part, bb, full, last)) in plan.iter().enumerate() {
+        let mut solo_at = 76 + (self.key - 4).rem_euclid(12) - 6;
+        for (b, &(pl, bb, last)) in plan.iter().enumerate() {
             let b0 = b * bar;
             let dv = self.drums;
-            let chords = if part == Part::A { self.chords } else { self.chorus_chords };
-            if part == Part::Break {
-                self.breakdown(b0, e, bb, chords[bb], &mut drums, &mut low, &mut pads, &mut keys, &mut rng);
+            let full = pl.full;
+            let shift = |ch: Ch| (ch.0 + pl.shift, ch.1);
+            let chords = match pl.part { Part::A | Part::Intro => self.chords, _ => self.chorus_chords };
+            let here = [shift(chords[bb % chords.len()][0]), shift(chords[bb % chords.len()][1])];
+            if pl.part == Part::Break {
+                self.breakdown(b0, e, bb, here, &mut drums, &mut low, &mut pads, &mut keys, &mut rng);
                 continue;
             }
-            let chorus = part == Part::B;
+            if pl.part == Part::Intro {
+                self.intro(b0, e, bb, here, &mut drums, &mut low, &mut pads, &mut rng);
+                continue;
+            }
+            let chorus = pl.part != Part::A;
             // Drums. The chorus pushes: a kick on the and of two, the hats opening on every off-beat.
             if bb == 0 { crash(&mut drums, b0, 0.22 * dv, &mut rng); }
             for beat in 0..4 {
@@ -370,7 +526,7 @@ impl Tune {
             }
             // Bass, pads, keys and brass, per half bar. The verse's bass rocks root and octave; the chorus's drives
             // twice on the root, up the octave and down to the fifth.
-            for (half, &ch) in chords[bb].iter().enumerate() {
+            for (half, &ch) in here.iter().enumerate() {
                 let h0 = b0 + half * 4 * e;
                 let root = ch.0 - 12 + if ch.0 < 45 { 12 } else { 0 };
                 let steps = if self.bass16 { 8 } else { 4 };
@@ -391,22 +547,27 @@ impl Tune {
                     for &(s, l) in hits { for nn in voiced(ch) { brass(&mut pads, h0 + s * e, l * e - e / 4, nn, 0.07); } }
                 }
             }
-            // The tune.
-            let line = if chorus { &self.chorus[bb] } else { &self.melody[bb] };
-            let mut k = 0;
-            while k < 8 {
-                if line[k] < 0 { k += 1; continue; }
-                let mut len = 1;
-                while k + len < 8 && line[k + len] == H { len += 1; }
-                let (at, l, m) = (b0 + k * e, len * e - e / 6, line[k]);
-                match self.lead {
-                    LeadVoice::Synth => lead(&mut tune, at, l, m, if prev == 0 { m } else { prev }, 0.2),
+            // The tune: written, ornamented, or the solo.
+            let (line, voice): (Vec<Note>, LeadVoice) = match pl.part {
+                Part::Solo => { let (l, end) = self.solo_bar(bb, here, solo_at, &mut rng); solo_at = end; (l, self.solo) }
+                Part::A if pl.vary => (self.vary(&self.melody[bb], &mut rng), self.alt),
+                Part::A => (Tune::notes(&self.melody[bb]), self.lead),
+                _ => (Tune::notes(&self.chorus[bb]), self.lead),
+            };
+            let s16 = e / 2;
+            for (at16, len16, m) in line {
+                let m = m + pl.shift;
+                let (at, l) = (b0 + at16 * s16, len16 * s16 - s16 / 3);
+                let from = if prev == 0 { m } else { prev };
+                match voice {
+                    LeadVoice::Synth => lead(&mut tune, at, l, m, from, 0.2),
                     LeadVoice::Steel => steel(&mut tune, at, l, m, 0.32),
                     LeadVoice::Piano => epiano(&mut tune, at, l, m, 0.3),
+                    LeadVoice::Guitar => guitar(&mut tune, at, l, m, from, 0.2),
+                    LeadVoice::Sax => sax(&mut tune, at, l, m, from, 0.26),
                 }
-                if full { steel(&mut tune, at, l, m + 12, 0.08); }
+                if full && pl.part != Part::Solo { steel(&mut tune, at, l, m + 12, 0.08); }
                 prev = m;
-                k += len;
             }
         }
         chorus(&mut pads);
@@ -422,6 +583,26 @@ impl Tune {
         // Glue: a little tape-like saturation.
         for v in mix.iter_mut() { *v = (*v * 1.3).tanh() / 1.3f32.tanh(); }
         encode_pcm16_music(&limit_pcm16(&mix, 21_000.0))
+    }
+
+    /// A bar of the intro: the hats alone, then the kick and the bass coming in under the pads' swell, a fill into
+    /// the verse.
+    #[allow(clippy::too_many_arguments)]
+    fn intro(&self, b0: usize, e: usize, bb: usize, chords: [Ch; 2], drums: &mut [f32], low: &mut [f32], pads: &mut [f32], rng: &mut Rng) {
+        let dv = self.drums;
+        for s in 0..8 { hat(drums, b0 + s * e, if s % 2 == 1 { 0.1 } else { 0.06 } * dv, false, rng); }
+        for (half, ch) in chords.iter().enumerate() {
+            let h0 = b0 + half * 4 * e;
+            for nn in voiced(*ch) { pad(pads, h0, 4 * e, nn, 0.03 + 0.02 * bb as f32); }
+            if bb > 0 {
+                let root = ch.0 - 12 + if ch.0 < 45 { 12 } else { 0 };
+                for s in 0..4 { bass(low, h0 + s * e, e * 4 / 5, root + if s % 2 == 1 { 12 } else { 0 }, 0.34); }
+            }
+        }
+        if bb > 0 {
+            for beat in 0..3 { kick(drums, b0 + beat * 2 * e, 0.6 * dv, rng); }
+            for k in 0..4 { snare(drums, b0 + 6 * e + k * e / 2, (0.18 + 0.07 * k as f32) * dv, rng); }
+        }
     }
 
     /// A bar of the breakdown: pads swelling, the piano on the off-beats and the bass held, the drums gone, then a
@@ -448,6 +629,7 @@ impl Tune {
 /// Sea Breeze: G major, a steel pan over brass stabs and a cowbell: the sunny one.
 const SEA_BREEZE: Tune = Tune {
     bpm: 138.0,
+    key: 7, minor: false,
     melody: &[
         [74, H, 79, H, 78, 76, 74, H],
         [71, H, 72, 74, H, R, 76, H],
@@ -470,12 +652,14 @@ const SEA_BREEZE: Tune = Tune {
         [81, H, H, H, 78, H, 74, H],
     ],
     chorus_chords: &[[CMAJ7, CMAJ7], [D, D], [EMIN7, EMIN7], [AMIN7, D], [CMAJ7, D], [EMIN7, AMIN7], [CMAJ7, D], [D, D]],
-    lead: LeadVoice::Steel, bass16: false, brass: true, cowbell: true, drums: 0.9, seed: 0xC0A5_0001,
+    lead: LeadVoice::Steel, alt: LeadVoice::Piano, solo: LeadVoice::Steel,
+    bass16: false, brass: true, cowbell: true, drums: 0.9, seed: 0xC0A5_0001,
 };
 
 /// Sunny Side: C major, the electric piano carrying a skipping tune, the bass bouncing: windows down.
 const SUNNY_SIDE: Tune = Tune {
     bpm: 124.0,
+    key: 0, minor: false,
     melody: &[
         [72, R, 76, 79, H, 76, 79, 81],
         [79, H, 77, 76, 74, H, R, R],
@@ -498,12 +682,14 @@ const SUNNY_SIDE: Tune = Tune {
         [79, H, H, H, R, R, R, R],
     ],
     chorus_chords: &[[AMIN7, AMIN7], [DMIN7, G], [CMAJ7, CMAJ7], [FMAJ7, FMAJ7], [AMIN7, AMIN7], [DMIN7, DMIN7], [FMAJ7, G], [G, G]],
-    lead: LeadVoice::Piano, bass16: false, brass: true, cowbell: false, drums: 0.85, seed: 0xC0A5_0002,
+    lead: LeadVoice::Piano, alt: LeadVoice::Steel, solo: LeadVoice::Sax,
+    bass16: false, brass: true, cowbell: false, drums: 0.85, seed: 0xC0A5_0002,
 };
 
 /// Coast Line: A minor at a gallop, a gliding synth lead over sixteenth octaves: the fast one.
 const COAST_LINE: Tune = Tune {
     bpm: 148.0,
+    key: 9, minor: true,
     melody: &[
         [69, 72, 76, H, 74, 72, 74, H],
         [76, H, 79, H, 77, 76, 74, H],
@@ -526,12 +712,45 @@ const COAST_LINE: Tune = Tune {
         [88, H, 86, H, 83, H, 80, H],
     ],
     chorus_chords: &[[FMAJ7, FMAJ7], [G, G], [AMIN, AMIN], [AMIN, G], [FMAJ7, FMAJ7], [G, G], [E, E], [E, E]],
-    lead: LeadVoice::Synth, bass16: true, brass: false, cowbell: false, drums: 1.0, seed: 0xC0A5_0003,
+    lead: LeadVoice::Synth, alt: LeadVoice::Guitar, solo: LeadVoice::Guitar,
+    bass16: true, brass: false, cowbell: false, drums: 1.0, seed: 0xC0A5_0003,
+};
+
+/// Smooth FM: F major at an easy walk, jazz-funk in the way of a racing game's menus: ninth chords on the electric
+/// piano, sixteenth bass, a saxophone carrying the tune and the piano taking the solo.
+const SMOOTH_FM: Tune = Tune {
+    bpm: 100.0,
+    key: 5, minor: false,
+    melody: &[
+        [72, H, 69, 72, H, 74, 76, H],
+        [77, H, H, 76, 74, H, R, R],
+        [74, R, 74, 77, H, 79, 77, 74],
+        [76, H, H, H, R, R, 72, 74],
+        [76, H, 74, 72, H, 69, 72, H],
+        [74, H, 72, 69, H, R, 67, 69],
+        [70, H, 74, 77, H, 81, 79, 77],
+        [79, H, H, H, R, R, R, R],
+    ],
+    chords: &[[FMAJ9, FMAJ9], [DMIN9, DMIN9], [GMIN9, GMIN9], [C9, C9], [FMAJ9, FMAJ9], [AMIN9, AMIN9], [BBMAJ9, BBMAJ9], [C9, C9]],
+    chorus: &[
+        [81, H, 79, 77, H, 74, 77, H],
+        [76, H, H, 72, H, R, 69, 72],
+        [74, H, 77, 79, H, 77, 74, H],
+        [77, H, H, H, R, R, 72, 74],
+        [81, H, 79, 77, H, 74, 77, 79],
+        [81, H, 84, H, 81, 79, 76, H],
+        [79, H, 77, 74, H, 76, 77, H],
+        [77, H, H, H, R, R, R, R],
+    ],
+    chorus_chords: &[[BBMAJ9, BBMAJ9], [AMIN9, AMIN9], [GMIN9, GMIN9], [FMAJ9, FMAJ9], [BBMAJ9, BBMAJ9], [AMIN9, AMIN9], [GMIN9, C9], [FMAJ9, FMAJ9]],
+    lead: LeadVoice::Sax, alt: LeadVoice::Piano, solo: LeadVoice::Piano,
+    bass16: true, brass: true, cowbell: false, drums: 0.75, seed: 0xC0A5_0005,
 };
 
 /// Postcard, over the title: a slow ballad, the electric piano alone over pads and a soft gated snare.
 const POSTCARD: Tune = Tune {
     bpm: 96.0,
+    key: 0, minor: false,
     melody: &[
         [76, H, 79, H, 84, H, 83, 81],
         [79, H, H, 76, 77, H, R, R],
@@ -554,7 +773,8 @@ const POSTCARD: Tune = Tune {
         [79, H, H, H, 74, H, R, R],
     ],
     chorus_chords: &[[AMIN7, AMIN7], [EMIN7, EMIN7], [FMAJ7, FMAJ7], [CMAJ7, G], [AMIN7, AMIN7], [DMIN7, DMIN7], [FMAJ7, FMAJ7], [G, G]],
-    lead: LeadVoice::Piano, bass16: false, brass: false, cowbell: false, drums: 0.55, seed: 0xC0A5_0004,
+    lead: LeadVoice::Piano, alt: LeadVoice::Sax, solo: LeadVoice::Sax,
+    bass16: false, brass: false, cowbell: false, drums: 0.55, seed: 0xC0A5_0004,
 };
 
 // ---- the live loops: engine, tyres, brakes, gravel, wind, surf, traffic ------------------------------------------
@@ -687,60 +907,149 @@ fn gravel_wave() -> Vec<f32> {
     out
 }
 
-/// Wind round an open car: a low buffet that gusts, and the rush of air at speed.
-fn wind_low_wave() -> Vec<f32> {
-    let (mut a, mut b) = (Svf::default(), Svf::default());
-    noise_loop(3.0, 23, |t, w| {
-        let gust = 0.6 + 0.25 * (TAU * t / 3.0).sin() + 0.15 * (TAU * 2.0 * t / 3.0 + 1.0).sin();
-        b.step(a.step(w, 320.0, 0.9).0, 320.0, 0.9).0 * gust
-    })
-}
-fn wind_high_wave() -> Vec<f32> {
-    let (mut bp, mut hp) = (Svf::default(), Svf::default());
-    noise_loop(2.0, 29, |t, w| (bp.step(w, 1500.0, 1.1).1 + hp.step(w, 4000.0, 1.0).2 * 0.3) * (0.75 + 0.25 * (TAU * 1.5 * t).sin()))
+/// A slow random swell for a loop: smoothed noise, starting and ending at the same value.
+fn gusts(len: usize, seed: u32, per_sec: f32) -> Vec<f32> {
+    let mut rng = Rng(seed);
+    let knots = ((len as f32 / SR) * per_sec).max(2.0) as usize;
+    let vals: Vec<f32> = (0..knots).map(|_| rng.next_f32()).collect();
+    (0..len).map(|i| {
+        let x = i as f32 / len as f32 * knots as f32;
+        let (k, t) = (x.floor() as usize, x.fract());
+        let s = t * t * (3.0 - 2.0 * t);
+        vals[k % knots] * (1.0 - s) + vals[(k + 1) % knots] * s
+    }).collect()
 }
 
-/// The sea: a low wash all the time, and two waves a loop: the swell, the break and the fizzing run back.
+/// Wind round an open car, low: the roar of the air over the screen and round the cockpit, buffeting the ears in
+/// irregular gusts (the beat at a few hertz that an open car's occupants feel).
+fn wind_low_wave() -> Vec<f32> {
+    let n = secs(5.0) & !1;
+    let g = gusts(n + secs(0.4), 23, 1.6);
+    let buffet = gusts(n + secs(0.4), 24, 7.0);
+    let (mut a, mut b) = (Svf::default(), Svf::default());
+    let mut i = 0;
+    noise_loop(5.0, 23, |_, w| {
+        let k = i.min(g.len() - 1);
+        i += 1;
+        let roar = b.step(a.step(w, 380.0, 0.8).0, 260.0, 1.0).0;
+        roar * (0.55 + 0.45 * g[k]) * (0.7 + 0.6 * buffet[k])
+    })
+}
+
+/// Wind, high: the rush of air past the windscreen's frame and the mirrors, hissing louder in the gusts.
+fn wind_high_wave() -> Vec<f32> {
+    let g = gusts(secs(4.4), 29, 1.1);
+    let (mut bp, mut hp) = (Svf::default(), Svf::default());
+    let mut i = 0;
+    noise_loop(4.0, 29, |_, w| {
+        let k = i.min(g.len() - 1);
+        i += 1;
+        (bp.step(w, 1300.0, 1.2).1 + hp.step(w, 4200.0, 1.0).2 * 0.35) * (0.5 + 0.5 * g[k])
+    })
+}
+
+/// The wind's whistle round the screen frame at speed: a narrow tone in the noise, wavering with the gusts.
+fn wind_whistle_wave() -> Vec<f32> {
+    let g = gusts(secs(3.4), 31, 0.9);
+    let (mut r1, mut r2) = (Svf::default(), Svf::default());
+    let mut i = 0;
+    noise_loop(3.0, 33, |_, w| {
+        let k = i.min(g.len() - 1);
+        i += 1;
+        let tone = r1.step(w, 1850.0 + 160.0 * g[k], 0.03).1 + r2.step(w, 2750.0 - 120.0 * g[k], 0.04).1 * 0.6;
+        tone * (0.2 + 0.8 * g[k] * g[k])
+    })
+}
+
+/// The sea on a beach, two waves a loop four seconds apart (the waves drawn break to the same beat, draw.rs): under
+/// it all the far wash; each wave the swell's low rumble building, the crash (a deep thump in a burst of white water),
+/// then the backwash: fizzing foam and the pebbles rattling as the water draws back down the shore.
 fn surf_wave() -> Vec<f32> {
-    let (mut bed, mut swell, mut brk, mut wash_lp) = (Svf::default(), Svf::default(), Svf::default(), Svf::default());
-    let mut fizz = 0.0f32;
+    let (mut bed, mut swell, mut brk, mut thump, mut fizz_hp, mut peb) = (Svf::default(), Svf::default(), Svf::default(), Svf::default(), Svf::default(), Svf::default());
     let mut rng = Rng(31);
+    let mut grains = Rng(37);
+    let mut click = 0.0f32;
     noise_loop(8.0, 37, |t, w| {
-        let mut y = bed.step(w, 450.0, 0.9).0 * 0.35;
-        let s = swell.step(w, 260.0, 0.8).0;
-        let b = brk.step(w, 2600.0, 0.9).0;
-        let hi = w - wash_lp.step(w, 1300.0, 0.9).0;
-        fizz += (noise(&mut rng).abs() - fizz) * 0.002;
-        for (start, size) in [(0.3, 1.0), (4.4, 0.8)] {
-            let u = t - start;
-            if (0.0..1.3).contains(&u) { y += s * (u / 1.3).powi(2) * 0.9 * size; }
+        let mut y = bed.step(w, 420.0, 0.9).0 * 0.3;
+        let s = swell.step(w, 220.0, 0.7).0;
+        let b = brk.step(w, 2200.0, 0.8).0;
+        let lowb = thump.step(w, 90.0, 0.5).0;
+        let hi = fizz_hp.step(w, 3500.0, 0.9).2;
+        let mut drawback = 0.0f32;
+        for (start, size) in [(0.3f32, 1.0f32), (4.3, 0.78)] {
+            let u = (t - start).rem_euclid(8.0);
+            if u < 1.3 { y += s * (u / 1.3).powi(2) * 0.9 * size; }
             let v = u - 1.3;
-            if v >= 0.0 { y += b * (v / 0.03).min(1.0) * (-v / 0.45).exp() * 1.1 * size; }
-            let x = u - 1.45;
-            if x >= 0.0 { y += hi * (-x / 1.1).exp() * (0.4 + fizz * 1.2) * 0.5 * size; }
+            if (0.0..3.0).contains(&v) {
+                y += b * (v / 0.025).min(1.0) * (-v / 0.55).exp() * 1.2 * size;
+                y += lowb * (v / 0.01).min(1.0) * (-v / 0.25).exp() * 1.6 * size;
+            }
+            let x = u - 1.5;
+            if (0.0..2.5).contains(&x) {
+                y += hi * (-x / 1.2).exp() * 0.55 * size;
+                drawback = drawback.max((1.0 - (x - 0.8).abs() / 1.2).max(0.0) * size);
+            }
         }
+        // Pebbles: clicks thick as the water draws back, ringing a little in their gaps.
+        if grains.next_f32() < drawback * 0.02 { click = 0.4 + grains.next_f32() * 0.6; }
+        click *= 0.93;
+        y += peb.step(noise(&mut rng) * click, 3200.0, 0.4).1 * 0.9;
         y
     })
 }
 
-/// A gull: three falling cries, the last short, a touch of echo off the water.
-fn gull_sfx() -> Vec<u8> {
-    let mut buf = vec![0.0f32; secs(1.2)];
-    for (at, top, len) in [(0.0, 1950.0, 0.26), (0.32, 1800.0, 0.22), (0.6, 1700.0, 0.12)] {
-        let mut ph = 0.0f32;
-        for i in 0..secs(len) {
-            let t = i as f32 / SR;
-            let u = t / len;
-            let f = top * (1.0 - 0.32 * u) * (1.0 + 0.08 * (-t / 0.03).exp()) + 35.0 * (TAU * 31.0 * t).sin();
-            ph += f / SR;
-            let y = (TAU * ph).sin() + (2.0 * TAU * ph).sin() * 0.5 + (3.0 * TAU * ph).sin() * 0.25 + (4.0 * TAU * ph).sin() * 0.12;
-            put(&mut buf, secs(at) + i, y * (t / 0.015).min(1.0) * (1.0 - u).powf(0.7));
+/// One note of a gull: a buzzy source rich in harmonics (the syrinx), its pitch following `contour` (0 to 1 through the
+/// note, as a share of `hz`), roughened by a fast flutter that gives the call its rasp, shaped by two formants of the
+/// bill and throat, with a breath of noise.
+fn gull_note(buf: &mut [f32], at: f32, len: f32, hz: f32, contour: impl Fn(f32) -> f32, vol: f32, rng: &mut Rng) {
+    let (mut f1, mut f2) = (Svf::default(), Svf::default());
+    let mut ph = 0.0f32;
+    let rough = 95.0 + rng.next_f32() * 40.0;
+    for i in 0..secs(len) {
+        let t = i as f32 / SR;
+        let u = t / len;
+        let f = hz * contour(u) * (1.0 + 0.012 * noise(rng));
+        ph += f / SR;
+        let mut src = 0.0;
+        for k in 1..14 { src += (TAU * ph * k as f32).sin() / (k as f32).powf(0.75); }
+        src *= 1.0 + 0.55 * (TAU * rough * t).sin();
+        src += noise(rng) * 0.35;
+        let y = f1.step(src, 1700.0, 0.35).1 * 0.9 + f2.step(src, 3300.0, 0.45).1 * 0.6 + src * 0.08;
+        let env = (t / 0.012).min(1.0) * ((len - t) / 0.04).clamp(0.0, 1.0) * (1.0 - 0.35 * u);
+        put(buf, secs(at) + i, y * env * vol);
+    }
+}
+
+/// A gull's call, `kind` 0 the long call (a rising wail and the laughing "ha-ha-ha" after it), 1 a single "kee-ow",
+/// 2 a pair farther off, the second answering, a cliff's echo behind them.
+fn gull_sfx(kind: u32) -> Vec<u8> {
+    let mut rng = Rng(0x6011 + kind);
+    let mut buf = vec![0.0f32; secs([1.75, 0.75, 1.6][kind.min(2) as usize])];
+    let kyow = |u: f32| if u < 0.3 { 0.78 + 0.22 * (u / 0.3) } else { 1.0 - 0.42 * ((u - 0.3) / 0.7).powf(1.3) };
+    let ha = |u: f32| 1.0 - 0.18 * u;
+    match kind {
+        0 => {
+            gull_note(&mut buf, 0.0, 0.42, 980.0, kyow, 1.0, &mut rng);
+            for k in 0..6 {
+                let at = 0.52 + k as f32 * 0.15;
+                gull_note(&mut buf, at, 0.09, 820.0 - k as f32 * 25.0, ha, 0.85 - k as f32 * 0.09, &mut rng);
+            }
+        }
+        1 => { gull_note(&mut buf, 0.0, 0.36, 1050.0, kyow, 1.0, &mut rng); }
+        _ => {
+            gull_note(&mut buf, 0.0, 0.3, 1000.0, kyow, 0.8, &mut rng);
+            gull_note(&mut buf, 0.55, 0.34, 900.0, kyow, 0.6, &mut rng);
+            gull_note(&mut buf, 1.0, 0.08, 780.0, ha, 0.4, &mut rng);
+            gull_note(&mut buf, 1.13, 0.08, 760.0, ha, 0.35, &mut rng);
         }
     }
-    let d = secs(0.13);
-    for i in (d..buf.len()).rev() { buf[i] += buf[i - d] * 0.22; }
+    // Air and distance: the top softened, farther for the pair; an echo off the water and the cliffs.
+    let mut lp = Svf::default();
+    let cut = if kind == 2 { 2600.0 } else { 4200.0 };
+    for v in buf.iter_mut() { *v = lp.step(*v, cut, 0.9).0; }
+    for (d, g) in [(secs(0.11), 0.2), (secs(0.29), 0.1)] { for i in (d..buf.len()).rev() { buf[i] += buf[i - d] * g; } }
     normalize(&mut buf, 1.0);
-    encode_pcm16_mono(&limit_pcm16(&buf, 16_000.0))
+    encode_pcm16_half(&limit_pcm16(&buf, 16_000.0))
 }
 
 /// Between stations: crackling static and a whistle sliding down.
@@ -851,7 +1160,9 @@ pub fn sounds() -> Vec<Asset> {
         ("sounds/goal.wav", goal_sfx()),
         ("sounds/time_up.wav", time_up_sfx()),
         ("sounds/tick.wav", tick_sfx()),
-        ("sounds/gull.wav", gull_sfx()),
+        ("sounds/gull.wav", gull_sfx(0)),
+        ("sounds/gull2.wav", gull_sfx(1)),
+        ("sounds/gull3.wav", gull_sfx(2)),
         ("sounds/static.wav", static_sfx()),
         ("sounds/squeal.wav", loop_wav(squeal_wave())),
         ("sounds/brake.wav", loop_wav(brake_wave())),
@@ -859,6 +1170,7 @@ pub fn sounds() -> Vec<Asset> {
         ("sounds/gravel.wav", loop_wav(gravel_wave())),
         ("sounds/wind_low.wav", loop_wav(wind_low_wave())),
         ("sounds/wind_high.wav", loop_wav(wind_high_wave())),
+        ("sounds/wind_whistle.wav", loop_wav(wind_whistle_wave())),
         ("sounds/surf.wav", loop_wav(surf_wave())),
         ("sounds/traffic_near.wav", loop_wav(engine_wave(3300.0, 1.0))),
         ("sounds/traffic_far.wav", loop_wav(engine_wave(2700.0, 1.0))),
@@ -874,6 +1186,7 @@ pub fn music() -> Vec<(String, Vec<u8>)> {
         ("SEA_BREEZE", &|| SEA_BREEZE.render()),
         ("SUNNY_SIDE", &|| SUNNY_SIDE.render()),
         ("COAST_LINE", &|| COAST_LINE.render()),
+        ("SMOOTH_FM", &|| SMOOTH_FM.render()),
         ("POSTCARD", &|| POSTCARD.render()),
     ])
 }
