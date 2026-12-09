@@ -241,4 +241,8 @@ pub const STAGES: [Stage; 15] = [
 ];
 
 /// The time on the clock at the start: Salthaven from a standing start, measured as the stages' times are.
-pub const START_TIME: f32 = 52.0;
+pub const START_TIME: f32 = 52.0 * TIME_SHARE;
+/// The hard settings (asked for: "make the game much harder"): every stage's clock cut to this share, and this much
+/// more traffic everywhere.
+pub const TIME_SHARE: f32 = 0.88;
+pub const TRAFFIC: f32 = 1.5;

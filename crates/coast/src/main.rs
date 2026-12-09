@@ -37,6 +37,8 @@ pub const COUNT_SECS: f32 = 3.0;
 pub const RADIO_SECS: f32 = 12.0;
 pub const GOAL_SECS: f32 = 5.0;
 pub const TIME_UP_SECS: f32 = 4.0;
+/// How long the passenger throws up her arms after a pass too close for her.
+pub const PANIC_SECS: f32 = 1.3;
 /// Seconds left when the clock starts to tick aloud.
 pub const WARN_SECS: f32 = 10.0;
 
@@ -97,6 +99,8 @@ pub struct Game {
     pub closes: i32,
     pub bumps: i32,
     pub crashes: i32,
+    /// Seconds left of the passenger's fright (seen only).
+    pub panic: f32,
     pub time_bonus: i32,
     /// The trip's checkpoints: seconds into the trip at each.
     pub splits: Vec<f32>,
@@ -119,7 +123,7 @@ impl Game {
         let mut g = Game { state: State::Title, state_t: 0.0, car: Player::new(DEMO_Z), road, cars: Vec::new(), next_id: 0,
             time: START_TIME, sess: Session::new(1), cues: Vec::new(), fx: Fx::new(), shake: Shake::new(0.4, 5.0), radio: 0,
             leg: 0, sky_x: 0.0, streak: Streak::new(CLOSE_PER, CLOSE_MAX), acc: 0.0, metres: 0.0, points: 0.0, cards: 0,
-            closes: 0, bumps: 0, crashes: 0, time_bonus: 0, splits: Vec::new(), trip_t: 0.0, over_wait: Timer::default(),
+            closes: 0, bumps: 0, crashes: 0, panic: 0.0, time_bonus: 0, splits: Vec::new(), trip_t: 0.0, over_wait: Timer::default(),
             demo: true, plan: None, rumble_t: 0.0 };
         traffic::spawn(&mut g.cars, &g.road, 0, g.car.z, &mut g.next_id);
         g
@@ -212,6 +216,11 @@ impl Game {
                 self.time = (self.time - dt).max(0.0);
                 if self.time < WARN_SECS && before.ceil() != self.time.ceil() && self.time > 0.0 { self.cues.push(Cue::Tick); }
                 self.drive(inp.ctl, dt);
+                if self.car.wrecked() && self.state == State::Play {
+                    self.set(State::TimeUp);
+                    self.cues.push(Cue::Crash);
+                    blip::bot::add("wrecked", 1.0);
+                }
                 if self.time <= 0.0 && self.state == State::Play {
                     self.set(State::TimeUp);
                     self.cues.push(Cue::TimeUp);
@@ -235,9 +244,11 @@ impl Game {
 
     /// The car, the traffic and everything they meet, one step on.
     fn drive(&mut self, c: Controls, dt: f32) {
+        self.panic = (self.panic - dt).max(0.0);
         let was_z = self.car.z;
         match self.car.step(&self.road, c, dt) {
             Some(Hit::Prop(pct)) => {
+                self.car.harm(CRASH_DAMAGE * (0.5 + pct), self.car.x.signum());
                 self.cues.push(Cue::Crash);
                 self.shake.start();
                 self.crashes += 1;
@@ -246,7 +257,7 @@ impl Game {
                 if pct > 0.5 { web::haptic(); }
             }
             Some(Hit::Rail) => {
-                if self.rumble_t <= 0.0 { self.cues.push(Cue::Scrape); self.rumble_t = 0.3; }
+                if self.rumble_t <= 0.0 { self.cues.push(Cue::Scrape); self.rumble_t = 0.3; self.car.harm(RAIL_DAMAGE, self.car.x.signum()); }
                 blip::bot::add("rail", dt as f64);
             }
             None => {}
@@ -254,6 +265,7 @@ impl Game {
         self.rumble_t -= dt;
         if self.car.x.abs() > self.road.seg(self.car.seg()).width + 2.6 && self.car.driving() {
             // Into the thick of the scenery.
+            self.car.harm(CRASH_DAMAGE * (0.5 + self.car.pct()), self.car.x.signum());
             self.car.crash(&self.road);
             self.cues.push(Cue::Crash);
             self.crashes += 1;
@@ -297,11 +309,18 @@ impl Game {
                     self.closes += 1;
                     self.fx.popup(SCREEN_W / 2.0, 300.0, &format!("CLOSE +{pts}"), BLIP_GOLD);
                     self.cues.push(Cue::Close);
+                    // Now and then a close pass is too close for the passenger: about one in three.
+                    if blip::math::hash(self.closes, 7, 389) < 0.35 {
+                        self.panic = PANIC_SECS;
+                        self.fx.popup(SCREEN_W / 2.0 + 60.0, 330.0, "EEK!", BLIP_CREAM);
+                    }
                     blip::bot::add("close", 1.0);
                 }
             }
         }
         if let Some((speed, away)) = bump {
+            let closing = (self.car.speed - speed).abs() / MAX_SPEED;
+            self.car.harm(BUMP_DAMAGE * (0.6 + 2.0 * closing), -away);
             self.car.bump(speed, away);
             self.cues.push(Cue::Bump);
             self.shake.start();
@@ -339,6 +358,7 @@ impl Game {
             if k == SIGN_AT && side != 0 && self.car.driving() {
                 let mid = -side as f32 * self.road.apart(k) / 2.0;
                 if (self.car.x - mid).abs() < 0.45 {
+                    self.car.harm(CRASH_DAMAGE * (0.5 + self.car.pct()), 0.0);
                     self.car.crash(&self.road);
                     self.cues.push(Cue::Crash);
                     self.crashes += 1;
@@ -364,8 +384,9 @@ impl Game {
 
     fn checkpoint(&mut self) {
         self.leg += 1;
+        self.car.damage = (self.car.damage - REPAIR).max(0.0);
         let st = self.stage();
-        self.time += st.time;
+        self.time += st.time * crate::levels::TIME_SHARE;
         let (col, _) = place(self.road.route[self.leg]);
         self.sess.add_score(STAGE_BONUS * col as i32);
         self.splits.push(self.trip_t);

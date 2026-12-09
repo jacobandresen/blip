@@ -260,8 +260,9 @@ fn every_route_reaches_its_destination_in_time() {
         println!("{plan:?} {:>16} left {:5.1} splits {:?} bumps {} crashes {}", g.stage().name, g.time,
             g.splits.windows(2).map(|w| (w[1] - w[0]).round()).collect::<Vec<_>>(), g.bumps, g.crashes);
     }
-    // A clean drive keeps a margin for mistakes, without the clock being idle.
-    for (name, t) in &left { assert!((8.0..=70.0).contains(t), "{name}: {t:.1} s left"); }
+    // Hard settings (levels.rs TIME_SHARE): a clean drive makes every route, the hardest (right, right, right) with
+    // under 2 s to spare; a knock or two too many and the clock wins.
+    for (name, t) in &left { assert!((1.0..=60.0).contains(t), "{name}: {t:.1} s left"); }
 }
 
 /// The bot's time on each stage, averaged over the routes through it: what the checkpoints' times are set from.
@@ -401,8 +402,33 @@ fn the_car_points_where_it_steers_and_its_body_rolls_away() {
     let mut p = Player::new(start_z());
     p.speed = MAX_SPEED * 0.6;
     for _ in 0..(0.15 / STEP) as usize { p.step(&road, Controls { steer: 1.0, gas: true, brake: false }, STEP); }
-    assert!(p.yaw() > 0.05, "steering right points it right: {}", p.yaw());
+    assert!(p.yaw() > 0.02, "steering right points it right: {}", p.yaw());
     assert!(p.roll.at < 0.0, "the body rolls the other way, left: {}", p.roll.at);
+    let mut most = 0.0f32;
+    for _ in 0..(0.5 / STEP) as usize {
+        p.step(&road, Controls { steer: 1.0, gas: true, brake: false }, STEP);
+        most = most.max(p.yaw());
+    }
+    for _ in 0..(1.0 / STEP) as usize { p.step(&road, Controls { steer: 1.0, gas: true, brake: false }, STEP); }
+    assert!(most < 0.2, "a lane change turns it by less than 12°: {}", most);
+    assert!(p.yaw() < most * 0.5, "the chase camera comes round after it: {} of {}", p.yaw(), most);
+}
+
+/// The car's heading as seen, in a lane change and through a bend: `cargo test --release -p coast yaw_trace -- --ignored
+/// --nocapture`.
+#[test]
+#[ignore]
+fn yaw_trace() {
+    let road = Road::new(0);
+    let mut p = Player::new(start_z());
+    p.speed = MAX_SPEED * 0.85;
+    for k in 0..(3.0 / STEP) as usize {
+        let t = k as f32 * STEP;
+        let steer = if (0.2..0.8).contains(&t) { 1.0 } else if (1.5..2.1).contains(&t) { -1.0 } else { 0.0 };
+        p.step(&road, Controls { steer, gas: true, brake: false }, STEP);
+        p.x = p.x.clamp(-0.8, 0.8);
+        if k % 12 == 0 { println!("{t:.2} steer {steer:+.0} yaw {:+.1}° course {:+.1}° wheel {:+.1}°", p.yaw().to_degrees(), (p.vx * ROAD_W).atan2(p.speed).to_degrees(), p.wheel.to_degrees()); }
+    }
 }
 
 /// A run up through the gears and a lift and brake, heard as the game mixes the engine: `cargo test --release -p coast

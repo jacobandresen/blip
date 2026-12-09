@@ -53,6 +53,35 @@ pub const RED_RPM: f32 = 7000.0;
 /// A shift: seconds the drive is cut while the clutch swaps gears.
 pub const SHIFT_SECS: f32 = 0.16;
 
+// ---- damage --------------------------------------------------------------------------------------------------
+/// What each knock does to the car, as a share of a wreck: a scrape along the rail, a knock from traffic (more the
+/// faster the two meet), a crash into the scenery (more the faster). Four knocks at speed or two crashes wreck it.
+pub const RAIL_DAMAGE: f32 = 0.04;
+pub const BUMP_DAMAGE: f32 = 0.15;
+pub const CRASH_DAMAGE: f32 = 0.3;
+/// A damaged car's top speed falls by up to this share (a bent wheel, the bonnet up in the wind), and it pulls to one
+/// side by up to this many half-widths a second (the tracking knocked out), a quarter of what the stick gives.
+pub const DAMAGE_SLOW: f32 = 0.25;
+pub const DAMAGE_PULL: f32 = 0.4;
+/// What the mechanics at a checkpoint mend.
+pub const REPAIR: f32 = 0.3;
+
+// ---- where it points (seen only), against five reference videos of cars filmed from behind (two Gran Turismo 7
+// chase-camera replays, drone shots following a 1950s roadster on a coast road and a convertible, an FPV chase): the car
+// is nearly always seen square from behind, a few degrees into a bend, turning more only for a moment as it changes
+// course. ----
+/// The body's slip angle at the tyres' limit (radians, 3°) and how much more of it under the brake.
+pub const SLIP_MAX: f32 = 0.05;
+pub const BRAKE_SLIP: f32 = 0.6;
+/// The yaw's natural rate (rad/s) and damping: a car turns in and settles in about a third of a second, overshooting a
+/// little.
+pub const YAW_RATE: f32 = 9.0;
+pub const YAW_DAMP: f32 = 0.65;
+/// The chase camera: seconds it takes to swing round after the car's course, and how far round it goes (the road
+/// stays ahead, so a lane change still shows a little).
+pub const TRAIL_SECS: f32 = 0.3;
+pub const TRAIL_SHARE: f32 = 0.8;
+
 // ---- the body on its springs (seen only: the rules never read it) ---------------------------------------------
 /// Roll in radians at the tyres' limit, the pitch at full braking, and the springs' rate (rad/s) and damping.
 pub const ROLL_MAX: f32 = 0.07;
@@ -90,8 +119,11 @@ pub struct Player {
     pub back_x: f32,
     /// Sideways speed in road half-widths a second, as the tyres settle onto the line asked.
     pub vx: f32,
-    /// The car's own sideways speed against the road beneath it (the drift plus the bend's push): where it points.
-    pub turn: f32,
+    /// Where the car points against the road (radians, positive right), swinging on its yaw inertia toward its course
+    /// and its slip; the chase camera's heading, trailing the course; the front wheels' steer angle.
+    pub heading: Spring,
+    pub cam: f32,
+    pub wheel: f32,
     /// The gear (0 first), the engine's revs, seconds left of a shift.
     pub gear: usize,
     pub rpm: f32,
@@ -106,6 +138,9 @@ pub struct Player {
     pub pitch: Spring,
     pub bounce: Spring,
     pub felt: f32,
+    /// The damage, 0 sound to 1 wrecked, and the side it pulls to.
+    pub damage: f32,
+    pub pull: f32,
 }
 
 /// A damped spring's place and speed.
@@ -114,8 +149,11 @@ pub struct Spring { pub at: f32, pub v: f32 }
 
 impl Spring {
     /// One step toward `target`.
-    pub fn pull(&mut self, target: f32, dt: f32) {
-        let a = SPRING * SPRING * (target - self.at) - 2.0 * DAMP * SPRING * self.v;
+    pub fn pull(&mut self, target: f32, dt: f32) { self.pull_at(target, dt, SPRING, DAMP); }
+
+    /// The same at its own rate (rad/s) and damping.
+    pub fn pull_at(&mut self, target: f32, dt: f32, rate: f32, damp: f32) {
+        let a = rate * rate * (target - self.at) - 2.0 * damp * rate * self.v;
         self.v += a * dt;
         self.at += self.v * dt;
     }
@@ -124,8 +162,8 @@ impl Spring {
 impl Player {
     pub fn new(z: f32) -> Player {
         Player { z, x: 0.0, speed: 0.0, mode: Mode::Drive, t: 0.0, safe: 0.0, lean: 0.0, scrub: 0.0, off: 0.0, back_x: 0.0,
-            vx: 0.0, turn: 0.0, gear: 0, rpm: IDLE_RPM, shift: 0.0, from_gear: 0, since_shift: 9.0, braking: false, roll: Spring::default(), pitch: Spring::default(),
-            bounce: Spring::default(), felt: 0.0 }
+            vx: 0.0, heading: Spring::default(), cam: 0.0, wheel: 0.0, gear: 0, rpm: IDLE_RPM, shift: 0.0, from_gear: 0, since_shift: 9.0, braking: false, roll: Spring::default(), pitch: Spring::default(),
+            bounce: Spring::default(), felt: 0.0, damage: 0.0, pull: 1.0 }
     }
 
     pub fn pct(&self) -> f32 { self.speed / MAX_SPEED }
@@ -133,9 +171,13 @@ impl Player {
     pub fn seg(&self) -> usize { Road::index(self.z) }
     pub fn driving(&self) -> bool { self.mode == Mode::Drive }
 
-    /// The heading against the road's, in radians (positive to the right): the car's own sideways speed over its
-    /// forward speed, so it points into a bend it holds and toward the lane it is changing to.
-    pub fn yaw(&self) -> f32 { (self.turn * ROAD_W).atan2(self.speed.max(MAX_SPEED * 0.08)) }
+    /// The car's heading as the chase camera sees it (radians, positive right): where it points, less where the camera
+    /// has swung to. Holding a bend it shows only its slip, a few degrees into the bend; in a lane change it turns in,
+    /// then the camera comes round after it; straightening, it points ahead before the camera does.
+    pub fn yaw(&self) -> f32 { self.heading.at - self.cam }
+
+    /// The course against the road's direction: the sideways speed over the forward speed.
+    fn course(&self) -> f32 { (self.vx * ROAD_W).atan2(self.speed.max(MAX_SPEED * 0.08)) }
 
     /// The engine standing with the car stopped: revving freely with the gas held (the start lights).
     pub fn rev(&mut self, gas: bool, dt: f32) {
@@ -184,7 +226,9 @@ impl Player {
                 self.z += self.speed * dt;
                 if self.t >= SPIN_SECS { self.mode = Mode::Drive; self.t = 0.0; self.safe = SAFE_SECS; }
                 self.vx = 0.0;
-                self.turn = 0.0;
+                self.heading = Spring::default();
+                self.cam = 0.0;
+                self.wheel = 0.0;
                 self.gearbox(false, dt);
                 self.roll.pull(0.0, dt);
                 self.pitch.pull(0.0, dt);
@@ -212,12 +256,11 @@ impl Player {
         let slide = (demand - 1.0).max(0.0);
         let rate = STEER * (pct * 3.0).min(1.0) / (1.0 + slide);
         // The sideways speed settles on what is asked, slower when the tyres slide.
-        let want = steer * rate - push;
+        let want = steer * rate - push + self.pull * self.damage * DAMAGE_PULL * (pct * 3.0).min(1.0);
         let lag = if slide > 0.0 { SLIDE_LAG } else { GRIP_LAG };
         let was_vx = self.vx;
         self.vx += (want - self.vx) * (1.0 - (-dt / lag).exp());
         self.x += self.vx * dt;
-        self.turn = self.vx + push;
         self.speed -= slide * SCRUB * dt;
         self.speed -= GRADE * (s.y1 - s.y0) / SEG * dt;
         // Off the road: the shoulder, then the grass.
@@ -227,10 +270,11 @@ impl Player {
         if let Some((top, drag)) = top {
             if self.speed > top * MAX_SPEED { self.speed = (self.speed - drag * dt).max(top * MAX_SPEED); }
         }
-        self.speed = self.speed.clamp(0.0, MAX_SPEED);
+        self.speed = self.speed.clamp(0.0, MAX_SPEED * (1.0 - DAMAGE_SLOW * self.damage));
         self.lean += (steer - self.lean) * (dt * 8.0).min(1.0);
         self.z += self.speed * dt;
         self.body(road, push, (self.vx - was_vx) / dt, (self.speed - was_speed) / dt, dt);
+        self.point(dt);
         self.collide(road)
     }
 
@@ -243,6 +287,19 @@ impl Player {
         let grade = |z: f32| road.height(z + SEG * 0.5) - road.height(z - SEG * 0.5);
         let bend = (grade(self.z + SEG) - grade(self.z - SEG)) / (2.0 * SEG);
         self.bounce.pull((bend * self.pct() * self.pct() * 0.35).clamp(-3.0, 3.0), dt);
+    }
+
+    /// Where the car points (seen only): its heading swings on its yaw inertia toward its course plus the body's slip
+    /// angle, which grows with the sideways force and more under the brake (the weight off the rear tyres); the chase
+    /// camera trails the course; the front wheels steer less the faster the car goes, as a driver's hands do.
+    fn point(&mut self, dt: f32) {
+        let course = self.course();
+        let brake = if self.braking { 1.0 + BRAKE_SLIP } else { 1.0 };
+        let slip = -self.felt.clamp(-1.2, 1.2) * SLIP_MAX * brake;
+        self.heading.pull_at(course + slip, dt, YAW_RATE, YAW_DAMP);
+        self.cam += (TRAIL_SHARE * course - self.cam) * (1.0 - (-dt / TRAIL_SECS).exp());
+        let pct = self.pct();
+        self.wheel = self.lean * (0.32 - 0.26 * pct) + 0.3 * slip;
     }
 
     /// The rail on a water side, then anything solid beside the road.
@@ -294,5 +351,13 @@ impl Player {
     }
 
     /// The fork taken: the car's frame moves from the trunk to the branch.
+    /// A knock of `amount` from the side `from` (-1 left, 1 right): the tracking pulls toward where it was hit.
+    pub fn harm(&mut self, amount: f32, from: f32) {
+        if self.damage == 0.0 && from != 0.0 { self.pull = from.signum(); }
+        self.damage = (self.damage + amount).min(1.0);
+    }
+
+    pub fn wrecked(&self) -> bool { self.damage >= 1.0 }
+
     pub fn rebase(&mut self, side: i8) { self.x -= side as f32; self.back_x -= side as f32; }
 }
