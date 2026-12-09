@@ -1,6 +1,5 @@
-//! COAST's still pictures, made at build time: the roadster from behind (straight and leaning into a turn), the
-//! traffic, and what stands beside the road. The road, sky, scenery motion, signs and lights are drawn at runtime
-//! (draw.rs). Every sprite is flat colour shapes, antialiased and ringed in ink: the blip look.
+//! COAST's still pictures, made at build time: the traffic and what stands beside the road. The road, sky, scenery
+//! motion, signs and lights are drawn at runtime (draw.rs), and the roadster is a 3D model (roadster.rs). Every sprite is flat colour shapes, antialiased and ringed in ink: the blip look.
 use blip::image::Image;
 use blip::look::INK;
 use blip::Asset;
@@ -90,70 +89,6 @@ const TAIL: Rgb = [232, 60, 64];
 const CHROME: Rgb = [214, 218, 226];
 const PLATE: Rgb = [250, 240, 212];
 const WHITE: Rgb = [248, 246, 240];
-
-// ---- the roadster ------------------------------------------------------------------------------------------------
-
-/// The roadster from behind, 160 by 84: a low open two-seater in sea blue with a cream stripe, lit from above. Beyond
-/// the cockpit its windscreen and sunlit bonnet; in it the driver (left, dark hair, white shirt) and a passenger
-/// (right, long copper hair and a yellow headscarf blowing out to the side). `lean` -1 turns left, 1 right: the body
-/// rolls toward the outside of the turn, the heads lean with it and the front wheels show their sides.
-fn roadster(lean: f32) -> Vec<u8> {
-    let mut p = Paint::new(160, 84);
-    let body: Rgb = [64, 164, 206];
-    let roll = -lean * 3.0;
-    // A point on the body, rolled about the car's centre line.
-    let r = |x: f32, y: f32| (x, y + roll * (x - 80.0) / 72.0);
-    // Tyres, the front pair peeking out on the side the car turns to.
-    for x in [14.0, 122.0] { p.rect(x, 60.0, 24.0, 22.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)); }
-    if lean != 0.0 {
-        let fx = if lean > 0.0 { 132.0 } else { 6.0 };
-        p.rect(fx, 50.0, 22.0, 14.0, TYRE).down(lift(TYRE, 0.3), TYRE);
-    }
-    // The bonnet and front wings beyond the cockpit, catching the sun, and the windscreen in its chrome frame.
-    p.poly(&[r(22.0, 40.0), r(36.0, 24.0), r(124.0, 24.0), r(138.0, 40.0)], body).down(lift(body, 0.45), lift(body, 0.15));
-    p.poly(&[r(30.0, 36.0), r(40.0, 10.0), r(120.0, 10.0), r(130.0, 36.0)], CHROME);
-    p.poly(&[r(34.0, 36.0), r(43.0, 13.0), r(117.0, 13.0), r(126.0, 36.0)], GLASS).down(lift(GLASS, 0.5), shade(GLASS, 0.8));
-    p.poly(&[r(96.0, 13.0), r(104.0, 13.0), r(90.0, 36.0), r(82.0, 36.0)], lift(GLASS, 0.6));
-    p.rect(72.0, 11.0 + roll * 0.1, 16.0, 5.0, [52, 52, 62]);
-    // Door mirrors on their stalks.
-    let (ml, mr) = (r(16.0, 34.0), r(144.0, 34.0));
-    p.oval(ml.0, ml.1, 7.0, 5.0, body).down(lift(body, 0.3), shade(body, 0.7)).oval(ml.0, ml.1, 4.5, 3.0, lift(GLASS, 0.3));
-    p.oval(mr.0, mr.1, 7.0, 5.0, body).down(lift(body, 0.3), shade(body, 0.7)).oval(mr.0, mr.1, 4.5, 3.0, lift(GLASS, 0.3));
-    // The driver: shoulders in a white shirt, neck and ears, short dark hair.
-    let skin: Rgb = [222, 168, 130];
-    let hx = 54.0 + roll * 1.6;
-    p.oval(hx, 37.0, 17.0, 9.0, [242, 240, 232]).down(WHITE, [186, 188, 196]);
-    p.rect(hx - 4.0, 22.0, 8.0, 10.0, shade(skin, 0.8));
-    p.oval(hx - 10.0, 18.0, 2.5, 4.0, skin).oval(hx + 10.0, 18.0, 2.5, 4.0, skin);
-    p.oval(hx, 15.0, 10.0, 11.0, [70, 46, 38]).down([100, 70, 54], [46, 30, 26]);
-    p.rect(hx - 11.0, 15.0, 3.0, 2.0, [34, 30, 40]).rect(hx + 8.0, 15.0, 3.0, 2.0, [34, 30, 40]);
-    // The passenger: a coral top, long copper hair down her back and blowing out to the side, a yellow headscarf.
-    let px = 106.0 + roll * 1.6;
-    let hair: Rgb = [176, 92, 44];
-    p.oval(px, 37.0, 16.0, 9.0, [240, 124, 104]).down([250, 156, 136], [196, 92, 82]);
-    p.poly(&[(px - 10.0, 14.0), (px + 9.0, 12.0), (px + 22.0, 18.0 - roll), (px + 34.0, 22.0 - roll * 1.5), (px + 26.0, 27.0 - roll),
-        (px + 14.0, 28.0), (px + 8.0, 34.0), (px - 8.0, 34.0)], hair).down(lift(hair, 0.3), shade(hair, 0.62));
-    p.oval(px, 15.0, 10.0, 11.0, hair).down(lift(hair, 0.2), hair);
-    p.poly(&[(px - 10.0, 9.0), (px + 10.0, 7.0), (px + 10.0, 10.0), (px - 10.0, 12.0)], [252, 214, 70]);
-    p.poly(&[(px + 9.0, 7.0), (px + 22.0, 2.0 - roll), (px + 28.0, 6.0 - roll), (px + 19.0, 8.0 - roll), (px + 9.0, 10.0)], [240, 190, 50]);
-    // The body: the deck behind the seats lit from above, a bright crease where it turns down, the tail in shade.
-    p.poly(&[r(8.0, 47.0), r(20.0, 38.0), r(140.0, 38.0), r(152.0, 47.0)], body).down(lift(body, 0.35), lift(body, 0.1));
-    p.poly(&[r(8.0, 46.0), r(152.0, 46.0), (154.0, 70.0), (6.0, 70.0)], body).down(body, shade(body, 0.58));
-    p.poly(&[r(8.0, 46.0), r(152.0, 46.0), r(152.0, 48.0), r(8.0, 48.0)], lift(body, 0.55));
-    let (s0, s1) = (r(74.0, 38.0), r(86.0, 38.0));
-    p.poly(&[s0, s1, (86.0, 70.0), (74.0, 70.0)], [250, 238, 206]).down(WHITE, [210, 196, 166]);
-    // Tail lights with a glint, the plate, the dark underside, chrome bumper and twin exhausts.
-    for x in [26.0, 134.0] {
-        let (lx, ly) = r(x, 56.0);
-        p.oval(lx, ly, 9.0, 6.0, TAIL).down(lift(TAIL, 0.3), shade(TAIL, 0.7)).oval(lx - 2.0, ly - 2.0, 3.0, 2.0, [255, 200, 190]);
-    }
-    p.rect(64.0, 54.0, 32.0, 10.0, [40, 70, 130]).rect(66.0, 55.0, 28.0, 8.0, PLATE);
-    for k in 0..4 { p.rect(69.0 + k as f32 * 6.0, 57.0, 4.0, 4.0, [40, 52, 80]); }
-    p.rect(14.0, 72.0, 132.0, 8.0, [46, 44, 54]);
-    p.rect(4.0, 67.0, 152.0, 8.0, CHROME).down(WHITE, shade(CHROME, 0.62));
-    for x in [40.0, 48.0] { p.oval(x, 77.0, 3.5, 2.5, CHROME).oval(x, 77.0, 2.0, 1.4, [30, 28, 36]); }
-    p.png()
-}
 
 // ---- traffic ----------------------------------------------------------------------------------------------------
 
@@ -415,9 +350,6 @@ pub fn generate() -> Vec<Asset> {
     const VANS: [&str; 4] = ["images/VAN0.png", "images/VAN1.png", "images/VAN2.png", "images/VAN3.png"];
     const TRUCKS: [&str; 4] = ["images/TRUCK0.png", "images/TRUCK1.png", "images/TRUCK2.png", "images/TRUCK3.png"];
     let mut out = vec![
-        ("images/CAR.png", roadster(0.0)),
-        ("images/CAR_L.png", roadster(-1.0)),
-        ("images/CAR_R.png", roadster(1.0)),
         ("images/PINE.png", pine()),
         ("images/BIRCH.png", birch()),
         ("images/PALM.png", palm()),

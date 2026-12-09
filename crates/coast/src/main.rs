@@ -19,6 +19,7 @@ mod levels;
 mod mix;
 mod props;
 mod road;
+mod roadster;
 mod traffic;
 
 pub use car::*;
@@ -202,6 +203,7 @@ impl Game {
                 // A beep as each light comes on, then GO.
                 let before = self.state_t - dt;
                 if before <= 0.0 || (before.floor() != self.state_t.floor() && self.state_t < COUNT_SECS) { self.cues.push(Cue::Beep); }
+                self.car.rev(inp.ctl.gas, dt);
                 if self.state_t >= COUNT_SECS { self.set(State::Play); self.cues.push(Cue::Go); }
             }
             State::Play => {
@@ -423,9 +425,18 @@ fn read() -> Input {
 blip::sounds!(pub Sounds {
     beep, go, checkpoint, fork, bump, crash, scrape, close, card, goal, time_up, tick, gull, radio_static = "static",
     squeal, brake, squeak, gravel, wind_low, wind_high, surf, traffic_near, traffic_far,
-    engine: [blip::BlipSound; mix::ENGINE_BANDS] = [sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"),
-        sound!("engine4"), sound!("engine5"), sound!("engine6"), sound!("engine7"), sound!("engine8"), sound!("engine9"),
-        sound!("engine10"), sound!("engine11"), sound!("engine12"), sound!("engine13"), sound!("engine14"), sound!("engine15")],
+    engine: [blip::BlipSound; mix::ENGINE_BANDS] = [
+        sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"), sound!("engine4"), sound!("engine5"),
+        sound!("engine6"), sound!("engine7"), sound!("engine8"), sound!("engine9"), sound!("engine10"), sound!("engine11"),
+        sound!("engine12"), sound!("engine13"), sound!("engine14"), sound!("engine15"), sound!("engine16"), sound!("engine17"),
+        sound!("engine18"), sound!("engine19"), sound!("engine20"), sound!("engine21"), sound!("engine22"), sound!("engine23"),
+    ],
+    overrun: [blip::BlipSound; mix::ENGINE_BANDS] = [
+        sound!("overrun0"), sound!("overrun1"), sound!("overrun2"), sound!("overrun3"), sound!("overrun4"), sound!("overrun5"),
+        sound!("overrun6"), sound!("overrun7"), sound!("overrun8"), sound!("overrun9"), sound!("overrun10"), sound!("overrun11"),
+        sound!("overrun12"), sound!("overrun13"), sound!("overrun14"), sound!("overrun15"), sound!("overrun16"), sound!("overrun17"),
+        sound!("overrun18"), sound!("overrun19"), sound!("overrun20"), sound!("overrun21"), sound!("overrun22"), sound!("overrun23"),
+    ],
 });
 
 fn play_cues(g: &mut Game, sfx: &Sounds) {
@@ -502,7 +513,8 @@ async fn main() {
     let sfx = Sounds::load().await;
     let mut music = Jukebox::new("coast", &["SEA_BREEZE", "SUNNY_SIDE", "COAST_LINE", "POSTCARD"]);
     let mut mix = mix::Mix::default();
-    if blip.screenshot_mode { scene(&mut g); }
+    let mut hair = roadster::Hair::new();
+    if blip.screenshot_mode { scene(&mut g); hair.settle(&g); }
 
     loop {
         let dt = blip.delta_time;
@@ -513,6 +525,7 @@ async fn main() {
         }
         play_cues(&mut g, &sfx);
         mix.update(&g, &sfx, inp.ctl.brake, inp.ctl.gas, dt);
+        hair.update(&g, dt);
         match g.state {
             State::Title => music.play(3),
             State::Results => music.stop(),
@@ -520,7 +533,7 @@ async fn main() {
         }
 
         blip.clear(BLIP_BLACK);
-        blip.shaken(&g.shake, || draw::draw(&blip, &g, &art));
+        blip.shaken(&g.shake, || draw::draw(&blip, &g, &art, &hair));
         blip.next_frame().await;
     }
 }

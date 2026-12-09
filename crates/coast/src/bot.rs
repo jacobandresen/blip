@@ -131,7 +131,8 @@ pub fn autopilot(g: &Game) -> Controls {
             let cx = car.frame_x(road);
             let reach = (CAR_W + car.width()) / 2.0 + 0.05;
             let between = (cx - p.x) * (cx - target) <= 0.0;
-            if (cx - p.x).abs() < reach || (cx - target).abs() < reach || between && dz < SEG * 6.0 {
+            // A lane change takes a moment longer than the stick (the tyres' lag): a car between is minded 10 segments out.
+            if (cx - p.x).abs() < reach || (cx - target).abs() < reach || between && dz < SEG * 10.0 {
                 let room = (dz - CAR_LEN * 1.3).max(0.0);
                 limit = limit.min((car.speed * car.speed + 2.0 * (MAX_SPEED / 2.0 * 0.8) * room).sqrt());
             }
@@ -142,7 +143,8 @@ pub fn autopilot(g: &Game) -> Controls {
     let rate = STEER * (pct * 3.0).min(1.0);
     let push = pct * pct * road.curve(i) * CENTRIFUGAL;
     let ff = if rate > 0.01 { push / rate } else { 0.0 };
-    let steer = (ff + (target - p.x) * 3.5).clamp(-1.0, 1.0);
+    // The tyres take GRIP_LAG to settle (car.rs): steer on where the car will be by then, or it overshoots the lane.
+    let steer = (ff + (target - p.x - p.vx * GRIP_LAG * 1.5) * 3.5).clamp(-1.0, 1.0);
     let brake = p.speed > limit + MAX_SPEED * 0.02;
     let gas = !brake && p.speed < limit;
     Controls { steer, gas, brake }
