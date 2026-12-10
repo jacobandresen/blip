@@ -142,7 +142,7 @@ pub fn autopilot(g: &Game) -> Controls {
     if !careless {
         for car in &g.cars {
             let dz = car.z - p.z;
-            if dz <= 0.0 || car.speed >= p.speed { continue; }
+            if dz <= 0.0 || car.oncoming || car.speed >= p.speed { continue; }
             let cx = car.frame_x(road);
             let reach = (CAR_W + car.width()) / 2.0 + 0.05;
             let between = (cx - p.x) * (cx - target) <= 0.0;
@@ -181,13 +181,14 @@ fn lane(g: &Game, careless: bool) -> f32 {
     let cost = |x: f32| -> f32 {
         let mut c = 0.0;
         for car in &g.cars {
-            let dz = car.z - p.z;
+            // An oncoming car is met where the two close the gap: nearer than it is, and a crash, so twice the cost.
+            let (dz, weight) = if car.oncoming { ((car.z - p.z) * p.speed / (p.speed + car.speed).max(1.0), 2.0) } else { (car.z - p.z, 1.0) };
             if dz < -CAR_LEN || dz > horizon { continue; }
             let cx = car.frame_x(road);
             let reach = (CAR_W + car.width()) / 2.0 + 0.12;
             let near = |x2: f32| (x2 - x).abs() < reach;
             let blocks = near(cx) || car.signalling().is_some() && near(road.frame_x(car.seg(), car.branch, LANES[car.to]));
-            if blocks { c += 2.0 - dz.max(0.0) / horizon; }
+            if blocks { c += weight * (2.0 - dz.max(0.0) / horizon); }
         }
         c
     };

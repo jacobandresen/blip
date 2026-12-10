@@ -1340,6 +1340,12 @@ fn time_up_sfx() -> Vec<u8> {
     cosy::jingle_with(&[79, HOLD, 76, HOLD, 72, HOLD, 67, HOLD, HOLD, HOLD], 0.14, Voice::Keys, 0, Some((Voice::Bell, -1)))
 }
 
+/// An oncoming driver finding the roadster in their lane: two short blasts of a two-tone horn, a major third apart.
+fn horn_sfx() -> Vec<u8> {
+    let blast = || cosy::mix(cosy::glide(0.16, 415.0, 410.0, Tone::Pulse(0.3), 0.15, 0.0), &cosy::glide(0.16, 523.0, 518.0, Tone::Pulse(0.3), 0.15, 0.0), 0.0, 1.0);
+    cosy::sfx(&cosy::mix(blast(), &blast(), 0.22, 1.0))
+}
+
 /// The clock's last ten seconds: a short tick.
 fn tick_sfx() -> Vec<u8> { cosy::sfx(&cosy::glide(0.05, 1500.0, 1400.0, Tone::Pulse(0.25), 1.0, 0.0)) }
 
@@ -1414,6 +1420,7 @@ pub fn sounds() -> Vec<Asset> {
     const TRAFFIC: [&str; TRAFFIC_PITCHES] = ["sounds/traffic0.wav", "sounds/traffic1.wav", "sounds/traffic2.wav", "sounds/traffic3.wav", "sounds/traffic4.wav"];
     for (k, name) in TRAFFIC.iter().enumerate() { out.push((name, loop_wav(engine_wave(3300.0 * traffic_ratio(k), 1.0)))); }
     out.push(("sounds/pass.wav", pass_sfx()));
+    out.push(("sounds/horn.wav", horn_sfx()));
     for (k, name) in OVERRUNS.iter().enumerate() { out.push((name, loop_wav(v8(band_rpm(k), 0.0)))); }
     out
 }

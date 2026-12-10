@@ -103,15 +103,15 @@ impl Mix {
             // minute in the bot's run, where any car within 0.9 of the road's half width gave 76.
             let reach = (CAR_W + c.width()) / 2.0 + CAR_W * 0.5;
             if driving && self.passing == Some((k, !ahead)) && (c.frame_x(&g.road) - car.x).abs() < reach
-                && (car.speed - c.speed).abs() > MAX_SPEED * 0.15 {
-                play_sfx_volume(&sfx.pass, 0.15 + 0.35 * (car.speed - c.speed).abs() / MAX_SPEED);
+                && (car.speed - c.vz()).abs() > MAX_SPEED * 0.15 {
+                play_sfx_volume(&sfx.pass, 0.15 + 0.35 * ((car.speed - c.vz()).abs() / MAX_SPEED).min(1.0));
             }
             self.passing = Some((k, ahead));
         }
         if !driving || near > FAR_SEGS { self.traffic.stop(); }
         else if near < NEAR_SEGS {
             let c = nearest.unwrap().1;
-            let closing = if c.z > car.z { car.speed - c.speed } else { c.speed - car.speed } * METRES;
+            let closing = if c.z > car.z { car.speed - c.vz() } else { c.vz() - car.speed } * METRES;
             let semis = 12.0 * (343.0 / (343.0 - closing.clamp(-200.0, 200.0))).log2();
             let band = ((semis / TRAFFIC_STEP).round() + 2.0).clamp(0.0, 4.0) as usize;
             self.traffic.set(band, &sfx.traffic[band], 0.28 * (1.0 - near / NEAR_SEGS) + 0.06);
