@@ -24,11 +24,11 @@ const CLEAR_AHEAD: usize = 40;
 /// The lanes each way: the oncoming one, and the roadster's.
 pub const ONCOMING_LANE: usize = 0;
 const OWN_LANES: [usize; 2] = [1, 2];
-/// Oncoming cars appear this many segments ahead, in the haze short of the drawn road's end (DRAW).
-pub const ONCOMING_AHEAD: usize = 150;
-/// Oncoming cars per segment driven, as a share of the stage's own traffic per segment: 0.35 meets about as many
-/// coming as overtaken at cruising speed.
-const ONCOMING_SHARE: f32 = 0.35;
+/// Oncoming cars appear this many segments ahead, just short of the drawn road's end (DRAW).
+pub const ONCOMING_AHEAD: usize = 165;
+/// Oncoming cars per segment driven, as a share of the stage's own traffic per segment. At 0.35 one came every 3 s and
+/// was in sight under 2 s: players did not notice them. At 1 one is nearly always on the way.
+const ONCOMING_SHARE: f32 = 1.0;
 /// An oncoming driver who finds the roadster in their lane within this many seconds of meeting flashes and hoots,
 /// brakes to this share of their pace and edges this far (road half-widths) toward their verge.
 pub const HOOT_SECS: f32 = 2.6;
