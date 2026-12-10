@@ -31,7 +31,8 @@ impl Art {
             Kind::Rock => blip::png!("ROCK"), Kind::Boulder => blip::png!("BOULDER"), Kind::Umbrella => blip::png!("UMBRELLA"),
             Kind::Lamp => blip::png!("LAMP"), Kind::ChevronL => blip::png!("CHEVRON_L"), Kind::ChevronR => blip::png!("CHEVRON_R"),
             Kind::Sheep => blip::png!("SHEEP"), Kind::Boat => blip::png!("BOAT"), Kind::Post => blip::png!("POST"),
-            Kind::Buoy => blip::png!("BUOY"),
+            Kind::Buoy => blip::png!("BUOY"), Kind::Marker => blip::png!("MARKER"),
+            Kind::Pole => blip::png!("POLE"),
         })).collect();
         let png = |name: &str| -> &'static [u8] {
             match name {
@@ -69,6 +70,17 @@ const SKIES: [([u8; 3], [u8; 3], [u8; 3]); COLUMNS] = [
 ];
 const SEA: [[u8; 3]; 2] = [[64, 146, 206], [78, 160, 216]];
 
+/// How much the low sun warms the land, by the trip's column (none by day, a tint toward evening).
+fn warmth(g: &Game) -> f32 {
+    const WARM: [f32; COLUMNS] = [0.0, 0.0, 0.0, 0.05, 0.1];
+    let s = g.road.seg(g.car.seg());
+    let col = |leg: usize| place(g.road.route[leg.min(g.road.route.len() - 1)]).0;
+    let to = WARM[col(s.leg)];
+    if s.leg == 0 { return to; }
+    let from = WARM[col(s.leg - 1)];
+    from + (to - from) * (s.at as f32 / BLEND as f32).min(1.0)
+}
+
 /// The time of day at the car: (top, horizon, sun) blended into the stage being driven.
 fn sky(g: &Game) -> (BlipColor, BlipColor, BlipColor) {
     let i = g.car.seg();
@@ -81,6 +93,7 @@ fn sky(g: &Game) -> (BlipColor, BlipColor, BlipColor) {
 
 pub fn draw(blip: &Blip, g: &Game, art: &Art, hair: &crate::roadster::Hair) {
     scene(blip, g, art, hair);
+    tunnel(blip, g);
     match g.state {
         State::Title => title(blip),
         State::Radio => radio(blip, g),
@@ -94,13 +107,18 @@ pub fn draw(blip: &Blip, g: &Game, art: &Art, hair: &crate::roadster::Hair) {
 
 fn scene(blip: &Blip, g: &Game, art: &Art, hair: &crate::roadster::Hair) {
     let (top, haze, sun) = sky(g);
-    blip.fill_bands(0.0, 0.0, SCREEN_W, HORIZON + 2.0, 24, |t| blend(top, haze, t * t));
+    // The sky deepening overhead and paling to a bright haze at the horizon (the light scattered through the most air).
+    blip.fill_bands(0.0, 0.0, SCREEN_W, HORIZON + 2.0, 48, |t| blend(top, haze, t.powf(2.2)));
     let (sx, sy, r) = sun_at(g);
-    blip.fill_circle(sx, sy, r * 1.8, BlipColor { a: 0.18, ..sun });
-    blip.fill_circle(sx, sy, r, sun);
-    clouds(blip, g, haze);
+    // The sun's glare spreading into the sky round it.
+    for (k, a) in [(9.0, 0.05), (5.0, 0.07), (3.0, 0.1), (1.8, 0.18)] { blip.fill_circle(sx, sy, r * k, BlipColor { a, ..sun }); }
+    blip.fill_circle(sx, sy, r, blend(sun, BLIP_WHITE, 0.4));
+    clouds(blip, g, haze, sun);
+    gulls(blip, g);
     let (from, to, t) = g.road.look(g.car.seg());
     far_layer(blip, g, from, to, t, haze);
+    // Haze lying on the land at the horizon, thinning upward.
+    blip.fill_bands(0.0, HORIZON - 40.0, SCREEN_W, 44.0, 12, |t| BlipColor { a: 0.5 * t * t, ..haze });
     // The ground out to the horizon.
     let ground = blend(mix(from.grass[0], to.grass[0], t), haze, 0.55);
     blip.fill_rect(0.0, HORIZON, SCREEN_W, SCREEN_H - HORIZON, ground);
@@ -116,8 +134,33 @@ fn scene(blip: &Blip, g: &Game, art: &Art, hair: &crate::roadster::Hair) {
             else { from = None; Some(f) };
         slice(blip, g, art, sl, ground, haze);
     }
+    // The evening light: the land warmed by a low sun as the trip goes on toward sunset.
+    let warm = warmth(g);
+    if warm > 0.0 { blip.fill_rect(0.0, HORIZON - 80.0, SCREEN_W, SCREEN_H - HORIZON + 80.0, BlipColor { a: warm, ..sun }); }
+    // Nitrous past the car's own top: the world smears out from the road ahead, greying at the edges, throbbing with
+    // the pulse (mix.rs beats the heart at the same rate); the car and the two in it stay sharp.
+    if g.rush > 0.01 { blip.speed_blur(g.rush * (0.85 + 0.15 * crate::mix::heartbeat(g.pulse)), SCREEN_W / 2.0, HORIZON + 30.0); }
     roadster(blip, g, hair);
     flare(blip, g, sun);
+}
+
+/// The sight closing in at the rush's height, over the car too: the edges darkening toward a blackout, pulsing with
+/// the heart, but the road ahead always clear.
+fn tunnel(blip: &Blip, g: &Game) {
+    let k = g.rush * (0.8 + 0.2 * crate::mix::heartbeat(g.pulse));
+    if k < 0.02 { return; }
+    const RINGS: usize = 14;
+    for r in 0..RINGS {
+        let inset = r as f32 * 10.0 * (1.0 + k);
+        let col = BlipColor { a: 0.07 * k, ..rgb([16, 10, 14]) };
+        let (w, h) = (SCREEN_W - 2.0 * inset, SCREEN_H - 2.0 * inset);
+        if w <= 0.0 || h <= 0.0 { break; }
+        let t = 10.0 * (1.0 + k);
+        blip.fill_rect(inset, inset, w, t, col);
+        blip.fill_rect(inset, SCREEN_H - inset - t, w, t, col);
+        blip.fill_rect(inset, inset + t, t, h - 2.0 * t, col);
+        blip.fill_rect(SCREEN_W - inset - t, inset + t, t, h - 2.0 * t, col);
+    }
 }
 
 /// The sun on screen: high and pale in the morning, low and large toward evening. Centre and radius.
@@ -142,61 +185,137 @@ fn flare(blip: &Blip, g: &Game, sun: BlipColor) {
     }
 }
 
-/// Drifting clouds, sliding with the bends.
-fn clouds(blip: &Blip, g: &Game, haze: BlipColor) {
-    // Fair-weather cumulus: a flat grey-blue base in the shade, sunlit puffs heaped on it, smaller and flatter with
-    // the distance down to the horizon.
-    let lit = blend(BLIP_WHITE, haze, 0.15);
-    let base = blend(rgb([176, 190, 212]), haze, 0.3);
-    for k in 0..6 {
+/// Drifting clouds, sliding with the bends: fair-weather cumulus, each a heap of rounded puffs on a flat base, shaded
+/// underneath and lit on the side toward the sun, smaller and flatter toward the horizon; a few wisps of cirrus high
+/// up; and a low bank of cloud along the horizon.
+fn clouds(blip: &Blip, g: &Game, haze: BlipColor, sun: BlipColor) {
+    let now = blip::now();
+    let (sx, _, _) = sun_at(g);
+    let lit = blend(BLIP_WHITE, sun, 0.25);
+    let mid = blend(rgb([226, 230, 238]), haze, 0.2);
+    let shade = blend(rgb([158, 170, 196]), haze, 0.35);
+    // Cirrus: long thin streaks, faint.
+    for k in 0..4 {
+        let h = |s: i32| blip::math::hash(k, s, 61);
+        let x = (k as f32 * 210.0 + h(1) * 80.0 - g.sky_x * 0.15 + now * 1.0).rem_euclid(SCREEN_W + 300.0) - 150.0;
+        let y = 22.0 + h(2) * 26.0;
+        for j in 0..5 {
+            let dx = j as f32 * 22.0 * (0.8 + h(3));
+            blip.fill_ellipse(x + dx, y + j as f32 * 1.5 * (h(4) - 0.5), 30.0 + h(5) * 20.0, 1.6, -0.05, BlipColor { a: 0.18, ..BLIP_WHITE });
+        }
+    }
+    // The bank along the horizon.
+    for k in 0..14 {
+        let h = |s: i32| blip::math::hash(k, s, 67);
+        let x = (k as f32 * 52.0 - g.sky_x * 0.22).rem_euclid(SCREEN_W + 120.0) - 60.0;
+        let r = 12.0 + h(1) * 34.0;
+        blip.fill_ellipse(x + h(3) * 30.0, HORIZON - 24.0 - h(2) * 10.0, r, r * (0.2 + 0.2 * h(4)), 0.0, BlipColor { a: 0.18 + 0.14 * h(5), ..blend(mid, haze, 0.55) });
+    }
+    for k in 0..7 {
         let h = |s: i32| blip::math::hash(k, s, 59);
-        let x = (k as f32 * 151.0 - g.sky_x * 0.3 + blip::now() * 3.0).rem_euclid(SCREEN_W + 200.0) - 100.0;
-        let y = 46.0 + h(1) * 70.0;
-        let s = 1.15 - (y - 46.0) / 70.0 * 0.55;
-        let w = (36.0 + h(2) * 34.0) * s;
-        blip.fill_ellipse(x, y, w, 7.0 * s, 0.0, base);
-        let puffs = 3 + (h(3) * 3.0) as i32;
-        for p in 0..puffs {
+        let x = (k as f32 * 131.0 - g.sky_x * 0.3 + now * 3.0).rem_euclid(SCREEN_W + 240.0) - 120.0;
+        let y = 52.0 + h(1) * 64.0;
+        // Nearer clouds (higher on screen) are bigger.
+        let s = 1.2 - (y - 52.0) / 64.0 * 0.6;
+        let w = (34.0 + h(2) * 40.0) * s;
+        let toward = (sx - x).signum();
+        let puffs = 6 + (h(3) * 5.0) as i32;
+        let puff = |p: i32| {
+            let hp = |s: i32| blip::math::hash(k * 13 + p, s, 59);
             let f = (p as f32 + 0.5) / puffs as f32 * 2.0 - 1.0;
-            let r = w * (0.42 - 0.22 * f.abs()) * (0.8 + 0.4 * blip::math::hash(k * 7 + p, 4, 59));
-            let (px, py) = (x + f * w * 0.62, y - 4.0 * s - r * 0.55);
-            blip.fill_ellipse(px, py + r * 0.18, r, r * 0.62, 0.0, base);
-            blip.fill_ellipse(px - r * 0.1, py, r * 0.9, r * 0.55, 0.0, lit);
+            // A dome: tall in the middle, low at the ends, every puff resting on the base line.
+            let r = w * (0.36 - 0.2 * f.abs()) * (0.75 + 0.5 * hp(1));
+            let px = x + f * w * 0.7 + (hp(2) - 0.5) * w * 0.12;
+            let py = y - r * (0.5 + 0.5 * (1.0 - f.abs())) * (0.8 + 0.4 * hp(3));
+            (px, py, r)
+        };
+        // The shadowed underside and body, then the mid tones, then the light on the sunward tops.
+        blip.fill_ellipse(x, y, w * 0.9, 6.0 * s, 0.0, shade);
+        for p in 0..puffs { let (px, py, r) = puff(p); blip.fill_ellipse(px, py + r * 0.15, r, r * 0.8, 0.0, shade); }
+        for p in 0..puffs { let (px, py, r) = puff(p); blip.fill_ellipse(px + toward * r * 0.08, py - r * 0.06, r * 0.88, r * 0.66, 0.0, mid); }
+        for p in 0..puffs { let (px, py, r) = puff(p); blip.fill_ellipse(px + toward * r * 0.22, py - r * 0.2, r * 0.6, r * 0.42, 0.0, lit); }
+    }
+}
+
+/// Gulls over a watery stage: a few birds gliding and wheeling, wings flexing in a shallow M, some far and small.
+fn gulls(blip: &Blip, g: &Game) {
+    let (from, to, t) = g.road.look(g.car.seg());
+    let sea = if to.water != 0 { t } else { 0.0 } + if from.water != 0 { 1.0 - t } else { 0.0 };
+    if sea < 0.05 { return; }
+    let now = blip::now();
+    for k in 0..5 {
+        let h = |s: i32| blip::math::hash(k, s, 433);
+        let speed = 6.0 + h(1) * 10.0;
+        let x = (h(2) * SCREEN_W + now * speed * if h(3) < 0.5 { 1.0 } else { -1.0 } - g.sky_x * 0.35).rem_euclid(SCREEN_W + 80.0) - 40.0;
+        let y = 70.0 + h(4) * 70.0 + (now * 0.4 + h(5) * 6.0).sin() * 8.0;
+        let s = 3.0 + (y - 70.0) / 70.0 * -1.5 + h(6) * 2.0;
+        let flap = (now * (2.0 + h(7) * 2.0) + h(8) * 6.0).sin() * 0.5;
+        let col = BlipColor { a: 0.85 * sea, ..rgb([70, 74, 86]) };
+        for side in [-1.0f32, 1.0] {
+            let elbow = (x + side * s * 1.2, y - s * (0.45 + flap * 0.5));
+            let tip = (x + side * s * 2.4, y - s * (0.1 + flap));
+            blip.draw_line_ex(x, y, elbow.0, elbow.1, 1.2, col);
+            blip.draw_line_ex(elbow.0, elbow.1, tip.0, tip.1, 1.0, col);
         }
     }
 }
 
-/// The far silhouette for a look: a sea horizon with islands, hills, forest, rooftops, cliffs or peaks.
+/// The far silhouettes for a look, three ridges each nearer and less hazed than the one behind: a sea horizon with
+/// islands, hills, forest, rooftops, cliffs or peaks. Each ridge is drawn as a strip of slopes, not steps.
 fn far_layer(blip: &Blip, g: &Game, from: &Look, to: &Look, t: f32, haze: BlipColor) {
     for (look, alpha) in [(from, 1.0 - t), (to, t)] {
         if alpha <= 0.01 { continue; }
         let far = BlipColor { a: alpha, ..blend(rgb(look.far_ink), haze, 0.35) };
         let near = BlipColor { a: alpha, ..blend(rgb(look.near_ink), haze, 0.15) };
         let sea = BlipColor { a: alpha, ..blend(rgb(SEA[0]), haze, 0.3) };
+        let farthest = BlipColor { a: alpha, ..blend(rgb(look.far_ink), haze, 0.68) };
         let shape = |x: f32, seed: u32, scale: f32| blip::math::fbm(x / scale, 0.5, seed, 3);
-        let step = 4.0;
-        let n = (SCREEN_W / step) as usize + 1;
         if look.far == Far::Sea || look.water != 0 { blip.fill_rect(0.0, HORIZON - 6.0, SCREEN_W, 8.0, sea); }
-        for k in 0..n {
-            let x = k as f32 * step;
-            let wx1 = x + g.sky_x * 0.4;
-            let wx2 = x + g.sky_x * 0.8;
-            let h1 = match look.far {
-                Far::Sea => if shape(wx1, 3, 90.0) > 0.62 { (shape(wx1, 4, 30.0) - 0.3) * 30.0 } else { 0.0 },
-                Far::Hills => 14.0 + shape(wx1, 5, 120.0) * 40.0,
-                // Tree tops: a point every 10 px.
-                Far::Forest => { let p = ((wx1 / 10.0).fract() - 0.5).abs(); 16.0 + shape(wx1, 6, 60.0) * 24.0 + (0.5 - p) * 14.0 }
-                Far::Town => 10.0 + shape(wx1, 7, 140.0) * 16.0 + ((wx1 / 22.0).floor() * 7.3).sin().abs() * 16.0,
-                Far::Cliffs => 20.0 + shape(wx1, 8, 160.0) * 44.0,
-                Far::Peaks => { let p = ((wx1 / 90.0).fract() - 0.5).abs(); 20.0 + (0.5 - p) * 110.0 * shape(wx1, 9, 200.0) }
-            };
-            if h1 > 0.0 { blip.fill_rect(x, HORIZON - h1, step, h1 + 1.0, far); }
-            let h2 = match look.far {
-                Far::Sea => 0.0,
-                Far::Forest => 6.0 + shape(wx2, 10, 40.0) * 16.0,
-                _ => 2.0 + shape(wx2, 11, 80.0) * 14.0,
-            };
-            if h2 > 0.0 { blip.fill_rect(x, HORIZON - h2 + 1.0, step, h2 + 1.0, near); }
+        let ridge = |par: f32, col: BlipColor, step: f32, height: &dyn Fn(f32) -> f32| {
+            let n = (SCREEN_W / step) as usize + 1;
+            let mut prev = height(g.sky_x * par);
+            for k in 0..n {
+                let x = k as f32 * step;
+                let next = height(x + step + g.sky_x * par);
+                if prev > 0.0 || next > 0.0 {
+                    blip.fill_quad((x, HORIZON - prev.max(0.0)), (x + step, HORIZON - next.max(0.0)), (x + step, HORIZON + 1.0), (x, HORIZON + 1.0), col);
+                }
+                prev = next;
+            }
+        };
+        // Farthest, the land beyond the land: mostly the sky's colour (none over open sea).
+        if look.far != Far::Sea { ridge(0.25, farthest, 6.0, &|wx| 18.0 + shape(wx, 12, 220.0) * 46.0); }
+        ridge(0.4, far, 4.0, &|wx| match look.far {
+            Far::Sea => if shape(wx, 3, 90.0) > 0.62 { (shape(wx, 4, 30.0) - 0.3) * 30.0 } else { 0.0 },
+            Far::Hills => 14.0 + shape(wx, 5, 120.0) * 40.0,
+            // Tree tops: a point every 10 px.
+            Far::Forest => { let p = ((wx / 10.0).fract() - 0.5).abs(); 16.0 + shape(wx, 6, 60.0) * 24.0 + (0.5 - p) * 14.0 }
+            // Houses, each with its gabled roof, and now and then a church's spire.
+            Far::Town => {
+                let b = (wx / 22.0).floor();
+                let u = (wx / 22.0).fract();
+                let walls = 8.0 + shape(wx, 7, 140.0) * 14.0 + (b * 7.3).sin().abs() * 10.0;
+                let roof = 7.0 * (1.0 - (2.0 * u - 1.0).abs());
+                let spire = if blip::math::hash(b as i32, 3, 7) < 0.06 { 26.0 * (1.0 - (2.0 * u - 1.0).abs() * 4.0).max(0.0) } else { 0.0 };
+                walls + roof + spire
+            }
+            Far::Cliffs => 20.0 + shape(wx, 8, 160.0) * 44.0,
+            Far::Peaks => { let p = ((wx / 90.0).fract() - 0.5).abs(); 20.0 + (0.5 - p) * 110.0 * shape(wx, 9, 200.0) }
+        });
+        // Snow on the highest peaks.
+        if look.far == Far::Peaks {
+            let snow = BlipColor { a: alpha * 0.85, ..blend(BLIP_WHITE, haze, 0.3) };
+            let step = 4.0;
+            for k in 0..(SCREEN_W / step) as usize + 1 {
+                let x = k as f32 * step;
+                let wx = x + g.sky_x * 0.4;
+                let p = ((wx / 90.0).fract() - 0.5).abs();
+                let h = 20.0 + (0.5 - p) * 110.0 * shape(wx, 9, 200.0);
+                if h > 52.0 { blip.fill_rect(x, HORIZON - h, step, (h - 52.0) * 0.5, snow); }
+            }
+        }
+        if look.far != Far::Sea {
+            ridge(0.8, near, 4.0, &|wx| if look.far == Far::Forest { 6.0 + shape(wx, 10, 40.0) * 16.0 } else { 2.0 + shape(wx, 11, 80.0) * 14.0 });
         }
     }
 }
@@ -212,7 +331,13 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
     let c = |pick: fn(&Look) -> [[u8; 3]; 2]| blend(mix(pick(from)[alt], pick(to)[alt], t), haze, fog);
     let (roads, count) = g.road.roads(i);
     if ground.is_some() {
-        blip.fill_rect(0.0, f.y, SCREEN_W, n.y - f.y, c(|l| l.grass));
+        // The grass's bands kept faint: a quarter of the way between its two shades (full banding read as a racing game's).
+        // Toned a fifth toward an olive grey: the looks' greens are brighter than grass in sunlight.
+        let grass = |l: &Look| [0, 1, 2].map(|k| {
+            let (a, b) = (l.grass[alt][k] as f32, l.grass[1 - alt][k] as f32);
+            ((a + (b - a) * 0.25) * 0.8 + [118.0, 128.0, 96.0][k] * 0.2) as u8
+        });
+        blip.fill_rect(0.0, f.y, SCREEN_W, n.y - f.y, blend(mix(grass(from), grass(to), t), haze, fog));
         // Tufts in the grass near by, darker and lighter blades, standing up from the ground.
         if sl.n < 40 && n.y - f.y > 0.5 {
             let (cx, w) = (roads[0].0, roads[0].1 + VERGE);
@@ -232,19 +357,7 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
                 blip.fill_rect(px + tall * 0.35, y - tall * 0.7, 1.0f32.max(tall * 0.25), tall * 0.7, BlipColor { a: k, ..col });
             }
         }
-        // The land as a patchwork of fields, each a shade lighter or darker, changing every few hundred metres.
-        if sl.n < 120 {
-            let (cx, w) = (roads[0].0, roads[0].1 + VERGE);
-            for side in [-1.0f32, 1.0] {
-                for k in 0..3 {
-                    let h = blip::math::hash((i / 24) as i32 * 2 + (side > 0.0) as i32, k, 71);
-                    let (a, b) = (cx + side * (w + 1.5 + 3.0 * k as f32), cx + side * (w + 4.5 + 3.0 * k as f32));
-                    let shade = if h < 0.5 { BLIP_INK } else { BLIP_WHITE };
-                    let col = BlipColor { a: 0.07 * (2.0 * h - 1.0).abs() * (1.0 - fog), ..shade };
-                    blip.fill_quad((n.at(a), n.y), (n.at(b), n.y), (f.at(b), f.y), (f.at(a), f.y), col);
-                }
-            }
-        }
+        land(blip, sl, n, f, roads[0], if count == 1 { to.water } else { 2 }, to.fields && count == 1, fog);
         // Water beyond the verge on its side.
         let water = if count == 1 { to.water } else { 0 };
         if water != 0 {
@@ -264,7 +377,21 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
         for &(cx, w, _) in &roads[..count] {
             let quad = |a: f32, b: f32, col: BlipColor| blip.fill_quad((n.at(cx + a), n.y), (n.at(cx + b), n.y), (f.at(cx + b), f.y), (f.at(cx + a), f.y), col);
             let verge = w + VERGE - 1.0;
-            quad(-verge, verge, c(|l| l.verge));
+            quad(-verge, verge, blend(c(|l| l.verge), rgb([140, 140, 112]), 0.18));
+            // The verge's stones and soil near by, lighter and darker.
+            if sl.n < 40 {
+                let k = (1.0 - sl.n as f32 / 40.0) * (1.0 - fog);
+                for j in 0..16 {
+                    let h = |s: i32| blip::math::hash(i as i32 * 37 + j, s, 223);
+                    let side = if h(5) < 0.5 { -1.0 } else { 1.0 };
+                    let x = cx + side * (KERB + (verge - KERB) * h(1));
+                    let v = h(2);
+                    let (x0, y) = (n.at(x) + (f.at(x) - n.at(x)) * v, n.y + (f.y - n.y) * v);
+                    let s = (n.w() * 0.016).clamp(1.0, 4.0);
+                    let col = if h(3) < 0.55 { BlipColor { a: 0.16 * k, ..BLIP_INK } } else { BlipColor { a: 0.14 * k, ..BLIP_WHITE } };
+                    blip.fill_rect(x0, y - s * 0.5, s * (1.0 + h(4)), s * 0.7, col);
+                }
+            }
             quad(-w - (KERB - 1.0), w + (KERB - 1.0), c(|l| l.kerb));
             quad(-w, w, c(|l| l.road));
             // The asphalt's grain near by: specks of the stone in it, lighter and darker, sized by the distance.
@@ -277,6 +404,31 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
                     let s = (n.w() * 0.012).clamp(1.0, 3.0);
                     let col = if h(3) < 0.5 { BlipColor { a: 0.12 * k, ..BLIP_INK } } else { BlipColor { a: 0.1 * k, ..BLIP_WHITE } };
                     blip.fill_rect(x0, y, s * (1.0 + h(4)), s, col);
+                }
+            }
+            // Shadows across the road from what stands on its sunward (right) side: the sun is ahead and to the right, so
+            // trees, houses and lamps lay their shade leftward over the lanes, dappling the road as the car passes.
+            if sl.n < 100 && count == 1 {
+                for p in g.road.props_at(i) {
+                    if p.x <= 0.0 || !p.kind.info().tall { continue; }
+                    let tex = &art.props[p.kind.index()];
+                    let tall = p.kind.info().w * tex.height() / tex.width();
+                    // Laid long over the ground: 1.2 of its height (the sprite's own shadow shows 0.55, foreshortened).
+                    let (x1, x0) = (p.x - cx, p.x - cx - tall * 1.2);
+                    let (a, b) = (x0.max(-w), x1.min(w));
+                    if a < b { quad(a, b, BlipColor { a: 0.16 * (1.0 - fog), ..BLIP_INK }); }
+                }
+            }
+            // Mended: now and then a patch of newer, darker asphalt over a few segments, and cracks sealed with tar.
+            if sl.n < 120 {
+                let h = |s: i32| blip::math::hash((i / 5) as i32, s, 97);
+                if h(1) < 0.08 {
+                    let u = (h(2) * 2.0 - 1.0) * w * 0.7;
+                    quad(u - 0.22 - h(3) * 0.2, u + 0.22 + h(4) * 0.2, BlipColor { a: 0.12 * (1.0 - fog), ..BLIP_INK });
+                }
+                if blip::math::hash((i / 12) as i32, 5, 97) < 0.3 {
+                    let lx = w * 0.35 + 0.04 * (i as f32 * 0.7).sin();
+                    quad(lx - 0.008, lx + 0.008, BlipColor { a: 0.3 * (1.0 - fog), ..BLIP_INK });
                 }
             }
             // Worn into the asphalt: darker tracks where the wheels run, in each lane; solid white lines at the edges.
@@ -304,7 +456,10 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
             }
         }
     }
+    cloud_shadow(blip, sl, n, f, fog);
+    mirage(blip, g, sl, n, f, roads, count, haze);
     wheel_tracks(blip, g, sl, ground.is_some(), fog);
+    if ground.is_some() { slope_light(blip, g, sl, n, f, fog); }
     gate(blip, g, sl, fog);
     fork_sign(blip, g, sl, fog);
     for (k, p) in g.road.props_at(i).iter().enumerate() { prop(blip, g, art, sl, p, k, fog); }
@@ -330,6 +485,114 @@ fn blind(road: &Road, i: usize) -> bool {
     const SIGHT: usize = 60;
     let (eye, car) = (road.seg(i).y0 + 400.0, road.seg(i + SIGHT).y1 + 250.0);
     (1..SIGHT).any(|k| road.seg(i + k).y1 > eye + (car - eye) * k as f32 / SIGHT as f32)
+}
+
+/// Crops a field can carry, and their colours (with the furrows' shade): grass, young wheat, ripe wheat, rapeseed in
+/// flower, ploughed earth.
+const CROPS: [([u8; 3], f32); 5] = [([104, 168, 78], 0.0), ([138, 190, 84], 0.5), ([212, 186, 104], 0.6), ([232, 210, 64], 0.4), ([150, 112, 78], 0.8)];
+/// A field's length along the road (segments) and its width across (road half-widths).
+const FIELD_SEGS: usize = 30;
+const FIELD_W: f32 = 2.4;
+
+/// The land beyond the verge on this slice: farmland in fields with hedges between, or wild ground mottled lighter and
+/// darker in patches, so no stretch is one flat colour.
+#[allow(clippy::too_many_arguments)]
+fn land(blip: &Blip, sl: &Slice, n: Pt, f: Pt, road: (f32, f32, i8), water: i8, farm: bool, fog: f32) {
+    if sl.n >= 140 { return; }
+    let i = sl.i;
+    let (cx, w) = (road.0, road.1 + VERGE);
+    let quad = |a: f32, b: f32, col: BlipColor| blip.fill_quad((n.at(a), n.y), (n.at(b), n.y), (f.at(b), f.y), (f.at(a), f.y), col);
+    for side in [-1.0f32, 1.0] {
+        if water == 2 || water as f32 == side { continue; }
+        let s = (side > 0.0) as i32;
+        if farm {
+            let field = (i / FIELD_SEGS) as i32;
+            for k in 0..4 {
+                let (a, b) = (cx + side * (w - 0.2 + FIELD_W * k as f32), cx + side * (w - 0.2 + FIELD_W * (k + 1) as f32));
+                let h = |salt: i32| blip::math::hash(field * 8 + k * 2 + s, salt, 503);
+                let (crop, furrow) = CROPS[(h(1) * CROPS.len() as f32) as usize % CROPS.len()];
+                quad(a, b, BlipColor { a: 0.75 * (1.0 - fog), ..rgb(crop) });
+                // Rows along the road, converging on the horizon like the road's own lines.
+                if furrow > 0.0 && sl.n < 70 {
+                    let rows = 8;
+                    for r in 0..rows {
+                        let x = a + (b - a) * (r as f32 + 0.5) / rows as f32;
+                        quad(x - 0.03, x + 0.03, BlipColor { a: 0.16 * furrow * (1.0 - fog), ..BLIP_INK });
+                    }
+                }
+                // A hedge where one field meets the next: a low dark wall of leaves across.
+                if i.is_multiple_of(FIELD_SEGS) && sl.n < 90 {
+                    let top = 160.0 * n.k * YS / XS;
+                    let col = BlipColor { a: 1.0 - fog, ..rgb([62, 110, 58]) };
+                    let (xa, xb) = (n.at(a), n.at(b));
+                    blip.fill_rect(xa.min(xb), n.y - top, (xb - xa).abs(), top, col);
+                    blip.fill_rect(xa.min(xb), n.y - top, (xb - xa).abs(), top * 0.3, BlipColor { a: 1.0 - fog, ..rgb([84, 138, 70]) });
+                }
+            }
+        } else {
+            // Patches of lusher and drier ground, changing every few hundred metres.
+            for k in 0..4 {
+                let h = blip::math::hash((i / 18) as i32 * 2 + s, k, 71);
+                let (a, b) = (cx + side * (w + 0.3 + 2.6 * k as f32), cx + side * (w + 2.9 + 2.6 * k as f32));
+                let shade = if h < 0.5 { BLIP_INK } else { BLIP_WHITE };
+                quad(a, b, BlipColor { a: 0.09 * (2.0 * h - 1.0).abs() * (1.0 - fog), ..shade });
+            }
+        }
+    }
+}
+
+/// The ground lit by its slope, the sun being ahead: a rise faces the camera with the sun behind it and falls into
+/// shade; ground falling away tilts toward the sun and brightens.
+fn slope_light(blip: &Blip, g: &Game, sl: &Slice, n: Pt, f: Pt, fog: f32) {
+    let s = g.road.seg(sl.i);
+    let slope = ((s.y1 - s.y0) / SEG / 0.4).clamp(-1.0, 1.0);
+    if slope.abs() < 0.05 || f.y >= n.y { return; }
+    let col = if slope > 0.0 { BlipColor { a: 0.14 * slope, ..rgb([30, 34, 60]) } } else { BlipColor { a: -0.08 * slope, ..rgb([255, 240, 210]) } };
+    blip.fill_rect(0.0, f.y, SCREEN_W, n.y - f.y, BlipColor { a: col.a * (1.0 - fog), ..col });
+}
+
+/// The clouds' shadows drifting over the land and the road: a patch every so often along the way, a few hundred
+/// metres long and some way across, sliding with the wind (the clouds above are drawn small and far; these are the
+/// ones overhead).
+fn cloud_shadow(blip: &Blip, sl: &Slice, n: Pt, f: Pt, fog: f32) {
+    if sl.n >= 150 { return; }
+    let drift = blip::now() * 3.0;
+    let z = sl.i as f32 + drift;
+    let cell = (z / 90.0).floor() as i32;
+    let h = |s: i32| blip::math::hash(cell, s, 811);
+    if h(1) > 0.4 { return; }
+    // Where in its cell the patch lies along the road, and its edges across: soft at both ends.
+    let u = (z / 90.0).fract();
+    let (u0, u1) = (0.2 * h(2), 0.55 + 0.4 * h(3));
+    if u < u0 || u > u1 { return; }
+    let edge = ((u - u0).min(u1 - u) / 0.08).min(1.0);
+    let x0 = -12.0 + h(4) * 10.0;
+    let x1 = x0 + 6.0 + h(5) * 14.0;
+    let col = BlipColor { a: 0.13 * edge * (1.0 - fog), ..rgb([30, 40, 70]) };
+    blip.fill_quad((n.at(x0), n.y), (n.at(x1), n.y), (f.at(x1), f.y), (f.at(x0), f.y), col);
+}
+
+/// A hot afternoon's mirage far down the road: the sky seen in the asphalt near the horizon, shimmering.
+#[allow(clippy::too_many_arguments)]
+fn mirage(blip: &Blip, g: &Game, sl: &Slice, n: Pt, f: Pt, roads: [(f32, f32, i8); 2], count: usize, haze: BlipColor) {
+    if (40..140).contains(&sl.n) && warmth(g) > 0.0 {
+        // Toward evening the low sun glints on the asphalt ahead instead, brightest under it.
+        let (sx, _, _) = sun_at(g);
+        let k = (1.0 - ((sl.n as f32 - 90.0) / 50.0).abs()) * warmth(g) * 5.0;
+        for &(cx, w, _) in &roads[..count] {
+            let (a, b) = (n.at(cx - w), n.at(cx + w));
+            let near_sun = (1.0 - ((a + b) / 2.0 - sx).abs() / 260.0).max(0.0);
+            let col = BlipColor { a: 0.3 * k * near_sun, ..rgb([255, 226, 170]) };
+            blip.fill_quad((a, n.y), (b, n.y), (f.at(cx + w), f.y), (f.at(cx - w), f.y), col);
+        }
+    }
+    if !(60..130).contains(&sl.n) || warmth(g) > 0.06 { return; }
+    let k = 1.0 - ((sl.n as f32 - 95.0) / 35.0).abs();
+    let shimmer = 0.6 + 0.4 * (blip::now() * 9.0 + sl.i as f32 * 1.7).sin();
+    for &(cx, w, _) in &roads[..count] {
+        let col = BlipColor { a: 0.35 * k * shimmer, ..blend(haze, BLIP_WHITE, 0.2) };
+        blip.fill_quad((n.at(cx - w * 0.9), n.y), (n.at(cx + w * 0.9), n.y), (f.at(cx + w * 0.9), f.y), (f.at(cx - w * 0.9), f.y), col);
+    }
 }
 
 /// The roadster's tracks in the verge on this slice: two ruts a wheelbase apart, darker than the ground, fading as
@@ -507,14 +770,15 @@ fn prop(blip: &Blip, g: &Game, art: &Art, sl: &Slice, p: &crate::road::Prop, k: 
         blip.draw_texture_tinted(tex, x - w / 2.0, n.y - h + bob, w, h, tint);
     }
     if p.kind == Kind::Lighthouse && w > 3.0 {
-        // The lamp turns: a flash every four seconds, from the lantern 26 px down the 150 px picture.
+        // The lamp turns: a flash every four seconds, from the lantern 51 px down the 300 px picture.
         let flash = ((blip::now() * std::f32::consts::TAU / 4.0 + sl.i as f32).sin().max(0.0)).powi(6);
-        let ly = n.y - h + h * 26.0 / 150.0;
+        let ly = n.y - h + h * 51.0 / 300.0;
         blip.fill_circle(x, ly, w * (0.3 + flash * 0.9), BlipColor { a: (0.15 + flash * 0.5) * (1.0 - fog), ..rgb([255, 236, 160]) });
     }
+    if p.kind == Kind::Pole { wires(blip, sl.i, x, n.y - h, w, fog); }
     if p.kind == Kind::Turbine && w > 3.0 {
         // The blades turn, each turbine at its own phase.
-        let (hx, hy) = (x, n.y - h + h * 16.0 / 190.0);
+        let (hx, hy) = (x, n.y - h + h * 32.0 / 380.0);
         let len = h * 0.36;
         let a0 = blip::now() * 1.8 + (sl.i * 7 + k) as f32;
         let col = BlipColor { a: 1.0 - fog, ..rgb([244, 244, 240]) };
@@ -524,6 +788,37 @@ fn prop(blip: &Blip, g: &Game, art: &Art, sl: &Slice, p: &crate::road::Prop, k: 
             blip.draw_line_ex(hx, hy, hx + a.cos() * len, hy + a.sin() * len, thick, col);
         }
     }
+}
+
+/// A pole's slice and the ends of its cross-arm.
+type PoleTop = (usize, (f32, f32), (f32, f32));
+
+thread_local! {
+    /// The last telegraph pole drawn (far to near): its slice and the ends of its cross-arm, to string wires to the next.
+    static POLE: std::cell::Cell<Option<PoleTop>> = const { std::cell::Cell::new(None) };
+}
+
+/// The two wires from the pole behind to this one (POLE_GAP segments apart), sagging between, from the cross-arm's
+/// ends 3 px from each side, 9 px down the 20 by 200 picture.
+fn wires(blip: &Blip, i: usize, x: f32, top: f32, w: f32, fog: f32) {
+    let s = w / 20.0;
+    let arm = ((x - w / 2.0 + 3.0 * s, top + 9.0 * s), (x + w / 2.0 - 3.0 * s, top + 9.0 * s));
+    if let Some((j, l, r)) = POLE.get() {
+        if j == i + crate::road::POLE_GAP {
+            let col = BlipColor { a: 0.75 * (1.0 - fog), ..rgb([46, 44, 52]) };
+            for (a, b) in [(l, arm.0), (r, arm.1)] {
+                let sag = (b.0 - a.0).hypot(b.1 - a.1) * 0.06;
+                let mut p = a;
+                for k in 1..=8 {
+                    let t = k as f32 / 8.0;
+                    let q = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t + sag * 4.0 * t * (1.0 - t));
+                    blip.draw_line_ex(p.0, p.1, q.0, q.1, 1.0, col);
+                    p = q;
+                }
+            }
+        }
+    }
+    POLE.set(Some((i, arm.0, arm.1)));
 }
 
 /// A nitrous bottle standing on the road at (x, ground), `w` wide: a blue cylinder with its white band and valve,
@@ -650,8 +945,29 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32
             };
             // The sides in shade, the roof in the sun.
             let side = blend(paint, BLIP_INK, 0.3);
-            if x0 > vp.0 { face((x0, y0), (x0, y1), side); }
-            if x1 < vp.0 { face((x1, y0), (x1, y1), side); }
+            let lowest = std::ptr::eq(b, bodies.iter().max_by(|p, q| p.back[3].total_cmp(&q.back[3])).unwrap_or(b));
+            let detail = |x: f32| {
+                // A point on the side by its share of the length (u) and of the height (v).
+                let (a, c) = ((x, y0), (x, y1));
+                let (fa, fc) = (far(a), far(c));
+                let at = |u: f32, v: f32| {
+                    let (n, f) = ((a.0 + (c.0 - a.0) * v, a.1 + (c.1 - a.1) * v), (fa.0 + (fc.0 - fa.0) * v, fa.1 + (fc.1 - fa.1) * v));
+                    (n.0 + (f.0 - n.0) * u, n.1 + (f.1 - n.1) * u)
+                };
+                let patch = |u0: f32, u1: f32, v0: f32, v1: f32, col: BlipColor| blip.fill_quad(at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1), BlipColor { a: alpha * col.a, ..col });
+                if lowest {
+                    // The sill's shadow and the wheels under the arches.
+                    patch(0.0, 1.0, 0.82, 0.9, BlipColor { a: 0.5, ..BLIP_INK });
+                    for u in [0.16, 0.8] { patch(u - 0.09, u + 0.09, 0.68, 1.04, BlipColor { a: 1.0, ..rgb([34, 32, 40]) }); }
+                    if m == 2 && b.roof { for k in 1..8 { let u = k as f32 / 8.0; patch(u - 0.006, u + 0.006, 0.04, 0.66, BlipColor { a: 0.3, ..BLIP_INK }); } }
+                } else if b.roof {
+                    // Side windows along the cabin, catching the sky.
+                    patch(0.08, 0.92, 0.18, 0.7, BlipColor { a: 0.9, ..rgb([70, 88, 112]) });
+                    patch(0.08, 0.92, 0.18, 0.3, BlipColor { a: 0.5, ..rgb([170, 196, 220]) });
+                }
+            };
+            if x0 > vp.0 { face((x0, y0), (x0, y1), side); detail(x0); }
+            if x1 < vp.0 { face((x1, y0), (x1, y1), side); detail(x1); }
             if b.roof && y0 > vp.1 { face((x0, y0), (x1, y0), blend(paint, BLIP_WHITE, 0.15)); }
         }
     }

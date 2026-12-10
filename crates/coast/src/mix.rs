@@ -19,6 +19,9 @@ pub struct Mix {
     wind_whistle: LoopVoice,
     surf: LoopVoice,
     traffic: LoopVoice,
+    /// Nitrous past the car's own top: the endlessly rising whine and roar, and the beat the heart last thumped.
+    rush: LoopVoice,
+    beat: f32,
     /// Seconds to the next gull, and how many have cried (picks the next wait).
     gull_t: f32,
     gulls: i32,
@@ -48,11 +51,22 @@ const TRAFFIC_STEP: f32 = 1.5;
 const NEAR_SEGS: f32 = 4.0;
 const FAR_SEGS: f32 = 16.0;
 
+/// The heart's swell at `pulse` (beats; mix and picture share it): a lub, and a softer dub a quarter beat on.
+pub fn heartbeat(pulse: f32) -> f32 {
+    let p = pulse.fract();
+    (-p / 0.06).exp() + 0.6 * (-(p - 0.26).max(0.0) / 0.06).exp() * (p >= 0.26) as i32 as f32
+}
+
 impl Mix {
     pub fn update(&mut self, g: &Game, sfx: &Sounds, brake: bool, held_gas: bool, dt: f32) {
         let driving = matches!(g.state, State::Count | State::Play | State::Goal | State::TimeUp);
         let car = &g.car;
         let pct = if driving { car.pct() } else { 0.0 };
+        // Under the rush the rest of the drive is heard as through cotton: everything else dips.
+        let dull = 1.0 - 0.45 * g.rush;
+        if driving && g.push > 0.01 { self.rush.set(0, &sfx.rush, 0.12 * g.push + 0.4 * g.rush); } else { self.rush.stop(); }
+        if driving && g.rush > 0.3 && g.pulse.floor() > self.beat { play_sfx_volume(&sfx.heart, 0.2 + 0.6 * g.rush); }
+        self.beat = g.pulse.floor();
         // The engine at its revs, crossfaded between the two nearest bands so the pitch glides with them, and between
         // its sound on the throttle and off it (a shift closes the throttle for a moment, the revs dropping to the next
         // gear's).
@@ -63,7 +77,7 @@ impl Mix {
                 .clamp(0.0, (ENGINE_BANDS - 1) as f32 - 0.001);
             let (lo, t) = (f.floor() as usize, f.fract());
             // The V8 up front of the mix, above the wind at speed (it was under it at 0.13 + 0.1).
-            let level = 0.18 + 0.14 * (car.rpm / RED_RPM).min(1.0);
+            let level = (0.18 + 0.14 * (car.rpm / RED_RPM).min(1.0)) * dull;
             for (band, w) in [(lo, (t * std::f32::consts::FRAC_PI_2).cos()), (lo + 1, (t * std::f32::consts::FRAC_PI_2).sin())] {
                 let v = band % 2;
                 self.engine[v].set(band, &sfx.engine[band], level * w * (0.35 + 0.65 * self.load));
@@ -85,8 +99,8 @@ impl Mix {
         self.was_pct = pct;
         // The wind round the open car: the roar and buffeting rising with the speed, the rush of air with its square,
         // the whistle round the screen's frame from about half speed; a breath of it at rest.
-        self.wind_low.set(0, &sfx.wind_low, 0.03 + 0.22 * pct);
-        self.wind_high.set(0, &sfx.wind_high, 0.24 * pct * pct);
+        self.wind_low.set(0, &sfx.wind_low, (0.03 + 0.22 * pct) * dull);
+        self.wind_high.set(0, &sfx.wind_high, 0.24 * pct * pct * dull);
         self.wind_whistle.set(0, &sfx.wind_whistle, 0.1 * ((pct - 0.45) / 0.55).max(0.0));
         // The sea, on whichever side, faded between stages as the look is.
         let (from, to, t) = g.road.look(car.seg());

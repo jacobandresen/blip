@@ -69,7 +69,9 @@ fn sill(z: f32) -> f32 {
 /// How the car sits this frame: its heading, the grade, the body's roll, pitch and lift, the front wheels' steer, the
 /// wheels' turn and a sideways wobble (units).
 #[derive(Clone, Copy, Default)]
-pub struct Pose { pub yaw: f32, pub grade: f32, pub roll: f32, pub pitch: f32, pub lift: f32, pub steer: f32, pub spin: f32, pub dx: f32 }
+pub struct Pose { pub yaw: f32, pub grade: f32, pub roll: f32, pub pitch: f32, pub lift: f32, pub steer: f32, pub spin: f32, pub dx: f32,
+    /// The two in the car pressed back into their seats (nitrous): how far a point leans back per unit above the hips.
+    pub recline: f32 }
 
 impl Pose {
     pub fn of(g: &Game) -> Pose {
@@ -85,12 +87,15 @@ impl Pose {
         let rough = if c.off > 0.0 { 5.0 } else { 1.5 };
         let buzz = (blip::math::hash((c.z / 40.0) as i32, 3, 11) - 0.5) * rough * c.pct().min(1.0) * 2.0;
         Pose { yaw, grade: grade(&g.road, c), roll: c.roll.at, pitch: c.pitch.at * 0.035, lift: c.bounce.at * 6.0 + buzz,
-            steer: c.wheel, spin: c.z / WHEEL_R, dx }
+            steer: c.wheel, spin: c.z / WHEEL_R, dx, recline: 0.0 }
     }
 
     /// A point of the body (sprung): rolled, pitched and lifted, then as a point of the whole car.
     pub fn body(&self, p: V3) -> V3 {
         let [x, y, z] = p;
+        // Leaning back from the hips, and sinking a little into the cushion.
+        let up = (y - HIPS).max(0.0);
+        let (y, z) = (y - up * self.recline * 0.17, z - up * self.recline);
         let (sr, cr) = self.roll.sin_cos();
         let (x, y) = (x * cr + (y - 90.0) * sr, -x * sr + (y - 90.0) * cr + 90.0);
         let (sp, cp) = self.pitch.sin_cos();
@@ -519,6 +524,11 @@ pub const PASSENGER_X: f32 = 122.0;
 const SHOULDER: (f32, f32) = (282.0, 492.0);
 const HEAD: (f32, f32) = (350.0, 500.0);
 pub const HEAD_R: f32 = 31.0;
+/// The seat's hips: the two lean back from here when pressed into their seats.
+const HIPS: f32 = 200.0;
+/// How far back the two lean at the nitrous's full push, per unit above the hips: the head goes back about 100 and
+/// sinks 25 (at 0.45 it barely showed from behind).
+pub const PRESS_RECLINE: f32 = 0.7;
 /// The steering wheel: its hub and radius, its tilt back toward the driver, its turn per unit of stick.
 const WHEEL_HUB: V3 = [DRIVER_X, 246.0, 650.0];
 const WHEEL_RIM: f32 = 62.0;
@@ -604,8 +614,10 @@ fn ball(blip: &Blip, pose: &Pose, cx: f32, p: V3, rx: f32, ry: f32, col: BlipCol
 
 /// The two in the car, from the far side in: the steering wheel and the gear lever, the driver's arms, both bodies
 /// and heads (swaying with the force of the turns), then the passenger's hair over her back.
-pub fn occupants(blip: &Blip, g: &Game, pose: &Pose, cx: f32, hair: &Hair, over_door: bool) {
+pub fn occupants(blip: &Blip, g: &Game, fixed: &Pose, cx: f32, hair: &Hair, over_door: bool) {
     let c = &g.car;
+    // The wheel, the lever and the hands on them stay; the bodies are pressed back (`fixed` against `pose`).
+    let pose = &Pose { recline: g.push * PRESS_RECLINE, ..*fixed };
     let sway = c.felt * 10.0;
     let skin = rgb([222, 168, 130]);
     if over_door { passenger_arm(blip, g, pose, cx, hair, skin); return; }
@@ -615,15 +627,15 @@ pub fn occupants(blip: &Blip, g: &Game, pose: &Pose, cx: f32, hair: &Hair, over_
     let n = 16;
     for i in 0..n {
         let (a0, a1) = (i as f32 / n as f32 * std::f32::consts::TAU, (i + 1) as f32 / n as f32 * std::f32::consts::TAU);
-        limb(blip, pose, cx, rim(a0 + turn), rim(a1 + turn), 7.0, rgb([40, 36, 44]));
+        limb(blip, fixed, cx, rim(a0 + turn), rim(a1 + turn), 7.0, rgb([40, 36, 44]));
     }
-    for a in [0.0f32, std::f32::consts::PI, -std::f32::consts::FRAC_PI_2] { limb(blip, pose, cx, WHEEL_HUB, rim(a + turn), 4.0, rgb([150, 150, 160])); }
+    for a in [0.0f32, std::f32::consts::PI, -std::f32::consts::FRAC_PI_2] { limb(blip, fixed, cx, WHEEL_HUB, rim(a + turn), 4.0, rgb([150, 150, 160])); }
     // The gear lever, moving through the gate in a shift.
     let since = c.since_shift;
     let u = ((since - 0.05) / 0.15).clamp(0.0, 1.0);
     let k = if since < 0.2 + 0.05 { knob_at(c.from_gear, c.gear, u) } else { knob(Some(c.gear.min(GEARS.len() - 1))) };
-    limb(blip, pose, cx, LEVER, k, 5.0, rgb([150, 150, 160]));
-    ball(blip, pose, cx, k, 11.0, 11.0, rgb([30, 28, 36]));
+    limb(blip, fixed, cx, LEVER, k, 5.0, rgb([150, 150, 160]));
+    ball(blip, fixed, cx, k, 11.0, 11.0, rgb([30, 28, 36]));
     // The driver's arms to the rim at ten to two, the right hand going to the lever for a shift.
     let r = reach(since);
     let left_hand = rim(std::f32::consts::PI * 0.8 + turn);
@@ -632,12 +644,12 @@ pub fn occupants(blip: &Blip, g: &Game, pose: &Pose, cx: f32, hair: &Hair, over_
         let shoulder = [DRIVER_X + sway + side * 48.0, SHOULDER.0, SHOULDER.1];
         let elbow = add(mul(add(shoulder, hand), 0.5), [side * 40.0, -26.0, 0.0]);
         // The ink round both parts first, so neither's ring crosses the other.
-        let (ps, pe, ph) = (project(pose.body(shoulder), cx), project(pose.body(elbow), cx), project(pose.body(hand), cx));
+        let (ps, pe, ph) = (project(pose.body(shoulder), cx), project(pose.body(elbow), cx), project(fixed.body(hand), cx));
         blip.fill_capsule(ps.0, ps.1, pe.0, pe.1, 15.0 * scale(ps.2) + 1.0, 15.0 * scale(pe.2) + 1.0, BLIP_INK);
         blip.fill_capsule(pe.0, pe.1, ph.0, ph.1, 11.0 * scale(pe.2) + 1.0, 11.0 * scale(ph.2) + 1.0, BLIP_INK);
         blip.fill_capsule(pe.0, pe.1, ph.0, ph.1, 11.0 * scale(pe.2), 11.0 * scale(ph.2), skin);
         blip.fill_capsule(ps.0, ps.1, pe.0, pe.1, 15.0 * scale(ps.2), 15.0 * scale(pe.2), shirt);
-        ball(blip, pose, cx, hand, 11.0, 11.0, skin);
+        ball(blip, fixed, cx, hand, 11.0, 11.0, skin);
     }
     // The driver: shoulders, neck and ears, short dark hair that flicks in the wind.
     ball(blip, pose, cx, [DRIVER_X + sway * 0.5, SHOULDER.0, SHOULDER.1], 58.0, 30.0, shirt);

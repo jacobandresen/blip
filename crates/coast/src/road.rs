@@ -46,6 +46,8 @@ pub const BLEND: usize = 60;
 /// The kerb's outer edge, the shoulder's (where grass begins) and the rail on a water side, in road half-widths.
 pub const KERB: f32 = 1.08;
 pub const VERGE: f32 = 1.55;
+/// Segments between telegraph poles.
+pub const POLE_GAP: usize = 8;
 pub const RAIL: f32 = 1.6;
 /// The three lanes' centres, in road half-widths.
 pub const LANES: [f32; 3] = [-2.0 / 3.0, 0.0, 2.0 / 3.0];
@@ -295,11 +297,29 @@ impl Road {
                     }
                     continue;
                 }
+                // A second, farther row of whatever grows here, so the land is not bare beyond the first: one in half again
+                // the stage's spacing, three to seven half-widths out (nothing tall on the inside of a bend).
+                if r(7) * look.every as f32 * 1.5 < 1.0 && !look.props.is_empty() {
+                    let kind = look.props[(r(8) * look.props.len() as f32) as usize % look.props.len()];
+                    if !(matches!(kind, Kind::Lamp | Kind::Post | Kind::Umbrella | Kind::Hut | Kind::Sheep) || inside && kind.info().tall) {
+                        here.push(Prop { kind, x: side as f32 * (VERGE + 3.0 + r(9) * 4.0) });
+                    }
+                }
                 if r(1) * look.every as f32 >= 1.0 || look.props.is_empty() { continue; }
                 let mut kind = look.props[(r(2) * look.props.len() as f32) as usize % look.props.len()];
                 if inside && kind.info().tall { kind = if look.far == Far::Hills { Kind::Bush } else { Kind::Rock }; }
                 let far = if matches!(kind, Kind::House | Kind::Cottage | Kind::Turbine) { 1.2 } else { 0.0 };
                 here.push(Prop { kind, x: side as f32 * (VERGE + 0.35 + far + r(3) * 1.6) });
+            }
+            // Marker posts along the shoulder, every 12 segments a side, staggered (none on a bridge: its rails stand there).
+            if look.water != 2 && s.fork.is_none() && s.width <= 1.0 {
+                for side in [-1i8, 1] {
+                    if (s.at + if side > 0 { 6 } else { 0 }).is_multiple_of(12) { here.push(Prop { kind: Kind::Marker, x: side as f32 * (KERB + 0.1) }); }
+                }
+            }
+            // Telegraph poles along farm roads, on the left every POLE_GAP segments, wires strung between (draw.rs).
+            if look.fields && s.fork.is_none() && s.width <= 1.0 && s.at.is_multiple_of(POLE_GAP) {
+                here.push(Prop { kind: Kind::Pole, x: -(VERGE + 1.0) });
             }
             // Bend signs on the outside of every sharp bend, as it begins.
             let c = s.curve;
