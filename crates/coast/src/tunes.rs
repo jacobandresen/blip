@@ -1100,6 +1100,40 @@ fn wind_low_wave() -> Vec<f32> {
     })
 }
 
+/// Nitrous past the car's own top: a whine that climbs for ever (a Shepard-Risset glissando: six sines an octave apart,
+/// each rising an octave in 3 s and fading in at the bottom as it fades out at the top) over a jet's roar and a tearing
+/// flutter of air. No other sound in the game rises without end, so it says "faster than ever" on its own.
+fn rush_wave() -> Vec<f32> {
+    const N: usize = 6;
+    const T: f32 = 3.0;
+    let body = secs(T) & !1;
+    let mut ph = [0.0f32; N];
+    let (mut lo, mut mid) = (Svf::default(), Svf::default());
+    let mut rng = Rng(0x5EED);
+    let buf: Vec<f32> = (0..body + secs(0.4)).map(|i| {
+        let t = i as f32 / SR;
+        let mut s = 0.0;
+        for (j, p) in ph.iter_mut().enumerate() {
+            let pos = (j as f32 + t / T) % N as f32;
+            *p += 110.0 * 2f32.powf(pos) / SR;
+            let a = (PI * pos / N as f32).sin().powi(2);
+            s += a * ((TAU * *p).sin() + 0.25 * (2.0 * TAU * *p).sin());
+        }
+        let w = noise(&mut rng);
+        let roar = lo.step(w, 160.0, 0.9).0 * 2.2;
+        let flutter = mid.step(w, 900.0, 0.6).1 * (0.6 + 0.4 * (TAU * 11.0 * t).sin());
+        0.22 * s + roar + 0.5 * flutter
+    }).collect();
+    seamless(&buf, body)
+}
+
+/// The heart pounding in the ears: a low lub and a softer dub, felt more than heard.
+fn heart_sfx() -> Vec<u8> {
+    let lub = cosy::glide(0.12, 62.0, 44.0, Tone::Sine, 2.0, 0.0);
+    let dub = cosy::glide(0.1, 56.0, 40.0, Tone::Sine, 2.0, 0.0);
+    cosy::sfx(&cosy::mix(cosy::mix(lub, &cosy::snap(0.03, 160.0, 5), 0.0, 0.3), &dub, 0.2, 0.6))
+}
+
 /// Wind, high: the rush of air past the windscreen's frame and the mirrors, hissing louder in the gusts.
 fn wind_high_wave() -> Vec<f32> {
     let g = gusts(secs(4.4), 29, 1.1);
@@ -1421,6 +1455,8 @@ pub fn sounds() -> Vec<Asset> {
     for (k, name) in TRAFFIC.iter().enumerate() { out.push((name, loop_wav(engine_wave(3300.0 * traffic_ratio(k), 1.0)))); }
     out.push(("sounds/pass.wav", pass_sfx()));
     out.push(("sounds/horn.wav", horn_sfx()));
+    out.push(("sounds/rush.wav", loop_wav(rush_wave())));
+    out.push(("sounds/heart.wav", heart_sfx()));
     for (k, name) in OVERRUNS.iter().enumerate() { out.push((name, loop_wav(v8(band_rpm(k), 0.0)))); }
     out
 }
@@ -1446,7 +1482,7 @@ mod tests {
     #[test]
     fn every_loop_runs_on_into_its_start_without_a_click() {
         for (name, wav) in sounds().iter().filter(|(n, _)| n.contains("engine") || n.contains("overrun") || n.contains("wind") || n.contains("surf")
-            || n.contains("squeal") || n.contains("brake") || n.contains("squeak") || n.contains("gravel") || n.contains("traffic")) {
+            || n.contains("squeal") || n.contains("brake") || n.contains("squeak") || n.contains("gravel") || n.contains("traffic") || n.contains("rush")) {
             let s = pcm(wav);
             let step = |a: i16, b: i16| (a as f32 - b as f32).abs();
             let typical = s.windows(2).map(|w| step(w[0], w[1])).sum::<f32>() / s.len() as f32;

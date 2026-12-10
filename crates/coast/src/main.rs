@@ -113,6 +113,12 @@ pub struct Game {
     pub tracks: std::collections::VecDeque<(f32, f32)>,
     pub dirt: f32,
     pub dirt_col: [u8; 3],
+    /// Seen and heard only, under nitrous: how hard the two are pressed into their seats (0 to 1, up as the bottle
+    /// fires), and how close to blacking out at the speed past the car's own top (0 to 1).
+    pub push: f32,
+    pub rush: f32,
+    /// The heart's beat under the rush, in beats (its fraction is where in the beat).
+    pub pulse: f32,
     pub time_bonus: i32,
     /// The trip's checkpoints: seconds into the trip at each.
     pub splits: Vec<f32>,
@@ -135,7 +141,7 @@ impl Game {
         let mut g = Game { state: State::Title, state_t: 0.0, car: Player::new(DEMO_Z), road, cars: Vec::new(), next_id: 0,
             time: START_TIME, sess: Session::new(1), cues: Vec::new(), fx: Fx::new(), shake: Shake::new(0.4, 5.0), radio: 0,
             leg: 0, sky_x: 0.0, streak: Streak::new(CLOSE_PER, CLOSE_MAX), acc: 0.0, metres: 0.0, points: 0.0, cards: 0,
-            closes: 0, bumps: 0, crashes: 0, panic: 0.0, nitros: 0, tracks: Default::default(), dirt: 0.0, dirt_col: [180, 160, 120], time_bonus: 0, splits: Vec::new(), trip_t: 0.0, over_wait: Timer::default(),
+            closes: 0, bumps: 0, crashes: 0, panic: 0.0, nitros: 0, tracks: Default::default(), push: 0.0, rush: 0.0, pulse: 0.0, dirt: 0.0, dirt_col: [180, 160, 120], time_bonus: 0, splits: Vec::new(), trip_t: 0.0, over_wait: Timer::default(),
             demo: true, plan: None, rumble_t: 0.0 };
         traffic::spawn(&mut g.cars, &g.road, 0, g.car.z, &mut g.next_id);
         g
@@ -287,6 +293,7 @@ impl Game {
         }
         self.rumble_t -= dt;
         self.dirty(dt);
+        self.rushing(dt);
         if self.car.x.abs() > self.road.seg(self.car.seg()).width + 2.6 && self.car.driving() {
             // Into the thick of the scenery.
             self.car.harm(CRASH_DAMAGE * (0.5 + self.car.pct()), self.car.x.signum());
@@ -307,6 +314,19 @@ impl Game {
         }
         self.sky_x += self.road.curve(self.car.seg()) * self.car.pct() * dt * 26.0;
         self.gates(was_z);
+    }
+
+    /// Nitrous felt: pressed back at once as the bottle fires; the sight greying as the speed climbs past the car's own
+    /// top, and clearing in a second or so after the shot.
+    fn rushing(&mut self, dt: f32) {
+        let c = &self.car;
+        let on = c.boost > 0.0 && c.mode == Mode::Drive;
+        let push = if on { 1.0 } else { 0.0 };
+        self.push += (push - self.push) * (dt * if push > self.push { 5.0 } else { 2.0 }).min(1.0);
+        let rush = if on { ((c.speed / MAX_SPEED - 1.0) / (BOOST - 1.0)).clamp(0.0, 1.0) } else { 0.0 };
+        self.rush += (rush - self.rush) * (dt * if rush > self.rush { 2.0 } else { 1.5 }).min(1.0);
+        // The heart races with it: 80 beats a minute to 160.
+        self.pulse += dt * (80.0 + 80.0 * self.rush) / 60.0;
     }
 
     /// The verge marked and the car dusted where it runs off the road.
@@ -516,7 +536,7 @@ fn read() -> Input {
 
 blip::sounds!(pub Sounds {
     beep, go, checkpoint, fork, bump, crash, scrape, close, card, nitro, shift, goal, time_up, tick, gull, gull2, gull3, radio_static = "static",
-    squeal, brake, squeak, gravel, wind_low, wind_high, wind_whistle, surf, traffic_far, pass, horn,
+    squeal, brake, squeak, gravel, wind_low, wind_high, wind_whistle, surf, traffic_far, pass, horn, rush, heart,
     traffic: [blip::BlipSound; mix::TRAFFIC_PITCHES] = [sound!("traffic0"), sound!("traffic1"), sound!("traffic2"), sound!("traffic3"), sound!("traffic4")],
     engine: [blip::BlipSound; mix::ENGINE_BANDS] = [
         sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"), sound!("engine4"), sound!("engine5"),
@@ -550,7 +570,8 @@ fn conf() -> blip::macroquad::window::Conf {
 }
 
 /// A screen to look at with BLIP_SCREENSHOT_OUT: COAST_SCENE=title, radio or results (a whole trip driven first),
-/// stage (COAST_STAGE's road, driven COAST_SECS seconds by the autopilot); otherwise the arcade's card.
+/// stage (COAST_STAGE's road, driven COAST_SECS seconds by the autopilot, then COAST_NITRO seconds of a nitrous
+/// shot if set); otherwise the arcade's card.
 fn scene(g: &mut Game) {
     match std::env::var("COAST_SCENE").as_deref() {
         Ok("title") => {}
@@ -571,6 +592,13 @@ fn scene(g: &mut Game) {
             g.road = Road::new(num("COAST_STAGE", 0.0) as usize);
             g.set(State::Play);
             for _ in 0..(num("COAST_SECS", 10.0) / STEP) as usize { let c = bot::autopilot(g); g.drive(c, STEP); }
+            // COAST_NITRO: then a bottle fired and that many seconds of it, on a road cleared of traffic.
+            if let Some(n) = std::env::var("COAST_NITRO").ok().and_then(|v| v.parse::<f32>().ok()) {
+                g.cars.clear();
+                g.car.nitro = 1;
+                g.car.fire_nitro();
+                for _ in 0..(n / STEP) as usize { let c = bot::autopilot(g); g.drive(Controls { gas: true, brake: false, ..c }, STEP); g.cars.clear(); }
+            }
             g.fx = Fx::new();
             g.state_t = 9.0;
         }

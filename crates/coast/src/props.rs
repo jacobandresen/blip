@@ -5,7 +5,7 @@
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Pine, Birch, Palm, Apple, Bush, Heather, DuneGrass, House, Cottage, Hut, Lighthouse, Turbine, Rock, Boulder,
-    Umbrella, Lamp, ChevronL, ChevronR, Sheep, Boat, Post, Buoy,
+    Umbrella, Lamp, ChevronL, ChevronR, Sheep, Boat, Post, Buoy, Marker, Pole,
 }
 
 pub struct Info { pub name: &'static str, pub w: f32, pub tall: bool, pub solid: bool }
@@ -13,10 +13,10 @@ pub struct Info { pub name: &'static str, pub w: f32, pub tall: bool, pub solid:
 const fn info(name: &'static str, w: f32, tall: bool, solid: bool) -> Info { Info { name, w, tall, solid } }
 
 impl Kind {
-    pub const ALL: [Kind; 22] = [
+    pub const ALL: [Kind; 24] = [
         Kind::Pine, Kind::Birch, Kind::Palm, Kind::Apple, Kind::Bush, Kind::Heather, Kind::DuneGrass, Kind::House,
         Kind::Cottage, Kind::Hut, Kind::Lighthouse, Kind::Turbine, Kind::Rock, Kind::Boulder, Kind::Umbrella, Kind::Lamp,
-        Kind::ChevronL, Kind::ChevronR, Kind::Sheep, Kind::Boat, Kind::Post, Kind::Buoy,
+        Kind::ChevronL, Kind::ChevronR, Kind::Sheep, Kind::Boat, Kind::Post, Kind::Buoy, Kind::Marker, Kind::Pole,
     ];
 
     pub fn info(self) -> Info {
@@ -43,6 +43,8 @@ impl Kind {
             Kind::Boat => info("BOAT", 0.6, true, true),
             Kind::Post => info("POST", 0.06, false, false),
             Kind::Buoy => info("BUOY", 0.14, false, true),
+            Kind::Marker => info("MARKER", 0.05, false, false),
+            Kind::Pole => info("POLE", 0.08, false, false),
         }
     }
 

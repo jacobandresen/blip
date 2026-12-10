@@ -149,7 +149,7 @@ fn the_shoulder_slows_the_car_before_anything_stands_in_the_way() {
     for (i, props) in g.road.props.iter().enumerate() {
         for p in props {
             let edge = g.road.segs[i].width;
-            if matches!(p.kind, Kind::ChevronL | Kind::ChevronR | Kind::Post) { continue; }
+            if matches!(p.kind, Kind::ChevronL | Kind::ChevronR | Kind::Post | Kind::Marker) { continue; }
             assert!(p.x.abs() >= edge + VERGE - 1.0 + 0.3, "{:?} at {} on segment {i}", p.kind, p.x);
         }
     }

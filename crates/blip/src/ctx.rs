@@ -70,6 +70,9 @@ pub struct Blip {
     scanline:    Option<Material>,
     seal:        Option<Material>, // crt::SEAL_FRAGMENT: sets the frame's alpha to 1
     screen_rt:   Option<RenderTarget>, // offscreen composite target, window-sized
+    // The speed blur's materials (copy, blur) and its canvas-sized target, made on first use.
+    speed:       Option<(Material, Material)>,
+    speed_rt:    std::cell::RefCell<Option<RenderTarget>>,
     screen_rt_w: i32,
     screen_rt_h: i32,
     // ---- adaptive render quality ----
@@ -155,6 +158,8 @@ impl Blip {
             bloom: 1.0,
             scanline,
             screen_rt: None,
+            speed: crt::speed(),
+            speed_rt: Default::default(),
             screen_rt_w: 0,
             screen_rt_h: 0,
             fx_level: 0,
@@ -178,6 +183,35 @@ impl Blip {
         cam.render_target = Some(self.rt.clone());
         if crate::bot::unseen() { cam.viewport = Some((0, 0, 1, 1)); }
         set_camera(&cam);
+    }
+
+    /// Smear what is drawn so far outward from the canvas point (`cx`, `cy`), as seen at great speed: `k` from 0 (none)
+    /// to 1, the middle kept sharp, the colour drained and the light dimmed toward the edges. Call between the scene
+    /// and what must stay sharp over it (the HUD), outside `shaken`. Without the shader it does nothing.
+    pub fn speed_blur(&self, k: f32, cx: f32, cy: f32) {
+        if k <= 0.0 || crate::bot::unseen() { return; }
+        let Some((copy, blur)) = &self.speed else { return };
+        let (w, h) = (self.width as f32, self.height as f32);
+        let target = self.speed_rt.borrow_mut().get_or_insert_with(|| {
+            let rt = render_target_ex(w as u32, h as u32, RenderTargetParams { sample_count: 0, ..Default::default() });
+            rt.texture.set_filter(FilterMode::Linear);
+            rt
+        }).clone();
+        let whole = || DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() };
+        // The canvas through the blur into the target, then copied back. Each draw between targets flips the picture
+        // upside down, so the centre is given flipped and two draws leave it the right way up.
+        let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, w, h));
+        cam.render_target = Some(target.clone());
+        set_camera(&cam);
+        blur.set_uniform("Centre", vec2(cx / w, 1.0 - cy / h));
+        blur.set_uniform("Amount", k.min(1.0));
+        blur.set_uniform("Aspect", w / h);
+        gl_use_material(blur);
+        draw_texture_ex(&self.rt.texture, 0.0, 0.0, WHITE, whole());
+        self.apply_camera();
+        gl_use_material(copy);
+        draw_texture_ex(&target.texture, 0.0, 0.0, WHITE, whole());
+        gl_use_default_material();
     }
 
     /// Point the camera at the full virtual canvas.

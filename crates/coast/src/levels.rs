@@ -39,6 +39,8 @@ pub struct Look {
     pub every: u8,
     /// What stands once in the stage, out on the water side near its end: a lighthouse is one of a kind.
     pub landmark: Option<Kind>,
+    /// Farmland beyond the verge: fields of crops in rows, hedges between them.
+    pub fields: bool,
 }
 
 pub struct Stage {
@@ -77,83 +79,85 @@ pub fn next(id: usize) -> Option<(usize, usize)> {
 // ---- looks ------------------------------------------------------------------------------------------------------
 
 const ASPHALT: [[u8; 3]; 2] = [[104, 104, 112], [98, 98, 106]];
-const KERB: [[u8; 3]; 2] = [[240, 236, 226], [216, 64, 70]];
+/// The shoulder between the asphalt and the verge: a strip of pale concrete, as on a country road (it was a race
+/// track's red and white kerb).
+const KERB: [[u8; 3]; 2] = [[176, 172, 164], [168, 164, 156]];
 const SAND: [[u8; 3]; 2] = [[236, 214, 160], [226, 202, 146]];
 
 const HARBOUR: Look = Look {
     grass: [[112, 186, 84], [102, 174, 76]], verge: [[200, 196, 184], [190, 186, 174]], road: ASPHALT, kerb: KERB,
     water: -1, far: Far::Town, far_ink: [150, 170, 200], near_ink: [92, 150, 96],
-    props: &[House, Cottage, Lamp, Lamp, Bush, Cottage], sea_props: &[Boat, Buoy, Boat], every: 9, landmark: None,
+    props: &[House, Cottage, Lamp, Lamp, Bush, Cottage], sea_props: &[Boat, Buoy, Boat], every: 9, landmark: None, fields: false,
 };
 const DUNES: Look = Look {
-    grass: [[232, 210, 150], [222, 198, 140]], verge: SAND, road: ASPHALT, kerb: [[246, 240, 228], [80, 150, 210]],
+    grass: [[232, 210, 150], [222, 198, 140]], verge: SAND, road: ASPHALT, kerb: KERB,
     water: -1, far: Far::Sea, far_ink: [150, 176, 206], near_ink: [214, 192, 130],
-    props: &[DuneGrass, DuneGrass, Hut, Umbrella, DuneGrass, Palm], sea_props: &[Buoy, Boat], every: 7, landmark: None,
+    props: &[DuneGrass, DuneGrass, Hut, Umbrella, DuneGrass, Palm], sea_props: &[Buoy, Boat], every: 7, landmark: None, fields: false,
 };
 const WINDMOOR: Look = Look {
     grass: [[128, 196, 92], [118, 184, 84]], verge: [[146, 200, 104], [136, 190, 96]], road: ASPHALT, kerb: KERB,
     water: 0, far: Far::Hills, far_ink: [130, 176, 150], near_ink: [100, 168, 96],
-    props: &[Turbine, Bush, Sheep, Sheep, Bush, Turbine, Birch], sea_props: &[], every: 10, landmark: None,
+    props: &[Turbine, Bush, Sheep, Sheep, Bush, Turbine, Birch], sea_props: &[], every: 10, landmark: None, fields: true,
 };
 const CLIFFS: Look = Look {
     grass: [[120, 172, 96], [110, 162, 88]], verge: [[176, 168, 150], [166, 158, 140]], road: ASPHALT, kerb: KERB,
     water: 1, far: Far::Cliffs, far_ink: [168, 160, 150], near_ink: [140, 132, 122],
-    props: &[Boulder, Rock, Bush, Heather, Boulder], sea_props: &[Boat, Buoy], every: 8, landmark: None,
+    props: &[Boulder, Rock, Bush, Heather, Boulder], sea_props: &[Boat, Buoy], every: 8, landmark: None, fields: false,
 };
 const PINES: Look = Look {
     grass: [[84, 150, 80], [76, 140, 72]], verge: [[150, 120, 86], [140, 112, 80]], road: ASPHALT, kerb: KERB,
     water: 0, far: Far::Forest, far_ink: [70, 120, 90], near_ink: [52, 104, 70],
-    props: &[Pine, Pine, Pine, Birch, Rock, Pine], sea_props: &[], every: 4, landmark: None,
+    props: &[Pine, Pine, Pine, Birch, Rock, Pine], sea_props: &[], every: 4, landmark: None, fields: false,
 };
 const ORCHARD: Look = Look {
     grass: [[140, 200, 90], [130, 190, 82]], verge: [[176, 210, 120], [166, 200, 112]], road: ASPHALT, kerb: KERB,
     water: 0, far: Far::Hills, far_ink: [150, 190, 160], near_ink: [120, 178, 96],
-    props: &[Apple, Apple, Apple, Cottage, Bush, Sheep], sea_props: &[], every: 6, landmark: None,
+    props: &[Apple, Apple, Apple, Cottage, Bush, Sheep], sea_props: &[], every: 6, landmark: None, fields: true,
 };
 const BRIDGES: Look = Look {
     grass: [[90, 160, 200], [82, 150, 192]], verge: [[200, 200, 196], [190, 190, 186]], road: ASPHALT, kerb: KERB,
     water: 2, far: Far::Sea, far_ink: [130, 170, 150], near_ink: [100, 150, 110],
-    props: &[Post], sea_props: &[Boat, Buoy, Buoy], every: 3, landmark: Some(Lighthouse),
+    props: &[Post], sea_props: &[Boat, Buoy, Buoy], every: 3, landmark: Some(Lighthouse), fields: false,
 };
 const LANTERN: Look = Look {
     grass: [[112, 180, 92], [104, 170, 84]], verge: [[204, 190, 170], [194, 180, 160]], road: [[112, 104, 100], [106, 98, 94]],
-    kerb: [[240, 232, 214], [64, 104, 170]], water: -1, far: Far::Town, far_ink: [196, 160, 150], near_ink: [96, 150, 92],
-    props: &[Cottage, House, Lamp, Cottage, Lamp, Bush], sea_props: &[Boat, Boat, Buoy], every: 6, landmark: None,
+    kerb: KERB, water: -1, far: Far::Town, far_ink: [196, 160, 150], near_ink: [96, 150, 92],
+    props: &[Cottage, House, Lamp, Cottage, Lamp, Bush], sea_props: &[Boat, Boat, Buoy], every: 6, landmark: None, fields: false,
 };
 const CHALK: Look = Look {
     grass: [[150, 204, 100], [140, 194, 92]], verge: [[236, 234, 222], [226, 224, 212]], road: ASPHALT, kerb: KERB,
     water: 0, far: Far::Hills, far_ink: [176, 208, 150], near_ink: [140, 196, 104],
-    props: &[Sheep, Sheep, Bush, Rock, Sheep, Birch], sea_props: &[], every: 8, landmark: None,
+    props: &[Sheep, Sheep, Bush, Rock, Sheep, Birch], sea_props: &[], every: 8, landmark: None, fields: true,
 };
 const HEATH: Look = Look {
-    grass: [[150, 120, 160], [140, 110, 150]], verge: [[170, 150, 110], [160, 140, 100]], road: ASPHALT, kerb: KERB,
+    grass: [[128, 112, 96], [120, 104, 90]], verge: [[160, 144, 108], [152, 136, 100]], road: ASPHALT, kerb: KERB,
     water: 0, far: Far::Hills, far_ink: [160, 140, 180], near_ink: [128, 100, 140],
-    props: &[Heather, Heather, Birch, Rock, Heather, Birch], sea_props: &[], every: 5, landmark: None,
+    props: &[Heather, Heather, Birch, Rock, Heather, Birch], sea_props: &[], every: 5, landmark: None, fields: false,
 };
 const ISLE: Look = Look {
-    grass: [[240, 218, 168], [230, 206, 156]], verge: SAND, road: ASPHALT, kerb: [[250, 244, 230], [240, 120, 90]],
+    grass: [[240, 218, 168], [230, 206, 156]], verge: SAND, road: ASPHALT, kerb: KERB,
     water: 2, far: Far::Sea, far_ink: [200, 140, 150], near_ink: [100, 150, 110],
-    props: &[Palm, Palm, Umbrella, Palm, Hut], sea_props: &[Boat, Buoy], every: 6, landmark: None,
+    props: &[Palm, Palm, Umbrella, Palm, Hut], sea_props: &[Boat, Buoy], every: 6, landmark: None, fields: false,
 };
 const POINT: Look = Look {
     grass: [[122, 170, 98], [112, 160, 90]], verge: [[180, 170, 150], [170, 160, 140]], road: ASPHALT, kerb: KERB,
     water: 1, far: Far::Cliffs, far_ink: [190, 150, 150], near_ink: [150, 128, 120],
-    props: &[Boulder, Heather, Rock, Bush], sea_props: &[Boat, Buoy], every: 8, landmark: Some(Lighthouse),
+    props: &[Boulder, Heather, Rock, Bush], sea_props: &[Boat, Buoy], every: 8, landmark: Some(Lighthouse), fields: false,
 };
 const LAKE: Look = Look {
     grass: [[90, 156, 90], [82, 146, 82]], verge: [[160, 130, 96], [150, 122, 90]], road: ASPHALT, kerb: KERB,
     water: -1, far: Far::Forest, far_ink: [100, 120, 130], near_ink: [60, 110, 80],
-    props: &[Pine, Birch, Pine, Rock, Cottage, Pine], sea_props: &[Boat, Buoy], every: 5, landmark: None,
+    props: &[Pine, Birch, Pine, Rock, Cottage, Pine], sea_props: &[Boat, Buoy], every: 5, landmark: None, fields: false,
 };
 const PEAK: Look = Look {
     grass: [[130, 180, 110], [120, 170, 102]], verge: [[190, 184, 170], [180, 174, 160]], road: ASPHALT, kerb: KERB,
     water: 0, far: Far::Peaks, far_ink: [170, 150, 180], near_ink: [110, 150, 110],
-    props: &[Pine, Rock, Boulder, Pine, Heather], sea_props: &[], every: 6, landmark: None,
+    props: &[Pine, Rock, Boulder, Pine, Heather], sea_props: &[], every: 6, landmark: None, fields: false,
 };
 const MARINA: Look = Look {
     grass: [[120, 184, 96], [110, 174, 88]], verge: [[206, 200, 190], [196, 190, 180]], road: ASPHALT,
-    kerb: [[244, 238, 226], [240, 150, 60]], water: 1, far: Far::Town, far_ink: [210, 150, 140], near_ink: [100, 150, 100],
-    props: &[Palm, Lamp, House, Lamp, Palm, Cottage], sea_props: &[Boat, Boat, Boat, Buoy], every: 6, landmark: None,
+    kerb: KERB, water: 1, far: Far::Town, far_ink: [210, 150, 140], near_ink: [100, 150, 100],
+    props: &[Palm, Lamp, House, Lamp, Palm, Cottage], sea_props: &[Boat, Boat, Boat, Buoy], every: 6, landmark: None, fields: false,
 };
 
 // ---- the stages -------------------------------------------------------------------------------------------------
@@ -209,7 +213,9 @@ pub const STAGES: [Stage; 15] = [
         s(120, 4.0, 0.0), s(100, 0.0, 45.0), s(100, 0.0, -45.0), s(120, -4.0, 30.0), s(100, 3.0, -30.0), s(100, 0.0, 55.0),
         s(100, 0.0, -55.0), s(120, -3.0, 0.0), s(100, 0.0, 0.0),
     ]},
-    Stage { name: "HEATHER RIDGE", look: HEATH, cars: 1.6, car_speed: (0.42, 0.60), time: 58.0, cards: 3, sections: &[
+    // 61 s, not 58: with oncoming traffic in the left lane (#164) overtaking waits for gaps, and the hard way right ran
+    // out of time a few metres short of the last checkpoint (granted 51 s against a clean 51.7 s).
+    Stage { name: "HEATHER RIDGE", look: HEATH, cars: 1.6, car_speed: (0.42, 0.60), time: 61.0, cards: 3, sections: &[
         s(100, 0.0, 20.0), s(160, 3.0, -20.0), s(160, -3.5, 30.0), s(120, 0.0, -30.0), s(160, 4.0, 20.0), s(160, -4.5, -20.0),
         s(100, 0.0, 30.0), s(140, 5.0, -30.0), s(140, -5.0, 0.0), s(120, 0.0, 25.0), s(160, 3.5, -25.0), s(100, 0.0, 0.0),
     ]},

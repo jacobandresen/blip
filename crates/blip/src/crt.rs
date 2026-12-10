@@ -192,3 +192,59 @@ pub(crate) fn scanlines() -> Option<Material> {
     )
     .ok()
 }
+
+/// A plain copy, unblended: the canvas's own alpha is not to darken what it is copied onto.
+pub(crate) const COPY_FRAGMENT: &str = r#"#version 100
+precision mediump float;
+varying highp vec2 uv;
+uniform sampler2D Texture;
+void main() { gl_FragColor = vec4(texture2D(Texture, uv).rgb, 1.0); }
+"#;
+
+/// Speed: the picture smeared outward from `Centre` (texture coordinates), more the farther out, the middle kept
+/// sharp; toward the edges the colour drains to grey and the light dims, as sight narrows under a strong push.
+pub(crate) const SPEED_FRAGMENT: &str = r#"#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying highp vec2 uv;
+uniform sampler2D Texture;
+uniform vec2 Centre;
+uniform float Amount;
+uniform float Aspect;
+void main() {
+    vec2 d = uv - Centre;
+    float r = length(d * vec2(Aspect, 1.0));
+    float out_ = smoothstep(0.1, 0.7, r) * Amount;
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < 12; i++) {
+        float t = float(i) / 11.0;
+        acc += texture2D(Texture, Centre + d * (1.0 - out_ * 0.16 * t)).rgb;
+    }
+    acc /= 12.0;
+    float grey = dot(acc, vec3(0.299, 0.587, 0.114));
+    vec3 c = mix(acc, vec3(grey), min(1.0, out_ * 1.1));
+    c *= 1.0 - smoothstep(0.3, 0.85, r) * Amount * 0.8;
+    gl_FragColor = vec4(c, 1.0);
+}
+"#;
+
+/// The copy and the speed blur (Blip::speed_blur), or None if they do not compile.
+pub(crate) fn speed() -> Option<(Material, Material)> {
+    let copy = load_material(ShaderSource::Glsl { vertex: CRT_VERTEX, fragment: COPY_FRAGMENT }, MaterialParams::default()).ok()?;
+    let blur = load_material(
+        ShaderSource::Glsl { vertex: CRT_VERTEX, fragment: SPEED_FRAGMENT },
+        MaterialParams {
+            uniforms: vec![
+                UniformDesc::new("Centre", UniformType::Float2),
+                UniformDesc::new("Amount", UniformType::Float1),
+                UniformDesc::new("Aspect", UniformType::Float1),
+            ],
+            ..Default::default()
+        },
+    )
+    .ok()?;
+    Some((copy, blur))
+}
