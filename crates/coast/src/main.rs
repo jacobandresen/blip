@@ -1,7 +1,8 @@
 //! Coast: a summer road trip against the clock in an open-top roadster, through an imaginary coastal region of
 //! harbour towns, dunes, wind farms, cliff roads and islands. Five stages a trip: each ends in a fork, left or right,
-//! and the checkpoint beyond adds time. Traffic keeps to its lanes and signals before it moves; a knock costs speed
-//! and so time, a crash into the scenery a spin. Score is distance, stages, close passes and postcards picked up on
+//! and the checkpoint beyond adds time. Traffic keeps to its lanes and signals before it moves, and comes the other way
+//! in the left lane; a knock costs speed and so time, a crash into the scenery or a car met head on a spin, a wreck
+//! stops the trip dead. Score is distance, stages, close passes and postcards picked up on
 //! the way, and the time left at the destination. Inspired by a 1986 driving game, its own design (issue #79).
 
 use blip::input::{key_held, key_pressed, BLIP_KEY_A, BLIP_KEY_BUTTON2, BLIP_KEY_D, BLIP_KEY_DOWN, BLIP_KEY_F, BLIP_KEY_G,
@@ -71,7 +72,7 @@ pub enum State { Title, Radio, Count, Play, Goal, TimeUp, Results }
 
 /// Something the player hears (main loop) and the bot counts.
 #[derive(Copy, Clone, PartialEq, Debug)]
-pub enum Cue { Beep, Go, Checkpoint, Fork, Bump, Crash, Scrape, Close, Card, Goal, TimeUp, Tick, Nitro }
+pub enum Cue { Beep, Go, Checkpoint, Fork, Bump, Crash, Scrape, Close, Card, Goal, TimeUp, Tick, Nitro, Horn }
 
 /// This frame's controls: the driving ones, and the presses that work the menus.
 #[derive(Copy, Clone, Default, Debug)]
@@ -235,6 +236,8 @@ impl Game {
                 }
                 self.drive(inp.ctl, dt);
                 if self.car.wrecked() && self.state == State::Play {
+                    // A wreck stops dead where it is.
+                    self.car.speed = 0.0;
                     self.set(State::TimeUp);
                     self.cues.push(Cue::Crash);
                     blip::bot::add("wrecked", 1.0);
@@ -252,8 +255,10 @@ impl Game {
                 if self.state_t >= GOAL_SECS { self.finish(); }
             }
             State::TimeUp => {
-                let c = Controls { steer: bot::autopilot(self).steer, gas: false, brake: false };
+                let wrecked = self.car.wrecked();
+                let c = Controls { steer: if wrecked { 0.0 } else { bot::autopilot(self).steer }, gas: false, brake: wrecked };
                 self.drive(c, dt);
+                if wrecked { self.car.speed = 0.0; }
                 if self.state_t >= TIME_UP_SECS || (self.car.speed < 1.0 && self.state_t > 1.5) { self.finish(); }
             }
             State::Results => { self.over_wait.tick(dt); }
@@ -290,7 +295,8 @@ impl Game {
             self.crashes += 1;
             blip::bot::add("hit_crash", 1.0);
         }
-        traffic::step(&mut self.cars, &self.road, &self.car, dt);
+        traffic::oncoming(&mut self.cars, &self.road, Road::index(was_z), self.car.seg(), &mut self.next_id);
+        if traffic::step(&mut self.cars, &self.road, &self.car, dt) { self.cues.push(Cue::Horn); }
         if self.state == State::Play || self.state == State::Title { self.meet_traffic(); }
         let travelled = (self.car.z - was_z) * METRES;
         self.metres += travelled;
@@ -331,9 +337,9 @@ impl Game {
             let dz = c.z - p.z;
             let reach = (CAR_W + c.width()) / 2.0;
             if dz.abs() < CAR_LEN * 0.9 && (cx - p.x).abs() < reach && p.safe <= 0.0 && p.driving() {
-                bump = Some((c.speed, (p.x - cx).signum()));
+                bump = Some((c.vz(), (p.x - cx).signum(), c.oncoming));
                 c.passed = true;
-                c.speed *= 1.05;
+                c.speed *= if c.oncoming { 0.2 } else { 1.05 };
             }
             if !c.passed && dz < -CAR_LEN * 0.9 {
                 c.passed = true;
@@ -354,7 +360,16 @@ impl Game {
                 }
             }
         }
-        if let Some((speed, away)) = bump {
+        if let Some((_, _, true)) = bump {
+            // Head on: a crash, the car spun back into its own lanes.
+            self.car.harm(CRASH_DAMAGE * (0.5 + self.car.pct()), 0.0);
+            self.car.crash(&self.road);
+            self.car.back_x = LANES[1];
+            self.cues.push(Cue::Crash);
+            self.shake.start();
+            self.streak.miss();
+            if self.state == State::Play { self.bumps += 1; blip::bot::add("hit_bump", 1.0); }
+        } else if let Some((speed, away, _)) = bump {
             let closing = (self.car.speed - speed).abs() / MAX_SPEED;
             self.car.harm(BUMP_DAMAGE * (0.6 + 2.0 * closing), -away);
             self.car.bump(speed, away);
@@ -501,7 +516,7 @@ fn read() -> Input {
 
 blip::sounds!(pub Sounds {
     beep, go, checkpoint, fork, bump, crash, scrape, close, card, nitro, shift, goal, time_up, tick, gull, gull2, gull3, radio_static = "static",
-    squeal, brake, squeak, gravel, wind_low, wind_high, wind_whistle, surf, traffic_far, pass,
+    squeal, brake, squeak, gravel, wind_low, wind_high, wind_whistle, surf, traffic_far, pass, horn,
     traffic: [blip::BlipSound; mix::TRAFFIC_PITCHES] = [sound!("traffic0"), sound!("traffic1"), sound!("traffic2"), sound!("traffic3"), sound!("traffic4")],
     engine: [blip::BlipSound; mix::ENGINE_BANDS] = [
         sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"), sound!("engine4"), sound!("engine5"),
@@ -524,6 +539,7 @@ fn play_cues(g: &mut Game, sfx: &Sounds) {
             Cue::Fork => (&sfx.fork, 0.6), Cue::Bump => (&sfx.bump, 0.8), Cue::Crash => (&sfx.crash, 0.9),
             Cue::Scrape => (&sfx.scrape, 0.5), Cue::Close => (&sfx.close, 0.6), Cue::Card => (&sfx.card, 0.7), Cue::Nitro => (&sfx.nitro, 0.8),
             Cue::Goal => (&sfx.goal, 0.9), Cue::TimeUp => (&sfx.time_up, 0.9), Cue::Tick => (&sfx.tick, 0.6),
+            Cue::Horn => (&sfx.horn, 0.45),
         };
         play_sfx_volume(s, v);
     }
@@ -573,8 +589,7 @@ fn card_scene(g: &mut Game) {
     g.fx = Fx::new();
     let z = g.car.z + SEG * 22.0;
     g.cars.retain(|c| c.z > g.car.z + SEG * 60.0);
-    g.cars.push(Car { z, lane: 2, to: 2, signal: 0.0, shift: 0.0, speed: 0.0, cruise: 0.0, model: Model::Van, colour: 1, branch: 0,
-        think: 9.0, passed: false, id: 999 });
+    g.cars.push(Car::new(z, 2, 0.0, Model::Van, 1, 999));
 }
 const CARD_SECS: f32 = 17.5;
 

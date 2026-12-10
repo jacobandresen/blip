@@ -97,47 +97,161 @@ pub const HATCH_COLOURS: [Rgb; 4] = [[240, 120, 100], [250, 206, 80], [150, 210,
 pub const VAN_COLOURS: [Rgb; 4] = [[90, 180, 170], [240, 150, 70], [220, 100, 120], [120, 150, 220]];
 pub const TRUCK_COLOURS: [Rgb; 4] = [[80, 130, 200], [210, 80, 80], [100, 170, 100], [230, 170, 60]];
 
-/// A small hatchback from behind, 136 by 88.
+/// The plate: the EU band at its left, the registration in dark marks.
+fn plate(p: &mut Paint, x: f32, y: f32, w: f32, h: f32) {
+    p.rect(x, y, w, h, PLATE).rect(x, y, 3.0, h, [50, 90, 180]);
+    let n = ((w - 6.0) / 5.0) as i32;
+    for k in 0..n { p.rect(x + 5.0 + k as f32 * 5.0, y + h * 0.25, 3.0, h * 0.5, [54, 54, 64]); }
+}
+
+/// A door mirror on each side at height \`y\`, the body \`x0\` to \`x1\` across: a short arm and the housing.
+fn mirrors(p: &mut Paint, x0: f32, x1: f32, y: f32, c: Rgb) {
+    let w = p.w as f32;
+    for (edge, out) in [(x0, (x0 - 6.0).max(2.5)), (x1, (x1 + 6.0).min(w - 2.5))] {
+        p.bar((edge, y + 6.0), (out, y + 4.0), 1.2, [50, 50, 58]);
+        p.rect(out - 2.5, y - 2.0, 5.0, 9.0, c).down(lift(c, 0.2), shade(c, 0.6));
+    }
+}
+
+/// A wiper parked along the foot of the glass.
+fn wiper(p: &mut Paint, a: (f32, f32), b: (f32, f32)) { p.bar(a, b, 0.9, [36, 36, 44]); }
+
+/// A small hatchback from behind, 136 by 88: the rear window with its wiper, the spoiler's third brake light, the
+/// lamps (tail and a reversing light), the plate, the bumper's reflectors and the exhaust.
 fn hatch(c: Rgb) -> Vec<u8> {
     let mut p = Paint::new(136, 88);
     p.rect(12.0, 66.0, 22.0, 20.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(102.0, 66.0, 22.0, 20.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
+    mirrors(&mut p, 9.0, 127.0, 30.0, c);
     p.poly(&[(22.0, 10.0), (114.0, 10.0), (126.0, 40.0), (130.0, 74.0), (6.0, 74.0), (10.0, 40.0)], c).down(lift(c, 0.3), shade(c, 0.62));
+    p.rect(26.0, 9.0, 84.0, 5.0, shade(c, 0.82)).rect(58.0, 10.0, 20.0, 2.5, TAIL);
     p.poly(&[(28.0, 16.0), (108.0, 16.0), (116.0, 38.0), (20.0, 38.0)], GLASS).down(lift(GLASS, 0.45), shade(GLASS, 0.8));
     p.poly(&[(32.0, 18.0), (60.0, 18.0), (48.0, 36.0), (24.0, 36.0)], lift(GLASS, 0.3));
+    wiper(&mut p, (68.0, 37.0), (44.0, 31.0));
     p.rect(9.0, 41.0, 118.0, 3.0, lift(c, 0.45)).rect(8.0, 44.0, 120.0, 4.0, shade(c, 0.8));
-    p.rect(12.0, 50.0, 18.0, 10.0, TAIL).down(lift(TAIL, 0.3), shade(TAIL, 0.7)).rect(106.0, 50.0, 18.0, 10.0, TAIL).down(lift(TAIL, 0.3), shade(TAIL, 0.7));
-    p.rect(54.0, 52.0, 28.0, 9.0, PLATE);
+    for x in [12.0, 106.0] {
+        p.rect(x, 50.0, 18.0, 10.0, TAIL).down(lift(TAIL, 0.3), shade(TAIL, 0.7));
+        p.rect(if x < 60.0 { x + 12.0 } else { x }, 50.0, 6.0, 10.0, [236, 232, 224]);
+    }
+    p.rect(48.0, 49.0, 40.0, 14.0, shade(c, 0.86));
+    plate(&mut p, 54.0, 52.0, 28.0, 9.0);
     p.rect(4.0, 70.0, 128.0, 8.0, [70, 70, 80]).down([120, 120, 130], [50, 50, 60]);
+    p.rect(10.0, 72.0, 8.0, 3.0, [190, 60, 60]).rect(118.0, 72.0, 8.0, 3.0, [190, 60, 60]);
+    p.oval(92.0, 79.0, 4.5, 2.5, [64, 64, 70]).oval(92.0, 79.0, 2.5, 1.5, [24, 24, 30]);
     p.png()
 }
 
-/// A camper van from behind, 148 by 124: two-tone, a ladder up the back and a spare wheel.
+/// A small hatchback from the front, 136 by 88 as from behind: the raked windscreen and its wipers, the headlamps
+/// with their indicators, the grille and badge, the bumper with fog lamps and the plate.
+fn hatch_front(c: Rgb) -> Vec<u8> {
+    let mut p = Paint::new(136, 88);
+    p.rect(12.0, 66.0, 22.0, 20.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(102.0, 66.0, 22.0, 20.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
+    mirrors(&mut p, 9.0, 127.0, 30.0, c);
+    p.poly(&[(22.0, 10.0), (114.0, 10.0), (126.0, 40.0), (130.0, 74.0), (6.0, 74.0), (10.0, 40.0)], c).down(lift(c, 0.3), shade(c, 0.62));
+    p.poly(&[(26.0, 15.0), (110.0, 15.0), (120.0, 40.0), (16.0, 40.0)], GLASS).down(lift(GLASS, 0.5), shade(GLASS, 0.75));
+    p.poly(&[(84.0, 17.0), (106.0, 17.0), (98.0, 38.0), (70.0, 38.0)], lift(GLASS, 0.3));
+    p.oval(44.0, 30.0, 5.0, 5.0, [40, 40, 48]).oval(92.0, 30.0, 5.0, 5.0, [40, 40, 48]);
+    wiper(&mut p, (24.0, 39.0), (60.0, 37.0));
+    wiper(&mut p, (66.0, 39.0), (102.0, 37.0));
+    p.rect(9.0, 41.0, 118.0, 3.0, lift(c, 0.45));
+    for x in [12.0, 100.0] {
+        p.rect(x, 46.0, 24.0, 10.0, [226, 228, 226]).down(WHITE, [180, 184, 190]);
+        p.oval(x + 12.0, 51.0, 5.0, 4.0, [255, 252, 236]);
+        p.rect(if x < 60.0 { x - 4.0 } else { x + 24.0 }, 47.0, 4.0, 8.0, [250, 170, 60]);
+    }
+    p.rect(44.0, 48.0, 48.0, 13.0, [52, 52, 62]);
+    for y in [51.0, 55.0] { p.rect(46.0, y, 44.0, 1.5, [96, 96, 108]); }
+    p.oval(68.0, 54.0, 3.5, 3.5, CHROME);
+    p.rect(4.0, 63.0, 128.0, 11.0, [70, 70, 80]).down([120, 120, 130], [50, 50, 60]);
+    p.oval(16.0, 69.0, 4.0, 3.0, [236, 236, 220]).oval(120.0, 69.0, 4.0, 3.0, [236, 236, 220]);
+    plate(&mut p, 52.0, 65.0, 32.0, 8.0);
+    p.png()
+}
+
+/// A camper van from behind, 148 by 124: two-tone, a ladder up the back, a spare wheel, chrome bumper.
 fn van(c: Rgb) -> Vec<u8> {
     let mut p = Paint::new(148, 124);
     p.rect(14.0, 100.0, 24.0, 22.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(110.0, 100.0, 24.0, 22.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
+    mirrors(&mut p, 6.0, 142.0, 34.0, [60, 60, 68]);
     p.poly(&[(14.0, 6.0), (134.0, 6.0), (142.0, 20.0), (142.0, 108.0), (6.0, 108.0), (6.0, 20.0)], WHITE).down(WHITE, [206, 204, 200]);
     p.rect(6.0, 60.0, 136.0, 48.0, c).down(c, shade(c, 0.62)).rect(6.0, 56.0, 136.0, 4.0, shade(c, 0.8));
     p.rect(20.0, 18.0, 108.0, 32.0, GLASS).down(lift(GLASS, 0.45), shade(GLASS, 0.8)).rect(24.0, 22.0, 30.0, 24.0, lift(GLASS, 0.3));
+    p.rect(66.0, 64.0, 16.0, 3.0, CHROME);
     p.rect(114.0, 10.0, 4.0, 90.0, CHROME).rect(128.0, 10.0, 4.0, 90.0, CHROME);
     for k in 0..7 { p.rect(114.0, 16.0 + k as f32 * 12.0, 18.0, 3.0, CHROME); }
     p.oval(52.0, 80.0, 16.0, 16.0, TYRE).oval(52.0, 80.0, 7.0, 7.0, CHROME);
-    p.oval(18.0, 92.0, 7.0, 7.0, TAIL).oval(130.0, 92.0, 7.0, 7.0, TAIL);
-    p.rect(80.0, 86.0, 28.0, 9.0, PLATE);
-    p.rect(4.0, 104.0, 140.0, 8.0, [70, 70, 80]);
+    for x in [18.0, 130.0] { p.oval(x, 92.0, 7.0, 7.0, TAIL).oval(x, 82.0, 4.0, 3.5, [250, 170, 60]); }
+    plate(&mut p, 80.0, 86.0, 28.0, 9.0);
+    p.rect(4.0, 103.0, 140.0, 8.0, CHROME).down(WHITE, [150, 154, 164]);
     p.png()
 }
 
-/// A box lorry from behind, 164 by 156: a tall cream box with a coloured band, its doors and lights.
+/// A camper van from the front, 148 by 124: the split windscreen, the painted V and its badge, round lamps in chrome.
+fn van_front(c: Rgb) -> Vec<u8> {
+    let mut p = Paint::new(148, 124);
+    p.rect(14.0, 100.0, 24.0, 22.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(110.0, 100.0, 24.0, 22.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
+    mirrors(&mut p, 6.0, 142.0, 34.0, [60, 60, 68]);
+    p.poly(&[(14.0, 6.0), (134.0, 6.0), (142.0, 20.0), (142.0, 108.0), (6.0, 108.0), (6.0, 20.0)], WHITE).down(WHITE, [206, 204, 200]);
+    p.poly(&[(6.0, 58.0), (54.0, 58.0), (74.0, 78.0), (94.0, 58.0), (142.0, 58.0), (142.0, 108.0), (6.0, 108.0)], c).down(c, shade(c, 0.62));
+    for x in [18.0, 76.0] {
+        p.rect(x, 16.0, 54.0, 34.0, GLASS).down(lift(GLASS, 0.5), shade(GLASS, 0.75));
+        p.poly(&[(x + 30.0, 18.0), (x + 46.0, 18.0), (x + 36.0, 48.0), (x + 20.0, 48.0)], lift(GLASS, 0.3));
+    }
+    wiper(&mut p, (22.0, 49.0), (60.0, 46.0));
+    wiper(&mut p, (80.0, 49.0), (118.0, 46.0));
+    p.oval(74.0, 70.0, 7.0, 7.0, CHROME).oval(74.0, 70.0, 4.0, 4.0, shade(c, 0.8));
+    for x in [26.0, 122.0] {
+        p.oval(x, 84.0, 11.0, 11.0, CHROME).oval(x, 84.0, 8.5, 8.5, [252, 250, 236]);
+        p.oval(x, 68.0, 4.0, 3.0, [250, 170, 60]);
+    }
+    p.rect(52.0, 88.0, 44.0, 3.0, shade(c, 0.6)).rect(52.0, 93.0, 44.0, 3.0, shade(c, 0.6));
+    p.rect(4.0, 103.0, 140.0, 8.0, CHROME).down(WHITE, [150, 154, 164]);
+    plate(&mut p, 58.0, 104.0, 32.0, 8.0);
+    p.png()
+}
+
+/// A box lorry from behind, 164 by 156: a tall cream box with a coloured band, its doors on hinges with their locking
+/// bars, lights in clusters, the under-run bar and the mud flaps.
 fn truck(c: Rgb) -> Vec<u8> {
     let mut p = Paint::new(164, 156);
     p.rect(12.0, 130.0, 40.0, 24.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(112.0, 130.0, 40.0, 24.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
+    p.rect(14.0, 136.0, 36.0, 18.0, [40, 38, 46]).rect(114.0, 136.0, 36.0, 18.0, [40, 38, 46]);
     p.rect(6.0, 6.0, 152.0, 128.0, [244, 236, 214]).down([252, 248, 236], [204, 196, 176]);
     p.rect(6.0, 40.0, 152.0, 26.0, c).down(lift(c, 0.15), shade(c, 0.8)).rect(6.0, 66.0, 152.0, 4.0, shade(c, 0.75));
     p.rect(81.0, 6.0, 2.0, 124.0, [200, 192, 172]);
-    p.rect(70.0, 76.0, 8.0, 24.0, [170, 164, 150]).rect(86.0, 76.0, 8.0, 24.0, [170, 164, 150]);
-    p.rect(10.0, 118.0, 16.0, 10.0, TAIL).rect(138.0, 118.0, 16.0, 10.0, TAIL);
-    p.rect(68.0, 116.0, 28.0, 9.0, PLATE);
-    p.rect(4.0, 128.0, 156.0, 8.0, [60, 60, 70]);
+    for x in [60.0, 101.0] { p.rect(x, 8.0, 3.0, 120.0, [170, 168, 160]); }
+    for y in [14.0, 74.0, 116.0] { p.rect(6.0, y, 8.0, 5.0, [150, 146, 136]).rect(150.0, y, 8.0, 5.0, [150, 146, 136]); }
+    p.rect(70.0, 80.0, 8.0, 20.0, [150, 146, 136]).rect(86.0, 80.0, 8.0, 20.0, [150, 146, 136]);
+    for x in [10.0, 128.0] { p.rect(x, 116.0, 26.0, 12.0, [60, 58, 64]).rect(x + 2.0, 118.0, 8.0, 8.0, [250, 170, 60]).rect(x + 10.0, 118.0, 14.0, 8.0, TAIL); }
+    plate(&mut p, 68.0, 116.0, 28.0, 9.0);
+    p.rect(4.0, 128.0, 156.0, 6.0, [60, 60, 70]);
+    p.rect(22.0, 136.0, 120.0, 5.0, [160, 160, 168]).down(CHROME, [110, 110, 120]);
+    p.png()
+}
+
+/// A box lorry from the front, 164 by 156: the box over a cab in the band's colour, its tall windscreen under a sun
+/// visor, mirrors on arms, the chrome grille, lamps and bumper.
+fn truck_front(c: Rgb) -> Vec<u8> {
+    let mut p = Paint::new(164, 156);
+    p.rect(12.0, 130.0, 40.0, 24.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(112.0, 130.0, 40.0, 24.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
+    p.rect(6.0, 6.0, 152.0, 44.0, [244, 236, 214]).down([252, 248, 236], [214, 206, 186]).rect(6.0, 22.0, 152.0, 10.0, c);
+    for (x, out) in [(10.0, 0.0), (154.0, 158.0)] {
+        p.bar((x, 60.0), (out + 3.0, 56.0), 1.5, [50, 50, 58]);
+        p.rect(out, 52.0, 6.0, 26.0, [52, 52, 60]).rect(out + 1.0, 54.0, 4.0, 14.0, lift(GLASS, 0.3));
+    }
+    p.rect(10.0, 46.0, 144.0, 88.0, c).down(lift(c, 0.12), shade(c, 0.7));
+    p.rect(16.0, 48.0, 132.0, 6.0, shade(c, 0.55));
+    p.poly(&[(20.0, 54.0), (144.0, 54.0), (140.0, 88.0), (24.0, 88.0)], GLASS).down(lift(GLASS, 0.5), shade(GLASS, 0.75));
+    p.poly(&[(96.0, 56.0), (126.0, 56.0), (114.0, 86.0), (82.0, 86.0)], lift(GLASS, 0.3));
+    wiper(&mut p, (28.0, 87.0), (76.0, 82.0));
+    wiper(&mut p, (88.0, 87.0), (136.0, 82.0));
+    p.rect(50.0, 94.0, 64.0, 28.0, [56, 56, 66]);
+    for k in 0..5 { p.rect(52.0, 97.0 + k as f32 * 5.0, 60.0, 2.0, CHROME); }
+    for x in [18.0, 120.0] {
+        p.rect(x, 96.0, 26.0, 6.0, [250, 170, 60]);
+        p.rect(x, 104.0, 26.0, 14.0, [226, 228, 226]).down(WHITE, [180, 184, 190]).oval(x + 13.0, 111.0, 6.0, 5.0, [255, 252, 236]);
+    }
+    p.rect(6.0, 122.0, 152.0, 12.0, [80, 80, 90]).down([130, 130, 140], [56, 56, 66]);
+    plate(&mut p, 66.0, 124.0, 32.0, 8.0);
     p.png()
 }
 
@@ -453,10 +567,16 @@ pub fn generate() -> Vec<Asset> {
         ("images/BUOY.png", buoy()),
         ("images/POSTCARD.png", postcard()),
     ];
+    const FRONTS: [&str; 12] = ["images/HATCHF0.png", "images/HATCHF1.png", "images/HATCHF2.png", "images/HATCHF3.png",
+        "images/VANF0.png", "images/VANF1.png", "images/VANF2.png", "images/VANF3.png",
+        "images/TRUCKF0.png", "images/TRUCKF1.png", "images/TRUCKF2.png", "images/TRUCKF3.png"];
     for k in 0..4 {
         out.push((HATCHES[k], hatch(HATCH_COLOURS[k])));
         out.push((VANS[k], van(VAN_COLOURS[k])));
         out.push((TRUCKS[k], truck(TRUCK_COLOURS[k])));
+        out.push((FRONTS[k], hatch_front(HATCH_COLOURS[k])));
+        out.push((FRONTS[4 + k], van_front(VAN_COLOURS[k])));
+        out.push((FRONTS[8 + k], truck_front(TRUCK_COLOURS[k])));
     }
     out
 }

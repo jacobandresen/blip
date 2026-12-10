@@ -12,8 +12,10 @@ use blip::{blend, load_png_smooth, BlipColor, BLIP_INK, BLIP_RED, BLIP_SEA};
 
 pub struct Art {
     pub props: Vec<Texture2D>,
+    /// The traffic from behind, and coming the other way from the front: per model, per colour.
     pub traffic: [[Texture2D; 4]; 3],
-    /// The traffic's pictures as pixels, for the paint of their sides and roofs.
+    pub oncoming: [[Texture2D; 4]; 3],
+    /// The traffic's pictures as pixels, for the paint of their sides and roofs: the backs, then the fronts.
     pub traffic_px: Vec<Image>,
     pub postcard: Texture2D,
 }
@@ -35,15 +37,20 @@ impl Art {
             match name {
                 "HATCH0" => blip::png!("HATCH0"), "HATCH1" => blip::png!("HATCH1"), "HATCH2" => blip::png!("HATCH2"), "HATCH3" => blip::png!("HATCH3"),
                 "VAN0" => blip::png!("VAN0"), "VAN1" => blip::png!("VAN1"), "VAN2" => blip::png!("VAN2"), "VAN3" => blip::png!("VAN3"),
-                "TRUCK0" => blip::png!("TRUCK0"), "TRUCK1" => blip::png!("TRUCK1"), "TRUCK2" => blip::png!("TRUCK2"), _ => blip::png!("TRUCK3"),
+                "TRUCK0" => blip::png!("TRUCK0"), "TRUCK1" => blip::png!("TRUCK1"), "TRUCK2" => blip::png!("TRUCK2"), "TRUCK3" => blip::png!("TRUCK3"),
+                "HATCHF0" => blip::png!("HATCHF0"), "HATCHF1" => blip::png!("HATCHF1"), "HATCHF2" => blip::png!("HATCHF2"), "HATCHF3" => blip::png!("HATCHF3"),
+                "VANF0" => blip::png!("VANF0"), "VANF1" => blip::png!("VANF1"), "VANF2" => blip::png!("VANF2"), "VANF3" => blip::png!("VANF3"),
+                "TRUCKF0" => blip::png!("TRUCKF0"), "TRUCKF1" => blip::png!("TRUCKF1"), "TRUCKF2" => blip::png!("TRUCKF2"), _ => blip::png!("TRUCKF3"),
             }
         };
-        let names = ["HATCH0", "HATCH1", "HATCH2", "HATCH3", "VAN0", "VAN1", "VAN2", "VAN3", "TRUCK0", "TRUCK1", "TRUCK2", "TRUCK3"];
+        let names = ["HATCH0", "HATCH1", "HATCH2", "HATCH3", "VAN0", "VAN1", "VAN2", "VAN3", "TRUCK0", "TRUCK1", "TRUCK2", "TRUCK3",
+            "HATCHF0", "HATCHF1", "HATCHF2", "HATCHF3", "VANF0", "VANF1", "VANF2", "VANF3", "TRUCKF0", "TRUCKF1", "TRUCKF2", "TRUCKF3"];
         let traffic: Vec<Texture2D> = names.iter().map(|n| s(png(n))).collect();
         let traffic_px = names.iter().map(|n| Image::from_file_with_format(png(n), Some(ImageFormat::Png)).expect("built-in picture")).collect();
         Art {
             props,
             traffic: std::array::from_fn(|m| std::array::from_fn(|c| traffic[m * 4 + c].clone())),
+            oncoming: std::array::from_fn(|m| std::array::from_fn(|c| traffic[12 + m * 4 + c].clone())),
             traffic_px,
             postcard: s(blip::png!("POSTCARD")),
         }
@@ -283,10 +290,15 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
             let edge = blend(BLIP_WHITE, haze, fog);
             quad(-w + 0.03, -w + 0.06, edge);
             quad(w - 0.06, w - 0.03, edge);
-            if alt == 0 {
-                let lane = blend(BLIP_CREAM, haze, fog);
-                for k in 1..lanes {
-                    let lx = -w + 2.0 * w * k as f32 / lanes as f32;
+            let lane = blend(BLIP_CREAM, haze, fog);
+            for k in 1..lanes {
+                let lx = -w + 2.0 * w * k as f32 / lanes as f32;
+                // Between the oncoming lane and the roadster's two, on a plain road: a warning line, long dashes and
+                // short gaps, a little wider.
+                if lanes == 3 && k == 1 {
+                    if blind(&g.road, i) { for s in [-1.0, 1.0] { quad(lx + s * 0.03 - 0.014, lx + s * 0.03 + 0.014, lane); } }
+                    else if i % 4 != 3 { quad(lx - 0.026, lx + 0.026, lane); }
+                } else if alt == 0 {
                     quad(lx - 0.018, lx + 0.018, lane);
                 }
             }
@@ -310,6 +322,14 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
         nitro_bottle(blip, x, n.y, 0.16 * n.w(), fog);
     }
     for car in g.cars.iter().filter(|c| c.seg() == i) { traffic_car(blip, g, art, sl, car, fog); }
+}
+
+/// Is the road short of sight at segment `i`: a car SIGHT segments on hidden by a crest from a driver's eye? There the
+/// line to the oncoming lane is a solid double one (no overtaking), as on a real road.
+fn blind(road: &Road, i: usize) -> bool {
+    const SIGHT: usize = 60;
+    let (eye, car) = (road.seg(i).y0 + 400.0, road.seg(i + SIGHT).y1 + 250.0);
+    (1..SIGHT).any(|k| road.seg(i + k).y1 > eye + (car - eye) * k as f32 / SIGHT as f32)
 }
 
 /// The roadster's tracks in the verge on this slice: two ruts a wheelbase apart, darker than the ground, fading as
@@ -557,13 +577,23 @@ struct Box3 { back: [f32; 4], len: f32, paint: (u32, u32), roof: bool }
 const fn b3(back: [f32; 4], len: f32, paint: (u32, u32), roof: bool) -> Box3 { Box3 { back, len, paint, roof } }
 
 /// Hatchback: the body and the shorter cabin on it; camper: its coloured lower half and white upper; lorry: the box
-/// and its band. Lengths are kept short of true (2.3 widths for a hatchback) as the sprites are squat beside the
+/// and its band. From the front (FRONTS) the same, but the lorry is one box in the cream of its body. Lengths are kept short of true (2.3 widths for a hatchback) as the sprites are squat beside the
 /// camera's height, and true lengths showed roofs as tall as the cars.
 const BODIES: [&[Box3]; 3] = [
     &[b3([6.0, 42.0, 130.0, 74.0], 0.6, (10, 60), true), b3([18.0, 10.0, 118.0, 42.0], 0.4, (68, 12), true)],
     &[b3([6.0, 60.0, 142.0, 108.0], 0.7, (10, 90), false), b3([6.0, 8.0, 142.0, 60.0], 0.7, (10, 40), true)],
     &[b3([6.0, 6.0, 158.0, 134.0], 1.0, (12, 100), true), b3([6.0, 40.0, 158.0, 70.0], 1.0, (8, 50), false)],
 ];
+
+const FRONTS: [&[Box3]; 3] = [
+    BODIES[0],
+    BODIES[1],
+    &[b3([6.0, 6.0, 158.0, 134.0], 1.0, (12, 12), true)],
+];
+
+/// Each model's lamps in picture pixels, as gfx.rs paints them: the tail lamps from behind, the headlamps in front.
+const TAILS: [[(f32, f32); 2]; 3] = [[(18.0, 55.0), (118.0, 55.0)], [(18.0, 92.0), (130.0, 92.0)], [(27.0, 122.0), (145.0, 122.0)]];
+const HEADS: [[(f32, f32); 2]; 3] = [[(24.0, 51.0), (112.0, 51.0)], [(26.0, 84.0), (122.0, 84.0)], [(31.0, 111.0), (133.0, 111.0)]];
 
 /// Where lines along the road at a slice meet on screen: points along it sit at vp + c * k (k the scale), so two
 /// points fix vp.
@@ -578,27 +608,37 @@ fn vanishing(sl: &Slice) -> Option<(f32, f32)> {
 fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32) {
     let t = car.z / SEG - sl.i as f32;
     let pt = sl.along(t);
-    let tex = &art.traffic[car.model as usize][car.colour];
+    let m = car.model as usize;
+    let tex = if car.oncoming { &art.oncoming[m][car.colour] } else { &art.traffic[m][car.colour] };
     let w = car.width() * pt.w();
-    if w < 1.0 { return; }
+    // Each driver holds their line a little loosely: a slow drift of a few centimetres in the lane (seen only).
+    let weave = (car.z / SEG * 0.09 + car.id as f32 * 1.7).sin() * 0.012;
+    let x = pt.at(car.frame_x(&g.road) + weave);
     let h = w * tex.height() / tex.width();
-    let x = pt.at(car.frame_x(&g.road));
-    let alpha = 1.0 - fog * 0.8;
-    let s = w / tex.width();
     let (left, top) = (x - w / 2.0, pt.y - h);
+    let s = w / tex.width();
+    let lamp = |p: (f32, f32)| (left + p.0 * s, top + p.1 * s);
+    // Oncoming, dipped headlamps show through the haze as two points of light before the car itself: the first tell.
+    if car.oncoming && w < 6.0 {
+        let r = (w * 0.08).max(1.2);
+        for p in HEADS[m] { blip.fill_circle(lamp(p).0, lamp(p).1, r, BlipColor { a: 0.85 * (1.0 - fog * 0.4), ..rgb([255, 246, 210]) }); }
+    }
+    if w < 1.0 { return; }
+    let alpha = 1.0 - fog * 0.8;
     // The camera's distance to the car's back, from the scale (pt's k is DEPTH * XS / distance).
     let depth = DEPTH * XS / pt.k;
     let vp = vanishing(sl);
     let length = |b: &Box3| depth / (depth + b.len * car.width() * ROAD_W);
+    let bodies = if car.oncoming { FRONTS[m] } else { BODIES[m] };
     if let Some(vp) = vp {
-        let r = length(&BODIES[car.model as usize][0]);
+        let r = length(&bodies[0]);
         blip.draw_shadow(vp.0 + (x - vp.0) * r, vp.1 + (pt.y - vp.1) * r, w * r * 1.05);
     }
     blip.draw_shadow(x, pt.y, w * 1.05);
     if let (Some(vp), true) = (vp, w > 6.0) {
-        let px = &art.traffic_px[car.model as usize * 4 + car.colour];
+        let px = &art.traffic_px[if car.oncoming { 12 } else { 0 } + m * 4 + car.colour];
         let ink = BlipColor { a: alpha, ..BLIP_INK };
-        for b in BODIES[car.model as usize] {
+        for b in bodies {
             let r = length(b);
             let far = |p: (f32, f32)| (vp.0 + (p.0 - vp.0) * r, vp.1 + (p.1 - vp.1) * r);
             let [x0, y0, x1, y1] = [left + b.back[0] * s, top + b.back[1] * s, left + b.back[2] * s, top + b.back[3] * s];
@@ -616,6 +656,19 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32
         }
     }
     blip.draw_texture_tinted(tex, left, top, w, h, BlipColor { a: alpha, ..BLIP_WHITE });
+    let glow = |p: (f32, f32), r: f32, a: f32, col: [u8; 3]| {
+        let (lx, ly) = lamp(p);
+        blip.fill_circle(lx, ly, r * 2.2, BlipColor { a: a * 0.3, ..rgb(col) });
+        blip.fill_circle(lx, ly, r, BlipColor { a, ..rgb(col) });
+    };
+    if car.oncoming {
+        // Dipped headlamps; a driver finding the roadster in their lane flashes full beam.
+        let full = car.flash > 0.0 && blip::blink_at(car.flash, 4.0);
+        for p in HEADS[m] { glow(p, if full { w * 0.12 } else { (w * 0.06).max(1.0) }, if full { 0.9 } else { 0.7 } * alpha, [255, 248, 220]); }
+    } else if car.brake > 0.0 {
+        // Brake lights as it slows.
+        for p in TAILS[m] { glow(p, w * 0.07, 0.85 * alpha, [255, 70, 60]); }
+    }
     if let Some(side) = car.signalling() {
         if blip::blink_at(car.signal, 3.0) || car.shift > 0.0 && blip::blink(3.0) {
             let s = (w * 0.12).max(2.0);

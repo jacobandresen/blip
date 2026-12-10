@@ -219,8 +219,7 @@ fn a_knock_slows_the_car_then_control_returns_with_a_moment_of_protection() {
     // A car right on top of it does nothing while protected.
     g.state = State::Play;
     g.cars.clear();
-    g.cars.push(Car { z: g.car.z, lane: 1, to: 1, signal: 0.0, shift: 0.0, speed: 0.0, cruise: 0.0, model: Model::Hatch, colour: 0,
-        branch: 0, think: 9.0, passed: false, id: 1 });
+    g.cars.push(Car::new(g.car.z, 1, 0.0, Model::Hatch, 0, 1));
     g.car.x = 0.0;
     let bumps = g.bumps;
     g.update(Input { ctl: GAS, ..Input::default() }, STEP * 2.0);
@@ -359,9 +358,10 @@ fn every_car_met_was_in_sight_a_second_before() {
             g.road.project(&g.cam(), &mut slices);
             for c in &g.cars {
                 if visible(&g, c, &slices) { seen.entry(c.id).or_insert(t); }
-                // Meeting: the car level with the roadster, in reach across.
+                // Meeting: the car level with the roadster, in reach across (an oncoming one in its way, not passing in
+                // its own lane, which over a crest it may do unseen).
                 let dz = c.z - g.car.z;
-                if dz.abs() < CAR_LEN && (c.frame_x(&g.road) - g.car.x).abs() < 0.6 {
+                if dz.abs() < CAR_LEN && (c.frame_x(&g.road) - g.car.x).abs() < if c.oncoming { (CAR_W + c.width()) / 2.0 + 0.1 } else { 0.6 } {
                     met += 1;
                     let first = seen.get(&c.id).copied().unwrap_or(t);
                     assert!(t - first >= 1.0 || c.z < g.car.z - 1.0, "car {} met {:.2} s after it came in sight", c.id, t - first);
@@ -485,4 +485,19 @@ fn engine_drive() {
     }
     let path = std::env::var("COAST_WAV").unwrap_or("engine_drive.wav".into());
     std::fs::write(path, blip::wav::encode_pcm16_mono(&out)).unwrap();
+}
+
+#[test]
+fn a_wrecked_car_stops_dead() {
+    let mut g = trip();
+    hold(&mut g, GAS, 6.0);
+    assert!(g.car.pct() > 0.5);
+    g.car.damage = 0.99;
+    g.car.harm(0.1, 1.0);
+    let z = g.car.z;
+    g.update(Input { ctl: GAS, ..Input::default() }, STEP);
+    assert_eq!(g.state, State::TimeUp);
+    for _ in 0..60 { g.update(Input { ctl: GAS, ..Input::default() }, STEP); }
+    assert_eq!(g.car.speed, 0.0);
+    assert!(g.car.z - z < SEG * 0.5, "it rolled {} on", g.car.z - z);
 }
