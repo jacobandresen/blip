@@ -1,15 +1,19 @@
 // Compiled by build.rs, and by the game for its tests: each uses part of this file.
 #![allow(dead_code)]
 
-//! COAST's sound, made at build time: an 80s radio in the dashboard (four stations and the title's ballad, each
-//! arranged for FM electric piano, synth brass, an octave synth bass and a gated-reverb drum machine, with steel pan,
-//! synth, overdriven guitar and saxophone leads), the effects,
-//! and the loops the game mixes live: the engine at sixteen speeds, tyres, brakes, gravel, wind, surf and traffic.
+//! COAST's sound, made at build time: a radio in the dashboard (five stations of three songs each and the title's
+//! ballad; here each station's first, arranged for FM electric piano, synth brass, an octave synth bass and a
+//! gated-reverb drum machine, with steel pan, synth, overdriven guitar and saxophone leads; the others, each in a style
+//! of its own, in songs.rs), the effects, and the loops the game mixes live: the engine at sixteen speeds, tyres,
+//! brakes, gravel, wind, surf and traffic.
 
 use blip::cosy::{self, Tone, Voice, H as HOLD};
 use blip::wav::{encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, fold_tail, limit_pcm16, Rng};
 use blip::Asset;
 use std::f32::consts::{PI, TAU};
+
+#[path = "songs.rs"]
+mod songs;
 
 const SR: f32 = cosy::SR;
 const H: i32 = cosy::H;
@@ -1470,6 +1474,16 @@ pub fn music() -> Vec<(String, Vec<u8>)> {
         ("COAST_LINE", &|| COAST_LINE.render()),
         ("SMOOTH_FM", &|| SMOOTH_FM.render()),
         ("POSTCARD", &|| POSTCARD.render()),
+        ("ISLAND_TIME", &|| songs::ISLAND_TIME.render()),
+        ("MANGO", &|| songs::MANGO.render()),
+        ("SATURDAY", &|| songs::SATURDAY.render()),
+        ("LEMONADE", &|| songs::LEMONADE.render()),
+        ("NIGHT_DRIVE", &|| songs::NIGHT_DRIVE.render()),
+        ("OPEN_ROAD", &|| songs::OPEN_ROAD.render()),
+        ("SANDBAR", &|| songs::SANDBAR.render()),
+        ("AFTER_HOURS", &|| songs::AFTER_HOURS.render()),
+        ("CURL", &|| songs::CURL.render()),
+        ("TWIST", &|| songs::TWIST.render()),
     ])
 }
 

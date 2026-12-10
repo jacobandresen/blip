@@ -1225,6 +1225,21 @@ fn title(blip: &Blip) {
     if blip::blink(1.6) { blip.draw_start_prompt(SCREEN_H - 120.0); }
 }
 
+/// A song's name as it comes on the radio, under the stage's: a quaver and the title, fading in and out over four
+/// seconds.
+pub fn on_air(blip: &Blip, file: &str, age: f32) {
+    let a = (age / 0.3).min(1.0) * ((4.0 - age) / 0.5).clamp(0.0, 1.0);
+    if a <= 0.0 { return; }
+    let title = file.replace('_', " ");
+    let (x, y) = (8.0, 60.0);
+    blip.draw_panel(x, y, blip::text_width(&title, 2.0) + 36.0, 26.0, a);
+    let gold = BlipColor { a, ..BLIP_GOLD };
+    blip.fill_circle(x + 12.0, y + 18.0, 3.5, gold);
+    blip.fill_rect(x + 14.0, y + 6.0, 1.5, 12.0, gold);
+    blip.fill_rect(x + 14.0, y + 6.0, 5.0, 2.0, gold);
+    blip.draw_text(&title, x + 26.0, y + 7.0, 2.0, BlipColor { a, ..BLIP_CREAM });
+}
+
 fn radio(blip: &Blip, g: &Game) {
     let (w, h) = (SCREEN_W, SCREEN_H);
     blip.draw_attract_bar();

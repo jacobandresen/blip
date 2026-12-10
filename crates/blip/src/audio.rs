@@ -141,6 +141,9 @@ pub struct Jukebox {
     wanted: Option<usize>,
     /// Seconds left in the current loop, for `rotate`.
     left: f32,
+    /// When each track last began, by count of starts (0: never), so a set comes back to the one after it.
+    began: Vec<u32>,
+    starts: u32,
 }
 
 impl Jukebox {
@@ -148,8 +151,12 @@ impl Jukebox {
     pub fn new(game: &str, names: &[&str]) -> Self {
         let files = names.iter().map(|name| music_file(game, name)).collect();
         let tracks = names.iter().map(|_| Track::Idle).collect();
-        Self { files, tracks, playing: None, wanted: None, left: 0.0 }
+        let began = names.iter().map(|_| 0).collect();
+        Self { files, tracks, playing: None, wanted: None, left: 0.0, began, starts: 0 }
     }
+
+    /// The track playing, if any.
+    pub fn playing(&self) -> Option<usize> { self.playing }
 
     /// Play track `i`: at once if it has loaded, else as soon as it has.
     pub fn play(&mut self, i: usize) {
@@ -168,13 +175,23 @@ impl Jukebox {
 
     /// Play the tracks in turn, moving on each time a loop ends; the next one
     /// loads while this one plays.
-    pub fn rotate(&mut self, dt: f32) {
-        let n = self.tracks.len();
-        let Some(cur) = self.playing else { return self.play(self.wanted.unwrap_or(0)) };
-        self.fetch((cur + 1) % n);
+    pub fn rotate(&mut self, dt: f32) { self.rotate_among(0..self.tracks.len(), dt) }
+
+    /// As `rotate`, through the tracks of `set` only (a radio station's): coming to the set from another track, it
+    /// takes up the set after the one it last played there.
+    pub fn rotate_among(&mut self, set: std::ops::Range<usize>, dt: f32) {
+        let n = set.len();
+        if n == 0 || set.end > self.tracks.len() { return; }
+        let after = |i: usize| set.start + (i - set.start + 1) % n;
+        let Some(cur) = self.playing.filter(|i| set.contains(i)) else {
+            if let Some(w) = self.wanted.filter(|i| set.contains(i)) { return self.play(w); }
+            let last = set.clone().max_by_key(|&i| self.began[i]).unwrap_or(set.start);
+            return self.play(if self.began[last] == 0 { set.start } else { after(last) });
+        };
+        self.fetch(after(cur));
         self.left -= dt;
         if self.left > 0.0 { return self.settle(); }
-        let next = (1..=n).map(|k| (cur + k) % n)
+        let next = (1..=n).map(|k| set.start + (cur - set.start + k) % n)
             .find(|&i| matches!(self.tracks[i], Track::Ready(..)))
             .unwrap_or(cur);
         self.wanted = Some(next);
@@ -215,6 +232,8 @@ impl Jukebox {
             play_music_volume(s, 0.7 * gain);
             self.playing = Some(i);
             self.left = *secs;
+            self.starts += 1;
+            self.began[i] = self.starts;
         }
     }
 }
