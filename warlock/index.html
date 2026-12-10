@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en" class="game-page">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="google" content="notranslate">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BLIP">
+  <title>Warlock – Maze shooter, free online | BLIP Arcade</title>
+  <!-- page-info -->
+  <meta name="description" content="Warlock, a free maze shooter and a tribute to Wizard of Wor: clear a candlelit tower of monsters, reveal invisible wraiths, alone or with a friend.">
+  <link rel="canonical" href="https://jacobandresen.github.io/blip/warlock/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BLIP Arcade">
+  <meta property="og:title" content="Warlock – Maze shooter, free online | BLIP Arcade">
+  <meta property="og:description" content="Warlock, a free maze shooter and a tribute to Wizard of Wor: clear a candlelit tower of monsters, reveal invisible wraiths, alone or with a friend.">
+  <meta property="og:url" content="https://jacobandresen.github.io/blip/warlock/">
+  <meta property="og:image" content="https://jacobandresen.github.io/blip/warlock/screenshot.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Warlock – Maze shooter, free online | BLIP Arcade">
+  <meta name="twitter:description" content="Warlock, a free maze shooter and a tribute to Wizard of Wor: clear a candlelit tower of monsters, reveal invisible wraiths, alone or with a friend.">
+  <meta name="twitter:image" content="https://jacobandresen.github.io/blip/warlock/screenshot.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Warlock","url":"https://jacobandresen.github.io/blip/warlock/","image":"https://jacobandresen.github.io/blip/warlock/screenshot.png","description":"A maze shooter in the spirit of Wizard of Wor (Midway, 1981). Descend a rival sorcerer's tower, clearing each chamber of its conjured monsters and cleansing its cursed rune stones. The cellars are lit only by torches, candles and your own staff. Invisible wraiths wait in the dark; cast reveal to flush them out, and mind the spellhounds it calls to where you stood.","genre":"Maze shooter","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","playMode":["SinglePlayer","CoOp"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":2},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"BLIP Arcade","item":"https://jacobandresen.github.io/blip/"},{"@type":"ListItem","position":2,"name":"Warlock","item":"https://jacobandresen.github.io/blip/warlock/"}]}</script>
+  <!-- /page-info -->
+  <!-- The game's own folder: saved to a home screen, it is its own app. -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/x-icon" href="../favicon.ico?v=5">
+  <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=5">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg?v=5">
+  <link rel="apple-touch-icon" href="icon-180.png?v=29">
+  <!-- Stepped into from the arcade: nothing is painted until game.js has laid the page out, so the browser keeps the
+       arcade's last frame up meanwhile (data-launching, cleared by game.js). -->
+  <script>
+    try {
+      var l=JSON.parse(sessionStorage.getItem('blip-cabinet-launch')||'null');
+      if(l&&Date.now()-l.at<15000&&location.pathname.endsWith('/'+l.slug+'/index.html')){
+        if(l.native){
+          document.documentElement.setAttribute('data-machine-handoff','');
+          var p=new Image();p.src=l.art;
+        } else {
+          document.documentElement.setAttribute('data-launching','');
+          setTimeout(function(){document.documentElement.removeAttribute('data-launching');},3000);
+        }
+      }
+    } catch(e) {}
+  </script>
+  <style>:root[data-launching] body{visibility:hidden}</style>
+  <script src="../howler.min.js"></script>
+  <script src="../blip_core.js?v=31"></script>
+  <script>(function () {
+    var g = blipGameFromPath(location.pathname);
+    if (!g) return;
+    if (g.name === 'RALLY') document.documentElement.setAttribute('data-dials','');
+    if (g.net) document.documentElement.setAttribute('data-net-game','');
+    var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
+    document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
+  }());</script>
+  <script src="../cabinet.js?v=120"></script>
+  <link rel="stylesheet" href="../blip.css?v=214">
+  <script src="../controller.js?v=3" defer></script>
+  <script src="../game.js?v=39" defer blocking="render"></script>
+  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.3.0/dist/blip-net.js" defer></script>
+  <script src="../blip_net.js?v=19" defer></script>
+</head>
+<body class="cabinet-page">
+  <!-- page-intro -->
+  <header class="page-intro">
+    <h1>Warlock: maze shooter, free to play online</h1>
+    <p>A maze shooter in the spirit of Wizard of Wor (Midway, 1981). Descend a rival sorcerer's tower, clearing each chamber of its conjured monsters and cleansing its cursed rune stones. The cellars are lit only by torches, candles and your own staff. Invisible wraiths wait in the dark; cast reveal to flush them out, and mind the spellhounds it calls to where you stood. A tribute to Wizard of Wor (Midway · arcade · 1981 · Tom McHugh and Dave Nutting, Dave Nutting Associates), with its own name, rules and look.</p>
+    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, alone or with a friend on their own device. No download or sign-up. Controls: Move: ← ↑ ↓ → or W A S D; Bolt: SPACE or F; Reveal: Z or G.</p>
+    <p><a href="../book/warlock.html" tabindex="-1">How to play Warlock, with tips and the story of Wizard of Wor</a></p>
+    <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a>: <a href="../serpent/" tabindex="-1">Serpent</a> · <a href="../bouncer/" tabindex="-1">Bouncer</a> · <a href="../defender/" tabindex="-1">Defender</a> · <a href="../rally/" tabindex="-1">Rally</a> · <a href="../meteors/" tabindex="-1">Meteors</a> · <a href="../brawler/" tabindex="-1">Brawler</a> · <a href="../bubbler/" tabindex="-1">Bubbler</a> · <a href="../raider/" tabindex="-1">Raider</a> · <a href="../adder/" tabindex="-1">Adder</a> · <a href="../rounds/" tabindex="-1">Rounds</a> · <a href="../kubo/" tabindex="-1">Kubo</a> · <a href="../coast/" tabindex="-1">Coast</a></nav>
+  </header>
+  <!-- /page-intro -->
+
+  <a class="blip-logo" href="../index.html" aria-label="BLIP — cabinet"><img class="blip-logo-mark" src="../blip-logo.svg" alt=""></a>
+
+  <button id="insert-coin-btn"></button>
+
+
+
+  <div id="loader">
+    <div id="status">LOADING</div>
+    <div id="bar-outer"><div id="bar-inner"></div></div>
+  </div>
+
+  <!-- The fixed bar has no transform (iOS Safari clips a transformed fixed
+       box); the deck inside it (<blip-deck>) carries the tilt. -->
+  <div id="topbar" class="kiosk-bar">
+   <div class="deck-housing" aria-hidden="true"></div>
+   <blip-deck></blip-deck>
+  </div>
+  <script>blipBuildDeck();</script>
+  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.1.1/dist/blip-deck.js"></script>
+
+  <div id="need-coin-overlay">
+    <div class="nco-panel blip-box">
+      <div class="nco-msg">HOW TO PLAY</div>
+      <div class="pc-legend nco-legend"></div>
+      <div class="nco-sub nco-go"><span class="nco-pc">PRESS <kbd>SPACE</kbd> TO PLAY</span><span class="nco-touch">TAP HERE TO INSERT A COIN</span></div>
+      <div class="nco-sub nco-how"><span class="nco-pc">Space inserts a coin and starts · or press 5 for a coin</span><span class="nco-touch">Then tap again to start</span></div>
+      <a class="nco-net" href="?friend=1"><svg viewBox="0 0 10 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 0h2v2H1zM0 2h4v4H0zM7 0h2v2H7zM6 2h4v4H6z"/></svg>Play with a friend</a>
+    </div>
+  </div>
+
+  <!-- #marquee-bar (per-game backlit name sign) is injected by game.js -->
+  <span class="machine-speaker" aria-hidden="true"></span>
+  <div id="arcade-bezel" class="screen-bezel">
+  </div>
+  <div class="cabinet-glass"></div>
+  <canvas id="glcanvas" oncontextmenu="event.preventDefault()" tabindex="1"></canvas>
+
+  <script src="../mq_js_bundle.js?v=1"></script>
+  <script src="../howler_audio_plugin.js"></script>
+  <script>document.addEventListener('DOMContentLoaded',function(){(window.blipNetReady||Promise.resolve()).then(function(){load("index.wasm");});},{once:true});</script>
+
+</body>
+</html>
