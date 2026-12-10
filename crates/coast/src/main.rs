@@ -66,6 +66,13 @@ pub const CLOSE_MAX: i32 = 5;
 
 /// The radio's stations: what each plays.
 pub const STATIONS: [&str; 5] = ["SEA BREEZE", "SUNNY SIDE", "COAST LINE", "SMOOTH FM", "HIGH TIDE"];
+/// Each station's songs, played in turn (tunes.rs, songs.rs): calypso, reggae and ska; piano pop, a Motown stomp and
+/// disco; a synth gallop, synthwave and rock; jazz-funk, bossa nova and swing; surf pop, a surf instrumental and a
+/// rock'n'roll shuffle.
+const PLAYLISTS: [[&str; 3]; 5] = [
+    ["SEA_BREEZE", "ISLAND_TIME", "MANGO"], ["SUNNY_SIDE", "SATURDAY", "LEMONADE"], ["COAST_LINE", "NIGHT_DRIVE", "OPEN_ROAD"],
+    ["SMOOTH_FM", "SANDBAR", "AFTER_HOURS"], ["HIGH_TIDE", "CURL", "TWIST"],
+];
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum State { Title, Radio, Count, Play, Goal, TimeUp, Results }
@@ -632,7 +639,11 @@ async fn main() {
     let mut g = Game::new();
     web::set_players(0);
     let sfx = Sounds::load().await;
-    let mut music = Jukebox::new("coast", &["SEA_BREEZE", "SUNNY_SIDE", "COAST_LINE", "SMOOTH_FM", "HIGH_TIDE", "POSTCARD"]);
+    let songs: Vec<&str> = PLAYLISTS.iter().flatten().copied().chain(["POSTCARD"]).collect();
+    let mut music = Jukebox::new("coast", &songs);
+    // The song on air and how long since it began, for its name to show.
+    let mut on_air: (Option<usize>, f32) = (None, 0.0);
+    let mut was_radio = false;
     let mut mix = mix::Mix::default();
     let mut hair = roadster::Hair::new();
     if blip.screenshot_mode { scene(&mut g); hair.settle(&g); }
@@ -648,13 +659,18 @@ async fn main() {
         mix.update(&g, &sfx, inp.ctl.brake, inp.ctl.gas, dt);
         hair.update(&g, dt);
         match g.state {
-            State::Title => music.play(STATIONS.len()),
+            State::Title => music.play(songs.len() - 1),
             State::Results => music.stop(),
-            _ => music.play(g.radio),
+            _ => { let n = PLAYLISTS[0].len(); music.rotate_among(g.radio * n..(g.radio + 1) * n, dt) }
         }
+        // A new song, or the drive starting on the station picked, shows the song's name.
+        let tuned = was_radio && g.state != State::Radio;
+        was_radio = g.state == State::Radio;
+        on_air = if music.playing() == on_air.0 && !tuned { (on_air.0, on_air.1 + dt) } else { (music.playing(), 0.0) };
 
         blip.clear(BLIP_BLACK);
         blip.shaken(&g.shake, || draw::draw(&blip, &g, &art, &hair));
+        if let (Some(i), false) = (on_air.0, matches!(g.state, State::Title | State::Radio | State::Results)) { draw::on_air(&blip, songs[i], on_air.1); }
         blip.next_frame().await;
     }
 }
