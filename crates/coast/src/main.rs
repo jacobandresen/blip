@@ -501,7 +501,8 @@ fn read() -> Input {
 
 blip::sounds!(pub Sounds {
     beep, go, checkpoint, fork, bump, crash, scrape, close, card, nitro, shift, goal, time_up, tick, gull, gull2, gull3, radio_static = "static",
-    squeal, brake, squeak, gravel, wind_low, wind_high, wind_whistle, surf, traffic_near, traffic_far,
+    squeal, brake, squeak, gravel, wind_low, wind_high, wind_whistle, surf, traffic_far, pass,
+    traffic: [blip::BlipSound; mix::TRAFFIC_PITCHES] = [sound!("traffic0"), sound!("traffic1"), sound!("traffic2"), sound!("traffic3"), sound!("traffic4")],
     engine: [blip::BlipSound; mix::ENGINE_BANDS] = [
         sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"), sound!("engine4"), sound!("engine5"),
         sound!("engine6"), sound!("engine7"), sound!("engine8"), sound!("engine9"), sound!("engine10"), sound!("engine11"),

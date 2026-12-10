@@ -673,7 +673,7 @@ impl Tune {
     }
 }
 
-/// Sea Breeze: G major, a steel pan over brass stabs and a cowbell: the sunny one.
+/// Sea Breeze: G major, a steel pan over brass stabs, a cowbell and "ooh"s in harmony: the sunny one.
 /// High Tide: D major and quick, surf pop: a twanging guitar on the tune over voices in close harmony, a falsetto
 /// over them in the chorus; an original hook on the old I, vi, IV, V.
 const HIGH_TIDE: Tune = Tune {
@@ -731,10 +731,10 @@ const SEA_BREEZE: Tune = Tune {
     ],
     chorus_chords: &[[CMAJ7, CMAJ7], [D, D], [EMIN7, EMIN7], [AMIN7, D], [CMAJ7, D], [EMIN7, AMIN7], [CMAJ7, D], [D, D]],
     lead: LeadVoice::Steel, alt: LeadVoice::Piano, solo: LeadVoice::Steel,
-    bass16: false, oohs: false, brass: true, cowbell: true, drums: 0.9, seed: 0xC0A5_0001,
+    bass16: false, oohs: true, brass: true, cowbell: true, drums: 0.9, seed: 0xC0A5_0001,
 };
 
-/// Sunny Side: C major, the electric piano carrying a skipping tune, the bass bouncing: windows down.
+/// Sunny Side: C major, the electric piano carrying a skipping tune over "ooh"s, the bass bouncing: windows down.
 const SUNNY_SIDE: Tune = Tune {
     bpm: 124.0,
     key: 0, minor: false,
@@ -761,7 +761,7 @@ const SUNNY_SIDE: Tune = Tune {
     ],
     chorus_chords: &[[AMIN7, AMIN7], [DMIN7, G], [CMAJ7, CMAJ7], [FMAJ7, FMAJ7], [AMIN7, AMIN7], [DMIN7, DMIN7], [FMAJ7, G], [G, G]],
     lead: LeadVoice::Piano, alt: LeadVoice::Steel, solo: LeadVoice::Sax,
-    bass16: false, oohs: false, brass: true, cowbell: false, drums: 0.85, seed: 0xC0A5_0002,
+    bass16: false, oohs: true, brass: true, cowbell: false, drums: 0.85, seed: 0xC0A5_0002,
 };
 
 /// Coast Line: A minor at a gallop, a gliding synth lead over sixteenth octaves: the fast one.
@@ -1344,6 +1344,28 @@ fn time_up_sfx() -> Vec<u8> {
 fn tick_sfx() -> Vec<u8> { cosy::sfx(&cosy::glide(0.05, 1500.0, 1400.0, Tone::Pulse(0.25), 1.0, 0.0)) }
 
 
+/// The near traffic's pitches, a semitone and a half apart either side of its own: a car passing at 190 km/h more
+/// or less than the roadster sounds 2.9 semitones up coming and 2.5 down going (sound at 343 m/s).
+pub const TRAFFIC_PITCHES: usize = 5;
+pub const TRAFFIC_STEP: f32 = 1.5;
+fn traffic_ratio(k: usize) -> f32 { 2f32.powf((k as f32 - 2.0) * TRAFFIC_STEP / 12.0) }
+
+/// A car going by close: air torn past the open car, a band of noise falling from bright to dull as it swells and
+/// fades.
+fn pass_sfx() -> Vec<u8> {
+    let n = secs(0.7);
+    let mut rng = Rng(0x9A55);
+    let mut bp = Svf::default();
+    let mut buf: Vec<f32> = (0..n).map(|i| {
+        let t = i as f32 / SR;
+        let f = 2600.0 * (500.0f32 / 2600.0).powf((t / 0.6).min(1.0));
+        let env = (t / 0.12).min(1.0).powi(2) * (-(t - 0.12).max(0.0) / 0.18).exp();
+        bp.step(noise(&mut rng), f, 0.7).1 * env
+    }).collect();
+    normalize(&mut buf, 1.0);
+    encode_pcm16_half(&limit_pcm16(&buf, 18_000.0))
+}
+
 /// The effects, as `sounds/NAME.wav`: one-shots at the full rate, loops at half.
 pub fn sounds() -> Vec<Asset> {
     const ENGINES: [&str; ENGINE_BANDS] = [
@@ -1385,10 +1407,13 @@ pub fn sounds() -> Vec<Asset> {
         ("sounds/wind_high.wav", loop_wav(wind_high_wave())),
         ("sounds/wind_whistle.wav", loop_wav(wind_whistle_wave())),
         ("sounds/surf.wav", loop_wav(surf_wave())),
-        ("sounds/traffic_near.wav", loop_wav(engine_wave(3300.0, 1.0))),
         ("sounds/traffic_far.wav", loop_wav(engine_wave(2700.0, 1.0))),
     ];
     for (k, name) in ENGINES.iter().enumerate() { out.push((name, loop_wav(v8(band_rpm(k), 1.0)))); }
+    // A car close by at five pitches, for the Doppler shift as it closes in and falls away (mix.rs).
+    const TRAFFIC: [&str; TRAFFIC_PITCHES] = ["sounds/traffic0.wav", "sounds/traffic1.wav", "sounds/traffic2.wav", "sounds/traffic3.wav", "sounds/traffic4.wav"];
+    for (k, name) in TRAFFIC.iter().enumerate() { out.push((name, loop_wav(engine_wave(3300.0 * traffic_ratio(k), 1.0)))); }
+    out.push(("sounds/pass.wav", pass_sfx()));
     for (k, name) in OVERRUNS.iter().enumerate() { out.push((name, loop_wav(v8(band_rpm(k), 0.0)))); }
     out
 }

@@ -2,7 +2,7 @@
 //! (squealing, on gravel or braking: one at a time, the loudest cause first), the wind rising with the speed, the
 //! sea beside a watery stage, the nearest traffic, and now and then a gull. Silent on the menus but for the sea.
 
-use crate::car::{Mode, MAX_SPEED, RED_RPM};
+use crate::car::{Mode, CAR_W, MAX_SPEED, METRES, RED_RPM};
 use crate::road::SEG;
 use crate::*;
 use blip::LoopVoice;
@@ -27,6 +27,8 @@ pub struct Mix {
     was_pct: f32,
     /// The gear a moment ago, for the blat of a shift up.
     was_gear: usize,
+    /// The nearest car and whether it was ahead, for the pass as it goes by.
+    passing: Option<(usize, bool)>,
 }
 
 /// The engine's loops, as many as tunes.rs makes (the test below holds them equal).
@@ -37,6 +39,10 @@ mod tunes_rpm {
     pub const LOW: f32 = 800.0;
     pub const HIGH: f32 = 7400.0;
 }
+
+/// The near traffic's pitches and their step in semitones, as tunes.rs makes them (the test below holds them equal).
+pub const TRAFFIC_PITCHES: usize = 5;
+const TRAFFIC_STEP: f32 = 1.5;
 
 /// Traffic is heard within this many segments: the near loop close by, the far one beyond.
 const NEAR_SEGS: f32 = 4.0;
@@ -87,11 +93,30 @@ impl Mix {
         let wet = |l: &levels::Look| if l.water != 0 { 1.0 } else { 0.0 };
         let sea = wet(from) + (wet(to) - wet(from)) * t;
         if matches!(g.state, State::Radio | State::Results) { self.surf.stop(); } else { self.surf.set(0, &sfx.surf, 0.22 * sea); }
-        // The nearest car of the traffic, ahead or behind.
-        let near = g.cars.iter().map(|c| (c.z - car.z).abs() / SEG).fold(f32::MAX, f32::min);
+        // The nearest car of the traffic, ahead or behind, its pitch raised as it closes in and lowered as it falls
+        // away (the Doppler shift), and the air torn past as one goes by close alongside.
+        let nearest = g.cars.iter().enumerate().min_by(|a, b| (a.1.z - car.z).abs().total_cmp(&(b.1.z - car.z).abs()));
+        let near = nearest.map_or(f32::MAX, |(_, c)| (c.z - car.z).abs() / SEG);
+        if let Some((k, c)) = nearest {
+            let ahead = c.z > car.z;
+            // Only close alongside and quick: within half a car's width of touching, 15 % of top speed apart: 11 a
+            // minute in the bot's run, where any car within 0.9 of the road's half width gave 76.
+            let reach = (CAR_W + c.width()) / 2.0 + CAR_W * 0.5;
+            if driving && self.passing == Some((k, !ahead)) && (c.frame_x(&g.road) - car.x).abs() < reach
+                && (car.speed - c.speed).abs() > MAX_SPEED * 0.15 {
+                play_sfx_volume(&sfx.pass, 0.15 + 0.35 * (car.speed - c.speed).abs() / MAX_SPEED);
+            }
+            self.passing = Some((k, ahead));
+        }
         if !driving || near > FAR_SEGS { self.traffic.stop(); }
-        else if near < NEAR_SEGS { self.traffic.set(0, &sfx.traffic_near, 0.28 * (1.0 - near / NEAR_SEGS) + 0.06); }
-        else { self.traffic.set(1, &sfx.traffic_far, 0.1 * (1.0 - (near - NEAR_SEGS) / (FAR_SEGS - NEAR_SEGS))); }
+        else if near < NEAR_SEGS {
+            let c = nearest.unwrap().1;
+            let closing = if c.z > car.z { car.speed - c.speed } else { c.speed - car.speed } * METRES;
+            let semis = 12.0 * (343.0 / (343.0 - closing.clamp(-200.0, 200.0))).log2();
+            let band = ((semis / TRAFFIC_STEP).round() + 2.0).clamp(0.0, 4.0) as usize;
+            self.traffic.set(band, &sfx.traffic[band], 0.28 * (1.0 - near / NEAR_SEGS) + 0.06);
+        }
+        else { self.traffic.set(9, &sfx.traffic_far, 0.1 * (1.0 - (near - NEAR_SEGS) / (FAR_SEGS - NEAR_SEGS))); }
         // Gulls over the water every 5 to 12 seconds, one of three calls, near or far.
         self.gull_t -= dt;
         if self.gull_t <= 0.0 {
@@ -115,6 +140,7 @@ mod tests {
     #[test]
     fn every_engine_band_made_is_loaded() {
         assert_eq!(super::ENGINE_BANDS, crate::tunes::ENGINE_BANDS);
+        assert_eq!((super::TRAFFIC_PITCHES, super::TRAFFIC_STEP), (crate::tunes::TRAFFIC_PITCHES, crate::tunes::TRAFFIC_STEP));
         assert_eq!((super::tunes_rpm::LOW, super::tunes_rpm::HIGH), (crate::tunes::ENGINE_LOW, crate::tunes::ENGINE_HIGH));
     }
 }
