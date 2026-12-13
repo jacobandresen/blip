@@ -566,6 +566,7 @@ if (new URLSearchParams(location.search).has('install')) showInstallSheet();
 function introduceControls() {
   var root = document.documentElement;
   if (!cardApi || !GAME || !root.hasAttribute('data-appstyle')) return;
+  if (root.hasAttribute('data-net') || document.getElementById('net-card')) return;
   var key = 'blip-seen-' + GAME.slug;
   try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) { return; }
   root.setAttribute('data-intro', '');
@@ -1197,7 +1198,7 @@ window.addEventListener('keydown', function (e) {
     }
     function ignored(e) {
       return e.target && e.target.closest &&
-        e.target.closest('a, button, #need-coin-overlay');
+        e.target.closest('a, button, input, textarea, #need-coin-overlay, #net-card, #controls-card, #install-sheet, #guide-sheet');
     }
 
     // A PC plays the trackpad like a laptop's: the pointer moves the paddle

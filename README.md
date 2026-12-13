@@ -1,8 +1,8 @@
 # Blip Arcade
 
-Twelve arcade games in the browser, written in Rust on the small `blip` engine and compiled to WebAssembly.
+Thirteen arcade games in the browser, written in Rust on the small `blip` engine and compiled to WebAssembly.
 
-**[Play →](https://jacobandresen.github.io/blip/)** · [Home Screen](https://jacobandresen.github.io/blip/home.html) · [Manual](https://jacobandresen.github.io/blip/book/) · [API](https://jacobandresen.github.io/blip/api.html) · **[Contribute](CONTRIBUTING.md)**
+**[Play →](https://jacobandresen.github.io/blip/)** · [Home Screen](https://jacobandresen.github.io/blip/home.html) · [Play with a friend](https://jacobandresen.github.io/blip/lobby.html) · [Manual](https://jacobandresen.github.io/blip/book/) · [API](https://jacobandresen.github.io/blip/api.html) · **[Contribute](CONTRIBUTING.md)**
 
 [![The Blip arcade: Rally between Rounds and Bouncer, the manual in its holder on the top bar](docs/screenshots/arcade-front.png)](https://jacobandresen.github.io/blip/)
 
@@ -27,6 +27,12 @@ Twelve arcade games in the browser, written in Rust on the small `blip` engine a
 **Want to add one?** Suggest a [game tribute](https://github.com/jacobandresen/blip/issues/new?template=game_tribute.md), pick up an [open issue](https://github.com/jacobandresen/blip/issues), or make a game: [CONTRIBUTING.md](CONTRIBUTING.md) shows how, by hand or with a coding agent.
 
 The arcade is a room of cabinets: insert a coin and play. The Home Screen is the same games as phone apps, free to play. Best scores stay in your browser.
+
+## Play with a friend
+
+Seven games (**Adder**, **Brawler**, **Bubbler**, **Kubo**, **Rally**, **Rounds**, and **Warlock**) can be played with a friend on two devices via [blip-net](https://github.com/jacobandresen/blip-net). Open a game, tap **Play with a friend** → **Start a game** to get a 4-letter code, and your friend enters it in the game or on the [Lobby page](https://jacobandresen.github.io/blip/lobby.html) — works across different networks and guest Wi-Fi over public WebRTC servers, with no account or custom backend. If WebRTC servers aren't reachable, Blip automatically offers **Blip-Beep** (offline audio pairing on the same Wi-Fi).
+
+[![Rally lobby showing a 4-letter code to share with a friend](docs/screenshots/play-with-a-friend.png)](https://jacobandresen.github.io/blip/lobby.html)
 
 ## The manual
 

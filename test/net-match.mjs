@@ -8,6 +8,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { startPage, gameReady, insertCoins } from './lib/harness.mjs';
 
 // Shorter waits than a player gets, so the failures are quick to reach.
@@ -431,15 +433,18 @@ test('a kiosk does not walk away while two people pair or play; alone again it m
   assert.equal(await busy(host), false, 'the match over');
 });
 
-test('the Play with a friend choice by keyboard: it opens on Send the beep, Escape puts it away, Space beeps without a coin or a start', async (t) => {
+test('the Play with a friend choice by keyboard: defaults to Start a game, Escape puts it away, Space starts a game without a coin or a start', async (t) => {
+  const relay = await startLocalRelay();
+  t.after(() => relay.close());
   const r = await room(t);
-  const page = await r.open('/kubo/index.html', { name: 'kbd', init: playersInit });
+  const kbdInit = new Function(`(${playersInit})(); window.blipNetRelays = [{ kind: 'ws', url: ${JSON.stringify(relay.url)} }]; window.blipNetIceServers = [];`);
+  const page = await r.open('/kubo/index.html', { name: 'kbd', init: kbdInit });
   await gameReady(page);
   const before = await coins(page);
   await page.locator('.friend-tab').focus();
   await page.keyboard.press('Enter');
   await page.locator('#net-card').waitFor();
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.seat), '1');
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'net-code-host');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#net-card').count(), 0);
   await page.locator('.friend-tab').click();
@@ -447,7 +452,7 @@ test('the Play with a friend choice by keyboard: it opens on Send the beep, Esca
   await page.keyboard.down('Space');
   assert.equal(await page.evaluate(() => window.__players.join()), reported, 'the game did not start');
   await page.keyboard.up('Space');
-  await page.waitForURL(/seat=1$/);
+  await page.waitForURL(/seat=1&mode=code&table=[A-Z]{4}$/);
   assert.equal(await coins(page), before, 'no coin went in');
 });
 
@@ -518,7 +523,7 @@ test('Play with a friend moves off the picture while a game is in play, still th
   assert.ok(await page.locator('.friend-tab').isVisible(), 'arcade mode, in play');
   assert.ok(await clear(), 'arcade mode: off the picture');
   await page.locator('.friend-tab').click();
-  await page.locator('#net-card .net-act[data-seat="1"]').waitFor();
+  await page.locator('#net-card .net-code-host').waitFor();
   await page.locator('#net-card .net-leave').click();
   await page.evaluate(() => window.blipGameOver(0));
   assert.ok(await page.locator('.friend-tab').isVisible(), 'game over: back in its place');
@@ -527,15 +532,18 @@ test('Play with a friend moves off the picture while a game is in play, still th
 
 test('two players pair from their game, a desktop and a phone, start a two-player game and play it, the same on both', async (t) => {
   const r = await room(t);
-  const host = await r.open('/kubo/index.html', { name: 'host', init: playersInit });
-  const guest = await r.open('/kubo/index.html', { name: 'guest', init: playersInit, phone: true });
+  const beepInit = new Function(`(${playersInit})(); window.blipNetRelays = [{ kind: 'ws', url: 'ws://127.0.0.1:1' }]; window.blipNetIceServers = [];`);
+  const host = await r.open('/kubo/index.html', { name: 'host', init: beepInit });
+  const guest = await r.open('/kubo/index.html', { name: 'guest', init: beepInit, phone: true });
   await Promise.all([gameReady(host), gameReady(guest)]);
-  // The phone catches the beep; the desktop sends it. Each from Play with a friend on its own game.
+  // The phone catches the beep; the desktop sends it. Each from Play with a friend fallback when WebRTC is unreachable.
   await guest.locator('.friend-tab').tap();
+  await guest.locator('#net-card .net-act[data-seat="2"]').waitFor({ state: 'visible', timeout: 10000 });
   await guest.locator('#net-card .net-act[data-seat="2"]').tap();
   await guest.waitForURL(/\/kubo\/index\.html\?seat=2$/);
   await pairUp(guest);
   await host.locator('.friend-tab').click();
+  await host.locator('#net-card .net-act[data-seat="1"]').waitFor({ state: 'visible', timeout: 10000 });
   await host.locator('#net-card .net-act[data-seat="1"]').click();
   await host.waitForURL(/\/kubo\/index\.html\?seat=1$/);
   await pairUp(host);
@@ -616,6 +624,8 @@ test('iOS mode: two iPhone apps play with a friend from the game\'s own page, st
   const r = await room(t);
   // An own-icon iPhone app: standalone, ?app, Safari's Audio Session and Wake Lock.
   const iphone = () => {
+    window.blipNetRelays = [{ kind: 'ws', url: 'ws://127.0.0.1:1' }];
+    window.blipNetIceServers = [];
     Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
     Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' }, configurable: true });
     window.__locks = 0;
@@ -634,10 +644,12 @@ test('iOS mode: two iPhone apps play with a friend from the game\'s own page, st
     assert.ok(!await p.locator('.friend-tab').isVisible(), 'no pill under the card');
   }
   await guest.locator('#cc-friend').tap();
+  await guest.locator('#net-card .net-act[data-seat="2"]').waitFor({ state: 'visible', timeout: 10000 });
   await guest.locator('#net-card .net-act[data-seat="2"]').tap();
   await guest.waitForURL(/\/kubo\/index\.html\?app&seat=2$/);
   await pairUp(guest);
   await host.locator('#cc-friend').tap();
+  await host.locator('#net-card .net-act[data-seat="1"]').waitFor({ state: 'visible', timeout: 10000 });
   await host.locator('#net-card .net-act[data-seat="1"]').tap();
   await host.waitForURL(/\/kubo\/index\.html\?app&seat=1$/);
   await pairUp(host);
@@ -657,19 +669,134 @@ test('iOS mode: two iPhone apps play with a friend from the game\'s own page, st
 
 // ---- The lobby ----
 
-test('the lobby: Play with a friend, every two-device game to send the beep for, and Catch takes the guest to the game it hears', async (t) => {
+function startLocalRelay() {
+  const rooms = new Map(), sockets = new Set();
+  const sendFrame = (sock, text) => {
+    const data = Buffer.from(text, 'utf8');
+    const hdr = data.length < 126 ? Buffer.from([0x81, data.length]) : Buffer.from([0x81, 126, data.length >> 8, data.length & 255]);
+    try { sock.write(Buffer.concat([hdr, data])); } catch {}
+  };
+  const server = createServer();
+  server.on('upgrade', (req, sock) => {
+    const accept = createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+    sockets.add(sock);
+    let buf = Buffer.alloc(0), myRoom = null;
+    sock.on('data', (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 2) {
+        const opcode = buf[0] & 0x0f, masked = (buf[1] & 0x80) !== 0;
+        let len = buf[1] & 0x7f, off = 2;
+        if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
+        else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+        const need = off + (masked ? 4 : 0) + len;
+        if (buf.length < need) return;
+        let payload = buf.subarray(off + (masked ? 4 : 0), need);
+        if (masked) {
+          const mask = buf.subarray(off, off + 4);
+          payload = Buffer.from(payload);
+          for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
+        }
+        buf = buf.subarray(need);
+        if (opcode === 8) { sock.end(); return; }
+        if (opcode !== 1) continue;
+        let m;
+        try { m = JSON.parse(payload.toString('utf8')); } catch { continue; }
+        if (m.t === 'join' && m.room) { myRoom = m.room; if (!rooms.has(myRoom)) rooms.set(myRoom, new Set()); rooms.get(myRoom).add(sock); }
+        else if (m.t === 'msg' && m.room) for (const p of rooms.get(m.room) || []) if (p !== sock) sendFrame(p, JSON.stringify({ room: m.room, msg: m.msg }));
+      }
+    });
+    sock.on('close', () => { sockets.delete(sock); if (myRoom) rooms.get(myRoom)?.delete(sock); });
+    sock.on('error', () => { sockets.delete(sock); if (myRoom) rooms.get(myRoom)?.delete(sock); });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
+    url: `ws://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((r) => { for (const s of sockets) s.destroy(); server.close(r); })
+  })));
+}
+
+test('the lobby (Lobby code mode): host starts a lobby from a game, friend enters the 4-letter code on lobby.html to join and play', async (t) => {
+  const relay = await startLocalRelay();
+  t.after(() => relay.close());
   const r = await room(t);
-  const lobby = await r.open('/lobby.html', { name: 'lobby' });
+  const relayInit = new Function(`window.blipNetRelays = [{ kind: 'ws', url: ${JSON.stringify(relay.url)} }]; window.blipNetIceServers = [];`);
+  const host = await r.open('/warlock/index.html', { name: 'hostWarlock', init: relayInit });
+  await gameReady(host);
+  await host.locator('.friend-tab').click();
+  await host.locator('#net-card .net-code-host').click();
+  await host.waitForURL(/\/warlock\/index\.html\?seat=1&mode=code&table=[A-Z]{4}$/);
+  await host.waitForFunction(() => document.documentElement.getAttribute('data-net-relay') === 'waiting', null, { timeout: 10000 });
+  const token = (await host.locator('#net-card .net-token').textContent()).trim();
+  assert.match(token, /^[ACDEFHJKLMNPRTWXY]{4}$/);
+
+  const guestLobby = await r.open('/lobby.html', { name: 'guestCodeLobby', init: relayInit });
+  assert.equal(await guestLobby.locator('h1').textContent(), 'Play with a friend');
+  assert.equal(await guestLobby.locator('.lobby').getAttribute('data-mode'), 'code');
+  assert.equal(await guestLobby.locator('.lobby-panel[data-panel="code"] .lobby-game').count(), 0, 'no game list in Game lobby mode');
+  await guestLobby.locator('.lobby-code-input').fill(token.toLowerCase());
+  await guestLobby.locator('.lobby-join').click();
+  await guestLobby.waitForURL(new RegExp(`/warlock/index\\.html\\?table=${token}&seat=2&mode=code$`), { timeout: 15000 });
+  await Promise.all([statusIs(host, 'playing', 15000), statusIs(guestLobby, 'playing', 15000)]);
+  assert.equal(await host.evaluate(() => window.__micAsks), 0, 'lobby mode never asks for the mic');
+  assert.equal(await guestLobby.evaluate(() => window.__micAsks), 0);
+});
+
+test('when the lobby relays cannot be reached, the lobby shows an unmistakable alert and switches straight to Blip-Beep', async (t) => {
+  const r = await room(t);
+  const deadInit = () => { window.blipNetRelays = [{ kind: 'ws', url: 'ws://127.0.0.1:1' }]; window.blipNetIceServers = []; };
+  const lobby = await r.open('/lobby.html', { name: 'deadLobby', init: deadInit });
+  await lobby.locator('.lobby-alert').waitFor({ state: 'visible', timeout: 10000 });
+  assert.equal(await lobby.locator('.lobby').getAttribute('data-lobby-health'), 'down');
+  assert.match(await lobby.locator('.lobby-alert-msg').textContent(), /Can't connect/);
+  await lobby.locator('.lobby-use-beep').click();
+  assert.equal(await lobby.locator('.lobby').getAttribute('data-mode'), 'beep');
+});
+
+test('per-game Play with a friend: Start a game, join from a wrong game (auto-redirect), and fallback to Blip-Beep if offline', async (t) => {
+  const relay = await startLocalRelay();
+  t.after(() => relay.close());
+  const r = await room(t);
+  const relayInit = new Function(`window.blipNetRelays = [{ kind: 'ws', url: ${JSON.stringify(relay.url)} }]; window.blipNetIceServers = [];`);
+
+  // Host opens a lobby from Rally's own Play with a friend card.
+  const host = await r.open('/rally/index.html', { name: 'hostCard', init: relayInit });
+  await gameReady(host);
+  await host.locator('.friend-tab').click();
+  await host.locator('#net-card .net-code-host').click();
+  await host.waitForURL(/\/rally\/index\.html\?seat=1&mode=code&table=[A-Z]{4}$/);
+  await host.waitForFunction(() => document.documentElement.getAttribute('data-net-relay') === 'waiting', null, { timeout: 10000 });
+  const token = (await host.locator('#net-card .net-token').textContent()).trim();
+  assert.equal(await host.locator('#net-card .net-tile').count(), 4);
+
+  // Guest enters the token from Kubo's card (wrong game!) -> automatically redirected to Rally and linked!
+  const guest = await r.open('/kubo/index.html', { name: 'guestWrongGame', init: relayInit });
+  await gameReady(guest);
+  await guest.locator('.friend-tab').click();
+  await guest.locator('#net-card .net-code-input').fill(token);
+  await guest.locator('#net-card .net-code-join').click();
+  await guest.waitForURL(new RegExp(`/rally/index\\.html\\?table=${token}&seat=2&mode=code$`), { timeout: 15000 });
+  await Promise.all([statusIs(host, 'playing', 15000), statusIs(guest, 'playing', 15000)]);
+
+  // Unreachable relay on a game page shows .trouble card and Switch to Blip-Beep switches cleanly to Blip-Beep.
+  const deadInit = () => { window.blipNetRelays = [{ kind: 'ws', url: 'ws://127.0.0.1:1' }]; window.blipNetIceServers = []; };
+  const offline = await r.open('/rally/index.html?seat=1&mode=code&table=ACDE', { name: 'offlineCard', init: deadInit });
+  await offline.waitForFunction(() => document.getElementById('net-card')?.classList.contains('trouble'), null, { timeout: 10000 });
+  await offline.locator('#net-card .net-alt').click();
+  await offline.waitForURL(/\/rally\/index\.html\?seat=1$/);
+});
+
+test('the lobby (Blip-Beep mode): Play with a friend, every two-device game to send the beep for, and Catch takes the guest to the game it hears', async (t) => {
+  const r = await room(t);
+  const lobby = await r.open('/lobby.html?mode=beep', { name: 'lobby' });
   assert.equal(await lobby.locator('h1').textContent(), 'Play with a friend');
   assert.equal(await lobby.locator('.lobby-wifi').getAttribute('href'), 'wifi.html');
-  const games = await lobby.locator('.lobby-game').evaluateAll((bs) => bs.map((b) => b.dataset.game));
+  const games = await lobby.locator('.lobby-beep-host .lobby-game').evaluateAll((bs) => bs.map((b) => b.dataset.game));
   assert.deepEqual(games.sort(), ['adder', 'brawler', 'bubbler', 'kubo', 'rally', 'rounds', 'warlock']);
-  assert.equal(await lobby.locator('input, select, .lobby-tables').count(), 0, 'no codes to type, no list of tables');
   await lobby.locator('.lobby-listen').click();
   await lobby.waitForFunction(() => document.querySelector('.lobby').getAttribute('data-beep') === 'listening');
-  assert.match(await lobby.locator('.lobby-note').textContent(), /Catching/);
-  const hostLobby = await r.open('/lobby.html', { name: 'hostLobby' });
-  await hostLobby.locator('.lobby-game[data-game="warlock"]').click();
+  assert.match(await lobby.locator('.lobby-beep-note').textContent(), /Catching/);
+  const hostLobby = await r.open('/lobby.html?mode=beep', { name: 'hostLobby' });
+  await hostLobby.locator('.lobby-beep-host .lobby-game[data-game="warlock"]').click();
   await hostLobby.waitForURL(/\/warlock\/index\.html\?seat=1$/);
   await pairUp(hostLobby);
   await lobby.waitForURL(/\/warlock\/index\.html\?table=[A-Z]{4}&seat=2$/, { timeout: 30000 });
@@ -681,10 +808,10 @@ test('the lobby: Play with a friend, every two-device game to send the beep for,
 
 test('the lobby without a microphone says so and listens on a second tap', async (t) => {
   const r = await room(t);
-  const lobby = await r.open('/lobby.html', { init: () => { window.__allowMic = false; } });
+  const lobby = await r.open('/lobby.html?mode=beep', { init: () => { window.__allowMic = false; } });
   await lobby.locator('.lobby-listen').click();
   await lobby.waitForFunction(() => document.querySelector('.lobby').getAttribute('data-beep') === 'nomic');
-  assert.match(await lobby.locator('.lobby-note').textContent(), /Can't hear a thing/);
+  assert.match(await lobby.locator('.lobby-beep-note').textContent(), /Can't hear a thing/);
   assert.ok(await lobby.locator('.lobby-listen').isVisible());
   await lobby.evaluate(() => { window.__allowMic = true; });
   await lobby.locator('.lobby-listen').click();
@@ -723,17 +850,20 @@ test('a sender whose mic will not open is told why: the mic catches the answer, 
 
 test('a guest phone steers its own bat with its dial, on both screens, and its dial follows that bat', async (t) => {
   const r = await room(t);
-  const host = await r.open('/rally/index.html', { name: 'host' });
-  const guest = await r.open('/rally/index.html', { name: 'guest', phone: true });
+  const deadInit = () => { window.blipNetRelays = [{ kind: 'ws', url: 'ws://127.0.0.1:1' }]; window.blipNetIceServers = []; };
+  const host = await r.open('/rally/index.html', { name: 'host', init: deadInit });
+  const guest = await r.open('/rally/index.html', { name: 'guest', init: deadInit, phone: true });
   await Promise.all([gameReady(host), gameReady(guest)]);
   // Rally plays by its dial on a phone too: no touch strip.
   assert.equal(await guest.evaluate(() => document.documentElement.hasAttribute('data-touch')), false);
   assert.ok(await guest.locator('blip-deck [part~="dial"]').isVisible());
   await guest.locator('.friend-tab').tap();
+  await guest.locator('#net-card .net-act[data-seat="2"]').waitFor({ state: 'visible', timeout: 10000 });
   await guest.locator('#net-card .net-act[data-seat="2"]').tap();
   await guest.waitForURL(/seat=2/);
   await pairUp(guest);
   await host.locator('.friend-tab').click();
+  await host.locator('#net-card .net-act[data-seat="1"]').waitFor({ state: 'visible', timeout: 10000 });
   await host.locator('#net-card .net-act[data-seat="1"]').click();
   await host.waitForURL(/seat=1/);
   await pairUp(host);
