@@ -123,8 +123,8 @@ var BLIP_ATTRACT = {
   coast:    {wave:'sine',     root:392, beat:.15, decay:.35, level:.8,  notes:[0,null,5,4,2,0,null,-3,-1,0,2,null]}
 };
 var blipArcadeSound=(function(){
-  var ROOM=.22,HEARD=2.5;
-  var slugs=[],pos=0,placed=NaN,enabled=false,ducked=false,ctx=null,room=null,machines={},murmur=null,timer=null,coinAt=0;
+  var ROOM=.24,HEARD=2.5;
+  var slugs=[],pos=0,placed=NaN,enabled=false,ducked=false,ctx=null,room=null,machines={},ambience=null,timer=null,coinAt=0,clicksAt=0,fxAt=0;
   function wanted() { return enabled&&!document.hidden; }
   function wake(unlock) {
     if(!wanted()){sleep();return;}
@@ -135,8 +135,10 @@ var blipArcadeSound=(function(){
       ctx=getKioskAudio();
       if(ctx.state!=='running'){ctx.resume().then(function(){wake();}).catch(function(){});return;}
       room=ctx.createGain();room.gain.value=ROOM*(ducked?.5:1);room.connect(blipOut(ctx));
-      murmur=makeMurmur();
+      ambience=makeAmbience();
       coinAt=ctx.currentTime+8+Math.random()*12;
+      clicksAt=ctx.currentTime+2.5+Math.random()*4;
+      fxAt=ctx.currentTime+5+Math.random()*7;
       placed=NaN;place(pos);
       timer=setInterval(schedule,200);schedule();
     } catch(e) {}
@@ -145,18 +147,40 @@ var blipArcadeSound=(function(){
     if(!room)return;
     clearInterval(timer);timer=null;
     Object.keys(machines).forEach(drop);
-    murmur.forEach(function(node){if(node.stop)node.stop();node.disconnect();});murmur=null;
+    ambience.forEach(function(node){if(node.stop)node.stop();node.disconnect();});ambience=null;
     var fading=room;fading.gain.setTargetAtTime(0,ctx.currentTime,.1);setTimeout(function(){fading.disconnect();},600);
     room=null;
   }
-  // Talk across the room: noise in the voice band, swelling and falling slowly.
-  function makeMurmur() {
-    var noise=blipNoise(ctx,3),band=ctx.createBiquadFilter(),level=ctx.createGain(),swell=ctx.createOscillator(),depth=ctx.createGain();
-    noise.loop=true;band.type='bandpass';band.frequency.value=520;band.Q.value=.8;
-    level.gain.value=.05;swell.frequency.value=.13;depth.gain.value=.025;
-    swell.connect(depth);depth.connect(level.gain);noise.connect(band);band.connect(level);level.connect(room);
-    noise.start();swell.start();
-    return [noise,band,level,swell,depth];
+  // Warm room air, gentle row-of-CRTs hum, and a softly breathing stereo murmur across the wooden hall.
+  function makeAmbience() {
+    var nodes=[];
+    // Warm fan/room air bed (brown-smoothed noise, lowpass 340 Hz).
+    var buf=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*2.5),ctx.sampleRate),data=buf.getChannelData(0),s=0;
+    for(var i=0;i<data.length;i++){s=.96*s+.04*(Math.random()*2-1);data[i]=s;}
+    var air=ctx.createBufferSource(),airTone=ctx.createBiquadFilter(),airGain=ctx.createGain();
+    air.buffer=buf;air.loop=true;airTone.type='lowpass';airTone.frequency.value=340;airGain.gain.value=.18;
+    air.connect(airTone);airTone.connect(airGain);airGain.connect(room);air.start();
+    nodes.push(air,airTone,airGain);
+    // Subtle 50/100/150 Hz transformer warmth from the lit row of cabinets.
+    var humFilter=ctx.createBiquadFilter();humFilter.type='lowpass';humFilter.frequency.value=220;humFilter.connect(room);
+    nodes.push(humFilter);
+    [[50,'sine',.032],[100,'sine',.014],[150,'triangle',.006]].forEach(function(v){
+      var osc=ctx.createOscillator(),g=ctx.createGain();
+      osc.type=v[1];osc.frequency.value=v[0];g.gain.value=v[2];
+      osc.connect(g);g.connect(humFilter);osc.start();nodes.push(osc,g);
+    });
+    // Two gently panned murmur bands breathing out of phase across the room.
+    [[-.45,460,.11],[.45,610,.17]].forEach(function(side){
+      var noise=blipNoise(ctx,3),band=ctx.createBiquadFilter(),level=ctx.createGain(),swell=ctx.createOscillator(),depth=ctx.createGain();
+      var pan=ctx.createStereoPanner?ctx.createStereoPanner():null;
+      noise.loop=true;band.type='bandpass';band.frequency.value=side[1];band.Q.value=1.1;
+      level.gain.value=.095;swell.frequency.value=side[2];depth.gain.value=.04;
+      swell.connect(depth);depth.connect(level.gain);noise.connect(band);band.connect(level);
+      if(pan){pan.pan.value=side[0];level.connect(pan);pan.connect(room);nodes.push(pan);}
+      else level.connect(room);
+      noise.start();swell.start();nodes.push(noise,band,level,swell,depth);
+    });
+    return nodes;
   }
   function machine(slug) {
     var tune=BLIP_ATTRACT[slug];
@@ -195,7 +219,7 @@ var blipArcadeSound=(function(){
     osc.connect(env);env.connect(m.warm);osc.start(at);osc.stop(at+tune.decay+.02);
     osc.onended=function(){osc.disconnect();env.disconnect();};
   }
-  // A look-ahead of 0.4 s: each machine's jingle, then six to ten seconds of quiet.
+  // A look-ahead of 0.4 s: each machine's jingle, then six to ten seconds of quiet, plus distant hall life.
   function schedule() {
     if(!room)return;
     var horizon=ctx.currentTime+.4;
@@ -207,6 +231,53 @@ var blipArcadeSound=(function(){
       }
     });
     if(coinAt<horizon){coinDrop(coinAt);coinAt+=12+Math.random()*18;}
+    if(clicksAt<horizon){distantClicks(clicksAt);clicksAt+=4.5+Math.random()*5;}
+    if(fxAt<horizon){distantFx(fxAt);fxAt+=7+Math.random()*8;}
+  }
+  function distantSink(cutoff) {
+    var lp=ctx.createBiquadFilter(),pan=ctx.createStereoPanner?ctx.createStereoPanner():null;
+    lp.type='lowpass';lp.frequency.value=cutoff;
+    if(pan){pan.pan.value=(Math.random()<.5?-1:1)*(.4+Math.random()*.5);lp.connect(pan);pan.connect(room);}
+    else lp.connect(room);
+    return {input:lp,close:function(){lp.disconnect();if(pan)pan.disconnect();}};
+  }
+  // A short flurry of muffled joystick and button clicks from a cabinet further down the aisle.
+  function distantClicks(at) {
+    var sink=distantSink(1400),count=3+Math.floor(Math.random()*4),t=at;
+    for(var i=0;i<count;i++){
+      var tick=blipNoise(ctx,.022,function(sec,p){return 1-p;}),bp=ctx.createBiquadFilter(),g=ctx.createGain();
+      bp.type='bandpass';bp.frequency.value=1500+Math.random()*800;bp.Q.value=1.2;
+      g.gain.setValueAtTime(.09+Math.random()*.04,t);g.gain.exponentialRampToValueAtTime(.0006,t+.022);
+      tick.connect(bp);bp.connect(g);g.connect(sink.input);tick.start(t);tick.stop(t+.026);
+      (function(tick,bp,g){tick.onended=function(){tick.disconnect();bp.disconnect();g.disconnect();};}(tick,bp,g));
+      var thock=ctx.createOscillator(),tg=ctx.createGain();
+      thock.type='sine';thock.frequency.setValueAtTime(115+Math.random()*35,t);thock.frequency.exponentialRampToValueAtTime(62,t+.036);
+      tg.gain.setValueAtTime(.05,t);tg.gain.exponentialRampToValueAtTime(.0005,t+.038);
+      thock.connect(tg);tg.connect(sink.input);thock.start(t);thock.stop(t+.042);
+      (function(thock,tg,last){thock.onended=function(){thock.disconnect();tg.disconnect();if(last)sink.close();};}(thock,tg,i===count-1));
+      t+=.09+Math.random()*.14;
+    }
+  }
+  // A single muffled arcade sound effect (laser, jump, bonus ping, or soft blast) from across the room.
+  function distantFx(at) {
+    var sink=distantSink(950),kind=Math.floor(Math.random()*4);
+    if(kind===3){
+      var blast=blipNoise(ctx,.24,function(sec,p){return Math.pow(1-p,1.6);}),f=ctx.createBiquadFilter(),g=ctx.createGain();
+      f.type='lowpass';f.frequency.setValueAtTime(420,at);f.frequency.exponentialRampToValueAtTime(90,at+.24);
+      g.gain.setValueAtTime(.09,at);g.gain.exponentialRampToValueAtTime(.0005,at+.24);
+      blast.connect(f);f.connect(g);g.connect(sink.input);blast.start(at);blast.stop(at+.26);
+      blast.onended=function(){blast.disconnect();f.disconnect();g.disconnect();sink.close();};
+      return;
+    }
+    var notes=kind===2?[[660,660,0,.075],[990,990,.075,.09]]:kind===1?[[240,580,0,.11]]:[[880,260,0,.14]];
+    notes.forEach(function(n,i){
+      var osc=ctx.createOscillator(),g=ctx.createGain(),s=at+n[2],e=s+n[3];
+      osc.type=kind===0?'triangle':'sine';
+      osc.frequency.setValueAtTime(n[0],s);osc.frequency.exponentialRampToValueAtTime(n[1],e);
+      g.gain.setValueAtTime(.0005,s);g.gain.exponentialRampToValueAtTime(.075,s+.008);g.gain.exponentialRampToValueAtTime(.0005,e);
+      osc.connect(g);g.connect(sink.input);osc.start(s);osc.stop(e+.02);
+      osc.onended=function(){osc.disconnect();g.disconnect();if(i===notes.length-1)sink.close();};
+    });
   }
   // Someone down the aisle drops a coin in.
   function coinDrop(at) {
@@ -624,6 +695,11 @@ function playArcadeDock() {
     var button = switchButton('home-switch-btn', 'home-switch', 'Switch to the home screen', 'Home screen',
       '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="4" height="4" rx="1.2"/><rect x="7" y="1" width="4" height="4" rx="1.2"/><rect x="1" y="7" width="4" height="4" rx="1.2"/><rect x="7" y="7" width="4" height="4" rx="1.2"/></svg>');
     button.addEventListener('click', function () { blipSetFrontend('home'); location.replace(up + 'home.html'); });
+    var mute = document.getElementById('mute-btn');
+    if (mute) {
+      blipSyncMuteButton(blipMuted());
+      mute.addEventListener('click', function () { blipSetMuted(!blipMuted()); this.blur(); });
+    }
     function shown(el) {
       if (!el) return null;
       var style = getComputedStyle(el), r = el.getBoundingClientRect();
@@ -671,6 +747,10 @@ function playArcadeDock() {
       if (squeezed) left = logo.right + 12;   // clear of the logo, leaving the name what room there is
       button.style.left = Math.round(left) + 'px';
       button.style.top = squeezed ? Math.round((logo.top + logo.bottom - size) / 2) + 'px' : '';
+      if (mute) {
+        mute.style.left = Math.round(left + size + 10) + 'px';
+        mute.style.top = button.style.top;
+      }
       fitName(squeezed ? Math.round(left + size + 6) : 0);
     }
     place();

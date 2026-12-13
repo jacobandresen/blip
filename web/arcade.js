@@ -385,6 +385,15 @@ function updateCreditReadouts() {
   var credits=getCoins();
   document.querySelectorAll('.machine-credit').forEach(function(readout){readout.textContent='CREDIT '+credits;});
 }
+function updateBestReadouts() {
+  document.querySelectorAll('#game-grid .card').forEach(function(card){
+    var readout=card.querySelector('.machine-best'),slug=card.dataset.machine,best=0;
+    if(!readout||!slug)return;
+    try{best=parseInt(localStorage.getItem('blip-best-'+slug)||'0',10)||0;}catch(e){}
+    if(best>0){readout.textContent='HI '+best;readout.hidden=false;}
+    else{readout.textContent='';readout.hidden=true;}
+  });
+}
 function updateCardDimming() {
   var enabled = getCoins() > 0;
   document.querySelectorAll('.card:not([data-page-card])').forEach(function(card) {
@@ -416,7 +425,7 @@ document.querySelectorAll('#game-grid .card').forEach(function(card){
   title.textContent='';var titleName=document.createElement('b');titleName.className='machine-marquee-name';titleName.textContent=name;title.appendChild(titleName);
   var screen=card.querySelector('.card-shot-wrap');
   var instructions=document.createElement('span');instructions.className='machine-instructions';instructions.setAttribute('aria-hidden','true');instructions.textContent=(players>1?'1 OR 2 PLAYERS · ':'')+((BLIP_GAMES[slug]||{}).legend||'');screen.appendChild(instructions);
-  var attract=document.createElement('span');attract.className='machine-attract';attract.setAttribute('aria-hidden','true');attract.innerHTML='<b>PRESS START</b><span class="machine-credit">CREDIT 0</span>';card.querySelector('.game-rom').appendChild(attract);
+  var attract=document.createElement('span');attract.className='machine-attract';attract.setAttribute('aria-hidden','true');attract.innerHTML='<b>PRESS START</b><span class="machine-meta"><span class="machine-best" hidden></span><span class="machine-credit">CREDIT 0</span></span>';card.querySelector('.game-rom').appendChild(attract);
   var speaker=document.createElement('span');speaker.className='machine-speaker';speaker.setAttribute('aria-hidden','true');card.appendChild(speaker);
   ['left','right'].forEach(function(side){var panelSide=document.createElement('span');panelSide.className='machine-side '+side;panelSide.setAttribute('aria-hidden','true');card.appendChild(panelSide);});
   var controls=document.createElement('div');controls.className='machine-controls';
@@ -455,6 +464,7 @@ document.querySelectorAll('#game-grid .card').forEach(function(card){
   card.appendChild(coinbox);
 });
 updateCardDimming();
+updateBestReadouts();
 var cabinetDeparture = window.blipCabinetReturn;
 if (cabinetDeparture && /^data:image\/png;base64,/.test(cabinetDeparture.frame || '')) {
   document.querySelector('.jukebox-game-screen').style.backgroundImage = 'url(' + JSON.stringify(cabinetDeparture.frame) + ')';
@@ -949,6 +959,7 @@ function cardPicture(card,a) {
 function containIn(r,a) {var w=Math.min(r.width,r.height*a),h=w/a;return {left:r.left+(r.width-w)/2,top:r.top+(r.height-h)/2,width:w,height:h};}
 // Back from a game through the browser's page cache: stand back from the machine.
 window.addEventListener('pageshow',function(event){
+  updateBestReadouts();
   if(!event.persisted)return;
   if(typeof arcadeStepBack==='function')arcadeStepBack();
   if(typeof arcadeWalkOut==='function')arcadeWalkOut();
@@ -1128,10 +1139,6 @@ document.getElementById('manual-book').addEventListener('click',function(event){
   function aisleSpacing(room) {
     return 300*room.scale*1.6;
   }
-  // The machines stand in a row against the wall, side by side and all alike: walking slides the row past.
-  function cardPose(c,delta,room) {
-    return {x:delta*aisleSpacing(room),y:0,z:0,turn:0,tilt:0,pitch:0};
-  }
   // The cabinet's scale for the room. Short and wide (a phone on its side): the player stands close, cut off below Start.
   function aisleRoom() {
     var track=document.getElementById('game-grid'),w=track.clientWidth,h=track.clientHeight;
@@ -1150,7 +1157,7 @@ document.getElementById('manual-book').addEventListener('click',function(event){
   // The wall moves at its depth's rate, modulo its patterns' 288px repeat (the width it stands out past the room's
   // right side). The floor lies flat in the room, from the wall to FLOOR_FRONT in front of the machines (far enough
   // to pass under the room's bottom edge), so the perspective draws its boards going away; it moves with the machines.
-  var FLOOR_FRONT=250;
+  var FLOOR_FRONT=250,lastWallTf='',lastFloorTf='';
   // Where the player has walked to from where they stand in the aisle: toward a machine's screen and back (walkTo).
   var cam={x:0,y:0,z:0};
   // While the eye walks in, what it has left behind is not drawn: machines two or more along once it is under way,
@@ -1159,33 +1166,37 @@ document.getElementById('manual-book').addEventListener('click',function(event){
   function walkHides(distance){return walking&&distance>=1.5&&cam.z>150;}
   function camera(){return 'translate3d('+cam.x.toFixed(1)+'px,'+cam.y.toFixed(1)+'px,'+cam.z.toFixed(1)+'px)';}
   // cam3d: this frame's camera() (poseCards).
-  function slideRoom(room,cam3d) {
-    var walked=roomTravel*aisleSpacing(room),back=Math.round(WALL_BACK*room.scale);
+  function slideRoom(room,cam3d,spacing) {
+    var walked=roomTravel*spacing,back=Math.round(WALL_BACK*room.scale);
     // The wall stands back: the player's steps toward it bring it nearer by less (an element at z = 0 moved t toward
     // the eye looks as near as one at -W moved t (EYE + W) / EYE).
     var far=EYE/(EYE+back);
-    roomWall.style.transform='translate3d('+(cam.x*far).toFixed(1)+'px,'+(cam.y*far).toFixed(1)+'px,'+(cam.z*far).toFixed(1)+'px) translateX('+(-(((walked*room.rate)%288+288)%288)).toFixed(1)+'px)';
+    var wallTf='translate3d('+(cam.x*far).toFixed(1)+'px,'+(cam.y*far).toFixed(1)+'px,'+(cam.z*far).toFixed(1)+'px) translateX('+(-(((walked*room.rate)%288+288)%288)).toFixed(1)+'px)';
+    if(wallTf!==lastWallTf){lastWallTf=wallTf;roomWall.style.transform=wallTf;}
     if(roomFloor.depth!==back){roomFloor.depth=back;roomFloor.style.height=(FLOOR_FRONT+back)+'px';}
     // Where the machines' feet are: the bottom of the room, or below it close up.
     var under=(room.height-room.feet).toFixed(1)+'px';
     if(roomFloor.style.bottom!==under)roomFloor.style.bottom=under;
-    roomFloor.style.transform=cam3d+' translateX('+(-((walked%288+288)%288)).toFixed(1)+'px) translateZ('+FLOOR_FRONT+'px) rotateX(90deg)';
+    var floorTf=cam3d+' translateX('+(-((walked%288+288)%288)).toFixed(1)+'px) translateZ('+FLOOR_FRONT+'px) rotateX(90deg)';
+    if(floorTf!==lastFloorTf){lastFloorTf=floorTf;roomFloor.style.transform=floorTf;}
   }
   function aisleOffset(index) {
     return BlipAisle.offset(index,aisle.pos,cards.length);
   }
-  // Every machine stands where the walk has got to. Transform and opacity only: this runs every frame.
+  // Every machine stands where the walk has got to. Transform and visibility only: this runs every frame.
   function poseCards(room,bob) {
     var closer=lean*LEAN_Z,lift=-lean*LEAN_LIFT*room.scale,cam3d=camera();
+    var spacing=aisleSpacing(room),yStr=((bob||0)+lift).toFixed(2),zStr=closer.toFixed(1),scaleStr=room.scale.toFixed(4);
     cards.forEach(function(c,i){
-      if(!c.classList.contains('card'))return;
-      var offset=aisleOffset(i),pose=cardPose(c,offset,room),distance=Math.abs(offset);
-      var scale=room.scale;
-      c.style.transform=cam3d+' translateX(calc(-50% + '+pose.x.toFixed(1)+'px)) translateY('+((bob||0)+lift).toFixed(2)+'px) translateZ('+(pose.z+closer).toFixed(1)+'px) rotateY('+pose.turn.toFixed(2)+'deg) scale('+scale.toFixed(4)+')';
-      var z=String(30-Math.min(Math.round(distance*2),25));
-      if(c.style.zIndex!==z)c.style.zIndex=z;
+      var offset=aisleOffset(i),distance=Math.abs(offset);
       // Past three and a half machines a cabinet is out of sight, and crosses to the aisle's other end unseen.
       var away=distance>3.5||walkHides(distance);
+      if(!away||c.aisleAway===undefined){
+        var tf=cam3d+' translateX(calc(-50% + '+(offset*spacing).toFixed(1)+'px)) translateY('+yStr+'px) translateZ('+zStr+'px) scale('+scaleStr+')';
+        if(c.lastTf!==tf){c.lastTf=tf;c.style.transform=tf;}
+        var z=String(30-Math.min(Math.round(distance*2),25));
+        if(c.style.zIndex!==z)c.style.zIndex=z;
+      }
       if(c.deckEl===undefined)c.deckEl=c.querySelector('.machine-deck');
       var deck=c.deckEl;
       if(deck){var hideDeck=walking&&distance>=.5&&cam.z>300;if(deck.walkHidden!==hideDeck){deck.walkHidden=hideDeck;deck.style.visibility=hideDeck?'hidden':'';}}
@@ -1205,7 +1216,7 @@ document.getElementById('manual-book').addEventListener('click',function(event){
     roomTravel+=BlipAisle.offset(aisle.pos,roomFrom,cards.length);roomFrom=aisle.pos;
     grid.dataset.aislePos=(((aisle.pos%cards.length)+cards.length)%cards.length).toFixed(2);
     grid.dataset.roomTravel=roomTravel.toFixed(3);
-    slideRoom(room,cam3d);
+    slideRoom(room,cam3d,spacing);
     blipArcadeSound.place(aisle.pos);
   }
   function highlight(force) {
@@ -1569,6 +1580,29 @@ document.getElementById('manual-book').addEventListener('click',function(event){
     if(card&&!card.classList.contains('card-focused')){if(focusArcadeCard)focusArcadeCard(card);return;}
     if(onScreen(e)){activate();return;}
   });
+
+  // Trackpad swipe or mouse wheel walks the aisle; small decaying momentum events after a step are absorbed.
+  var wheelAcc=0,wheelDir=0,wheelLock=0,wheelMag=0,wheelReset=0;
+  track.addEventListener('wheel', function (e) {
+    if (e.ctrlKey || !canWalk()) return;
+    var scale=e.deltaMode===1?32:e.deltaMode===2?300:1;
+    var dx=e.deltaX*scale,dy=e.deltaY*scale;
+    var delta=Math.abs(dx)>=Math.abs(dy)?dx:dy;
+    if (!delta) return;
+    e.preventDefault();
+    var now=performance.now(),dir=delta>0?1:-1,mag=Math.abs(delta);
+    clearTimeout(wheelReset);
+    wheelReset=setTimeout(function(){wheelAcc=0;wheelMag=0;},160);
+    if (dir!==wheelDir) { wheelAcc=0; wheelLock=0; wheelMag=0; wheelDir=dir; }
+    if (now<wheelLock && mag<90 && mag<=wheelMag+4) { wheelMag=mag; wheelLock=now+180; return; }
+    wheelMag=mag;
+    wheelAcc+=delta;
+    if (Math.abs(wheelAcc)>=60) {
+      step(dir);
+      wheelAcc=0;
+      wheelLock=now+260;
+    }
+  }, { passive: false });
 
   // A press is a tap of one machine; held, it walks until let go. Reduced motion keeps the key's own repeat.
   function walkKey(e,dir) {

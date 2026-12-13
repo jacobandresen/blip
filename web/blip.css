@@ -715,22 +715,26 @@ body:has(#glcanvas) #card-button {
 .pc-legend kbd.blue::before {background:#3f6fd1}
 .pc-label {color:#30251d;font-size:11px;font-weight:700;letter-spacing:.2em}
 
-/* The cabinet's switch to the home screen: a brass button like the "?",
+/* The cabinet's switches on the top bar: home screen and arcade sound mute,
    placed beside the logo by index.html. */
-.home-switch {
+.home-switch, .mute-switch {
   position:fixed;z-index:521;width:22px;height:22px;padding:0;display:grid;place-items:center;
   top:calc((var(--cabinet-fascia-height) - 22px) / 2 + env(safe-area-inset-top,0px));
   border-radius:50%;
   cursor:pointer;transition:background .2s,color .2s,box-shadow .2s,border-color .2s;
 }
 .home-switch svg {width:12px;height:12px;fill:currentColor}
-.home-switch:hover, .home-switch:focus-visible {
+.mute-switch svg {width:13px;height:13px;fill:currentColor}
+.mute-switch .mute-slash {display:none}
+:root[data-muted] .mute-switch .mute-waves {display:none}
+:root[data-muted] .mute-switch .mute-slash {display:block}
+.home-switch:hover, .home-switch:focus-visible, .mute-switch:hover, .mute-switch:focus-visible {
   border-color:#ffe2a0;color:#fff9df;background:radial-gradient(circle at 35% 28%,#ffe8af,#bc752a 65%,#724015);
   box-shadow:0 0 5px 2px #ffc85799,0 0 13px #ffb43b77,inset 0 1px 3px #fff6;
 }
-.home-switch:focus-visible {outline:2px solid #fff3ca;outline-offset:3px}
+.home-switch:focus-visible, .mute-switch:focus-visible {outline:2px solid #fff3ca;outline-offset:3px}
 /* A thumb needs more than the 22px disc. */
-.home-switch::after {content:'';position:absolute;inset:-10px}
+.home-switch::after, .mute-switch::after {content:'';position:absolute;inset:-10px}
 
 /* Two players upright: each station's steering sits at its left and its caps
    at its right, so without a wider channel the gap between the players equals
@@ -1355,12 +1359,13 @@ body > .machine-speaker {
   border-bottom:1px solid #050506;
   box-shadow:0 1px 0 #ffffff12,0 6px 16px #000b,inset 0 1px #ffffff1f;
 }
-:root:not([data-appstyle]) :is(.home-switch,#card-button) {
+:root:not([data-appstyle]) :is(.home-switch,.mute-switch,#card-button) {
   border:0;color:#d7dbe0;
   background:radial-gradient(circle at 50% 30%,#3a3b40,#16171a 70%,#0b0b0d);
   box-shadow:0 0 0 1px #000,0 1px 0 1px #ffffff1a,0 2px 4px #000a,inset 0 1px #ffffff40;
 }
-:root:not([data-appstyle]) :is(.home-switch,#card-button):is(:hover,:focus-visible),
+:root:not([data-appstyle])[data-muted] .mute-switch {color:#7b7f88}
+:root:not([data-appstyle]) :is(.home-switch,.mute-switch,#card-button):is(:hover,:focus-visible),
 :root:not([data-appstyle])[data-card] #card-button,
 :root:not([data-appstyle]) body:has(#glcanvas) #card-button {
   color:#fff;background:radial-gradient(circle at 50% 30%,#4b4d53,#1d1e22 70%,#0b0b0d);
