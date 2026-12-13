@@ -13,6 +13,15 @@ pub(super) fn draw_sea(blip: &Blip, g: &Game) {
         BlipColor::new(far.0 + (near.0 - far.0) * t, far.1 + (near.1 - far.1) * t, far.2 + (near.2 - far.2) * t, 1.0)
     });
 
+    // Subtle rolling ocean swell bands (broad darker troughs and brighter sunlit backs) beneath the wavelets.
+    let swell_sp = 64.0;
+    let swell_ph = g.sea_scroll % swell_sp;
+    for i in -1..((WIN_H as f32 / swell_sp) as i32 + 2) {
+        let sy = i as f32 * swell_sp + swell_ph;
+        blip.fill_rect(0.0, sy, WIN_W as f32, 16.0, BlipColor::new(0.06, 0.14, 0.30, 0.12));
+        blip.fill_rect(0.0, sy + 18.0, WIN_W as f32, 8.0, BlipColor::new(0.55, 0.80, 0.96, 0.08));
+    }
+
     let spacing = 30.0;
     let rows = (WIN_H as f32 / spacing) as i32 + 2;
     let phase = g.sea_scroll % spacing;
@@ -21,52 +30,53 @@ pub(super) fn draw_sea(blip: &Blip, g: &Game) {
     for i in -1..rows {
         let y = i as f32 * spacing + phase;
         let depth = (y / WIN_H as f32).clamp(0.0, 1.0);
-        // Long swell + short chop layered together (two frequencies, not
-        // one) — a single sine reads as a uniform ripple; two makes it look
-        // like real, irregular open water.
-        // Chunky wavelets, a crest and its two shoulders, in staggered rows: pixel-art water.
-        let alpha = 0.35 + depth * 0.30;
+        // Organic irregular wave crests with varied length and subtle dark trough shadow under each crest.
+        let alpha = 0.28 + depth * 0.28;
         let color = BlipColor { a: alpha, ..BLIP_CREAM };
+        let trough = BlipColor::new(0.05, 0.14, 0.28, alpha * 0.45);
         for s in 0..segs {
-            let x0 = s as f32 * seg_w + if i % 2 == 0 { 0.0 } else { seg_w / 2.0 };
-            let wob = ((x0 * 0.045 + y * 0.05).sin() * 3.2).round();
-            if (s + i as usize * 7).is_multiple_of(3) { continue; }
+            let hash = ((s as u32).wrapping_mul(37) ^ ((i.rem_euclid(19)) as u32).wrapping_mul(17)) % 11;
+            if hash < 4 { continue; }
+            let jitter = (hash as f32 - 5.5) * 2.8;
+            let x0 = s as f32 * seg_w + if i % 2 == 0 { 0.0 } else { seg_w / 2.0 } + jitter;
+            let wob = ((x0 * 0.045 + y * 0.05).sin() * 3.8).round();
             let (cx, cy) = (x0.round(), (y + wob).round());
-            blip.fill_rect(cx - 4.0, cy, 8.0, 2.0, color);
-            blip.fill_rect(cx - 8.0, cy + 2.0, 4.0, 2.0, color);
-            blip.fill_rect(cx + 4.0, cy + 2.0, 4.0, 2.0, color);
+            let w = if hash > 8 { 10.0 } else { 7.0 };
+            blip.fill_rect(cx - w * 0.5, cy + 3.0, w + 4.0, 2.0, trough);
+            blip.fill_rect(cx - w * 0.5, cy, w, 2.0, color);
+            blip.fill_rect(cx - w * 0.5 - 3.0, cy + 2.0, 3.0, 1.5, BlipColor { a: alpha * 0.7, ..BLIP_CREAM });
+            blip.fill_rect(cx + w * 0.5, cy + 2.0, 3.0, 1.5, BlipColor { a: alpha * 0.7, ..BLIP_CREAM });
         }
     }
 
     // Sun-glitter: a diagonal band of dense, bright glints scrolling with the
     // water (real specular sun-glint off wavelets), plus a light scatter of
     // dim ones everywhere else so the whole sea doesn't look dead outside it.
-    for i in 0..26 {
+    for i in 0..34 {
         let seed = i as f32 * 53.7;
         let x = (seed * 13.0) % WIN_W as f32;
         let y = (seed * 29.0 + g.sea_scroll) % (WIN_H as f32 + 40.0) - 20.0;
         let band_center = x * 0.62 + 40.0;
         let dist = (y - band_center).abs();
-        let in_band = dist < 60.0;
+        let in_band = dist < 68.0;
         let twinkle = (g.sea_scroll * 0.05 + seed).sin() * 0.5 + 0.5;
         let (r, a) = if in_band {
-            (1.9 - dist / 60.0, (0.55 + twinkle * 0.35) * (1.0 - dist / 60.0))
+            (2.0 - dist / 68.0, (0.55 + twinkle * 0.38) * (1.0 - dist / 68.0))
         } else {
             (1.1, 0.20 + twinkle * 0.10)
         };
         if r > 0.2 {
             let s = (r * 1.6).round().max(1.0);
-            blip.fill_rect(x.round(), y.round(), s, s, BlipColor { a, ..BLIP_CREAM });
+            blip.fill_rect(x.round(), y.round(), s * 1.4, s, BlipColor { a, ..BLIP_CREAM });
         }
     }
 
-    // Cloud shadows on the water — a soft dark smear beneath each cloud,
-    // offset the same direction as the plane shadows so the whole scene
-    // reads as lit from one consistent direction.
+    // Soft elliptical multi-layer cloud shadows on the water matching the stretched cloud banks.
     for c in g.clouds.iter() {
         let sx = c.x + PLANE_SHADOW_DX * 1.5;
         let sy = c.y + PLANE_SHADOW_DY * 1.5;
-        blip.fill_circle(sx, sy, c.r * 0.75, BlipColor { a: 0.14, ..BLIP_INK });
+        blip.fill_ellipse(sx, sy, c.r * 1.45, c.r * 0.68, 0.0, BlipColor { a: 0.08, ..BLIP_INK });
+        blip.fill_ellipse(sx, sy, c.r * 1.05, c.r * 0.48, 0.0, BlipColor { a: 0.09, ..BLIP_INK });
     }
 }
 
@@ -147,9 +157,11 @@ pub(super) fn point_in_any_cloud(g: &Game, x: f32, y: f32) -> bool {
 pub(super) fn draw_islands(blip: &Blip, g: &Game, island_tex: &[Texture2D; 3]) {
     for isl in pool_iter(&g.islands) {
         let (w, h) = ISLAND_SIZES[isl.size as usize];
-        // Surf: two pale rings breathing round the shore, out of step, under the island.
+        // Shallow turquoise coral shelf halo + breathing surf rings around the island shore.
         let t = blip::now() + isl.x * 0.01;
         let (cx, cy) = (isl.x + w as f32 / 2.0, isl.y + h as f32 / 2.0);
+        blip.fill_ellipse(cx, cy, w as f32 * 0.60, h as f32 * 0.60, 0.0, BlipColor::new(0.24, 0.72, 0.78, 0.26));
+        blip.fill_ellipse(cx, cy, w as f32 * 0.54, h as f32 * 0.54, 0.0, BlipColor::new(0.36, 0.82, 0.84, 0.30));
         for k in 0..2 {
             let p = (t * 0.8 + k as f32 * 0.5).fract();
             let grow = 1.0 + 0.12 * p;

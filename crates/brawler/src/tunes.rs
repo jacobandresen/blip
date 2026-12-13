@@ -120,6 +120,160 @@ pub(super) fn flute(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32, 
     }
 }
 
+/// A punchy arcade/analog kick: fast pitch drop from punch into sub body.
+fn kick_drum(buf: &mut [f32], off: usize, freq: f32, gain: f32) {
+    let n = ms_to_samples(210.0).min(buf.len().saturating_sub(off));
+    let mut ph = 0.0f32;
+    for i in 0..n {
+        let t = i as f32 / SR;
+        let f = freq + freq * 2.4 * (-t / 0.024).exp();
+        ph += std::f32::consts::TAU * f / SR;
+        let body = ph.sin() * (-t / 0.085).exp();
+        let click = (std::f32::consts::TAU * 900.0 * t).sin() * (-t / 0.004).exp() * 0.25;
+        buf[off + i] += (body + click) * gain * 6200.0;
+    }
+}
+
+/// A crisp layered snare: pitched shell thump plus band-passed snare wires.
+fn snare_drum(buf: &mut [f32], off: usize, gain: f32, rng: &mut Rng) {
+    let n = ms_to_samples(175.0).min(buf.len().saturating_sub(off));
+    let (mut ph, mut lp, mut hp) = (0.0f32, 0.0f32, 0.0f32);
+    for i in 0..n {
+        let t = i as f32 / SR;
+        let f = 175.0 + 90.0 * (-t / 0.014).exp();
+        ph += std::f32::consts::TAU * f / SR;
+        let body = ph.sin() * (-t / 0.038).exp() * 0.65;
+        let x = rng.next_f32() * 2.0 - 1.0;
+        lp += (x - lp) * 0.55;
+        hp += (lp - hp) * 0.08;
+        let wires = (lp - hp) * (-t / 0.055).exp() * 0.95;
+        buf[off + i] += (body + wires) * gain * 4600.0;
+    }
+}
+
+/// A shimmering crash cymbal for phrase openings and chorus drops.
+fn crash_cymbal(buf: &mut [f32], off: usize, gain: f32, rng: &mut Rng) {
+    let n = ms_to_samples(780.0).min(buf.len().saturating_sub(off));
+    let (mut prev, mut ph) = (0.0f32, 0.0f32);
+    for i in 0..n {
+        let t = i as f32 / SR;
+        let noise = rng.next_f32() * 2.0 - 1.0;
+        let high = noise - prev * 0.85;
+        prev = noise;
+        ph += std::f32::consts::TAU / SR;
+        let metal = (ph * 3_187.0).sin() + (ph * 4_691.0).sin() + (ph * 6_421.0).sin() + (ph * 8_117.0).sin();
+        let e = (t / 0.008).min(1.0) * (-t / 0.24).exp();
+        buf[off + i] += (high * 0.30 + metal * 0.09) * e * gain * 2800.0;
+    }
+}
+
+/// Arcade brass / synth-horn lead: twin detuned saws through a bright-opening filter envelope.
+fn brass_lead(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
+    let freq = tame(freq);
+    let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
+    let (mut p1, mut p2, mut lp) = (0.0f32, 0.0f32, 0.0f32);
+    for i in 0..n {
+        let t = i as f32 / SR;
+        let k = i as f32 / n.max(1) as f32;
+        let scoop = 1.0 - 0.015 * (-t / 0.025).exp();
+        let vib = 1.0 + 0.004 * (t / 0.18).min(1.0) * (std::f32::consts::TAU * 5.4 * t).sin();
+        p1 = (p1 + freq * scoop * vib * 0.996 / SR).fract();
+        p2 = (p2 + freq * scoop * vib * 1.004 / SR).fract();
+        let saw = (p1 + p2) - 1.0;
+        let bright = (0.14 + 0.34 * (t / 0.04).min(1.0) * (1.0 - 0.45 * k)).min(0.55);
+        lp += (saw - lp) * bright;
+        let e = (t / 0.018).min(1.0) * (1.0 - k * 0.65) * ((1.0 - k) / 0.14).min(1.0);
+        buf[off + i] += lp * e * gain * 4100.0;
+    }
+}
+
+/// Warm sustained harmonic pad / strings for atmosphere and harmonic depth.
+fn warm_pad(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
+    let freq = tame(freq);
+    let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
+    let (mut p1, mut p2, mut lp) = (0.0f32, 0.0f32, 0.0f32);
+    for i in 0..n {
+        let t = i as f32 / SR;
+        let k = i as f32 / n.max(1) as f32;
+        p1 = (p1 + freq * 0.997 / SR).fract();
+        p2 = (p2 + freq * 1.003 / SR).fract();
+        let tri = ((p1 * 4.0 - 2.0).abs() - 1.0) * 0.55 + ((p2 * 4.0 - 2.0).abs() - 1.0) * 0.45;
+        let fifth = (std::f32::consts::TAU * freq * 1.5 * t).sin() * 0.18;
+        lp += (tri + fifth - lp) * 0.16;
+        let e = (t / 0.14).min(1.0) * ((1.0 - k) / 0.25).min(1.0);
+        buf[off + i] += lp * e * gain * 2500.0;
+    }
+}
+
+/// Warm electric piano (Rhodes-style): soft tine attack over a mellow bell-like body.
+fn epiano(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
+    let freq = tame(freq);
+    let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
+    let mut ph = 0.0f32;
+    for i in 0..n {
+        let t = i as f32 / SR;
+        let k = i as f32 / n.max(1) as f32;
+        ph += std::f32::consts::TAU * freq / SR;
+        let tine = (ph * 4.0).sin() * (-t / 0.045).exp() * 0.22;
+        let body = ph.sin() + 0.28 * (ph * 2.0).sin() * (-t / 0.18).exp() + tine;
+        let trem = 1.0 + 0.06 * (std::f32::consts::TAU * 4.2 * t).sin();
+        let e = (t / 0.006).min(1.0) * (-t * 2.2).exp() * ((1.0 - k) / 0.10).min(1.0);
+        buf[off + i] += body * trem * e * gain * 3900.0;
+    }
+}
+
+/// Punchy funk/synth bass with snappy filter-envelope growl.
+fn synth_bass(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
+    let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
+    let (mut ph, mut lp) = (0.0f32, 0.0f32);
+    for i in 0..n {
+        let t = i as f32 / SR;
+        let k = i as f32 / n.max(1) as f32;
+        ph = (ph + freq / SR).fract();
+        let sub = (std::f32::consts::TAU * ph).sin();
+        let saw = 2.0 * ph - 1.0;
+        let cut = 0.08 + 0.32 * (-t / 0.055).exp();
+        lp += (saw - lp) * cut;
+        let e = (t / 0.005).min(1.0) * (-t * 3.0).exp() * ((1.0 - k) / 0.12).min(1.0);
+        buf[off + i] += (sub * 0.62 + lp * 0.55) * e * gain * 5200.0;
+    }
+}
+
+/// Resonant choked wah-guitar / clav stab for funk and city backbeats.
+fn wah_stab(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
+    let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
+    let (mut ph, mut low, mut bp) = (0.0f32, 0.0f32, 0.0f32);
+    for i in 0..n {
+        let t = i as f32 / SR;
+        let k = i as f32 / n.max(1) as f32;
+        ph = (ph + freq / SR).fract();
+        let raw = if ph < 0.25 { 1.0 } else { -0.35 };
+        let fc = 650.0 + 1850.0 * (std::f32::consts::PI * k).sin();
+        let f = 2.0 * (std::f32::consts::PI * fc / SR).sin();
+        let high = raw - low - 0.38 * bp;
+        bp += f * high;
+        low += f * bp;
+        let e = (t / 0.004).min(1.0) * (-t * 14.0).exp();
+        buf[off + i] += bp * e * gain * 3400.0;
+    }
+}
+
+/// Classic West Coast G-funk high synth whistle lead with smooth vibrato.
+fn g_lead(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
+    let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
+    let mut ph = 0.0f32;
+    for i in 0..n {
+        let t = i as f32 / SR;
+        let k = i as f32 / n.max(1) as f32;
+        let glide = 1.0 - 0.06 * (-t / 0.045).exp();
+        let vib = 1.0 + 0.006 * (t / 0.16).min(1.0) * (std::f32::consts::TAU * 5.8 * t).sin();
+        ph += std::f32::consts::TAU * freq * glide * vib / SR;
+        let tone = ph.sin() * 0.85 + (ph * 2.0).sin() * 0.15;
+        let e = (t / 0.025).min(1.0) * ((1.0 - k) / 0.18).min(1.0);
+        buf[off + i] += tone * e * gain * 2900.0;
+    }
+}
+
 /// A struck glass: one clear partial and its octave, gone in half a second.
 /// Not tamed like the koto, so it can sit above the tune.
 fn chime(buf: &mut [f32], off: usize, freq: f32, gain: f32) {
@@ -129,6 +283,29 @@ fn chime(buf: &mut [f32], off: usize, freq: f32, gain: f32) {
         let ph = 2.0 * std::f32::consts::PI * freq * t;
         buf[off + i] += (ph.sin() + 0.3 * (2.0 * ph).sin()) * (-t * 7.0).exp() * gain * 2400.0;
     }
+}
+
+/// The lead/backing orchestration character of each stage theme.
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum Voice {
+    /// Traditional martial-arts koto/shamisen, shakuhachi flute, taiko.
+    Shamisen,
+    /// Mystical temple koto + flute over atmospheric harmonic pads.
+    Temple,
+    /// Heroic military brass lead, marching snare, driving synth bass.
+    Brass,
+    /// Heavy tribal taikos, dark organ/string drone, brooding koto.
+    Heavy,
+    /// Crystalline fortress: shimmering chimes, noble brass fanfare, icy pads.
+    Fortress,
+    /// NYC rooftop dusk: soulful electric piano chords, wah-guitar chops, blues lead.
+    Rooftop,
+    /// West Coast G-funk: Rhodes chords, deep synth bass, high whistle lead.
+    Hood,
+    /// 1970s kung-fu film funk: slap bass, wah-guitar stabs, brass punches, bongos & flute.
+    Pagoda,
+    /// Roman Colosseum duel: brooding pads, tense brass & plucked duel motifs, martial drums.
+    Colosseum,
 }
 
 /// What a theme is made of. Phrases are four bars of sixteenths in scale
@@ -147,6 +324,8 @@ struct Theme<'a> {
     drive: f32,
     /// What the sticks do between the drum beats.
     feel: Feel,
+    /// Which instrument family carries the lead, chords and bass.
+    voice: Voice,
 }
 
 /// A theme's percussion besides the big drum.
@@ -166,7 +345,7 @@ enum Feel {
 /// outlast the round, so no seam is heard.
 impl Theme<'_> {
     fn pcm(&self) -> Vec<i16> {
-        let Theme { bpm, root, scale, phrases, bass, order, drive, feel } = *self;
+        let Theme { bpm, root, scale, phrases, bass, order, drive, feel, voice } = *self;
         let step = (SAMPLE_RATE as f32 * 60.0 / bpm / 4.0) as usize; // 16ths
         let bars = 4 * order.len();
         let steps = bars * 16;
@@ -187,122 +366,177 @@ impl Theme<'_> {
             let b = s % 16;
             // Each phrase has a quiet bar, and a whole phrase now and then
             // is quiet throughout — a theme with no let-up in it has
-            // nothing to come back from.
+            // nothing to come back from. Slots 4+ build toward the climax.
             let hush = order[slot] == 3;
             let lull = bar == 2 || hush;
             let last_bar = bar == 3;
             let last_slot = slot + 1 == order.len();
+            let climax = slot >= 4 && !hush;
 
-            // The fight under the tune, as hard as the stage drives: a low drum
-            // on every beat, a bass string plucked on every eighth (the octave
-            // on the off-beats), and sticks on the sixteenths at full drive.
             let ground = line[bar % line.len()];
+            let modern_drums = matches!(feel, Feel::March | Feel::Push | Feel::HipHop | Feel::Funk);
+
+            // Crash cymbal marks opening, bridge drop (slot 4), and final surge.
+            if within == 0 && !hush && (slot == 0 || slot == 4 || last_slot) && drive >= 0.45 {
+                crash_cymbal(&mut buf, off, 0.42 + 0.18 * drive, &mut rng);
+            }
+
+            // The fight under the tune: driving rhythm section tailored to stage voice.
             if drive >= 0.4 && !hush {
-                if b % 4 == 0 && b != 0 {
-                    taiko(&mut buf, off, 84.0, 0.42 * drive, &mut rng);
+                if b % 4 == 0 && b != 0 && !matches!(feel, Feel::HipHop | Feel::Funk) {
+                    if modern_drums {
+                        kick_drum(&mut buf, off, 64.0, 0.48 * drive);
+                    } else {
+                        taiko(&mut buf, off, 84.0, 0.42 * drive, &mut rng);
+                    }
                 }
-                if b % 2 == 0 && !(lull && b >= 8) {
+                if b % 2 == 0 && !(lull && b >= 8) && !matches!(feel, Feel::Funk) {
                     let f = degree(scale, root, ground) * if b % 4 == 2 { 0.5 } else { 0.25 };
-                    pluck(&mut buf, off, f, beat_ms * 0.45, 0.5 * drive, &mut rng);
+                    match voice {
+                        Voice::Brass | Voice::Rooftop | Voice::Hood => {
+                            synth_bass(&mut buf, off, f.max(48.0), beat_ms * 0.48, 0.56 * drive);
+                        }
+                        _ => pluck(&mut buf, off, f, beat_ms * 0.45, 0.5 * drive, &mut rng),
+                    }
                 }
-                if drive > 0.8 && b % 2 == 1 && !lull {
-                    rim(&mut buf, off, 0.14, &mut rng);
+                if drive > 0.75 && b % 2 == 1 && !lull && !matches!(feel, Feel::Chime) {
+                    if modern_drums {
+                        hi_hat(&mut buf, off, 0.14, &mut rng);
+                    } else {
+                        rim(&mut buf, off, 0.14, &mut rng);
+                    }
                 }
             }
 
-            // The pulse: a heavy taiko on one, an answer past the middle.
+            // The pulse: heavy downbeat + answer past the middle.
             if b == 0 {
-                taiko(&mut buf, off, 96.0, if bar == 0 && !hush { 1.0 } else { 0.8 }, &mut rng);
+                if matches!(feel, Feel::HipHop | Feel::Funk) {
+                    kick_drum(&mut buf, off, 56.0, if bar == 0 && !hush { 1.0 } else { 0.85 });
+                } else {
+                    taiko(&mut buf, off, if voice == Voice::Heavy { 78.0 } else { 96.0 },
+                        if bar == 0 && !hush { 1.0 } else { 0.8 }, &mut rng);
+                }
             }
-            if b == 8 && !lull {
-                taiko(&mut buf, off, 104.0, 0.7, &mut rng);
+            if b == 8 && !lull && !matches!(feel, Feel::HipHop | Feel::Funk) {
+                taiko(&mut buf, off, 104.0, 0.68, &mut rng);
             }
-            if b == 12 && bar % 2 == 1 && !hush {
-                taiko(&mut buf, off, 122.0, 0.6, &mut rng);
+            if b == 12 && bar % 2 == 1 && !hush && !matches!(feel, Feel::HipHop | Feel::Funk) {
+                taiko(&mut buf, off, 122.0, 0.58, &mut rng);
             }
-            // Every phrase fills into the next one; the last one fills
-            // hardest, because that is the seam back to the top.
+            // Phrase-ending drum fill into the next slot.
             if last_bar && matches!(b, 10 | 12 | 14) {
-                let g = if last_slot { 0.7 } else { 0.5 } + 0.15 * drive;
-                taiko(&mut buf, off, 92.0 + (b as f32 - 10.0) * 14.0, g, &mut rng);
+                let g = if last_slot { 0.75 } else { 0.52 } + 0.16 * drive;
+                if modern_drums && b == 14 {
+                    snare_drum(&mut buf, off, g * 0.85, &mut rng);
+                } else {
+                    taiko(&mut buf, off, 92.0 + (b as f32 - 10.0) * 14.0, g, &mut rng);
+                }
             }
             match feel {
-                // A parade ground: the rim on every beat, and a roll into each
-                // new phrase.
+                // Military parade ground: crisp snare on 2 & 4, march roll into each new phrase.
                 Feel::March => {
-                    if b % 4 == 0 && !hush {
-                        rim(&mut buf, off, 0.36, &mut rng);
+                    if (b == 4 || b == 12) && !hush {
+                        snare_drum(&mut buf, off, 0.68, &mut rng);
                     }
-                    if b % 4 == 2 {
-                        rim(&mut buf, off, 0.5, &mut rng);
+                    if b % 4 == 2 && !hush {
+                        rim(&mut buf, off, 0.42, &mut rng);
                     }
                     if last_bar && b >= 12 {
-                        rim(&mut buf, off, 0.22 + 0.06 * (b - 12) as f32, &mut rng);
+                        snare_drum(&mut buf, off, 0.28 + 0.08 * (b - 12) as f32, &mut rng);
                     }
                 }
-                // The city: every rim pushed a sixteenth ahead of where it is
-                // expected, and a soft drum in the gap.
+                // The city (Queens Rooftop): punchy backbeat snare, pushed off-beat hats & wah-guitar chops.
                 Feel::Push => {
+                    if (b == 4 || b == 12) && !hush {
+                        snare_drum(&mut buf, off, 0.72, &mut rng);
+                    }
                     if b % 4 == 3 && !(lull && b == 11) {
-                        rim(&mut buf, off, 0.46, &mut rng);
+                        rim(&mut buf, off, 0.40, &mut rng);
                     }
                     if b == 6 && !lull {
-                        taiko(&mut buf, off, 132.0, 0.4, &mut rng);
+                        kick_drum(&mut buf, off, 64.0, 0.65);
+                    }
+                    if !hush && b % 2 == 0 {
+                        hi_hat(&mut buf, off, if b % 4 == 2 { 0.22 } else { 0.13 }, &mut rng);
+                    }
+                    if (b == 6 || b == 14) && !lull {
+                        let d = line[bar % line.len()];
+                        wah_stab(&mut buf, off, degree(scale, root, d + 2) * 2.0, beat_ms * 0.24, 0.42);
                     }
                 }
-                // Ice: no sticks at all, and a chime answering the drum from
-                // high above the tune.
+                // Ice fortress: high crystalline chimes answering the pulse, zero harsh sticks.
                 Feel::Chime => {
                     if b % 8 == 4 {
                         let d = line[bar % line.len()];
-                        chime(&mut buf, off, degree(scale, root, d + 4) * 2.0, if lull { 0.35 } else { 0.5 });
+                        chime(&mut buf, off, degree(scale, root, d + 4) * 2.0, if lull { 0.38 } else { 0.55 });
+                    }
+                    if climax && b == 14 {
+                        let d = line[bar % line.len()];
+                        chime(&mut buf, off, degree(scale, root, d + 5) * 2.0, 0.34);
                     }
                 }
-                // A slow backbeat, shuffled hi-hat and deep kick for THE HOOD.
+                // West Coast G-funk groove for THE HOOD: deep kick, crisp snare, swung hats & Rhodes stabs.
                 Feel::HipHop => {
-                    if b == 0 || b == 10 { taiko(&mut buf, off, 58.0, if b == 0 { 0.9 } else { 0.55 }, &mut rng); }
-                    if b == 8 { rim(&mut buf, off, 0.72, &mut rng); }
-                    if matches!(b, 2 | 6 | 14) { rim(&mut buf, off, 0.16, &mut rng); }
+                    if b == 10 || (b == 6 && bar % 2 == 1) {
+                        kick_drum(&mut buf, off, 52.0, 0.78);
+                    }
+                    if b == 4 || b == 12 {
+                        snare_drum(&mut buf, off, 0.74, &mut rng);
+                        rim(&mut buf, off, 0.32, &mut rng);
+                    }
+                    if matches!(b, 2 | 14) && !hush { rim(&mut buf, off, 0.14, &mut rng); }
                     if b % 2 == 0 && !hush {
                         let swung = b % 4 == 2;
-                        // Half a step rounds back at 92 BPM; 0.6 survives XM's quantization.
                         hi_hat(&mut buf, off + if swung { step * 3 / 5 } else { 0 },
-                            if lull { 0.12 } else if swung { 0.24 } else { 0.16 }, &mut rng);
+                            if lull { 0.14 } else if swung { 0.26 } else { 0.16 }, &mut rng);
+                    }
+                    // Warm Rhodes off-beat chord comping.
+                    if (b == 0 || b == 10) && !hush {
+                        let d = line[bar % line.len()];
+                        for up in [0, 2, 4] {
+                            epiano(&mut buf, off, degree(scale, root, d + up) * 2.0, beat_ms * 1.1, 0.24);
+                        }
                     }
                 }
+                // 1970s kung-fu film funk for THE PAGODA: tight breakbeat, bongos, slap bass & wah chops.
                 Feel::Funk => {
-                    // The break: kick on one and the and-of-two, the snare cracking on two and four.
-                    if b == 0 || b == 6 || (b == 10 && bar % 2 == 1) { taiko(&mut buf, off, 62.0, if b == 0 { 0.95 } else { 0.7 }, &mut rng); }
-                    if b == 4 || b == 12 { rim(&mut buf, off, 0.78, &mut rng); }
-                    // Ghost notes either side of the snare.
-                    if matches!(b, 7 | 15) && !hush { rim(&mut buf, off, 0.14, &mut rng); }
-                    // Sixteenth hats, swung, the off ones lighter.
+                    if b == 6 || (b == 10 && bar % 2 == 1) {
+                        kick_drum(&mut buf, off, 58.0, 0.82);
+                    }
+                    if b == 4 || b == 12 {
+                        snare_drum(&mut buf, off, 0.80, &mut rng);
+                        rim(&mut buf, off, 0.36, &mut rng);
+                    }
+                    if matches!(b, 7 | 15) && !hush { rim(&mut buf, off, 0.16, &mut rng); }
                     if !hush {
                         let swung = b % 2 == 1;
-                        hi_hat(&mut buf, off + if swung { step / 4 } else { 0 }, if swung { 0.10 } else { 0.18 }, &mut rng);
+                        hi_hat(&mut buf, off + if swung { step / 4 } else { 0 },
+                            if swung { 0.11 } else { 0.20 }, &mut rng);
                     }
-                    // Bongos answering on the off-beats.
-                    if matches!(b, 3 | 11) && !lull { taiko(&mut buf, off, 236.0, 0.32, &mut rng); }
-                    if b == 14 && !lull { taiko(&mut buf, off, 212.0, 0.26, &mut rng); }
-                    // The gong opens every phrase.
-                    if bar == 0 && b == 0 { chime(&mut buf, off, 98.0, 0.55); taiko(&mut buf, off, 49.0, 0.6, &mut rng); }
-                    // The slap bass: root, octave jump, a run back down.
+                    if matches!(b, 3 | 11) && !lull { taiko(&mut buf, off, 236.0, 0.34, &mut rng); }
+                    if b == 14 && !lull { taiko(&mut buf, off, 212.0, 0.28, &mut rng); }
+                    if bar == 0 && b == 0 {
+                        chime(&mut buf, off, 98.0, 0.55);
+                        taiko(&mut buf, off, 49.0, 0.62, &mut rng);
+                    }
                     let d = line[bar % line.len()];
-                    let root_hz = degree(scale, root, d) * 0.5;
+                    let root_hz = (degree(scale, root, d) * 0.5).max(52.0);
                     match b {
-                        0 => pluck(&mut buf, off, root_hz, beat_ms * 0.5, 0.75, &mut rng),
-                        3 => pluck(&mut buf, off, root_hz * 2.0, beat_ms * 0.25, 0.55, &mut rng),
-                        6 => pluck(&mut buf, off, root_hz, beat_ms * 0.3, 0.6, &mut rng),
-                        10 => pluck(&mut buf, off, degree(scale, root, d + 2) * 0.5, beat_ms * 0.3, 0.5, &mut rng),
-                        13 => pluck(&mut buf, off, degree(scale, root, d + 1) * 0.5, beat_ms * 0.25, 0.45, &mut rng),
+                        0 => synth_bass(&mut buf, off, root_hz, beat_ms * 0.55, 0.85),
+                        3 => synth_bass(&mut buf, off, root_hz * 2.0, beat_ms * 0.28, 0.65),
+                        6 => synth_bass(&mut buf, off, root_hz, beat_ms * 0.34, 0.70),
+                        10 => synth_bass(&mut buf, off, degree(scale, root, d + 2) * 0.5, beat_ms * 0.34, 0.60),
+                        13 => synth_bass(&mut buf, off, degree(scale, root, d + 1) * 0.5, beat_ms * 0.28, 0.55),
                         _ => {}
                     }
-                    // Choked guitar stabs on the backbeat: three strings at once, cut dead.
-                    if (b == 4 || b == 12) && !lull {
-                        for up in [0, 2, 4] { pluck(&mut buf, off, degree(scale, root, d + up) * 2.0, beat_ms * 0.12, 0.16, &mut rng); }
+                    // Resonant wah-guitar stabs on the backbeat and syncopated 16th.
+                    if (b == 4 || b == 12 || (climax && b == 14)) && !lull {
+                        for up in [0, 2, 4] {
+                            wah_stab(&mut buf, off, degree(scale, root, d + up) * 2.0, beat_ms * 0.16, 0.26);
+                        }
                     }
                 }
-                // Rim on the off-beats, denser on a driving stage.
+                // Martial rim & subtle hi-hat texture on traditional stages.
                 Feel::Rim => {
                     if b % 4 == 2 && !(lull && b == 10) {
                         rim(&mut buf, off, 0.5, &mut rng);
@@ -313,23 +547,88 @@ impl Theme<'_> {
                     if drive > 0.5 && b % 4 == 3 && !lull {
                         rim(&mut buf, off, 0.18, &mut rng);
                     }
+                    if climax && b % 4 == 0 && !lull && drive >= 0.6 {
+                        snare_drum(&mut buf, off, 0.28, &mut rng);
+                    }
                 }
             }
 
-            // The koto line.
+            // Sustained harmonic bed at bar openings for stages with pads/chords.
+            if b == 0 {
+                let d = line[bar % line.len()];
+                match voice {
+                    Voice::Temple | Voice::Fortress | Voice::Colosseum => {
+                        let pad_gain = if hush { 0.52 } else if climax { 0.44 } else { 0.32 };
+                        warm_pad(&mut buf, off, degree(scale, root, d), beat_ms * 3.8, pad_gain);
+                        warm_pad(&mut buf, off, degree(scale, root, d + 2), beat_ms * 3.8, pad_gain * 0.75);
+                    }
+                    Voice::Heavy => {
+                        warm_pad(&mut buf, off, degree(scale, root, d) * 0.5, beat_ms * 3.8, if hush { 0.55 } else { 0.40 });
+                    }
+                    Voice::Rooftop => {
+                        for up in [0, 2] {
+                            epiano(&mut buf, off, degree(scale, root, d + up), beat_ms * 2.2, 0.28);
+                        }
+                    }
+                    Voice::Brass if climax || bar % 2 == 0 => {
+                        brass_lead(&mut buf, off, degree(scale, root, d + 2), beat_ms * 1.1, 0.24);
+                    }
+                    _ => {}
+                }
+            }
+
+            // The lead melody line, voiced per stage!
             let note = melody[within % melody.len()];
             if note > -90 {
-                let gain = if lull { 0.62 } else { 0.85 };
-                pluck(&mut buf, off, degree(scale, root, note), beat_ms * 1.6, gain, &mut rng);
-                // Doubled an octave up on the last bar of a phrase, so the
-                // tune has a top to it once every four bars.
-                if last_bar && b == 0 {
-                    pluck(&mut buf, off, degree(scale, root, note + 5), beat_ms * 1.2, 0.4, &mut rng);
+                let gain = if lull { 0.64 } else { 0.88 };
+                let hz = degree(scale, root, note);
+                match voice {
+                    Voice::Brass => {
+                        brass_lead(&mut buf, off, hz, beat_ms * 1.15, gain * 0.86);
+                        if climax {
+                            pluck(&mut buf, off, hz, beat_ms * 0.9, 0.28, &mut rng);
+                        }
+                    }
+                    Voice::Fortress => {
+                        brass_lead(&mut buf, off, hz, beat_ms * 1.45, gain * 0.72);
+                        chime(&mut buf, off, hz * 2.0, gain * 0.32);
+                    }
+                    Voice::Hood => {
+                        if climax || order[slot] == 1 {
+                            g_lead(&mut buf, off, hz * 4.0, beat_ms * 1.35, gain * 0.72);
+                        }
+                        epiano(&mut buf, off, hz * 2.0, beat_ms * 1.3, gain * 0.68);
+                    }
+                    Voice::Pagoda => {
+                        brass_lead(&mut buf, off, hz * 2.0, beat_ms * 0.85, gain * 0.64);
+                        pluck(&mut buf, off, hz * 2.0, beat_ms * 1.1, gain * 0.45, &mut rng);
+                    }
+                    Voice::Colosseum => {
+                        pluck(&mut buf, off, hz * 2.0, beat_ms * 1.6, gain * 0.72, &mut rng);
+                        if climax || bar >= 2 {
+                            brass_lead(&mut buf, off, hz * 2.0, beat_ms * 1.4, gain * 0.52);
+                        }
+                    }
+                    Voice::Rooftop => {
+                        epiano(&mut buf, off, hz, beat_ms * 1.35, gain * 0.62);
+                        pluck(&mut buf, off, hz, beat_ms * 1.3, gain * 0.56, &mut rng);
+                    }
+                    _ => {
+                        pluck(&mut buf, off, hz, beat_ms * 1.6, gain, &mut rng);
+                    }
                 }
-                // A second koto answers the tune three steps behind it, on the
-                // phrases after the first: the tune comes back with company.
+                // Octave lift on the last bar of a phrase for a dramatic peak.
+                if last_bar && b == 0 {
+                    let top = degree(scale, root, note + 5);
+                    if matches!(voice, Voice::Brass | Voice::Fortress | Voice::Pagoda) {
+                        brass_lead(&mut buf, off, top, beat_ms * 1.1, 0.36);
+                    } else {
+                        pluck(&mut buf, off, top, beat_ms * 1.2, 0.40, &mut rng);
+                    }
+                }
+                // A quiet echo answers the lead three steps behind on returning phrases.
                 if order[slot] != 0 && !lull && s + 3 < steps {
-                    pluck(&mut buf, off + 3 * step, degree(scale, root, note), beat_ms * 0.9, 0.22, &mut rng);
+                    pluck(&mut buf, off + 3 * step, hz, beat_ms * 0.85, 0.20, &mut rng);
                 }
             }
 
@@ -337,47 +636,56 @@ impl Theme<'_> {
             if within == 0 && !hush {
                 let d = line[0];
                 for (j, up) in [0, 2, 4].into_iter().enumerate() {
-                    pluck(
-                        &mut buf,
-                        off + j * ms_to_samples(14.0),
-                        degree(scale, root, d + up),
-                        beat_ms * 2.4,
-                        0.3,
-                        &mut rng,
-                    );
+                    let at = off + j * ms_to_samples(14.0);
+                    let f = degree(scale, root, d + up);
+                    match voice {
+                        Voice::Brass | Voice::Fortress => brass_lead(&mut buf, at, f, beat_ms * 1.8, 0.24),
+                        Voice::Hood | Voice::Rooftop => epiano(&mut buf, at, f * 2.0, beat_ms * 2.0, 0.26),
+                        _ => pluck(&mut buf, at, f, beat_ms * 2.4, 0.30, &mut rng),
+                    }
                 }
             }
 
-            // The flute answers where the koto leaves room: over the quiet bar
-            // and the cadence, and all through a hushed phrase. It holds a note
-            // of the bar's chord an octave above the tune.
+            // The flute answers where the lead leaves room: over the quiet bar
+            // and the cadence, and all through a hushed phrase.
             let d = line[bar % line.len()];
-            if b == 0 && (lull || last_bar) {
+            if b == 0 && (lull || last_bar) && !matches!(voice, Voice::Hood) {
                 let up = if last_bar { 0 } else { 2 };
                 flute(
                     &mut buf,
                     off,
                     degree(scale, root, d + up) * 2.0,
                     beat_ms * 3.4,
-                    if hush { 0.8 } else { 0.6 },
+                    if hush { 0.82 } else { 0.56 },
                     &mut rng,
                 );
             }
 
-            // The bass walks a note a bar.
-            if b == 0 {
-                pluck(&mut buf, off, degree(scale, root, d) * 0.5, beat_ms * 3.6, 0.55, &mut rng);
-            }
-            if b == 10 && !lull {
-                pluck(&mut buf, off, degree(scale, root, d + 2) * 0.5, beat_ms * 1.2, 0.3, &mut rng);
+            // The bass walks a note a bar (Funk already drives its own slap bass above).
+            if !matches!(feel, Feel::Funk) {
+                if b == 0 {
+                    let f = (degree(scale, root, d) * 0.5).max(46.0);
+                    if matches!(voice, Voice::Brass | Voice::Hood | Voice::Rooftop | Voice::Fortress) {
+                        synth_bass(&mut buf, off, f, beat_ms * 3.2, 0.62);
+                    } else {
+                        pluck(&mut buf, off, f, beat_ms * 3.6, 0.56, &mut rng);
+                    }
+                }
+                if b == 10 && !lull {
+                    let f = (degree(scale, root, d + 2) * 0.5).max(46.0);
+                    if matches!(voice, Voice::Brass | Voice::Hood | Voice::Rooftop) {
+                        synth_bass(&mut buf, off, f, beat_ms * 1.1, 0.38);
+                    } else {
+                        pluck(&mut buf, off, f, beat_ms * 1.2, 0.32, &mut rng);
+                    }
+                }
             }
         }
         let mut buf = fold_tail(buf, body);
-        // Fight music: brighter than the house warmth, and as loud as the other
-        // games' (the koto alone sat 12 dB under them).
-        low_pass(&mut buf[..body], 6500.0);
+        // Fight music: crisp and full, with a gentle low-pass to sit clean at half-rate.
+        low_pass(&mut buf[..body], 6800.0);
         for v in buf[..body].iter_mut() {
-            *v *= 2.6;
+            *v *= 2.35;
         }
         soft_limit_to_pcm16(&buf[..body], MIX_KNEE)
     }
@@ -526,6 +834,60 @@ pub fn theme_wav(which: usize) -> Vec<u8> {
         R, R, R, 2, R, R, R, R, R, 1, R, 0, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R,
     ];
 
+    // -- the hood: original West Coast G-funk lines on the minor pentatonic ---
+    let g_a = [
+        4, R, R, R, 3, R, 2, R, R, R, 0, R, 2, R, R, R, 3, R, R, 2, 0, R, R, R, R, R, 4, R, 3, R, 2, R,
+        0, R, R, R, 2, R, 3, R, 4, R, R, 5, 4, R, 3, R, 2, R, R, 0, R, R, 2, R, 0, R, R, R, R, R, R, R,
+    ];
+    let g_b = [
+        5, R, R, R, R, R, 4, R, 3, R, R, 2, 3, R, R, R, 4, R, R, 3, 2, R, 0, R, R, R, 2, R, 3, R, R, R,
+        5, R, R, 6, 5, R, 4, R, 3, R, R, 2, 0, R, 2, R, 3, R, R, 2, 0, R, R, R, 0, R, R, R, R, R, R, R,
+    ];
+    let g_c = [
+        0, R, 2, R, 3, R, R, 2, 0, R, R, R, R, R, 3, R, 4, R, R, 3, 2, R, 0, R, 2, R, R, R, R, R, R, R,
+        5, R, R, 4, 3, R, 2, R, 3, R, R, 4, 5, R, R, R, 4, R, 3, R, 2, R, 0, R, 0, R, R, R, R, R, R, R,
+    ];
+    let g_d = [
+        4, R, R, R, R, R, R, R, 3, R, R, R, R, R, R, R, 2, R, R, R, R, R, R, R, 0, R, R, R, R, R, R, R,
+        3, R, R, R, R, R, R, R, 2, R, R, R, R, R, R, R, 0, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R,
+    ];
+
+    // -- the pagoda: original 1970s kung-fu film funk riffs on the blues ------
+    let p_a = [
+        0, R, 0, 2, R, 3, 4, R, 3, R, 2, R, 0, R, R, R, 2, R, 3, R, 4, R, 5, R, 4, R, 3, 2, 0, R, R, R,
+        0, R, 0, 2, R, 3, 4, R, 5, R, 4, R, 3, R, 2, R, 4, R, 3, 2, 0, R, 2, R, 0, R, R, R, R, R, R, R,
+    ];
+    let p_b = [
+        5, R, R, 4, 3, R, 4, R, 5, R, R, R, 3, R, 2, R, 4, R, 3, R, 2, R, 0, R, 2, R, 3, R, 4, R, R, R,
+        5, R, 5, R, 6, R, 5, R, 4, R, 3, R, 2, R, 3, R, 4, R, 2, R, 0, R, 2, R, 0, R, R, R, R, R, R, R,
+    ];
+    let p_c = [
+        3, R, 3, R, 4, R, 3, 2, 0, R, R, 2, 3, R, R, R, 4, R, 4, R, 5, R, 4, 3, 2, R, R, R, R, R, R, R,
+        5, R, 4, 3, 4, R, 5, R, 6, R, 5, R, 4, R, 3, R, 2, R, 3, R, 4, R, 2, R, 0, R, R, R, R, R, R, R,
+    ];
+    let p_d = [
+        0, R, R, R, R, R, 3, R, 2, R, R, R, R, R, R, R, 4, R, R, R, R, R, 3, R, 0, R, R, R, R, R, R, R,
+        2, R, R, R, R, R, 3, R, 4, R, R, R, 2, R, R, R, 0, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R,
+    ];
+
+    // -- the colosseum: original tense duel theme on the minor pentatonic -----
+    let c_a = [
+        0, R, R, R, R, R, 2, R, 3, R, R, R, 2, R, 0, R, 4, R, R, R, R, R, 3, R, 2, R, R, R, R, R, R, R,
+        0, R, R, R, 2, R, 3, R, 5, R, R, R, 4, R, 3, R, 2, R, R, 3, 2, R, 0, R, 0, R, R, R, R, R, R, R,
+    ];
+    let c_b = [
+        5, R, R, R, 4, R, R, R, 3, R, R, 4, 5, R, R, R, 6, R, R, R, 5, R, 4, R, 3, R, R, R, R, R, 2, R,
+        4, R, R, R, 3, R, R, R, 2, R, R, 3, 4, R, R, R, 3, R, 2, R, 0, R, 2, R, 0, R, R, R, R, R, R, R,
+    ];
+    let c_c = [
+        2, R, R, R, 3, R, R, R, 4, R, R, 3, 2, R, 0, R, 3, R, R, R, 4, R, R, R, 5, R, R, R, R, R, R, R,
+        6, R, R, R, 5, R, R, R, 4, R, R, 3, 2, R, R, R, 3, R, R, 2, 0, R, R, R, 0, R, R, R, R, R, R, R,
+    ];
+    let c_d = [
+        0, R, R, R, R, R, R, R, R, R, R, R, 2, R, R, R, 3, R, R, R, R, R, R, R, 0, R, R, R, R, R, R, R,
+        4, R, R, R, R, R, R, R, 3, R, R, R, 2, R, R, R, 0, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R,
+    ];
+
     // A note a bar under each, so the ground moves.
     let b0 = [0, 0, 3, 2];
     let b1 = [2, 3, 4, 2];
@@ -536,23 +898,20 @@ pub fn theme_wav(which: usize) -> Vec<u8> {
     // without the piece repeating. Slot 3 is the hushed one.
     let order = [0usize, 1, 0, 3, 2, 1, 0, 1];
     let bass: [&[i32]; 4] = [&b0, &b1, &b2, &b3];
-    let stage = |bpm, root, scale, phrases: [&[i32]; 4], drive, feel| {
-        Theme { bpm, root, scale, phrases: &phrases, bass: &bass, order: &order, drive, feel }.pcm()
+    let stage = |bpm, root, scale, phrases: [&[i32]; 4], drive, feel, voice| {
+        Theme { bpm, root, scale, phrases: &phrases, bass: &bass, order: &order, drive, feel, voice }.pcm()
     };
     encode_pcm16_music(&match which {
-        0 => stage(148.0, 196.00, &HIRAJOSHI, [&d_a, &d_b, &d_c, &d_d], 1.0, Feel::Rim),
-        1 => stage(128.0, 220.00, &HIRAJOSHI, [&t_a, &t_b, &t_c, &t_d], 0.6, Feel::Rim),
-        3 => stage(156.0, 174.61, &MINOR, [&a_a, &a_b, &a_c, &a_d], 1.0, Feel::March),
-        4 => stage(136.0, 196.00, &YO, [&h_a, &h_b, &h_c, &h_d], 0.7, Feel::Rim),
-        5 => stage(124.0, 164.81, &IN, [&v_a, &v_b, &v_c, &v_d], 0.8, Feel::Rim),
-        6 => stage(120.0, 196.00, &MAJOR, [&f_a, &f_b, &f_c, &f_d], 0.5, Feel::Chime),
-        7 => stage(142.0, 185.00, &BLUES, [&q_a, &q_b, &q_c, &q_d], 0.9, Feel::Push),
-        // Original West Coast-flavoured hip-hop groove: swung bass, dry rim and warm keys.
-        8 => stage(92.0, 110.00, &MINOR, [&q_a, &v_a, &q_c, &v_d], 0.8, Feel::HipHop),
-        // THE PAGODA: kung fu funk on the blues scale, the tune borrowed from the city's phrases.
-        9 => stage(112.0, 146.83, &BLUES, [&q_a, &a_c, &q_c, &a_d], 1.0, Feel::Funk),
-        // THE COLOSSEUM: the duel, slow and tense: a march held back in a minor key, the airbase's phrases low.
-        10 => stage(96.0, 130.81, &MINOR, [&a_a, &a_d, &a_b, &a_d], 0.5, Feel::March),
+        0 => stage(148.0, 196.00, &HIRAJOSHI, [&d_a, &d_b, &d_c, &d_d], 1.0, Feel::Rim, Voice::Shamisen),
+        1 => stage(128.0, 220.00, &HIRAJOSHI, [&t_a, &t_b, &t_c, &t_d], 0.6, Feel::Rim, Voice::Temple),
+        3 => stage(156.0, 174.61, &MINOR, [&a_a, &a_b, &a_c, &a_d], 1.0, Feel::March, Voice::Brass),
+        4 => stage(136.0, 196.00, &YO, [&h_a, &h_b, &h_c, &h_d], 0.7, Feel::Rim, Voice::Shamisen),
+        5 => stage(124.0, 164.81, &IN, [&v_a, &v_b, &v_c, &v_d], 0.8, Feel::Rim, Voice::Heavy),
+        6 => stage(120.0, 196.00, &MAJOR, [&f_a, &f_b, &f_c, &f_d], 0.5, Feel::Chime, Voice::Fortress),
+        7 => stage(142.0, 185.00, &BLUES, [&q_a, &q_b, &q_c, &q_d], 0.9, Feel::Push, Voice::Rooftop),
+        8 => stage(92.0, 110.00, &MINOR, [&g_a, &g_b, &g_c, &g_d], 0.8, Feel::HipHop, Voice::Hood),
+        9 => stage(112.0, 146.83, &BLUES, [&p_a, &p_b, &p_c, &p_d], 1.0, Feel::Funk, Voice::Pagoda),
+        10 => stage(96.0, 130.81, &MINOR, [&c_a, &c_b, &c_c, &c_d], 0.55, Feel::March, Voice::Colosseum),
         _ => Theme {
             bpm: 118.0,
             root: 207.65,
@@ -562,6 +921,7 @@ pub fn theme_wav(which: usize) -> Vec<u8> {
             order: &[0, 1, 0, 1],
             drive: 0.0,
             feel: Feel::Rim,
+            voice: Voice::Temple,
         }
         .pcm(),
     })
@@ -1446,57 +1806,97 @@ pub fn sounds() -> Vec<Asset> {
     ]
 }
 
-/// Original walkout: swung breakbeat, sub bass and a sparse, minor-key piano hook.
+/// Title & Fighter Select walkout groove: boom-bap breakbeat, Rhodes minor-7th chords,
+/// funky octave bass, and a rising brass/keys call-and-response across 16 bars.
 pub fn walkout_wav() -> Vec<u8> {
     const BPM: f32 = 96.0;
     const BARS: usize = 16;
-    const HOOK: [(usize, i32); 8] = [(0, 62), (3, 69), (7, 65), (10, 67),
+    const HOOK_A: [(usize, i32); 8] = [(0, 62), (3, 69), (7, 65), (10, 67),
         (16, 60), (22, 65), (26, 64), (30, 57)];
+    const HOOK_B: [(usize, i32); 9] = [(0, 69), (3, 72), (6, 69), (10, 67), (14, 65),
+        (16, 67), (22, 69), (26, 65), (30, 62)];
+    // Four-bar progression: Dm7 -> Dm7 -> C9 -> Bbmaj7 (bass roots + 3-note Rhodes voicings).
+    const CHORDS: [(i32, [i32; 3]); 4] = [
+        (38, [57, 60, 65]),
+        (38, [57, 60, 64]),
+        (36, [55, 60, 64]),
+        (41, [57, 60, 65]),
+    ];
     let step = (SR * 60.0 / BPM / 4.0) as usize;
     let body = step * BARS * 16;
     let mut buf = vec![0.0; body + ms_to_samples(1800.0)];
     let mut rng = Rng(0x2026);
     let hz = |note: i32| 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
+    let beat_ms = 60_000.0 / BPM;
     for tick in 0..BARS * 16 {
+        let bar = tick / 16;
         let beat = tick % 16;
-        let swing = if tick % 2 == 1 { step / 7 } else { 0 };
+        let swing = if tick % 2 == 1 { step / 6 } else { 0 };
         let off = tick * step + swing;
-        if matches!(beat, 0 | 6 | 10) || beat == 15 && tick / 16 % 2 == 1 {
-            taiko(&mut buf, off, 75.0, 1.15, &mut rng);
+        let b_section = bar >= 8;
+        let (bass_note, voicing) = CHORDS[bar % 4];
+
+        // Crash on bar 1 and the B-section drop on bar 9.
+        if (bar == 0 || bar == 8) && beat == 0 {
+            crash_cymbal(&mut buf, off, 0.45, &mut rng);
+        }
+
+        // Boom-bap kick + layered crisp snare + ghost rim + swung metallic hats.
+        if matches!(beat, 0 | 6 | 10) || (beat == 15 && bar % 2 == 1) {
+            kick_drum(&mut buf, off, 54.0, if beat == 0 { 1.0 } else { 0.78 });
         }
         if matches!(beat, 4 | 12) {
-            rim(&mut buf, off, 0.9, &mut rng);
-            let n = ms_to_samples(135.0);
-            for i in 0..n {
-                let t = i as f32 / n as f32;
-                buf[off + i] += (rng.next_f32() * 2.0 - 1.0) * (-t * 6.0).exp() * 3700.0;
-            }
+            snare_drum(&mut buf, off, 0.82, &mut rng);
+            rim(&mut buf, off, 0.36, &mut rng);
+        }
+        if matches!(beat, 7 | 15) && bar % 2 == 0 {
+            rim(&mut buf, off, 0.14, &mut rng);
+        }
+        if bar == BARS - 1 && matches!(beat, 11 | 13 | 14 | 15) {
+            snare_drum(&mut buf, off, 0.35 + 0.12 * (beat - 11) as f32, &mut rng);
         }
         if tick % 2 == 0 {
-            let n = ms_to_samples(26.0);
-            for i in 0..n {
-                let t = i as f32 / n as f32;
-                buf[off + i] += (rng.next_f32() * 2.0 - 1.0) * (-t * 9.0).exp() * 650.0;
+            hi_hat(&mut buf, off, if beat % 4 == 2 { 0.28 } else { 0.16 }, &mut rng);
+        }
+
+        // Warm Rhodes chord stabs + subtle pad swell on the B-section.
+        if beat == 0 || (beat == 10 && bar % 2 == 1) {
+            for &n in &voicing {
+                epiano(&mut buf, off, hz(n), beat_ms * if beat == 0 { 2.4 } else { 1.0 }, 0.30);
             }
         }
-        if matches!(beat, 0 | 7 | 10) {
-            let note = [38, 38, 36, 41][tick / 16 % 4];
-            let freq = hz(note);
-            let n = step * if beat == 0 { 6 } else { 3 };
-            for i in 0..n {
-                let phase = std::f32::consts::TAU * freq * i as f32 / SR;
-                let attack = (i as f32 / (SR * 0.008)).min(1.0);
-                let decay = (1.0 - i as f32 / n as f32).powf(1.4);
-                buf[off + i] += (phase.sin() + 0.18 * (phase * 2.0).sin()) * attack * decay * 5400.0;
-            }
+        if b_section && beat == 0 {
+            warm_pad(&mut buf, off, hz(voicing[0]), beat_ms * 3.8, 0.24);
+            warm_pad(&mut buf, off, hz(voicing[2]), beat_ms * 3.8, 0.20);
         }
-        for &(at, note) in &HOOK {
+
+        // Funky synth bassline with octave bounce.
+        match beat {
+            0 => synth_bass(&mut buf, off, hz(bass_note), beat_ms * 1.4, 0.90),
+            7 => synth_bass(&mut buf, off, hz(bass_note + 12), beat_ms * 0.65, 0.62),
+            10 => synth_bass(&mut buf, off, hz(bass_note + 7), beat_ms * 0.75, 0.74),
+            14 if bar % 2 == 1 => synth_bass(&mut buf, off, hz(bass_note + 5), beat_ms * 0.45, 0.58),
+            _ => {}
+        }
+
+        // Catchy minor-key motif: crisp Rhodes/pluck in A-section, answered by soaring brass in B-section.
+        let hook: &[(usize, i32)] = if b_section { &HOOK_B } else { &HOOK_A };
+        for &(at, note) in hook {
             if tick % 32 != at { continue; }
-            pluck(&mut buf, off, hz(note), 520.0, 0.72, &mut rng);
-            pluck(&mut buf, off + step * 3, hz(note), 420.0, 0.15, &mut rng);
+            epiano(&mut buf, off, hz(note), 520.0, 0.62);
+            pluck(&mut buf, off, hz(note), 460.0, 0.34, &mut rng);
+            if b_section {
+                brass_lead(&mut buf, off, hz(note), 420.0, 0.48);
+            }
+            pluck(&mut buf, off + step * 3, hz(note), 360.0, 0.14, &mut rng);
         }
     }
-    encode_pcm16_music(&soft_limit_to_pcm16(&fold_tail(buf, body), MIX_KNEE))
+    let mut buf = fold_tail(buf, body);
+    low_pass(&mut buf[..body], 6800.0);
+    for v in buf[..body].iter_mut() {
+        *v *= 1.85;
+    }
+    encode_pcm16_music(&soft_limit_to_pcm16(&buf[..body], MIX_KNEE))
 }
 
 /// The music: each tune as a WAV to play.

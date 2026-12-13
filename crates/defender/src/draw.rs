@@ -137,22 +137,43 @@ pub(super) fn hash(n: u32) -> u32 {
     x ^ (x >> 12)
 }
 
-/// The night the cannon defends: a deep blue sky lightening toward the horizon, twinkling stars, a cream moon and a
-/// town of rooftops lit window by window, on a strip of grass.
+/// The night the cannon defends: a deep blue sky lightening toward the horizon, twinkling stars, a glowing cratered
+/// crescent moon, a two-layered city skyline with blinking beacons, and a textured grass strip.
 pub(super) fn draw_backdrop(blip: &Blip, now: f32) {
     let (top, bottom) = (PLAY_Y as f32, GROUND_Y as f32);
-    blip.fill_bands(0.0, top, WIN_W as f32, bottom - top, 8, |k| blip::blend(BLIP_NIGHT, BLIP_DUSK, k * k));
-    for i in 0..70u32 {
-        let h = hash(i);
-        let (x, y) = ((h % WIN_W as u32) as f32, PLAY_Y as f32 + ((h >> 10) % (GROUND_Y as u32 - 90 - PLAY_Y as u32)) as f32);
-        let tw = 0.35 + 0.35 * (now * (0.8 + (h >> 20 & 7) as f32 * 0.3) + i as f32).sin();
-        let s = if h >> 24 & 3 == 0 { 2.0 } else { 1.0 };
-        blip.fill_rect(x, y, s, s, BlipColor { a: tw * 0.8, ..BLIP_CREAM });
+    blip.fill_bands(0.0, top, WIN_W as f32, bottom - top, 12, |k| blip::blend(BLIP_NIGHT, BLIP_DUSK, k * k));
+    // Subtle city light-pollution glow rising behind the skyline.
+    blip.fill_bands(0.0, bottom - 76.0, WIN_W as f32, 76.0, 8, |k| BlipColor { r: 0.36, g: 0.28, b: 0.48, a: 0.16 * k * k });
+    blip.draw_starfield(0.0, PLAY_Y as f32, WIN_W as f32, (GROUND_Y - 86 - PLAY_Y) as f32, 84, 0xdef1, now, (0.0, 0.0));
+    // A glowing crescent moon with soft atmospheric halo and faint maria craters.
+    let (mx, my) = (56.0, PLAY_Y as f32 + 52.0);
+    for (r, a) in [(42.0f32, 0.06f32), (28.0, 0.11)] {
+        blip.fill_circle(mx, my, r, BlipColor { r: 0.88, g: 0.90, b: 1.0, a });
     }
-    // A crescent: the cream moon with the sky's colour bitten out of it.
-    blip.fill_circle(56.0, PLAY_Y as f32 + 52.0, 19.0, BLIP_INK);
-    blip.fill_circle(56.0, PLAY_Y as f32 + 52.0, 18.0, BLIP_CREAM);
-    blip.fill_circle(63.0, PLAY_Y as f32 + 47.0, 16.0, BLIP_NIGHT);
+    blip.fill_circle(mx, my, 19.0, BLIP_INK);
+    blip.fill_circle(mx, my, 18.0, BLIP_CREAM);
+    blip.fill_circle(mx - 7.0, my + 4.0, 3.2, BlipColor { r: 0.84, g: 0.80, b: 0.68, a: 0.65 });
+    blip.fill_circle(mx - 3.0, my + 10.0, 2.2, BlipColor { r: 0.84, g: 0.80, b: 0.68, a: 0.55 });
+    blip.fill_circle(mx + 7.0, my - 5.0, 16.0, BLIP_NIGHT);
+    // Distant silhouetted skyline behind the foreground rooftops for real urban depth.
+    let far_house = blip::blend(BLIP_DUSK, BLIP_NIGHT, 0.45);
+    let mut fx = 0.0;
+    let mut fi = 0u32;
+    while fx < WIN_W as f32 {
+        let h = hash(2000 + fi);
+        let (w, tall) = (22.0 + (h % 26) as f32, 28.0 + ((h >> 8) % 44) as f32);
+        let top = GROUND_Y as f32 - 1.0 - tall;
+        blip.fill_rect(fx, top, w - 1.0, tall, far_house);
+        if tall > 56.0 {
+            let ax = fx + w * 0.5;
+            blip.fill_rect(ax, top - 10.0, 1.5, 10.0, far_house);
+            if (now * 1.4 + fi as f32).fract() < 0.45 {
+                blip.fill_circle(ax + 0.5, top - 11.0, 1.6, BlipColor { r: 1.0, g: 0.24, b: 0.20, a: 0.9 });
+            }
+        }
+        fx += w;
+        fi += 1;
+    }
     let mut x = 0.0;
     let mut i = 0u32;
     let house = blip::blend(BLIP_DUSK, BLIP_INK, 0.45);
@@ -164,15 +185,21 @@ pub(super) fn draw_backdrop(blip: &Blip, now: f32) {
         blip.fill_rect(x, top, w - 2.0, 2.0, blip::blend(house, BLIP_PLUM, 0.35));
         for wy in (0..(tall as i32 - 6)).step_by(7) {
             for wx in (3..(w as i32 - 5)).step_by(6) {
-                let lit = hash(h ^ (wy as u32 * 31 + wx as u32)).is_multiple_of(5);
-                if lit { blip.fill_rect(x + wx as f32, top + 4.0 + wy as f32, 2.0, 3.0, BlipColor { a: 0.8, ..BLIP_GOLD }); }
+                let wh = hash(h ^ (wy as u32 * 31 + wx as u32));
+                if wh.is_multiple_of(5) {
+                    let wc = if wh.is_multiple_of(15) { BlipColor { r: 0.72, g: 0.88, b: 1.0, a: 0.72 } }
+                             else { BlipColor { a: 0.82, ..BLIP_GOLD } };
+                    blip.fill_rect(x + wx as f32, top + 4.0 + wy as f32, 2.0, 3.0, wc);
+                }
             }
         }
         x += w;
         i += 1;
     }
-    // The grass the cannon rolls on, below the ground line.
-    blip.fill_rect(0.0, GROUND_Y as f32 + 1.0, WIN_W as f32, (WIN_H - GROUND_Y) as f32, blip::blend(BLIP_LEAF, BLIP_INK, 0.55));
+    // The grass the cannon rolls on, below the ground line, with subtle turf shading.
+    let turf = blip::blend(BLIP_LEAF, BLIP_INK, 0.55);
+    blip.fill_rect(0.0, GROUND_Y as f32 + 1.0, WIN_W as f32, (WIN_H - GROUND_Y) as f32, turf);
+    blip.fill_rect(0.0, GROUND_Y as f32 + 1.0, WIN_W as f32, 4.0, BlipColor { r: 0.0, g: 0.0, b: 0.0, a: 0.24 });
 }
 
 /// The pictures, loaded once.
@@ -256,6 +283,9 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
     };
 
     if ship_alpha > 0.0 {
+        // Grounded shadow beneath the cannon + exhaust puffs when rolling.
+        blip.fill_ellipse(g.player_x + ALIEN_W as f32 * 0.5, GROUND_Y as f32, ALIEN_W as f32 * 0.52, 3.2, 0.0,
+            BlipColor { r: 0.0, g: 0.0, b: 0.0, a: 0.42 * ship_alpha });
         // Exhaust puffs trail a moving cannon.
         let speed = (g.player_vx / PLAYER_SPEED).clamp(-1.0, 1.0);
         if speed.abs() > 0.2 {

@@ -47,6 +47,9 @@ struct Game {
     touch_prev: [Option<Vec2>; 2], // ... and last frame
     pressed: [bool; 2],            // ... pressed (a PC's pointer can hover)
     pressed_prev: [bool; 2],
+    hit_l: f32,
+    hit_r: f32,
+    sparks: Vec<(f32, f32, f32, f32, f32)>,
 }
 
 impl Game {
@@ -64,6 +67,9 @@ impl Game {
             touch_prev: [None; 2],
             pressed: [false; 2],
             pressed_prev: [false; 2],
+            hit_l: 0.0,
+            hit_r: 0.0,
+            sparks: Vec::new(),
         }
     }
 
@@ -193,15 +199,43 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Beeps) {
     let mut ball = Ball { ball_x: g.ball_x, ball_y: g.ball_y, ball_vx: g.ball_vx, ball_vy: g.ball_vy, ball_spd: g.ball_spd };
     let events = physics::move_ball(&mut ball, dt, g.lpad_y, g.rpad_y, lpad_vy, rpad_vy);
     (g.ball_x, g.ball_y, g.ball_vx, g.ball_vy, g.ball_spd) = (ball.ball_x, ball.ball_y, ball.ball_vx, ball.ball_vy, ball.ball_spd);
+    g.hit_l = (g.hit_l - dt * 5.0).max(0.0);
+    g.hit_r = (g.hit_r - dt * 5.0).max(0.0);
+    for sp in &mut g.sparks {
+        sp.0 += sp.2 * dt;
+        sp.1 += sp.3 * dt;
+        sp.4 -= dt;
+    }
+    g.sparks.retain(|sp| sp.4 > 0.0);
+
+    let spawn_sparks = |sparks: &mut Vec<(f32, f32, f32, f32, f32)>, bx: f32, by: f32, dir: f32| {
+        for k in 0..6 {
+            let a = (k as f32 - 2.5) * 0.36;
+            let spd = 90.0 + (k % 3) as f32 * 45.0;
+            sparks.push((bx, by, dir * a.cos() * spd, a.sin() * spd, 0.22));
+        }
+    };
+
     for event in events {
         match event {
-            Event::Wall => play_sfx(&sfx.wall),
+            Event::Wall => {
+                play_sfx(&sfx.wall);
+                let dir = if g.ball_y < PLAY_T + PLAY_H * 0.5 { 1.0 } else { -1.0 };
+                for k in 0..4 {
+                    let vx = (k as f32 - 1.5) * 55.0;
+                    g.sparks.push((g.ball_x + BALL_SZ * 0.5, g.ball_y + BALL_SZ * 0.5, vx, dir * 85.0, 0.18));
+                }
+            }
             Event::LeftHit => {
                 g.ai_err = (rand() % 1000) as f32 / 1000.0 * PAD_H * 0.7 - PAD_H * 0.35;
+                g.hit_l = 1.0;
+                spawn_sparks(&mut g.sparks, LPAD_X + PAD_W, g.ball_y + BALL_SZ * 0.5, 1.0);
                 play_sfx(&sfx.hit_l);
                 web::haptic();
             }
             Event::RightHit => {
+                g.hit_r = 1.0;
+                spawn_sparks(&mut g.sparks, RPAD_X, g.ball_y + BALL_SZ * 0.5, -1.0);
                 play_sfx(&sfx.hit_r);
                 if g.mode == Mode::TwoPlayer { web::haptic(); }
             }
@@ -246,15 +280,89 @@ fn update_over(g: &mut Game, dt: f32) {
     g.start_game();
 }
 
+/// Illuminated arcade court surface: subtle overhead spotlight, recessed side rails, center circle and court markings.
+fn draw_court(blip: &Blip) {
+    let (w, h) = (WIN_W as f32, PLAY_H);
+    let cx = w * 0.5;
+    let cy = PLAY_T + h * 0.5;
+    blip.clear(C_COURT);
+    // Subtle overhead arena lamp lighting the center of the court.
+    blip.fill_spotlight(cx, cy, 240.0, BlipColor { r: 0.42, g: 0.48, b: 0.68, a: 0.065 });
+    // Recessed top and bottom bumper rails with metallic bevel edge.
+    let rail = BlipColor { r: 0.22, g: 0.20, b: 0.30, a: 1.0 };
+    let rail_hi = BlipColor { r: 0.42, g: 0.40, b: 0.54, a: 0.75 };
+    blip.fill_rect(0.0, PLAY_T, w, 4.0, rail);
+    blip.fill_rect(0.0, PLAY_T + 4.0, w, 1.5, rail_hi);
+    blip.fill_rect(0.0, PLAY_T + 5.5, w, 4.0, BlipColor { r: 0.0, g: 0.0, b: 0.0, a: 0.26 });
+    blip.fill_rect(0.0, PLAY_B - 4.0, w, 4.0, rail);
+    blip.fill_rect(0.0, PLAY_B - 5.5, w, 1.5, rail_hi);
+    // Faint court markings: center circle and side service lines.
+    let line = BlipColor { r: 0.32, g: 0.30, b: 0.44, a: 0.45 };
+    blip.draw_circle(cx, cy, 52.0, 1.5, line);
+    blip.fill_circle(cx, cy, 4.0, line);
+    for sx in [LPAD_X + PAD_W * 0.5, RPAD_X + PAD_W * 0.5] {
+        blip.draw_line(sx, PLAY_T + 8.0, sx, PLAY_B - 8.0, BlipColor { a: 0.22, ..line });
+    }
+    draw_net(blip);
+}
+
 fn draw_net(blip: &Blip) {
-    let mut y = PLAY_T as i32;
-    while y < PLAY_B as i32 {
-        blip.fill_rect((WIN_W / 2 - 1) as f32, y as f32, 3.0, 13.0, C_NET);
+    let cx = (WIN_W / 2 - 1) as f32;
+    let mut y = PLAY_T as i32 + 6;
+    while y < PLAY_B as i32 - 6 {
+        // Subtle cast shadow beside each net segment, then the lit net cord.
+        blip.fill_rect(cx + 2.0, y as f32 + 1.0, 3.0, 13.0, BlipColor { r: 0.0, g: 0.0, b: 0.0, a: 0.30 });
+        blip.fill_rect(cx, y as f32, 3.0, 13.0, C_NET);
+        blip.fill_rect(cx, y as f32, 1.0, 13.0, BlipColor { r: 0.42, g: 0.38, b: 0.54, a: 0.65 });
         y += 22;
     }
 }
 
+/// Tactile beveled arcade paddle with cast shadow, rubber face trim, specular highlight, and impact flash.
+fn draw_paddle(blip: &Blip, x: f32, y: f32, left: bool, flash: f32) {
+    let accent = if left { BlipColor { r: 0.34, g: 0.80, b: 0.94, a: 1.0 } }
+                 else { BlipColor { r: 0.98, g: 0.54, b: 0.32, a: 1.0 } };
+    // Soft shadow on the court.
+    blip.fill_rect(x + 3.0, y + 4.0, PAD_W, PAD_H, BlipColor { r: 0.0, g: 0.0, b: 0.0, a: 0.36 });
+    if flash > 0.01 {
+        blip.fill_glow_circle(x + PAD_W * 0.5, y + PAD_H * 0.5, PAD_H * 0.55, BlipColor { a: 0.32 * flash, ..accent });
+    }
+    let body = blip::blend(C_PAD, BLIP_WHITE, flash * 0.7);
+    // Outer ink bevel + rounded ends.
+    blip.fill_rect(x - 1.0, y - 1.0, PAD_W + 2.0, PAD_H + 2.0, BLIP_INK);
+    blip.fill_rect(x, y, PAD_W, PAD_H, body);
+    // Shaded back edge & specular highlight along the striking face.
+    let face_x = if left { x + PAD_W - 3.0 } else { x };
+    let back_x = if left { x } else { x + PAD_W - 3.0 };
+    blip.fill_rect(back_x, y, 3.0, PAD_H, blip::shade(body, 0.72));
+    blip.fill_rect(face_x, y + 2.0, 3.0, PAD_H - 4.0, blip::blend(accent, BLIP_WHITE, flash * 0.5));
+    blip.fill_rect(x + 1.0, y + 1.0, PAD_W - 2.0, 3.0, BLIP_WHITE);
+}
+
+/// Tactile ball with speed-reactive motion trail, grounded shadow, specular highlight, and rim.
+fn draw_ball(blip: &Blip, x: f32, y: f32, vx: f32, vy: f32) {
+    let cx = x + BALL_SZ * 0.5;
+    let cy = y + BALL_SZ * 0.5;
+    let r = BALL_SZ * 0.55;
+    let spd = vx.hypot(vy);
+    if spd > 10.0 {
+        let (dx, dy) = (vx / spd, vy / spd);
+        for k in (1..=4).rev() {
+            let back = k as f32 * 6.5;
+            let a = 0.24 * (1.0 - k as f32 / 5.0);
+            blip.fill_circle(cx - dx * back, cy - dy * back, r * (1.0 - k as f32 * 0.14),
+                BlipColor { r: 0.78, g: 0.92, b: 1.0, a });
+        }
+    }
+    blip.fill_circle(cx + 3.0, cy + 4.0, r, BlipColor { r: 0.0, g: 0.0, b: 0.0, a: 0.36 });
+    blip.fill_glow_circle(cx, cy, r * 1.9, BlipColor { r: 1.0, g: 0.96, b: 0.82, a: 0.18 });
+    blip.fill_circle(cx, cy, r + 1.0, BLIP_INK);
+    blip.fill_circle(cx, cy, r, BLIP_CREAM);
+    blip.fill_circle(cx - r * 0.3, cy - r * 0.3, r * 0.38, BLIP_WHITE);
+}
+
 fn draw_scores(blip: &Blip, score_l: i32, score_r: i32) {
+    blip.fill_rect(0.0, 0.0, WIN_W as f32, HUD_H as f32, BlipColor { r: 0.10, g: 0.09, b: 0.15, a: 1.0 });
     blip.fill_rect(0.0, (HUD_H - 1) as f32, WIN_W as f32, 1.0, C_HUD_LINE);
     let buf_l = format!("{}:{}", score_l, SCORE_WIN);
     blip.draw_text(&buf_l, (WIN_W / 2 - 72) as f32, 5.0, 2.0, BLIP_GOLD);
@@ -263,54 +371,48 @@ fn draw_scores(blip: &Blip, score_l: i32, score_r: i32) {
 }
 
 fn draw_field(blip: &Blip, g: &Game) {
-    draw_net(blip);
+    draw_court(blip);
     draw_scores(blip, g.score_l, g.score_r);
-    blip.fill_rect(LPAD_X, g.lpad_y, PAD_W, PAD_H, C_PAD);
-    blip.fill_rect(RPAD_X, g.rpad_y, PAD_W, PAD_H, C_PAD);
+    draw_paddle(blip, LPAD_X, g.lpad_y, true, g.hit_l);
+    draw_paddle(blip, RPAD_X, g.rpad_y, false, g.hit_r);
+    for &(sx, sy, _, _, ttl) in &g.sparks {
+        let a = (ttl / 0.22).clamp(0.0, 1.0);
+        blip.fill_circle(sx, sy, 2.2 * a + 0.5, BlipColor { r: 1.0, g: 0.92, b: 0.62, a });
+    }
 }
 
 fn draw_title(blip: &Blip) {
-    blip.clear(C_COURT);
-    draw_net(blip);
+    draw_court(blip);
     draw_scores(blip, 0, 0);
     let py = PLAY_T + PLAY_H * 0.5 - PAD_H * 0.5;
-    blip.fill_rect(LPAD_X, py, PAD_W, PAD_H, C_PAD);
-    blip.fill_rect(RPAD_X, py, PAD_W, PAD_H, C_PAD);
+    draw_paddle(blip, LPAD_X, py, true, 0.0);
+    draw_paddle(blip, RPAD_X, py, false, 0.0);
     let cy = PLAY_T + PLAY_H * 0.5;
     let t = blip::now();
     let travel = (t * 150.0).rem_euclid(WIN_W as f32 * 2.0);
     let ball_x = if travel <= WIN_W as f32 { travel } else { WIN_W as f32 * 2.0 - travel };
     let ball_y = cy + 126.0 + (t * 2.1).sin() * 10.0;
-    let trail_dir = if travel < WIN_W as f32 { -1.0 } else { 1.0 };
-    // Faintest farthest from the ball.
-    for (i, alpha) in [0.36, 0.24, 0.12].into_iter().enumerate() {
-        let offset = (i as f32 + 1.0) * 9.0 * trail_dir;
-        blip.fill_rect(ball_x + offset, ball_y, BALL_SZ, BALL_SZ,
-            BlipColor { r: 0.72, g: 0.92, b: 1.0, a: alpha });
-    }
-    blip.fill_rect(ball_x, ball_y, BALL_SZ, BALL_SZ, BLIP_CREAM);
+    let trail_dir = if travel < WIN_W as f32 { 1.0 } else { -1.0 };
+    draw_ball(blip, ball_x, ball_y, trail_dir * 200.0, 0.0);
     blip.draw_logo("RALLY", (WIN_W / 2) as f32, cy - 40.0, 5.0, BLIP_GOLD);
     // Moving a paddle (dial or keys) picks the mode; there is no menu.
     blip.draw_centered("MOVE YOUR PADDLE TO PLAY", cy + 14.0, 2.0, BLIP_WHITE);
 }
 
 fn draw_serve(blip: &Blip, g: &Game) {
-    blip.clear(C_COURT);
     draw_field(blip, g);
-    blip.fill_rect(g.ball_x, g.ball_y, BALL_SZ, BALL_SZ, BLIP_CREAM);
+    draw_ball(blip, g.ball_x, g.ball_y, 0.0, 0.0);
     let prompt = web::controls().pick("PRESS START", "PRESS START", "TAP TO SERVE");
     blip.draw_centered(prompt, PLAY_T + PLAY_H * 0.5 + 54.0, 2.0, BLIP_GRAY);
 }
 
 fn draw_play(blip: &Blip, g: &Game) {
-    blip.clear(C_COURT);
     draw_field(blip, g);
-    blip.fill_rect(g.ball_x, g.ball_y, BALL_SZ, BALL_SZ, BLIP_CREAM);
+    draw_ball(blip, g.ball_x, g.ball_y, g.ball_vx, g.ball_vy);
 }
 
 fn draw_point(blip: &Blip, g: &Game) {
-    blip.clear(C_COURT);
-    draw_net(blip);
+    draw_court(blip);
     draw_scores(blip, g.score_l, g.score_r);
     if g.point_t.blink(6.0) {
         blip.draw_centered("POINT!", PLAY_T + PLAY_H * 0.5, 3.0, BLIP_GOLD);
@@ -318,8 +420,7 @@ fn draw_point(blip: &Blip, g: &Game) {
 }
 
 fn draw_over(blip: &Blip, g: &Game) {
-    blip.clear(C_COURT);
-    draw_net(blip);
+    draw_court(blip);
     draw_scores(blip, g.score_l, g.score_r);
     let cy = PLAY_T + PLAY_H * 0.5;
     let msg = if g.mode == Mode::TwoPlayer {

@@ -15,8 +15,13 @@ pub(crate) fn draw_dock(blip: &Blip, shake: f32, t: f32, roar: Roar) {
     // whatever the frame was cleared to, which is black.
     blip.fill_rect(0.0, HORIZON + shake, WIN_W as f32, FLOOR_Y - HORIZON, low);
 
-    // Sun, with the haze around it that a sun near the horizon has.
+    // Sun, with the haze around it and soft crepuscular rays fanning across the dusk sky.
     let (sun_x, sun_y) = (486.0, 196.0 + shake);
+    for ray in [-0.75f32, -0.40, -0.10, 0.25, 0.55] {
+        let tx = sun_x + ray * 260.0;
+        stroke(blip, V(sun_x, sun_y), V(tx, 10.0 + shake), 6.0, 24.0,
+            BlipColor { r: 1.0, g: 0.80, b: 0.46, a: 0.055 });
+    }
     for r in [74.0f32, 58.0, 46.0] {
         blip.fill_circle(sun_x, sun_y, r,
             BlipColor { r: 1.0, g: 0.78, b: 0.42, a: 0.16 });
@@ -109,7 +114,16 @@ pub(crate) fn draw_dock(blip: &Blip, shake: f32, t: f32, roar: Roar) {
     blip.fill_rect(300.0, HORIZON - 30.0 + shake, 186.0, 5.0,
         blend(hull, BLIP_WHITE, 0.25));
     blip.fill_rect(352.0, HORIZON - 54.0 + shake, 58.0, 24.0, shade(hull, 1.15));
+    // Glowing bridge windows and radar mast on the ship's superstructure.
+    for w in 0..4 {
+        blip.fill_rect(358.0 + w as f32 * 11.0, HORIZON - 49.0 + shake, 7.0, 5.0,
+            hazed(BlipColor { r: 1.0, g: 0.84, b: 0.48, a: 1.0 }, low, 0.25));
+    }
+    blip.fill_rect(374.0, HORIZON - 69.0 + shake, 2.0, 15.0, shade(hull, 0.75));
+    let rad = (t * 2.4).cos() * 7.0;
+    blip.draw_line(375.0 - rad, HORIZON - 66.0 + shake, 375.0 + rad, HORIZON - 66.0 + shake, shade(hull, 1.3));
     blip.fill_rect(392.0, HORIZON - 72.0 + shake, 7.0, 20.0, shade(hull, 0.8));
+    blip.fill_rect(392.0, HORIZON - 66.0 + shake, 7.0, 4.0, hazed(BlipColor { r: 0.78, g: 0.24, b: 0.18, a: 1.0 }, low, 0.25));
     // Containers stacked two high, ribbed.
     for i in 0..6 {
         for tier in 0..2 {
@@ -200,8 +214,16 @@ pub(crate) fn draw_dock(blip: &Blip, shake: f32, t: f32, roar: Roar) {
     }
     // Wet and weedy along the bottom, where the tide reaches.
     blip.fill_rect(0.0, FLOOR_Y - 6.0 + shake, WIN_W as f32, 6.0, BlipColor { r: 0.14, g: 0.20, b: 0.12, a: 0.55 });
+    // Bollards with coiled mooring rope and fenders hung over the quay wall.
     for i in 0..5 {
         let x = 54.0 + i as f32 * 136.0;
+        // Cast-iron bollard on top of the quay edge.
+        blip.fill_rect(x - 5.0, FLOOR_Y - 38.0 + shake, 10.0, 7.0, BlipColor { r: 0.16, g: 0.15, b: 0.18, a: 1.0 });
+        blip.fill_rect(x - 7.0, FLOOR_Y - 40.0 + shake, 14.0, 3.0, BlipColor { r: 0.24, g: 0.22, b: 0.26, a: 1.0 });
+        if i % 2 == 0 {
+            // Coiled hemp rope wrapped around the bollard.
+            stroke(blip, V(x - 5.0, FLOOR_Y - 34.0 + shake), V(x + 5.0, FLOOR_Y - 33.0 + shake), 1.4, 1.4, BlipColor { r: 0.72, g: 0.58, b: 0.36, a: 1.0 });
+        }
         blip.fill_circle(x, FLOOR_Y - 14.0 + shake, 7.0, shade(quay, 0.55));
         blip.fill_circle(x, FLOOR_Y - 14.0 + shake, 3.5, sea);
     }
@@ -211,6 +233,8 @@ pub(crate) fn draw_dock(blip: &Blip, shake: f32, t: f32, roar: Roar) {
             let c = BlipColor { r: 0.44, g: 0.30, b: 0.17, a: 1.0 };
             blip.fill_rect(x, y, 38.0, 26.0, c);
             blip.fill_rect(x, y, 38.0, 4.0, blend(c, BLIP_WHITE, 0.2));
+            blip.draw_line(x + 3.0, y + 4.0, x + 35.0, y + 23.0, shade(c, 0.70));
+            blip.draw_line(x + 35.0, y + 4.0, x + 3.0, y + 23.0, shade(c, 0.70));
             blip.draw_rect(x, y, 38.0, 26.0, shade(c, 0.5));
         }
     }

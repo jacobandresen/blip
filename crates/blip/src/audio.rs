@@ -261,7 +261,7 @@ fn music_gain(wav: &[u8]) -> f32 {
     }
     let bytes = u32::from_le_bytes([wav[40], wav[41], wav[42], wav[43]]) as usize;
     let end = wav.len().min(44 + bytes) & !1;
-    let samples = wav[44..end].chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]) as f64);
+    let samples = crate::wav::pcm_samples(&wav[..end]).map(|s| s as f64);
     let (sum, count) = samples.fold((0.0, 0usize), |(sum, count), s| (sum + s * s, count + 1));
     if count == 0 { return 1.0; }
     let rms = (sum / count as f64).sqrt() / i16::MAX as f64;

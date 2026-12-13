@@ -953,7 +953,7 @@ mod tests {
     fn every_song_is_its_bars_long_and_does_not_clip() {
         for (name, song) in SONGS {
             let wav = song.render();
-            let s: Vec<i16> = wav[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+            let s: Vec<i16> = blip::wav::pcm_samples(&wav).collect();
             let want = song.bars() as f32 * 4.0 * 60.0 / song.bpm();
             let got = s.len() as f32 / (SR / 2.0);
             assert!((got - want).abs() < 0.02, "{name}: {got} s for {want}");

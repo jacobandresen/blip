@@ -39,24 +39,22 @@ pub(crate) fn draw_temple(blip: &Blip, shake: f32, t: f32, roar: Roar) {
     }
 
     // Mountains, in two ranges so there is a distance between them.
-    for (base, amp, k, step) in [(HORIZON - 52.0, 66.0f32, 0.66f32, 128.0f32),
-                                 (HORIZON - 26.0, 44.0, 0.44, 96.0)] {
-        let c = hazed(BlipColor { r: 0.10, g: 0.11, b: 0.20, a: 1.0 }, low, k);
-        let n = (WIN_W as f32 / step) as usize + 2;
-        for i in 0..n {
-            let x = i as f32 * step - 40.0;
-            let pk = amp * (0.55 + 0.45 * scatter(i, if k > 0.5 { 0x51 } else { 0x52 }));
-            // A peak drawn as a stack of shrinking bars: at this size a
-            // triangle and a staircase are the same picture.
-            let rows = 9;
-            for r in 0..rows {
-                let f = r as f32 / rows as f32;
-                let w = step * 0.95 * (1.0 - f);
-                blip.fill_rect(x + step * 0.75 - w * 0.5, base + shake - pk * f - pk / rows as f32,
-                    w, pk / rows as f32 + 1.0, c);
-            }
-        }
+    for (base, amp, k, step, salt) in [(HORIZON - 52.0, 66.0f32, 0.66f32, 128.0f32, 0x51),
+                                       (HORIZON - 26.0, 44.0, 0.44, 96.0, 0x52)] {
+        draw_mountain_range(blip, shake, base, amp, step, salt, hazed(c(0.10, 0.11, 0.20), low, k), false);
+        // Soft mist pooling along the foot of each mountain range.
+        blip.fill_rect(0.0, base + shake - 5.0, WIN_W as f32, 6.0, BlipColor { a: 0.24, ..low });
     }
+    // Distant silhouetted pagoda spire on the right mountain ridge.
+    let pc = hazed(BlipColor { r: 0.10, g: 0.11, b: 0.20, a: 1.0 }, low, 0.42);
+    let (px, py) = (496.0, HORIZON - 56.0 + shake);
+    for tier in 0..3 {
+        let w = 22.0 - tier as f32 * 5.0;
+        let ty = py - tier as f32 * 9.0;
+        blip.fill_rect(px - w * 0.4, ty - 7.0, w * 0.8, 7.0, pc);
+        blip.fill_rect(px - w * 0.65, ty - 9.0, w * 1.3, 2.5, pc);
+    }
+    blip.fill_rect(px - 1.0, py - 35.0, 2.0, 10.0, pc);
 
     draw_flyby(blip, 112.0 + shake, t);
 
@@ -81,6 +79,10 @@ pub(crate) fn draw_temple(blip: &Blip, shake: f32, t: f32, roar: Roar) {
         let x = 22.0 + i as f32 * 146.0;
         blip.fill_rect(x, 57.0 + shake, 30.0, HORIZON - 45.0, stone);
         blip.fill_rect(x, 57.0 + shake, 7.0, HORIZON - 45.0, lit);
+        // Subtle vertical fluting grooves on each stone pillar.
+        for g in [12.0f32, 18.0, 24.0] {
+            blip.fill_rect(x + g, 66.0 + shake, 1.5, HORIZON - 62.0, shade(stone, 0.82));
+        }
         // Capital and base, which is what stops a pillar being a bar.
         blip.fill_rect(x - 5.0, 57.0 + shake, 40.0, 9.0, lit);
         blip.fill_rect(x - 5.0, HORIZON + 4.0 + shake, 40.0, 10.0, lit);
@@ -119,6 +121,19 @@ pub(crate) fn draw_temple(blip: &Blip, shake: f32, t: f32, roar: Roar) {
         let x = i as f32 * 50.0;
         blip.fill_rect(x + 2.0, HORIZON + 24.0 + shake, 46.0, 20.0, shade(wall, 1.25));
         blip.fill_rect(x + 27.0, HORIZON + 46.0 + shake, 46.0, 20.0, shade(wall, 1.12));
+    }
+    // Stone courtyard lanterns on either end of the terrace, casting warm low glow.
+    for lx in [12.0f32, 622.0] {
+        let ly = FLOOR_Y + shake;
+        let lstone = BlipColor { r: 0.24, g: 0.23, b: 0.30, a: 1.0 };
+        blip.fill_rect(lx - 7.0, ly - 10.0, 14.0, 10.0, lstone);
+        blip.fill_rect(lx - 3.5, ly - 32.0, 7.0, 22.0, lstone);
+        blip.fill_rect(lx - 7.0, ly - 44.0, 14.0, 12.0, lstone);
+        let flick = 0.85 + 0.15 * (t * 7.5 + lx).sin();
+        blip.fill_glow_circle(lx, ly - 38.0, 18.0, BlipColor { r: 1.0, g: 0.72, b: 0.32, a: 0.22 * flick });
+        blip.fill_rect(lx - 4.0, ly - 42.0, 8.0, 8.0, BlipColor { r: 1.0, g: 0.82 * flick, b: 0.44, a: 1.0 });
+        blip.fill_rect(lx - 10.0, ly - 48.0, 20.0, 4.0, shade(lstone, 1.2));
+        blip.fill_circle(lx, ly - 50.0, 3.0, shade(lstone, 1.2));
     }
     blip.fill_rect(0.0, HORIZON + 20.0 + shake, WIN_W as f32, 3.0, lit);
 }

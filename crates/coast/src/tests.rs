@@ -459,7 +459,7 @@ fn engine_drive() {
     let sr = 22_050.0f32;
     let bands: Vec<Vec<i16>> = crate::tunes::sounds().into_iter().filter(|(n, _)| n.starts_with("sounds/engine"))
         .map(|(n, w)| (n[13..n.len() - 4].parse::<usize>().unwrap(), w)).collect::<std::collections::BTreeMap<_, _>>()
-        .into_values().map(|w| w[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect()).collect();
+        .into_values().map(|w| blip::wav::pcm_samples(&w).collect()).collect();
     let road = Road::new(0);
     let mut p = Player::new(start_z());
     let mut out = Vec::new();

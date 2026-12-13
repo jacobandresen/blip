@@ -110,7 +110,11 @@ fn scene(blip: &Blip, g: &Game, art: &Art, hair: &crate::roadster::Hair) {
     // The sky deepening overhead and paling to a bright haze at the horizon (the light scattered through the most air).
     blip.fill_bands(0.0, 0.0, SCREEN_W, HORIZON + 2.0, 48, |t| blend(top, haze, t.powf(2.2)));
     let (sx, sy, r) = sun_at(g);
-    // The sun's glare spreading into the sky round it.
+    // The sun's glare spreading into the sky round it, plus soft atmospheric sunbeams fanning upward.
+    for ray in [-0.75f32, -0.35, 0.10, 0.55] {
+        blip.fill_quad((sx - 6.0, sy), (sx + 6.0, sy), (sx + ray * 260.0 + 30.0, 0.0), (sx + ray * 260.0 - 30.0, 0.0),
+            BlipColor { a: 0.032, ..sun });
+    }
     for (k, a) in [(9.0, 0.05), (5.0, 0.07), (3.0, 0.1), (1.8, 0.18)] { blip.fill_circle(sx, sy, r * k, BlipColor { a, ..sun }); }
     blip.fill_circle(sx, sy, r, blend(sun, BLIP_WHITE, 0.4));
     clouds(blip, g, haze, sun);
@@ -270,7 +274,18 @@ fn far_layer(blip: &Blip, g: &Game, from: &Look, to: &Look, t: f32, haze: BlipCo
         let sea = BlipColor { a: alpha, ..blend(rgb(SEA[0]), haze, 0.3) };
         let farthest = BlipColor { a: alpha, ..blend(rgb(look.far_ink), haze, 0.68) };
         let shape = |x: f32, seed: u32, scale: f32| blip::math::fbm(x / scale, 0.5, seed, 3);
-        if look.far == Far::Sea || look.water != 0 { blip.fill_rect(0.0, HORIZON - 6.0, SCREEN_W, 8.0, sea); }
+        if look.far == Far::Sea || look.water != 0 {
+            blip.fill_rect(0.0, HORIZON - 6.0, SCREEN_W, 8.0, sea);
+            // Sunlit horizon sparkle path across the distant water.
+            let (sx, _, _) = sun_at(g);
+            let now = blip::now();
+            for k in 0..7 {
+                let d = (k as f32 - 3.0) * 18.0 + (now * 2.5 + k as f32).sin() * 4.0;
+                let w = 14.0 - (k as f32 - 3.0).abs() * 2.5;
+                blip.fill_rect(sx + d - w * 0.5, HORIZON - 4.0 + (k % 2) as f32 * 2.0, w, 1.5,
+                    BlipColor { r: 1.0, g: 0.96, b: 0.84, a: alpha * 0.42 });
+            }
+        }
         let ridge = |par: f32, col: BlipColor, step: f32, height: &dyn Fn(f32) -> f32| {
             let n = (SCREEN_W / step) as usize + 1;
             let mut prev = height(g.sky_x * par);
@@ -1004,7 +1019,12 @@ fn roadster(blip: &Blip, g: &Game, hair: &crate::roadster::Hair) {
     let cx = SCREEN_W / 2.0;
     let now = blip::now();
     let [l, r] = crate::roadster::rear_wheels(g, cx);
-    blip.draw_shadow((l.0 + r.0) / 2.0, (l.1 + r.1) / 2.0 + 4.0, (r.0 - l.0).abs().max(120.0) * 1.25);
+    let mid_x = (l.0 + r.0) / 2.0;
+    let mid_y = (l.1 + r.1) / 2.0;
+    let span = (r.0 - l.0).abs().max(120.0);
+    // Layered ambient occlusion + soft ground shadow beneath the roadster so it sits firmly on the tarmac.
+    blip.draw_shadow(mid_x, mid_y + 4.0, span * 1.28);
+    blip.fill_ellipse(mid_x, mid_y + 2.0, span * 0.56, 7.0, 0.0, BlipColor { a: 0.45, ..BLIP_INK });
     // Steam from under the bonnet of a car past half wrecked, beyond the two in the car.
     if c.damage > 0.5 {
         let (bx, by) = crate::roadster::bonnet(g, cx);

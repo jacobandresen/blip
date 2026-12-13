@@ -591,14 +591,20 @@ impl Art {
         }
     }
 
-    /// Smoke haze drifting through the cellar, drawn before the light pass so
-    /// torchlight catches it.
+    /// Smoke haze and tiny drifting dust motes floating through the cellar, catching torchlight.
     fn draw_haze(&self, t: f32) {
         for k in 0..9 {
             let fk = k as f32;
             let x = (fk * 71.0 + t * (6.0 + fk)).rem_euclid(WIN_W as f32 + 200.0) - 100.0;
             let y = HUD_H as f32 + 40.0 + (fk * 53.0).rem_euclid(340.0) + (t * 0.3 + fk).sin() * 14.0;
             self.glow(x, y, 120.0 + (fk * 17.0).rem_euclid(60.0), c(0.55, 0.55, 0.6, 0.10));
+        }
+        for k in 0..22 {
+            let fk = k as f32;
+            let x = (fk * 67.3 + t * (4.0 + (k % 4) as f32 * 2.0) + (t * 0.9 + fk).sin() * 8.0).rem_euclid(WIN_W as f32);
+            let y = HUD_H as f32 + 20.0 + ((fk * 89.7 - t * (3.0 + (k % 3) as f32 * 1.5)).rem_euclid(370.0));
+            let glint = 0.22 + 0.35 * ((t * 1.7 + fk * 2.3).sin() * 0.5 + 0.5);
+            draw_rectangle(x, y, 1.5, 1.5, c(1.0, 0.90, 0.68, glint));
         }
     }
 
@@ -872,6 +878,13 @@ impl Art {
             let sway = (t * 7.0 + k as f32).sin() * 1.2;
             self.streak(x + sway * 0.5, y - 5.0, 9.0, 20.0 * f, 0.0, c(1.0, 0.72, 0.32, 0.95));
             self.streak(x + sway, y - 4.0, 4.0, 10.0 * f, 0.0, c(1.0, 0.95, 0.75, 1.0));
+            // Rising glowing embers drifting upward off each torch flame.
+            for e in 0..2 {
+                let age = (t * (0.75 + e as f32 * 0.35) + k as f32 * 0.41 + e as f32 * 0.5).fract();
+                let ex = x + (age * 7.0 + k as f32).sin() * 4.0;
+                let ey = y - 10.0 - age * 24.0;
+                draw_rectangle(ex, ey, 1.5, 1.5, c(1.0, 0.78 - age * 0.35, 0.28, (1.0 - age) * 0.9));
+            }
         }
         for (k, &cl) in self.candles.iter().enumerate() {
             let (x, y) = center(cl);

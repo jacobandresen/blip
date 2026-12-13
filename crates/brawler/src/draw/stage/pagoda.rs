@@ -8,7 +8,6 @@ use super::*;
 /// and a wooden dummy by the gate.
 pub(crate) fn draw_pagoda(blip: &Blip, shake: f32, t: f32, roar: Roar) {
     const HORIZON: f32 = 258.0;
-    let c = |r, g, b| BlipColor { r, g, b, a: 1.0 };
     // Dusk: indigo overhead, the last of the light red along the mountains.
     let sky_at = |k: f32| BlipColor { r: 0.06 + 0.40 * k * k, g: 0.05 + 0.15 * k * k, b: 0.15 + 0.12 * k, a: 1.0 };
     blip.fill_bands(0.0, shake, WIN_W as f32, HORIZON, 16, sky_at);
@@ -26,20 +25,12 @@ pub(crate) fn draw_pagoda(blip: &Blip, shake: f32, t: f32, roar: Roar) {
     blip.fill_circle(mx, my, 34.0, c(0.99, 0.90, 0.68));
     blip.fill_circle(mx + 9.0, my - 6.0, 6.0, c(0.93, 0.82, 0.60));
     blip.fill_circle(mx - 12.0, my + 9.0, 4.0, c(0.93, 0.82, 0.60));
+    // Thin dusk clouds drifting slowly across the moonlit sky.
+    draw_dusk_clouds(blip, shake, t, 4, 0x8e1, 62.0, 68.0, 84.0, 90.0,
+        BlipColor { r: 0.24, g: 0.14, b: 0.26, a: 0.55 }, BlipColor { r: 0.96, g: 0.72, b: 0.48, a: 0.32 });
     // Two ranges of mountains and the mist lying between them.
     for (base, amp, k, step, salt) in [(HORIZON - 40.0, 78.0f32, 0.62f32, 140.0f32, 0x8c), (HORIZON - 12.0, 52.0, 0.40, 104.0, 0x8d)] {
-        let col = hazed(c(0.12, 0.08, 0.18), low, k);
-        let n = (WIN_W as f32 / step) as usize + 2;
-        for i in 0..n {
-            let x = i as f32 * step - 50.0;
-            let pk = amp * (0.55 + 0.45 * scatter(i, salt));
-            let rows = 10;
-            for r in 0..rows {
-                let f = r as f32 / rows as f32;
-                let w = step * 0.95 * (1.0 - f);
-                blip.fill_rect(x + step * 0.75 - w * 0.5, base + shake - pk * f - pk / rows as f32, w, pk / rows as f32 + 1.0, col);
-            }
-        }
+        draw_mountain_range(blip, shake, base, amp, step, salt, hazed(c(0.12, 0.08, 0.18), low, k), false);
         blip.fill_rect(0.0, base + shake - 6.0, WIN_W as f32, 5.0, BlipColor { a: 0.35, ..low });
     }
     // Pines either side, layered tiers of needles.
@@ -115,6 +106,11 @@ pub(crate) fn draw_pagoda(blip: &Blip, shake: f32, t: f32, roar: Roar) {
     blip.fill_circle(gate.0, gate.1, 18.0, c(0.22, 0.14, 0.16));
     blip.fill_circle(gate.0, gate.1, 15.0, sky_at(0.9));
     blip.fill_rect(gate.0 - 15.0, gate.1, 30.0, FLOOR_Y + shake - gate.1, sky_at(0.9));
+    // Stepping stones visible through the moon gate into the garden beyond.
+    blip.fill_rect(gate.0 - 15.0, FLOOR_Y + shake - 10.0, 30.0, 10.0, c(0.28, 0.22, 0.22));
+    for st in 0..3 {
+        blip.fill_rect(gate.0 - 7.0 + (st % 2) as f32 * 4.0, FLOOR_Y + shake - 3.0 - st as f32 * 3.0, 10.0, 2.0, c(0.50, 0.44, 0.40));
+    }
     // Lanterns on a line across the top of the stage, swaying out of step.
     // (Below the health bars, which cover the top 60 px.)
     let line = 104.0 + shake;
