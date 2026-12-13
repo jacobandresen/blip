@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://jacobandresen.github.io/blip/</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-13</lastmod>
   </url>
   <url>
     <loc>https://jacobandresen.github.io/blip/serpent/</loc>
@@ -11,7 +11,7 @@
   </url>
   <url>
     <loc>https://jacobandresen.github.io/blip/bouncer/</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-13</lastmod>
     <image:image><image:loc>https://jacobandresen.github.io/blip/bouncer/screenshot.png</image:loc><image:title>Bouncer – Brick breaker</image:title></image:image>
   </url>
   <url>
@@ -56,7 +56,7 @@
   </url>
   <url>
     <loc>https://jacobandresen.github.io/blip/rounds/</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-13</lastmod>
     <image:image><image:loc>https://jacobandresen.github.io/blip/rounds/screenshot.png</image:loc><image:title>Rounds – Paper round bike game</image:title></image:image>
   </url>
   <url>

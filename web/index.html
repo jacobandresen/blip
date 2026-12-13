@@ -45,8 +45,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=5">
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=5">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
-  <link rel="stylesheet" href="blip.css?v=214">
-  <link rel="stylesheet" href="arcade.css?v=25">
+  <link rel="stylesheet" href="blip.css?v=215">
+  <link rel="stylesheet" href="arcade.css?v=26">
   <!-- Match the shared cabinet controls before first paint. -->
   <script>
     if (('ontouchstart' in window) || navigator.maxTouchPoints > 0)
@@ -101,6 +101,7 @@
 
   <a class="blip-logo" href="index.html" aria-label="BLIP — cabinet"><img class="blip-logo-mark" src="blip-logo.svg" alt=""></a>
   <button type="button" class="home-switch" id="home-switch-btn" aria-label="Switch to the home screen" title="Home screen"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="4" height="4" rx="1.2"/><rect x="7" y="1" width="4" height="4" rx="1.2"/><rect x="1" y="7" width="4" height="4" rx="1.2"/><rect x="7" y="7" width="4" height="4" rx="1.2"/></svg></button>
+  <button type="button" class="mute-switch" id="mute-btn" aria-label="Mute arcade sound" aria-pressed="false" title="Sound on (M)"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5.2H4.7L7.8 2.6V11.4L4.7 8.8H2Z"/><path class="mute-waves" d="M9.7 4.7a3.2 3.2 0 0 1 0 4.6M11.3 3.2a5.2 5.2 0 0 1 0 7.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path class="mute-slash" d="M9.6 5L13 9M13 5L9.6 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
   <div class="top-marquee-bar"></div>
   <!-- Coin slot: top-right corner of the cabinet panel, mirroring the
        BLIP ARCADE logo at top-left. -->
@@ -281,11 +282,11 @@
   </template>
 
   <script src="howler.min.js"></script>
-  <script src="blip_core.js?v=31"></script>
-  <script src="cabinet.js?v=120"></script>
+  <script src="blip_core.js?v=32"></script>
+  <script src="cabinet.js?v=121"></script>
   <script src="aisle.js?v=5"></script>
   <script src="room.js?v=9"></script>
-  <script src="arcade.js?v=17"></script>
+  <script src="arcade.js?v=18"></script>
 <i id="arcade-parsed" hidden></i>
 </body>
 </html>

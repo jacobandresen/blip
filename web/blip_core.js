@@ -268,11 +268,19 @@ function blipNoise(ctx, seconds, shape) {
   source.buffer = buffer;
   return source;
 }
+function blipSyncMuteButton(on) {
+  var btn = document.getElementById('mute-btn');
+  if (!btn) return;
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.setAttribute('aria-label', on ? 'Unmute arcade sound' : 'Mute arcade sound');
+  btn.title = on ? 'Sound muted (M)' : 'Sound on (M)';
+}
 function blipSetMuted(on) {
   try { localStorage.setItem('blip-mute', on ? '1' : '0'); } catch (e) {}
   if (typeof Howler !== 'undefined') Howler.mute(on);
   if (_blipOut) _blipOut.gain.value = on ? 0 : 1;
   document.documentElement.toggleAttribute('data-muted', on);
+  blipSyncMuteButton(on);
 }
 if (blipMuted()) {
   document.documentElement.setAttribute('data-muted', '');
