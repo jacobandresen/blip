@@ -1,4 +1,5 @@
-//! PNG helpers for RGBA sprites with transparent backgrounds.
+//! Painting pictures at build time (a game's `gfx.rs`): an RGBA canvas with shapes, pixel text and ink outlines,
+//! saved as PNG for `png!` to embed.
 
 use png::{BitDepth, ColorType, Encoder};
 

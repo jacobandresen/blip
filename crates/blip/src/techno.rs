@@ -1,4 +1,4 @@
-//! Step-sequenced techno instruments for Rally.
+//! Step-sequenced techno instruments: kick, hats, bass and leads.
 //! Mix voices into `f32` buffers and limit once with `soft_limit_to_pcm16`.
 
 use std::f32::consts::PI;

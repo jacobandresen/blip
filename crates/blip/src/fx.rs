@@ -54,7 +54,7 @@ struct Spark { x: f32, y: f32, vx: f32, vy: f32, t: f32, life: f32, c: Color, si
 struct Ring { x: f32, y: f32, t: f32, life: f32, r: f32, c: Color }
 
 /// A screen shake: `start` it, `tick` it each frame, and draw through it with `Blip::shaken`; it runs `secs`, at most
-/// `amp` canvas pixels, easing out ([`shake`]).
+/// `amp` canvas pixels, easing out.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Shake { left: f32, secs: f32, amp: f32 }
 

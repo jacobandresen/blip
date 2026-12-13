@@ -1,5 +1,35 @@
-//! Shared game context, rendering, input, effects and audio for the BLIP games.
-//! Macroquad drives the frame loop; sounds load asynchronously and play synchronously.
+//! Blip: a small 2D arcade engine on [macroquad]. A game keeps its rules, pictures and sounds in its own crate; Blip
+//! gives it the rest, and the same code runs in a window and as WebAssembly in the arcade page.
+//!
+//! # Where things are
+//!
+//! | Need | Module |
+//! |---|---|
+//! | The canvas, the frame loop, the camera | [`ctx`] ([`Blip`]) and its drawing methods (`draw`, [`font`]) |
+//! | The CRT the canvas is shown through | `glass`, its shaders in `crt` |
+//! | Score, lives, level, game over | [`session`] ([`Session`]) |
+//! | Keys, whatever the controller | [`input`] |
+//! | Delays, cooldowns, blinking | [`timer`] ([`Timer`]) |
+//! | Sparks, popups, screen shake | [`fx`] |
+//! | Many things of one kind | [`pool`] |
+//! | Geometry, collisions, randomness | [`math`] |
+//! | Paths on a tile map | [`grid`] |
+//! | The shared look: palette, outlines, HUD | [`look`], [`color`], `frame`, `hud` |
+//! | Playing sounds and music | [`audio`] |
+//! | Making pictures at build time | [`image`] |
+//! | Making sounds and music at build time | [`wav`](mod@wav), [`song`], [`cosy`], [`techno`] |
+//! | The web page: coins, best score, touch | [`web`] |
+//! | Play with a friend on two devices | [`net`] |
+//! | A bot that playtests the game | [`bot`], and [`testing`] for unit tests |
+//!
+//! # A game in four files
+//!
+//! - `build.rs` is `blip::build_script!();`: at build time it runs `src/gfx.rs` (pictures) and `src/tunes.rs`
+//!   (effects and music), and [`png!`] and [`sound!`] embed what they made.
+//! - `main.rs` holds the state and the loop: update by [`Blip::delta_time`], clear, draw, [`Blip::next_frame`].
+//! - `draw.rs` draws the state; `bot.rs` plays the game through the same keys a player presses.
+//!
+//! `docs/blip.md` walks through each part with examples.
 
 // Generating pictures and sounds: what each game's gfx.rs and tunes.rs build on.
 pub mod cosy;
@@ -128,6 +158,7 @@ engine! {
     mod hud;
     mod draw;
     mod frame;
+    mod glass;
     pub mod font;
     pub mod fx;
     pub mod grid;

@@ -1,5 +1,5 @@
-//! Shared keyboard input helpers for game code.
-//! Web touch controls feed these same key states through `game.js`.
+//! The keys a game reads. Keyboard, gamepad, the deck's stick and buttons, touch and a bot all arrive as the same
+//! `BLIP_KEY_*` keys (the page's `web/controller.js` feeds them), so a game asks only `key_active` or `key_pressed`.
 
 use macroquad::input::{is_key_down, is_key_pressed, KeyCode};
 

@@ -553,6 +553,11 @@ function prepareManualPages() {
   manualMeasureSize=size;
   var measure=document.createElement('article');measure.className='manual-page-content manual-measure';measure.style.width=width+'px';measure.style.height=height+'px';document.body.appendChild(measure);
   manualLoadPromise=Promise.all(manualChapters.map(function(url){return fetch(url).then(function(response){if(!response.ok)throw new Error('Manual page unavailable');return response.text();});})).then(function(markups){
+    // Measured in a fallback face the pages come out short (Warlock's blurb ran 80px past its page at 900x700):
+    // set the text once, without its pictures, so its fonts load, then measure.
+    var warm=document.createElement('div');warm.className='page manual-leaf-sheet';warm.innerHTML=markups.join('').replace(/<img[^>]*>/g,'');measure.appendChild(warm);void warm.offsetHeight;
+    return (document.fonts?document.fonts.ready:Promise.resolve()).then(function(){warm.remove();return markups;});
+  }).then(function(markups){
     var result=[];
     markups.unshift(document.getElementById('manual-first-use').innerHTML);
     markups.forEach(function(markup,chapterIndex){
@@ -568,6 +573,10 @@ function prepareManualPages() {
       var title=chapterIndex<0?'FIRST TIME USE':['CONTROLS','THE GAMES','HISTORY','MAKE YOUR OWN','ABOUT BLIP'][chapterIndex], atoms=[];
       var sourceHead=source.querySelector('h1');
       if(sourceHead)sourceHead.remove();
+      // A paragraph that follows another is indented, as in a printed book; marked here, before the leaves split them.
+      // A picture is as wide as its own ratio allows (arcade.css .manual-figure img), so it measures the same before it loads.
+      source.querySelectorAll('img[width][height]').forEach(function(img){img.style.setProperty('--ratio',(img.getAttribute('width')/img.getAttribute('height')).toFixed(4));});
+      source.querySelectorAll('p:not([class]) + p:not([class])').forEach(function(p){p.classList.add('manual-p-next');p.previousElementSibling.classList.add('manual-p-before');});
       var sourceSubhead=source.querySelector('h2');
       if(sourceSubhead&&chapterIndex>=0){var deck=document.createElement('p');deck.className='manual-chapter-deck';deck.innerHTML=sourceSubhead.innerHTML;sourceSubhead.replaceWith(deck);}
       var chapter=document.createElement('h1');
@@ -578,26 +587,30 @@ function prepareManualPages() {
       source.querySelectorAll('.section-label,.thoughts-label,.impl-label').forEach(function(label){label.textContent=label.textContent.replace(/^[\s►▸→]+/,'').trim();});
       source.querySelectorAll('h2').forEach(function(heading){if(chapterIndex<0||heading.classList.contains('manual-subchapter-title'))return;var sectionHeading=document.createElement('h3');sectionHeading.className=heading.className;sectionHeading.innerHTML=heading.innerHTML;heading.replaceWith(sectionHeading);});
       Array.from(source.children).forEach(function(node){manualAtoms(node,[],atoms);});
-      var sheet=document.createElement('div');sheet.className='page manual-leaf-sheet';measure.appendChild(sheet);var count=0;
+      var sheet=document.createElement('div');sheet.className='page manual-leaf-sheet';measure.appendChild(sheet);var count=0,body=0;
       function appendAtom(atom){var wrapper=sheet;atom.parents.forEach(function(parent){var copy=parent.cloneNode(false);wrapper.appendChild(copy);wrapper=copy;});wrapper.appendChild(atom.leaf);}
-      function saveSheet(){if(sheet.childElementCount){var game=sheet.querySelector('[data-manual-game]'),slug=game?game.dataset.manualGame:null,house=sheet.querySelector('[data-manual-studio]'),studio=house?house.dataset.manualStudio:null,sided=sheet.querySelector('[data-side]');result.push({chapter:chapterIndex,game:slug,studio:studio,side:sided?sided.dataset.side||'':'',operators:!!sheet.querySelector('.manual-operators'),title:slug?manualGameNames[slug]:studio?manualStudioNames[studio]:title,html:sheet.innerHTML});}sheet.remove();}
-      function newSheet(){sheet=document.createElement('div');sheet.className='page manual-leaf-sheet';measure.appendChild(sheet);count=0;}
+      // Rows of a table split across pages come one wrapper each: on the saved page they rejoin one table.
+      function joinTables(){Array.from(sheet.children).forEach(function(w){var prev=w.previousElementSibling,t=w.firstElementChild,pt=prev&&prev.lastElementChild;
+        if(t&&w.children.length===1&&t.tagName==='TABLE'&&pt&&pt.tagName==='TABLE'&&pt.className===t.className&&w.className===prev.className){var into=pt.tBodies[0]||pt;Array.from(t.rows).forEach(function(r){into.appendChild(r);});w.remove();}});}
+      function saveSheet(){joinTables();if(sheet.childElementCount){var game=sheet.querySelector('[data-manual-game]'),slug=game?game.dataset.manualGame:null,house=sheet.querySelector('[data-manual-studio]'),studio=house?house.dataset.manualStudio:null,sided=sheet.querySelector('[data-side]');result.push({chapter:chapterIndex,game:slug,studio:studio,side:sided?sided.dataset.side||'':'',operators:!!sheet.querySelector('.manual-operators'),title:slug?manualGameNames[slug]:studio?manualStudioNames[studio]:title,chapterTitle:title,html:sheet.innerHTML});}sheet.remove();}
+      function newSheet(){sheet=document.createElement('div');sheet.className='page manual-leaf-sheet';measure.appendChild(sheet);count=0;body=0;}
       function placeAtom(atom){
         if(count&&atom.leaf.matches('[data-manual-sheet],'+MANUAL_PART)){saveSheet();newSheet();}
         appendAtom(atom);var wrapper=sheet.lastElementChild;
         // A page made to stay whole (the operators) is never split: it is sized to fit.
         if(atom.leaf.matches('[data-manual-sheet]')) {
           manualFitWhole(wrapper,sheet,function(){return height;});
-          count++;return;
+          count++;body++;return;
         }
         if(sheet.scrollHeight>height+1){
           wrapper.remove();
-          if(count){saveSheet();newSheet();}
+          // A page holding only headings keeps what follows and splits it there: turning would leave them alone.
+          if(body){saveSheet();newSheet();}
           appendAtom(atom);wrapper=sheet.lastElementChild;
           if(sheet.scrollHeight>height+1&&atom.leaf.children.length){
             wrapper.remove();var parts=[],parents=atom.parents.concat(atom.leaf.cloneNode(false));
             Array.from(atom.leaf.children).forEach(function(child){manualAtoms(child,parents,parts);});
-            if(parts.length>1){parts.forEach(placeAtom);return;}
+            if(parts.length>1){placeAll(parts);return;}
             appendAtom(atom);
           }
           if(sheet.scrollHeight>height+1&&atom.leaf.tagName==='P'){
@@ -609,23 +622,29 @@ function prepareManualPages() {
               else {chunk=candidate;probe.remove();}
             });
             if(chunk)chunks.push(chunk);
-            chunks.forEach(function(text){var paragraph=atom.leaf.cloneNode(false);paragraph.textContent=text;placeAtom({parents:atom.parents,leaf:paragraph});});
+            // The paragraph runs on over the page: its last line before the turn is set full, and what follows is not indented.
+            chunks.forEach(function(text,i){var paragraph=atom.leaf.cloneNode(false);paragraph.textContent=text;
+              if(i>0){paragraph.classList.remove('manual-p-next');paragraph.classList.add('manual-p-cont');}
+              if(i<chunks.length-1)paragraph.classList.add('manual-p-broken');
+              placeAtom({parents:atom.parents,leaf:paragraph});});
             return;
           }
         }
-        count++;
+        count++;if(!atom.leaf.matches('h1,h2,h3,h4,.section-label,.thoughts-label,.impl-label'))body++;
       }
-      // A heading never ends a page alone: it moves with what follows unless a few lines of that fit.
-      atoms.forEach(function(atom,i){
-        var after=atoms[i+1];
+      // A heading never ends a page alone: it moves with what follows unless all of that fits (a paragraph that
+      // overflows moves whole to the next page; it splits only when longer than a page).
+      function placeAll(list){list.forEach(function(atom,i){
+        var after=list[i+1];
         if(count&&after&&atom.leaf.matches('h1,h2,h3,h4,.section-label,.thoughts-label,.impl-label')&&!after.leaf.matches('[data-manual-sheet],'+MANUAL_PART)) {
-          appendAtom(atom);var headed=sheet.scrollHeight;appendAtom(after);
-          var fits=sheet.scrollHeight<=height+1||height-headed>=72;
+          appendAtom(atom);appendAtom(after);
+          var fits=sheet.scrollHeight<=height+1;
           sheet.lastElementChild.remove();sheet.lastElementChild.remove();
           if(!fits){saveSheet();newSheet();}
         }
         placeAtom(atom);
-      });
+      });}
+      placeAll(atoms);
       saveSheet();
     });
     // Chapters open on a right-hand page and each game's left page lands on a left-hand one,
@@ -694,7 +713,8 @@ function manualFill(pages,right) {
     if(entry[1]&&entry[1].torn)entry[0].setAttribute('data-torn',entry[1].torn);else entry[0].removeAttribute('data-torn');
   });
   document.getElementById('manual-left-content').innerHTML=left?manualSheet(left):'';
-  document.getElementById('manual-left-title').textContent=left&&!left.filler?left.title.toUpperCase():'';
+  // As in a printed book, the left page's running head names the chapter and the right page's the section.
+  document.getElementById('manual-left-title').textContent=left&&!left.filler?(left.chapterTitle||left.title).toUpperCase():'';
   document.getElementById('manual-left-folio').textContent=left?String(right):'';
   document.getElementById('manual-page-content').innerHTML=manualSheet(leaf);
   document.getElementById('manual-book-title').textContent=leaf&&!leaf.filler?leaf.title.toUpperCase():'';
