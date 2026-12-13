@@ -211,6 +211,12 @@ fn bomb_sfx() -> Vec<u8> {
     cosy::sfx(&cosy::mix(pop, &cosy::bloop(0.42, 220.0, 55.0, 0xB0B2), 0.01, 1.0))
 }
 
+/// Ascending glockenspiel chimes for brick chains (x2..=x5).
+fn chain_chime(step: usize) -> Vec<u8> {
+    let notes = [88, 91, 93, 96];
+    cosy::sfx(&cosy::run(&[notes[step]], 0.06, Voice::Glock, 0.55))
+}
+
 /// The effects, as `sounds/NAME.wav`.
 pub fn sounds() -> Vec<Asset> {
     vec![
@@ -223,6 +229,10 @@ pub fn sounds() -> Vec<Asset> {
         ("sounds/brick_break_0.wav", brick_break(0)),
         ("sounds/brick_break_1.wav", brick_break(1)),
         ("sounds/brick_break_2.wav", brick_break(2)),
+        ("sounds/chain_0.wav", chain_chime(0)),
+        ("sounds/chain_1.wav", chain_chime(1)),
+        ("sounds/chain_2.wav", chain_chime(2)),
+        ("sounds/chain_3.wav", chain_chime(3)),
         ("sounds/wall_hit.wav", wall_hit()),
         ("sounds/bomb.wav", bomb_sfx()),
         ("sounds/life_lost.wav", life_lost()),

@@ -138,3 +138,21 @@ fn the_nearest_brick_is_the_one_closest_to_the_ball() {
     for b in g.bricks.iter_mut() { b.alive = false; }
     assert!(g.nearest_brick().is_none());
 }
+
+#[test]
+fn dash_charge_and_fireball_pierce_and_break_as_designed() {
+    assert_eq!(brick_impact(1, false, false), (false, 1));
+    assert_eq!(brick_impact(2, false, false), (false, 1));
+    assert_eq!(brick_impact(1, true, false), (true, 1));
+    assert_eq!(brick_impact(2, true, false), (false, 2));
+    assert_eq!(brick_impact(1, false, true), (true, 1));
+    assert_eq!(brick_impact(2, false, true), (false, 1));
+}
+
+#[test]
+fn chain_chimes_are_built_for_every_multiplier_step() {
+    let names: Vec<&str> = tunes::sounds().into_iter().map(|(n, _)| n).collect();
+    for step in 0..4 {
+        assert!(names.contains(&format!("sounds/chain_{step}.wav").as_str()));
+    }
+}

@@ -184,8 +184,17 @@ pub(super) fn bounce_off_paddle(g: &mut Game, speed: f32, pad_x: f32, sfx: &Soun
     play_variant(&sfx.paddle_hit, speed);
     web::haptic();
     g.chain = 0;
-    g.fx.ring(g.ball_x + BALL_W as f32 / 2.0, PAD_Y as f32, 22.0, 0.25, BlipColor { r: 0.6, g: 0.85, b: 1.0, a: 0.8 });
+    let cx = g.ball_x + BALL_W as f32 / 2.0;
+    g.fx.ring(cx, PAD_Y as f32, 22.0, 0.25, BlipColor { r: 0.6, g: 0.85, b: 1.0, a: 0.8 });
     g.pad_kick_v = 40.0 + 70.0 * (speed / BALL_SPEED_MAX).min(1.0);
+    g.ball_charged = g.dash_t > 0.0;
+    if g.ball_charged {
+        g.pad_kick_v += 45.0;
+        g.trigger_shake(DASH_SHAKE);
+        g.fx.ring(cx, PAD_Y as f32, 34.0, 0.28, BLIP_YELLOW);
+        g.fx.burst(cx, PAD_Y as f32, 10, 150.0, BLIP_CYAN);
+        g.fx.popup(cx, PAD_Y as f32 - 18.0, "SMASH!", BLIP_CYAN);
+    }
     let incoming_vx = g.ball_vx;
 
     // Where it landed across the face, -1 (left tip) .. +1 (right tip). The
