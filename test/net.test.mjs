@@ -71,7 +71,24 @@ test('every Wi-Fi trouble offers the Share Wi-Fi screen, and two networks are to
   assert.match(readFileSync(new URL('../web/sw.js', import.meta.url), 'utf8'), /"\/blip\/wifi\.html"/, 'works offline');
 });
 
-test('no server anywhere: the web pages name no broker, STUN, TURN or socket', async () => {
+test('every state of the lobby code mode has simple, kid-friendly words with zero jargon, and 4-letter code errors guide the player', () => {
+  for (const s of ['host-connecting', 'guest-connecting', 'host-waiting', 'guest-waiting', 'guest-quiet', 'heard', 'offline', 'idle',
+    'relay-connecting', 'relay-slow', 'relay-waiting', 'relay-redialing', 'relay-blocked', 'relay-webrtc',
+    'relay-unheard', 'relay-mismatch', 'relay-busy', 'relay-desync',
+    'check-offline', 'check-norelay', 'check-noice', 'check-unsupported']) {
+    assert.ok(net.CODE_WORDS[s] && net.CODE_WORDS[s][0], s);
+    assert.ok(net.CODE_WORDS[s][0].length <= 45, `${s} headline too long: ${net.CODE_WORDS[s][0]}`);
+    assert.ok(net.CODE_WORDS[s][1].length <= 75, `${s} subtitle too long: ${net.CODE_WORDS[s][1]}`);
+  }
+  const copy = JSON.stringify(Object.values(net.CODE_WORDS));
+  assert.doesNotMatch(copy, /webrtc|relay|server|broker|stun|turn|sdp|nat|socket|timeout|timed out|protocol|exception|error|adult|grown|parent|teacher/i);
+  assert.equal(net.codeError('ACDE'), '');
+  assert.equal(net.codeError('acde'), '');
+  assert.match(net.codeError('AC'), /4 letters/);
+  assert.match(net.codeError('ABCD'), /double-check/i);
+});
+
+test('Blip\'s own web pages name no broker, STUN, TURN or socket (public servers live in blip-net\'s opt-in relay)', async () => {
   const dir = new URL('../web/', import.meta.url);
   // Ours, not the engine's vendored bundle (miniquad's mq_js_bundle.js carries an unused network plugin).
   const files = readdirSync(dir).filter((f) => /\.(js|html)$/.test(f) && !/^mq_js_bundle|\.min\.js$/.test(f));
@@ -83,8 +100,7 @@ test('no server anywhere: the web pages name no broker, STUN, TURN or socket', a
   }
   const netSource = readFileSync(new URL('blip_net.js', dir), 'utf8');
   assert.equal((netSource.match(/fetch\(/g) || []).length, 1, 'one fetch: the page\'s own wasm, for its build');
-  // blip-net itself: no server either (its own tests check the same).
+  // blip-net itself still defaults to host-only (iceServers: []) for Blip-Beep.
   const lib = await blipNetSource();
   assert.match(lib, /iceServers: \[\]/);
-  assert.equal(lib.match(/['"`](?:stun|turns?):|wss?:\/\/|new WebSocket|fetch\(/i), null);
 });

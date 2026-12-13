@@ -34,9 +34,10 @@ properties and `::part()`.
 
 ## The shared link
 
-Pairing by sound (the blip-beep), the WebRTC link and the lockstep live in the separate blip-net repository, with no
-ties to Blip, and are tested there: every connectivity case (the air, microphones, networks that keep devices apart,
-IPv6, several networks, drops, hostile peers, going on together). `game.html`, `lobby.html` and `sw.js` (`NET`) load
+Lobby pairing (4-letter codes over public WebRTC servers via `RelaySignal` and `checkLobby`), offline pairing by sound
+(the blip-beep via `BeepSignal`), the WebRTC link, and the lockstep live in the separate blip-net repository, with no
+ties to Blip, and are tested there: every connectivity case (public relays, STUN/TURN discovery, the air, microphones,
+networks that keep devices apart, IPv6, several networks, drops, hostile peers, going on together). `game.html`, `lobby.html` and `sw.js` (`NET`) load
 its `dist/blip-net.js` from jsDelivr at a tag, and the workspace's `blip-net` crate is pinned to the same tag. Blip's
 own net tests are gameplay: real games paired end to end. To try an untagged build, run them with
 `BLIP_NET=../blip-net/dist/blip-net.js`.
@@ -100,9 +101,11 @@ muted; native playtests set `BLIP_SILENT=1` and on Linux use `xvfb-run` when the
 There is no local two-player: a second player is always on their own device ("Play with a friend").
 
 A match runs both copies of the game in lockstep: every tick each device sends its keys and finger, and a tick plays
-once both seats' inputs are in (`net::DELAY` ticks after the press). There is no server of any kind: the devices pair by
-sound, the blip-beep (blip-net: the host beeps its WebRTC offer, the guest beeps its answer), then talk over a
-WebRTC data channel on the local network (host candidates only; no STUN, no TURN). Players see this as "Play with a friend".
+once both seats' inputs are in (`net::DELAY` ticks after the press). Players see this as "Play with a friend": by
+default, starting or joining checks WebRTC server reachability (`checkLobby`) and pairs by a 4-letter code over public
+signaling relays and discovered STUN/TURN servers (`RelaySignal`, so it works across networks and client-isolated Wi-Fi).
+When WebRTC servers are unreachable, Blip offers offline **Blip-Beep** pairing by sound (`BeepSignal`, host candidates
+only, `iceServers: []`, zero servers).
 
 A game offered for two devices (`net: true` in `BLIP_GAMES`) must play the same on both:
 
@@ -114,8 +117,9 @@ A game offered for two devices (`net: true` in `BLIP_GAMES`) must play the same 
 - Host and guest each play on their own keys; `net::seat_keys` maps them to player one's and player two's (the default
   fits WASD + F/G for one and the arrows + J/K for two).
 
-Check a game with `node tools/net_replay.mjs <game>` (record, replay and a tampered replay must differ) and
-`npm run test:net` (real games paired through a simulated air: own sides, cards, coins, kiosk, lobby, desync).
+Check a game with `node tools/net_replay.mjs <game>` (record, replay and a tampered replay must differ), `npm test`
+(includes `test/lobby.test.mjs`), and `npm run test:net` (real games paired end to end over both Lobby and Blip-Beep:
+own sides, cards, coins, kiosk, lobby, desync).
 
 ## Playtest bots
 

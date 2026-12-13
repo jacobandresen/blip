@@ -899,8 +899,18 @@ canvas {
 /* A two-device match's word (blip_net.js): over the coin wall, and the game shows through while it waits. */
 /* The blip-beep card: arcade pop on the night while two friends link up; send is hot pink, catch electric cyan. */
 :root {--net-send:#ff3d9a;--net-catch:#2de1ff;--net-night:#120f24}
-#net-card {z-index:151;background:#08061ad1}
-.net-term {position:relative;padding:22px 24px;border:3px solid var(--blip-ink);border-radius:14px;background:var(--net-night);color:var(--blip-cream);font-family:var(--blip-pixel)}
+#net-card {z-index:151;background:#08061ad1;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+#net-card.visible {display:flex;flex-direction:column;align-items:center}
+#net-card .net-panel {margin:auto}
+.net-term {
+  position:relative;
+  padding:22px 24px;
+  border:3px solid var(--blip-ink);
+  border-radius:14px;
+  background:var(--net-night);
+  color:var(--blip-cream);
+  font-family:var(--blip-pixel);
+}
 .net-panel {max-width:520px;text-align:center;box-shadow:0 0 0 3px #ffffff1a,0 8px 0 var(--blip-ink),0 18px 40px #0009}
 .net-head {margin-bottom:14px;color:var(--net-catch);font-size:9px;letter-spacing:.2em}
 .net-msg {color:var(--blip-gold);font-size:clamp(12px,2.6vw,18px);line-height:1.5;text-shadow:3px 3px 0 var(--blip-ink)}
@@ -908,7 +918,15 @@ canvas {
 .net-sub:empty {display:none}
 #net-card.linked .net-msg {animation:net-pop .5s cubic-bezier(.3,1.6,.5,1)}
 #net-card.linked .net-panel {animation:net-shake .3s steps(4)}
-#net-card.linked .net-panel::before {content:"";position:absolute;inset:-30%;z-index:-1;pointer-events:none;background:radial-gradient(circle,#fac43c88,#ff3d9a33 35%,#0000 60%);animation:net-burst .7s ease-out forwards}
+#net-card.linked .net-panel::before {
+  content:"";
+  position:absolute;
+  inset:-30%;
+  z-index:-1;
+  pointer-events:none;
+  background:radial-gradient(circle,#fac43c88,#ff3d9a33 35%,#0000 60%);
+  animation:net-burst .7s ease-out forwards;
+}
 :is(#net-card,.lobby) .net-scope {
   position:static;
   display:block;
@@ -923,7 +941,7 @@ canvas {
 }
 :is(#net-card:not(.pairing),.lobby:not([data-beep="listening"]):not([data-beep="heard"])) .net-scope {display:none}
 .net-buttons {display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:18px}
-:is(.net-leave,.net-act,.net-wifi,.lobby button,.lobby-wifi) {
+:is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-share,.net-code-host,.net-code-join,.lobby button:not(.lobby-beep-toggle,.lobby-use-code),.lobby-wifi) {
   padding:10px 14px;
   border:3px solid var(--blip-ink);
   border-radius:10px;
@@ -937,18 +955,214 @@ canvas {
   cursor:pointer;
   transition:transform .15s cubic-bezier(.3,1.6,.5,1);
 }
-:is(.net-leave,.net-act,.net-wifi,.lobby button,.lobby-wifi):is(:hover,:focus-visible) {transform:translateY(-2px) scale(1.04);outline:3px solid var(--blip-gold);outline-offset:2px}
-:is(.net-leave,.net-act,.net-wifi,.lobby button,.lobby-wifi):active {transform:translateY(3px);box-shadow:0 1px 0 var(--blip-ink)}
-:is(.net-act[data-seat="1"],#net-card[data-seat="1"] .net-act,.lobby-game) {background:var(--net-send);color:var(--blip-ink);rotate:-2deg}
-:is(.net-act[data-seat="2"],#net-card[data-seat="2"] .net-act,.lobby-listen) {background:var(--net-catch);color:var(--blip-ink);rotate:2deg}
-:is(#net-card .net-wifi,.lobby .lobby-wifi) {background:var(--blip-gold);color:var(--blip-ink)}
-.net-wifi[hidden] {display:none}
+:is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-share,.net-code-host,.net-code-join,.lobby button:not(.lobby-beep-toggle,.lobby-use-code),.lobby-wifi):is(:hover,:focus-visible) {
+  transform:translateY(-2px) scale(1.04);
+  outline:3px solid var(--blip-gold);
+  outline-offset:2px;
+}
+:is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-share,.net-code-host,.net-code-join,.lobby button:not(.lobby-beep-toggle,.lobby-use-code),.lobby-wifi):active {
+  transform:translateY(3px);
+  box-shadow:0 1px 0 var(--blip-ink);
+}
+:is(.net-act[data-seat="1"],#net-card[data-seat="1"] .net-act,.net-code-host,.lobby-game) {background:var(--net-send);color:var(--blip-ink);rotate:-2deg}
+:is(.net-act[data-seat="2"],#net-card[data-seat="2"] .net-act,.net-code-join,.net-share,.lobby-listen,.lobby-join) {
+  background:var(--net-catch);
+  color:var(--blip-ink);
+  rotate:2deg;
+}
+:is(#net-card .net-wifi,#net-card .net-alt,.lobby .lobby-wifi) {background:var(--blip-gold);color:var(--blip-ink)}
+:is(.net-wifi,.net-alt,.net-code-other,.net-share,.net-token-box,.net-beep-fallback,.net-beep-toggle)[hidden] {display:none}
+:is(.net-beep-toggle,.lobby .lobby-beep-toggle,.lobby .lobby-use-code) {
+  margin-top:12px;
+  padding:4px 6px;
+  border:0;
+  border-radius:6px;
+  background:none;
+  color:rgba(201,191,232,.48);
+  font:inherit;
+  font-size:8px;
+  line-height:1.5;
+  cursor:pointer;
+}
+:is(.net-beep-toggle,.lobby .lobby-beep-toggle,.lobby .lobby-use-code):is(:hover,:focus-visible) {
+  color:rgba(250,240,212,.88);
+  text-decoration:underline;
+  text-underline-offset:3px;
+  outline:2px solid var(--blip-gold);
+  outline-offset:2px;
+}
+:is(.lobby .lobby-beep-toggle,.lobby .lobby-use-code) {margin-top:0}
+#net-card.friend-choice .net-panel {display:flex;flex-direction:column;align-items:center}
+#net-card.friend-choice .net-panel > * {max-width:100%}
+#net-card.friend-choice .net-code-row {width:100%}
+#net-card:is(.lobby-down,.beep-open) :is(.net-head,.net-msg,.net-health) {order:-2}
+#net-card:is(.lobby-down,.beep-open) .net-beep-fallback {order:-1}
+#net-card:is(.lobby-down,.beep-open) :is(.net-code-row,.net-code-divider) {opacity:.48;transition:opacity .15s}
+#net-card:is(.lobby-down,.beep-open) :is(.net-code-row,.net-code-divider):is(:hover,:focus-within) {opacity:.9}
+#net-card:is(.lobby-down,.beep-open) :is(.net-code-host,.net-code-join) {
+  background:#2c2545;
+  color:var(--blip-cream);
+  font-size:9px;
+  box-shadow:0 2px 0 var(--blip-ink);
+  rotate:none;
+}
+.net-token-box {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin:0 0 16px}
+.net-token {display:inline-flex;gap:8px}
+.net-tile {
+  display:grid;
+  place-items:center;
+  min-width:1.6em;
+  padding:10px 8px;
+  border:3px solid var(--blip-ink);
+  border-radius:10px;
+  background:#2c2545;
+  color:var(--blip-gold);
+  font-size:clamp(18px,5vw,28px);
+  line-height:1;
+  text-shadow:3px 3px 0 var(--blip-ink);
+  box-shadow:0 4px 0 var(--blip-ink),0 0 14px #fac43c44;
+  rotate:-3deg;
+  animation:net-tile-pop .45s cubic-bezier(.3,1.6,.5,1) calc(var(--i,0) * 60ms) both;
+}
+.net-tile:nth-child(even) {rotate:3deg;color:var(--net-catch);box-shadow:0 4px 0 var(--blip-ink),0 0 14px #2de1ff44}
+.net-dots {display:flex;justify-content:center;gap:10px;margin-top:14px}
+#net-card:not(.pairing) .net-dots {display:none}
+.net-dots i {width:10px;height:10px;border:2px solid var(--blip-ink);border-radius:3px;background:var(--net-send);animation:net-dot 1.1s ease-in-out infinite}
+.net-dots i:nth-child(2) {background:var(--blip-gold);animation-delay:.18s}
+.net-dots i:nth-child(3) {background:var(--net-catch);animation-delay:.36s}
+.net-divider {margin:16px 0 12px;color:#c9bfe8;font-size:9px;line-height:1.6}
+.net-code-row {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-top:16px}
+.net-divider + .net-code-row {margin-top:0}
+:is(.net-code-form,.lobby-code-form) {display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px}
+:is(.net-code-input,.lobby-code-input) {
+  width:7.2em;
+  padding:9px 10px;
+  border:3px solid var(--blip-ink);
+  border-radius:10px;
+  background:#2c2545;
+  color:var(--blip-gold);
+  font:inherit;
+  font-size:16px;
+  letter-spacing:.22em;
+  text-align:center;
+  text-transform:uppercase;
+  box-shadow:inset 0 3px 0 #0006;
+  -webkit-user-select:text;
+  user-select:text;
+  touch-action:manipulation;
+}
+:is(.net-code-input,.lobby-code-input):focus-visible {outline:3px solid var(--blip-gold);outline-offset:2px}
+.net-code-err {margin-top:8px;color:var(--net-send);font-size:9px;line-height:1.5}
+.net-code-err:empty {display:none}
+.net-health {
+  margin:14px 0 0;
+  padding:10px 12px;
+  border:3px solid var(--net-send);
+  border-radius:10px;
+  background:#3a1834;
+  color:var(--blip-cream);
+  font-size:9px;
+  line-height:1.6;
+}
+.net-health[hidden] {display:none}
+#net-card.trouble .net-panel {border-color:var(--net-send);box-shadow:0 0 0 3px #ff3d9a44,0 8px 0 var(--blip-ink),0 18px 40px #0009}
+#net-card.trouble .net-head {color:var(--net-send)}
+@media (max-width:520px) {
+  #net-card {padding:12px}
+  #net-card .net-panel {width:100%;padding:16px 14px}
+}
+:root[data-appstyle] #net-card {background:rgba(0,0,0,.62)}
+:root[data-appstyle] #net-card .net-panel {
+  width:min(360px,100%);
+  padding:20px 18px 18px;
+  border:.5px solid rgba(255,255,255,.18);
+  border-radius:20px;
+  background:rgba(24,20,44,.92);
+  -webkit-backdrop-filter:blur(26px) saturate(1.6);
+  backdrop-filter:blur(26px) saturate(1.6);
+  box-shadow:0 18px 50px rgba(0,0,0,.6);
+  font-family:var(--app-font);
+}
+:root[data-appstyle] #net-card.trouble .net-panel {border-color:var(--net-send);box-shadow:0 0 0 2px #ff3d9a55,0 18px 50px rgba(0,0,0,.6)}
+:root[data-appstyle] #net-card .net-head {margin-bottom:8px;font-size:11px;font-weight:700;letter-spacing:.12em}
+:root[data-appstyle] #net-card .net-msg {font-size:20px;font-weight:700;line-height:1.25;text-shadow:none}
+:root[data-appstyle] #net-card .net-sub {margin-top:8px;color:rgba(235,235,245,.82);font-size:14px;line-height:1.45}
+:root[data-appstyle] #net-card .net-divider {margin:14px 0 10px;color:rgba(235,235,245,.65);font-size:13px;font-weight:500;line-height:1.3}
+:root[data-appstyle] #net-card .net-health {padding:10px 12px;border-width:1.5px;border-radius:12px;font-size:13px;font-weight:600;line-height:1.4}
+:root[data-appstyle] #net-card .net-code-err {font-size:13px;font-weight:600;line-height:1.4}
+:root[data-appstyle] #net-card :is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-share,.net-code-host,.net-code-join) {
+  min-height:44px;
+  padding:10px 16px;
+  border:0;
+  border-radius:12px;
+  font-family:var(--app-font);
+  font-size:15px;
+  font-weight:700;
+  line-height:1.2;
+  box-shadow:0 2px 10px rgba(0,0,0,.35);
+  rotate:none;
+}
+:root[data-appstyle] #net-card .net-leave {background:rgba(118,118,128,.28);color:#fff}
+:root[data-appstyle] #net-card .net-code-host {width:100%}
+:root[data-appstyle] #net-card .net-code-form {width:100%;justify-content:center}
+:root[data-appstyle] #net-card .net-code-input {
+  width:6.4em;
+  min-height:44px;
+  border:1.5px solid rgba(255,255,255,.22);
+  border-radius:12px;
+  background:rgba(255,255,255,.1);
+  font-family:ui-monospace,'SF Mono',Menlo,monospace;
+  font-size:18px;
+  font-weight:800;
+  letter-spacing:.2em;
+  box-shadow:none;
+}
+:root[data-appstyle] #net-card .net-tile {
+  min-width:1.8em;
+  padding:10px 8px;
+  border:1.5px solid rgba(255,255,255,.18);
+  border-radius:12px;
+  font-family:ui-monospace,'SF Mono',Menlo,monospace;
+  font-size:26px;
+  font-weight:800;
+  text-shadow:none;
+  box-shadow:0 4px 14px rgba(0,0,0,.4);
+  rotate:none;
+}
+:root[data-appstyle] #net-card .net-buttons {gap:10px;margin-top:14px}
+:root[data-appstyle] #net-card .net-beep-toggle {
+  min-height:28px;
+  margin-top:8px;
+  font-family:var(--app-font);
+  font-size:12px;
+  font-weight:400;
+  color:rgba(235,235,245,.42);
+}
+:root[data-appstyle] #net-card:is(.lobby-down,.beep-open) :is(.net-code-host,.net-code-join) {
+  min-height:36px;
+  padding:8px 14px;
+  background:rgba(118,118,128,.22);
+  color:rgba(255,255,255,.82);
+  font-size:13px;
+  font-weight:600;
+  box-shadow:none;
+}
+:root[data-appstyle] #net-card:is(.lobby-down,.beep-open) .net-code-input {
+  min-height:36px;
+  padding:6px 8px;
+  font-size:15px;
+}
 @keyframes net-pop {0% {transform:scale(.5)} 100% {transform:none}}
+@keyframes net-tile-pop {0% {opacity:0;transform:scale(.4) translateY(-8px)} 100% {opacity:1;transform:none}}
+@keyframes net-dot {0%,80%,100% {transform:translateY(0);opacity:.45} 40% {transform:translateY(-6px);opacity:1}}
 @keyframes net-shake {25% {transform:translate(3px,-2px)} 50% {transform:translate(-3px,2px)} 75% {transform:translate(2px,1px)}}
 @keyframes net-burst {from {opacity:1;transform:scale(.4)} to {opacity:0;transform:scale(1.2)}}
 @media(prefers-reduced-motion:reduce) {
-  :is(.friend-tab, #net-card .net-msg, #net-card .net-panel, #net-card .net-panel::before) {animation:none}
-  :is(.net-leave,.net-act,.net-wifi,.lobby button,.lobby-wifi) {rotate:none;transition:none}
+  :is(.friend-tab,#net-card .net-msg,#net-card .net-panel,#net-card .net-panel::before,.net-tile,.net-dots i) {animation:none}
+  :is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-share,.net-code-host,.net-code-join,.net-tile,.lobby button,.lobby-wifi) {
+    rotate:none;
+    transition:none;
+  }
 }
 .nco-panel {padding:26px 28px;text-align:center;font-family:var(--blip-pixel);text-transform:uppercase;letter-spacing:.06em}
 .nco-msg {color:var(--blip-gold);font-size:clamp(14px,2.6vw,20px);letter-spacing:.12em}
@@ -977,7 +1191,14 @@ canvas {
 @keyframes friend-glow {50% {box-shadow:0 3px 0 var(--blip-ink),0 0 26px #2de1ffcc}}
 :root:is([data-net],[data-friend-off],[data-card]) .friend-tab, :root[data-net] #cc-friend {display:none}
 /* On the top bar beside the title: a smaller sticker in the bar's own light, the mark alone where space is short. */
-.friend-tab:is(.docked,.in-bar) {gap:6px;padding:5px 10px 5px 8px;border-width:2px;font-size:8px;animation:none;box-shadow:0 2px 0 var(--blip-ink),0 0 10px #ff3d9a66}
+.friend-tab:is(.docked,.in-bar) {
+  gap:6px;
+  padding:5px 10px 5px 8px;
+  border-width:2px;
+  font-size:8px;
+  animation:none;
+  box-shadow:0 2px 0 var(--blip-ink),0 0 10px #ff3d9a66;
+}
 .friend-tab:is(.docked,.in-bar) svg {width:14px;height:8px}
 .friend-tab.in-bar {margin:0;rotate:-3deg}
 .friend-tab.mini {padding:6px 8px}
@@ -986,9 +1207,22 @@ canvas {
 #cc-friend {background:var(--net-send);color:var(--blip-ink)}
 /* An app (Home Screen, an own-icon app): the app's rounded system type, under its title bar, clear of the thumbs. */
 :root[data-appstyle] .friend-tab {padding:8px 16px 8px 12px;border:0;font:600 15px/1 -apple-system,system-ui,sans-serif;box-shadow:0 2px 10px #ff3d9a80}
+:root[data-appstyle] .friend-tab.mini {padding:6px 8px}
 /* Fullscreen arcade and bare pages have no top bar: the pill hangs from the screen's top edge instead. */
 :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) .friend-tab {top:calc(env(safe-area-inset-top,0px) + 8px)}
-.nco-net {display:none;margin-top:18px;padding:9px 14px;border:3px solid var(--blip-ink);border-radius:999px;background:var(--net-send);color:var(--blip-ink);font-size:11px;text-decoration:none;text-transform:none;box-shadow:0 3px 0 var(--blip-ink),0 0 14px #ff3d9a80}
+.nco-net {
+  display:none;
+  margin-top:18px;
+  padding:9px 14px;
+  border:3px solid var(--blip-ink);
+  border-radius:999px;
+  background:var(--net-send);
+  color:var(--blip-ink);
+  font-size:11px;
+  text-decoration:none;
+  text-transform:none;
+  box-shadow:0 3px 0 var(--blip-ink),0 0 14px #ff3d9a80;
+}
 :root[data-net-game]:not([data-net]) .nco-net {display:inline-flex;align-items:center;gap:8px}
 @media (prefers-reduced-motion:reduce) {.nco-go {animation:none}}
 :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) :is(#need-coin-overlay, #net-card) {
@@ -1449,3 +1683,12 @@ body > .machine-speaker {
 .lobby-note:empty {display:none}
 .lobby-note-static {margin:0 0 12px;font-size:9px;line-height:1.7;color:#c9bfe8}
 .lobby-wifi {display:inline-block;margin-top:6px}
+.lobby-join-box {text-align:center}
+.lobby-join-box .lobby-code-form {justify-content:center;margin-top:4px}
+.lobby-health {margin:12px 0 0;color:var(--net-catch);font-size:9px;line-height:1.6;text-align:center}
+.lobby-health[hidden],.lobby-alert[hidden],.lobby-panel[hidden],.lobby-use-beep[hidden],.lobby-use-code[hidden],.lobby-beep-link-row[hidden] {display:none}
+.lobby-alert {border-color:var(--net-send);background:#2b1530;text-align:center;box-shadow:0 0 0 3px #ff3d9a44,0 6px 0 var(--blip-ink)}
+.lobby-alert-msg {margin:0 0 8px;color:var(--blip-gold);font-size:11px;line-height:1.6}
+.lobby-alert-sub {margin:0;color:var(--blip-cream);font-size:9px;line-height:1.7}
+.lobby-use-beep {background:var(--net-catch);color:var(--blip-ink)}
+.lobby-arcade-link {color:var(--blip-gold)}
