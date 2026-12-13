@@ -100,20 +100,24 @@ pub(super) fn break_brick(g: &mut Game, i: usize, speed: f32, sfx: &Sounds, blas
         play_sfx(&sfx.bomb);
         blast(g, i, speed, sfx);
     } else if !blasted {
-        play_variant(&sfx.brick_break, speed);
+        if times > 1 {
+            play_sfx_volume(&sfx.chain_chime[(times - 2).min(sfx.chain_chime.len() as i32 - 1) as usize], 0.75);
+        } else {
+            play_variant(&sfx.brick_break, speed);
+        }
     }
 }
 
-/// 30% chance to spawn a loot drop from the brick at (`bx`, `by`); one in ten of those a life
-/// (at one in five a steady player ended level 1 with six).
+/// 30% chance to spawn a loot drop from the brick at (`bx`, `by`); one in twelve a life.
 fn maybe_drop(g: &mut Game, bx: f32, by: f32) {
     if rand() % 10 >= 3 { return; }
     let drop_x = bx + BRICK_W as f32 / 2.0 - DROP_W / 2.0;
-    let drop_kind = match rand() % 10 {
+    let drop_kind = match rand() % 12 {
         0..=1 => DropKind::Wide,
         2..=3 => DropKind::Slow,
         4..=5 => DropKind::Multi,
-        6..=8 => DropKind::Narrow,
+        6..=7 => DropKind::Fire,
+        8..=10 => DropKind::Narrow,
         _ => DropKind::Life,
     };
     pool_spawn(&mut g.drops, Drop { x: drop_x, y: by, active: true, kind: drop_kind });
@@ -124,6 +128,7 @@ fn blast(g: &mut Game, i: usize, speed: f32, sfx: &Sounds) {
     let (row, col) = (i as i32 / BRICK_COLS, i as i32 % BRICK_COLS);
     let (bx, by) = brick_rect(i);
     let (mx, my) = (bx + BRICK_W as f32 / 2.0, by + BRICK_H as f32 / 2.0);
+    g.trigger_shake(BOMB_SHAKE);
     g.fx.ring(mx, my, BRICK_W as f32 * 1.4, 0.35, BRICK_COLORS[BRICK_BOMB]);
     g.fx.burst(mx, my, 18, 200.0, BRICK_COLORS[BRICK_BOMB]);
     for (dr, dc) in [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)] {
@@ -180,10 +185,19 @@ pub(super) fn hit_bricks(g: &mut Game, speed: f32, sfx: &Sounds) {
 
         let d = d2.sqrt();
         let normal = if d > 0.001 { (dx / d, dy / d) } else { buried_normal(cx, cy, bx, by) };
-        bounce_off(g, normal, rad - d + 0.5, speed);
-
-        g.bricks[i].hp -= 1;
         let (mx, my) = (bx + BRICK_W as f32 / 2.0, by + BRICK_H as f32 / 2.0);
+        let (pierce, damage) = brick_impact(g.bricks[i].hp, g.ball_charged, g.fire_timer.active());
+        if g.ball_charged {
+            g.ball_charged = false;
+            g.fx.burst(mx, my, 12, 160.0, BLIP_CYAN);
+        } else if pierce {
+            g.fx.burst(mx, my, 10, 140.0, BLIP_ORANGE);
+        }
+        if !pierce {
+            bounce_off(g, normal, rad - d + 0.5, speed);
+        }
+
+        g.bricks[i].hp = g.bricks[i].hp.saturating_sub(damage);
         if g.bricks[i].hp == 0 {
             break_brick(g, i, speed, sfx, false);
         } else {
@@ -196,5 +210,18 @@ pub(super) fn hit_bricks(g: &mut Game, speed: f32, sfx: &Sounds) {
             play_variant(&sfx.brick_hit, speed);
         }
         return;
+    }
+}
+
+/// How a ball strike affects a brick of `hp`: returns `(pierce_through, damage)`.
+/// A dash-charged ball breaks 2-HP steel in one bounce and pierces 1-HP bricks;
+/// an active Fireball pierces 1-HP bricks without bouncing.
+pub(super) fn brick_impact(hp: u8, charged: bool, fire: bool) -> (bool, u8) {
+    if charged {
+        (hp <= 1, hp.max(1))
+    } else if fire && hp <= 1 {
+        (true, 1)
+    } else {
+        (false, 1)
     }
 }

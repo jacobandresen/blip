@@ -45,13 +45,6 @@ for (const file of linkers) {
   if (text !== now) { writeFileSync(full, text); console.log(`bumped links in ${file}`); }
 }
 
-const sw = path.join(web, 'sw.js'), swText = readFileSync(sw, 'utf8');
-const cache = /var CACHE = "blip-v(\d+)";/;
-const found = swText.match(cache);
-if (!found) throw new Error(`web/sw.js has no line like ${cache}: bump its cache by hand`);
-const [, current] = found, [, last] = committed('web/sw.js').match(cache) || [, current];
-if (current === last) {
-  writeFileSync(sw, swText.replace(cache, `var CACHE = "blip-v${Number(current) + 1}";`));
-  console.log(`service worker cache blip-v${Number(current) + 1}`);
-}
+const { writeSw } = await import('./make_sw.mjs');
+writeSw();
 console.log(`${bumped} links bumped for ${names.length} changed files; run npm run build:web to copy game.html to the game pages`);

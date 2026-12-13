@@ -8,9 +8,9 @@ use blip::macroquad::rand::rand;
 use blip::macroquad::texture::Texture2D;
 use blip::{
     load_png, load_png_smooth,
-    clamp, Fx, Jukebox, play_sfx, play_sfx_volume, pool_iter, pool_iter_mut, pool_spawn, rects_overlap, web,
+    clamp, Fx, Jukebox, play_sfx, play_sfx_volume, pool_iter, pool_iter_mut, pool_spawn, rects_overlap, Shake, web,
     window_conf, Blip, BlipColor, LifeResult, Session, Timer, rand_range_f32, BLIP_BLACK, BLIP_CYAN,
-    BLIP_GREEN, BLIP_RED, BLIP_WHITE, BLIP_YELLOW,
+    BLIP_GREEN, BLIP_ORANGE, BLIP_RED, BLIP_WHITE, BLIP_YELLOW,
 };
 
 // The effects and music are made by build.rs; the tests check them here.
@@ -72,6 +72,7 @@ const DROP_W: f32 = 32.0;
 const DROP_H: f32 = 18.0;
 const DROP_SPEED: f32 = 120.0;
 const EFFECT_DURATION: f32 = 8.0;
+const FIRE_DURATION: f32 = 5.0;
 const EFFECT_WARN: f32 = 2.0;   // the indicator blinks for this long before an effect ends
 const PAD_W_WIDE: f32 = 130.0;
 const PAD_W_NARROW: f32 = 46.0;
@@ -127,11 +128,16 @@ const BRICK_COLORS: [BlipColor; 9] = [
     BlipColor { r: 1.00, g: 0.60, b: 0.15, a: 1.0 },
 ];
 
+// Screen shake presets: crisp kick on dash-strike, heavy rumble on bombs and lost lives.
+const DASH_SHAKE: Shake = Shake::new(0.12, 2.2);
+const BOMB_SHAKE: Shake = Shake::new(0.28, 4.8);
+const LOSS_SHAKE: Shake = Shake::new(0.32, 5.0);
+
 #[derive(Copy, Clone, PartialEq, Eq)]
 enum State { Title, Launch, Play, Dead, Win, Over }
 
 #[derive(Copy, Clone, PartialEq, Eq)]
-enum DropKind { Wide, Narrow, Slow, Life, Multi }
+enum DropKind { Wide, Narrow, Slow, Life, Multi, Fire }
 
 #[derive(Copy, Clone)]
 struct Drop { x: f32, y: f32, active: bool, kind: DropKind }
@@ -162,7 +168,7 @@ use blip::wav::Rng as ShardRng;
 /// One ball's own state. The game's `ball_*` fields are the ball in hand;
 /// the others wait in `extra` and are swapped in for their turn.
 #[derive(Copy, Clone)]
-struct Ball { x: f32, y: f32, vx: f32, vy: f32, spin: f32, curve_used: f32, rot: Mat3 }
+struct Ball { x: f32, y: f32, vx: f32, vy: f32, spin: f32, curve_used: f32, rot: Mat3, charged: bool }
 
 struct Game {
     bricks: [Brick; BRICK_TOTAL],
@@ -179,10 +185,12 @@ struct Game {
     dash_t: f32,
     pad_effect_timer: Timer,
     slow_timer: Timer,
+    fire_timer: Timer,
     ball_x: f32, ball_y: f32,
     ball_vx: f32, ball_vy: f32,
     ball_spin: f32,
     ball_curve_used: f32,
+    ball_charged: bool,
     pad_kick: f32,   // recoil depth (px) from the last ball strike, on a damped spring
     pad_kick_v: f32,
     ball_rot: Mat3, // orientation of the ball's surface pattern in view space
@@ -199,6 +207,7 @@ struct Game {
     since_break: f32,
     /// Bricks broken since the ball last left the paddle (see CHAIN_MAX).
     chain: i32,
+    shake: Shake,
     fx: Fx,
     shards: Vec<Shard>,
 }
@@ -217,9 +226,11 @@ impl Game {
             dash_t: 0.0,
             pad_effect_timer: Timer::default(),
             slow_timer: Timer::default(),
+            fire_timer: Timer::default(),
             ball_x: 0.0, ball_y: 0.0, ball_vx: 0.0, ball_vy: 0.0,
             ball_spin: 0.0,
             ball_curve_used: 0.0,
+            ball_charged: false,
             pad_kick: 0.0,
             pad_kick_v: 0.0,
             ball_rot: MAT3_ID,
@@ -231,9 +242,15 @@ impl Game {
             state: State::Title,
             since_break: 0.0,
             chain: 0,
+            shake: Shake::default(),
             fx: Fx::new(),
             shards: Vec::new(),
         }
+    }
+
+    fn trigger_shake(&mut self, s: Shake) {
+        self.shake = s;
+        self.shake.start();
     }
 
     fn reset_drops(&mut self) {
@@ -241,6 +258,7 @@ impl Game {
         self.pad_w = PAD_W as f32;
         self.pad_effect_timer = Timer::default();
         self.slow_timer = Timer::default();
+        self.fire_timer = Timer::default();
     }
 
     fn bricks_alive(&self) -> i32 {
@@ -299,12 +317,12 @@ impl Game {
 
     fn ball(&self) -> Ball {
         Ball { x: self.ball_x, y: self.ball_y, vx: self.ball_vx, vy: self.ball_vy,
-               spin: self.ball_spin, curve_used: self.ball_curve_used, rot: self.ball_rot }
+               spin: self.ball_spin, curve_used: self.ball_curve_used, rot: self.ball_rot, charged: self.ball_charged }
     }
 
     fn set_ball(&mut self, b: Ball) {
         (self.ball_x, self.ball_y, self.ball_vx, self.ball_vy) = (b.x, b.y, b.vx, b.vy);
-        (self.ball_spin, self.ball_curve_used, self.ball_rot) = (b.spin, b.curve_used, b.rot);
+        (self.ball_spin, self.ball_curve_used, self.ball_rot, self.ball_charged) = (b.spin, b.curve_used, b.rot, b.charged);
     }
 
     /// Put extra ball `k` in hand and the one in hand in its place.
@@ -344,6 +362,7 @@ impl Game {
         self.ball_spin = 0.0;
         self.ball_rot = mat_mul(&rot_x(0.5), &rot_y(rand_range_f32(0.0, std::f32::consts::TAU)));
         self.ball_curve_used = 0.0;
+        self.ball_charged = false;
     }
 
     fn start_game(&mut self) {
@@ -384,6 +403,7 @@ blip::sounds!(Sounds {
     paddle_hit: [blip::BlipSound; 3] = [blip::sound!("paddle_hit_0"), blip::sound!("paddle_hit_1"), blip::sound!("paddle_hit_2")],
     brick_hit: [blip::BlipSound; 3] = [blip::sound!("brick_hit_0"), blip::sound!("brick_hit_1"), blip::sound!("brick_hit_2")],
     brick_break: [blip::BlipSound; 3] = [blip::sound!("brick_break_0"), blip::sound!("brick_break_1"), blip::sound!("brick_break_2")],
+    chain_chime: [blip::BlipSound; 4] = [blip::sound!("chain_0"), blip::sound!("chain_1"), blip::sound!("chain_2"), blip::sound!("chain_3")],
     wall_hit, bomb, life_lost, win, pickup_good, pickup_bad, pickup_life,
 });
 
@@ -450,6 +470,8 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
 
     if g.pad_effect_timer.tick(dt) { g.pad_w = PAD_W as f32; }
     g.slow_timer.tick(dt);
+    g.fire_timer.tick(dt);
+    g.shake.tick(dt);
     move_drops(g, dt, sfx);
     g.fx.update(dt);
     shake_and_tumble(g, dt);
@@ -489,6 +511,7 @@ fn fly_balls(g: &mut Game, dt: f32, speed: f32, sfx: &Sounds) -> bool {
 fn ball_lost(g: &mut Game, sfx: &Sounds) {
     blip::bot::add(&format!("lost_at_speed{}", (g.ball_vx.hypot(g.ball_vy) / 50.0) as i32 * 50), 1.0);
     play_sfx(&sfx.life_lost);
+    g.trigger_shake(LOSS_SHAKE);
     g.reset_drops();
     g.state = match g.sess.lose_life() {
         LifeResult::StillAlive => { g.dead_timer.start(1.2); State::Dead }
@@ -515,6 +538,7 @@ fn shake_and_tumble(g: &mut Game, dt: f32) {
 }
 
 fn update_dead(g: &mut Game, dt: f32) {
+    g.shake.tick(dt);
     g.fx.update(dt);
     if g.dead_timer.tick(dt) {
         g.ball_speed = (g.ball_speed - SPEED_LIFE_RELIEF).max(BALL_SPEED_0);
@@ -559,8 +583,8 @@ async fn main() {
 
     if blip.screenshot_mode {
         g.start_game();
-        for (i, kind) in [DropKind::Wide, DropKind::Narrow, DropKind::Slow, DropKind::Life, DropKind::Multi].into_iter().enumerate() {
-            pool_spawn(&mut g.drops, Drop { x: 70.0 + i as f32 * 75.0, y: 250.0 + i as f32 * 22.0, active: true, kind });
+        for (i, kind) in [DropKind::Wide, DropKind::Narrow, DropKind::Slow, DropKind::Life, DropKind::Multi, DropKind::Fire].into_iter().enumerate() {
+            pool_spawn(&mut g.drops, Drop { x: 45.0 + i as f32 * 70.0, y: 250.0 + i as f32 * 18.0, active: true, kind });
         }
     }
 
@@ -591,7 +615,7 @@ async fn main() {
                 blip.draw_continue(&g.cont, BLIP_YELLOW);
             }
             State::Launch | State::Play | State::Dead => {
-                draw_play(&blip, &g, &art);
+                blip.shaken(&g.shake, || draw_play(&blip, &g, &art));
                 // The ball waits on the paddle after every lost life; say so.
                 if g.state == State::Launch && blip::blink(2.0) {
                     let prompt = web::controls().pick("PRESS SPACE", "PRESS FIRE", "TAP TO LAUNCH");

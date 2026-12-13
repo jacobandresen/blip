@@ -215,6 +215,7 @@ enum Pickup {
     Slow,
     Life,
     Multi,
+    Fire,
 }
 
 pub fn generate() -> Vec<Asset> {
@@ -226,6 +227,7 @@ pub fn generate() -> Vec<Asset> {
         ("images/drop_slow.png", pickup(Pickup::Slow)),
         ("images/drop_life.png", pickup(Pickup::Life)),
         ("images/drop_multi.png", pickup(Pickup::Multi)),
+        ("images/drop_fire.png", pickup(Pickup::Fire)),
         ("images/ball_shade.png", ball_shade()),
         ("images/brick_red.png", brick(blip::look::HEART)),
         ("images/brick_orange.png", brick([240, 138, 56])),
@@ -272,6 +274,8 @@ fn pickup_icon(kind: Pickup, p: (f32, f32)) -> bool {
         }
         // three balls in a row
         Pickup::Multi => [-12.0f32, 0.0, 12.0].iter().any(|&cx| (p.0 - cx).hypot(p.1) <= 4.6),
+        // flame teardrop: round base rising to a pointed tip
+        Pickup::Fire => p.0.hypot(p.1 - 3.0) <= 6.2 || in_tri(p, (0.0, -9.5), (-6.0, 2.5), (6.0, 2.5)),
     }
 }
 
@@ -286,6 +290,7 @@ fn pickup(kind: Pickup) -> Vec<u8> {
         Pickup::Life => ((1.0, 0.9, 0.4), (0.85, 0.5, 0.0)),
         Pickup::Narrow => ((1.0, 0.4, 0.35), (0.6, 0.03, 0.05)),
         Pickup::Multi => ((0.85, 0.6, 1.0), (0.42, 0.12, 0.72)),
+        Pickup::Fire => ((1.0, 0.76, 0.22), (0.88, 0.22, 0.04)),
     };
     img.supersample(|x, y| {
         // Distance to the capsule's core segment.

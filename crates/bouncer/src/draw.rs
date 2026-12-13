@@ -36,9 +36,9 @@ pub(super) fn draw_backdrop(blip: &Blip, level: i32) {
     }
 }
 
-const DROP_PNGS: [&[u8]; 5] = [
+const DROP_PNGS: [&[u8]; 6] = [
     blip::png!("drop_wide"), blip::png!("drop_narrow"), blip::png!("drop_slow"), blip::png!("drop_life"),
-    blip::png!("drop_multi"),
+    blip::png!("drop_multi"), blip::png!("drop_fire"),
 ];
 
 /// The pictures, loaded once.
@@ -51,7 +51,7 @@ pub(super) struct Art {
     /// One per brick kind (BRICK_COLORS order).
     brick: [Texture2D; 9],
     /// One per DropKind.
-    drops: [Texture2D; 5],
+    drops: [Texture2D; 6],
 }
 
 impl Art {
@@ -87,15 +87,25 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
     }
     for s in &g.shards { draw_shard(blip, s); }
 
-    // Pickups sway as they fall.
+    // Pickups sway as they fall, with a color-coded glow and short vertical trail so good vs. bad drops read at a glance.
+    let drop_pulse = 0.5 + 0.5 * (blip::now() * 7.0).sin();
     for d in pool_iter(&g.drops) {
         let phase = d.y * 0.045 + d.x;
+        let (cx, cy) = (d.x + DROP_W / 2.0, d.y + DROP_H / 2.0);
+        let accent = drop_color(d.kind);
+        for i in 1..=3 {
+            let a = 0.28 * (1.0 - i as f32 / 4.0);
+            blip.fill_circle(cx, cy - i as f32 * 7.0, 3.2 - i as f32 * 0.6, BlipColor { a, ..accent });
+        }
+        blip.fill_glow_circle(cx, cy, DROP_H * (0.46 + 0.10 * drop_pulse), BlipColor { a: 0.42, ..accent });
+        blip.fill_circle(cx + 2.0, cy + 4.0, DROP_H * 0.42, BLIP_SHADOW);
         blip.draw_texture_cell(&drops[d.kind as usize], 0, 1, 0, 1, d.x, d.y, DROP_W, DROP_H, phase.sin() * 0.16);
     }
 
     // Each active effect on its own line with its seconds left; it blinks for the last two.
     let widened = g.pad_w > PAD_W as f32;
     let effects = [
+        (g.fire_timer.active(), "FIRE", BLIP_ORANGE, g.fire_timer.remaining()),
         (g.slow_timer.active(), "SLOW", BLIP_CYAN, g.slow_timer.remaining()),
         (g.pad_effect_timer.active(), if widened { "WIDE" } else { "NARROW" },
             if widened { BLIP_GREEN } else { BLIP_RED }, g.pad_effect_timer.remaining()),
@@ -126,35 +136,49 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
     blip.draw_texture_region(paddle, cap, 0.0, sw - 2.0 * cap, 24.0, g.pad_x + cap_w, py, g.pad_w - 2.0 * cap_w, ph);
     blip.draw_texture_region(paddle, sw - cap, 0.0, cap, 24.0, g.pad_x + g.pad_w - cap_w, py, cap_w, ph);
 
-    // Seeking: the brick the ball is bending toward pulses.
-    if g.seeking() {
-        let pulse = 0.5 + 0.5 * (blip::now() * 8.0).sin();
+    // Seeking: smooth ramp once SEEK_AFTER passes; the target brick pulses and rising balls glow gold.
+    let seek_k = if g.seeking() { ((g.since_break - SEEK_AFTER) / 0.5).clamp(0.0, 1.0) } else { 0.0 };
+    let pulse = 0.5 + 0.5 * (blip::now() * 8.0).sin();
+    if seek_k > 0.0 {
         if let Some((tx, ty)) = g.nearest_brick() {
             let (x, y) = (tx - BRICK_W as f32 / 2.0 - 2.0, ty - BRICK_H as f32 / 2.0 - 2.0);
-            blip.draw_rect(x, y, BRICK_W as f32 + 4.0, BRICK_H as f32 + 4.0, BlipColor { r: 1.0, g: 0.95, b: 0.6, a: pulse });
+            blip.draw_rect(x, y, BRICK_W as f32 + 4.0, BRICK_H as f32 + 4.0, BlipColor { r: 1.0, g: 0.95, b: 0.6, a: pulse * seek_k });
         }
     }
 
+    let fire = g.fire_timer.active();
     for b in g.extra.iter().copied().chain([g.ball()]) {
         // Soft drop shadow, offset toward the direction of travel, so the ball
         // reads as rolling across the play field rather than floating over it.
         let ball_cx = b.x + BALL_W as f32 / 2.0;
         let ball_cy = b.y + BALL_H as f32 / 2.0;
         let speed = b.vx.hypot(b.vy).max(1.0);
-        // A fading streak behind a fast ball, longer the faster it goes.
-        let streak = ((speed - 260.0) / 160.0).clamp(0.0, 1.0);
+        let homing = seek_k > 0.0 && b.vy < 0.0;
+        let aura = if fire {
+            Some((BLIP_ORANGE, 0.80, 0.80))
+        } else if b.charged {
+            Some((BLIP_CYAN, 0.75, 0.72))
+        } else if seek_k > 0.0 {
+            Some((BlipColor { r: 1.0, g: 0.88, b: 0.35, a: 1.0 }, if homing { 0.72 } else { 0.38 } * seek_k, if homing { 0.65 * seek_k } else { 0.0 }))
+        } else {
+            None
+        };
+        let base_streak = ((speed - 260.0) / 160.0).clamp(0.0, 1.0);
+        let streak = aura.map_or(base_streak, |(_, _, min_s)| base_streak.max(min_s));
+        let trail_rgb = aura.map_or(BlipColor { r: 0.6, g: 0.85, b: 1.0, a: 1.0 }, |(c, _, _)| c);
         for i in (1..=4).rev() {
             if streak <= 0.0 { break; }
             let back = i as f32 * 6.0 * streak;
-            blip.fill_circle(ball_cx - b.vx / speed * back, ball_cy - b.vy / speed * back, BALL_W as f32 * (0.5 - i as f32 * 0.07),
-                BlipColor { r: 0.6, g: 0.85, b: 1.0, a: 0.22 * streak * (1.0 - i as f32 / 5.0) });
+            let a = (if aura.is_some() { 0.34 } else { 0.22 }) * streak * (1.0 - i as f32 / 5.0);
+            blip.fill_circle(ball_cx - b.vx / speed * back, ball_cy - b.vy / speed * back, BALL_W as f32 * (0.5 - i as f32 * 0.07), BlipColor { a, ..trail_rgb });
         }
         blip.fill_circle(
             ball_cx + (b.vx / speed) * 4.0, ball_cy + (b.vy / speed) * 4.0 + 3.0, BALL_W as f32 * 0.42,
             BLIP_SHADOW,
         );
-        if g.seeking() {
-            blip.fill_glow_circle(ball_cx, ball_cy, BALL_W as f32 * 0.55, BlipColor { r: 1.0, g: 0.9, b: 0.5, a: 0.35 });
+        if let Some((c, alpha, _)) = aura {
+            let glow_r = BALL_W as f32 * (0.62 + 0.14 * pulse);
+            blip.fill_glow_circle(ball_cx, ball_cy, glow_r, BlipColor { a: alpha, ..c });
         }
         let (col, row, roll) = ball_pose(&b.rot);
         let (bx, by, bs) = (b.x - 1.0, b.y - 1.0, BALL_W as f32 + 2.0);

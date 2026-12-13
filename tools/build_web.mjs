@@ -29,3 +29,5 @@ for (const game of GAME_SLUGS) {
 }
 // Each page's own title, description and links for search engines.
 await import('./make_page_info.mjs');
+const { writeSw } = await import('./make_sw.mjs');
+writeSw();
