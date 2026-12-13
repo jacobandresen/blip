@@ -8,14 +8,36 @@ impl Game {
     pub fn ride(&mut self, steer: f32, pedal: f32, dt: f32) {
         if self.in_junction() { return self.ride_junction(steer, pedal, dt); }
         self.heading = 0.0;
-        let target = steer * STEER_V;
-        let step = STEER_ACC * dt;
-        self.steer_v += (target - self.steer_v).clamp(-step, step);
+        // Real loaded Christiania cargo bike: slow turn-in, heavy lateral momentum that keeps drifting
+        // until you actively counter-steer, subtle imbalance on cobbles/wind, and slicker grip in rain.
+        let load = 1.0 + (self.stock.max(0) as f32 / MAX_PAPERS as f32) * 0.55;
+        let wet = if self.rain() { 1.55 } else { 1.0 };
+        let speed_drag = 1.0 + ((self.speed - CRUISE).max(0.0) / (SPEED_MAX - CRUISE)) * 0.45;
+        if steer != 0.0 {
+            let accel = STEER_ACC / (load * speed_drag * wet);
+            // turning against current drift bites a little harder so active counter-steering feels crisp
+            let counter = if steer * self.steer_v < 0.0 { 1.45 } else { 1.0 };
+            self.steer_v = (self.steer_v + steer * accel * counter * dt).clamp(-STEER_V, STEER_V);
+        } else {
+            // heavy front box barely self-centers: you must counter-steer to straighten out cleanly
+            self.steer_v *= (-1.15 * dt / (load * wet)).exp();
+            if self.steer_v.abs() < 1.5 { self.steer_v = 0.0; }
+        }
+        // Subtle natural road crown, cobblestone shimmy, and crosswind pull you have to balance
+        if self.state == State::Play && self.speed > 20.0 {
+            let row = row_at(self.bike_d).unwrap_or(0);
+            let cobbles = district(Side::Left, row) != District::Norrebro && !self.on_bridge();
+            let sway = (self.bike_d * 0.035).sin() * 16.0;
+            let wobble = if cobbles { (self.bike_d * 0.09).sin() * 34.0 + (self.bike_d * 0.23).cos() * 18.0 } else { 0.0 };
+            let gust = if self.wind() != 0.0 { self.wind().signum() * (28.0 + 22.0 * (self.clock * 1.4).sin()) } else { 0.0 };
+            self.steer_v = (self.steer_v + (sway + wobble + gust) * dt).clamp(-STEER_V, STEER_V);
+        }
         self.bike_x += self.steer_v * dt;
         let lim = self.ride_limits();
         if self.bike_x < lim[0] || self.bike_x > lim[1] {
             self.bike_x = self.bike_x.clamp(lim[0], lim[1]);
-            self.steer_v = 0.0;
+            if self.steer_v.abs() > 30.0 { self.speed = (self.speed * 0.85).max(SPEED_MIN); }
+            self.steer_v *= -0.45;
         }
         // the bike never stops, but for a red light (braking toward it)
         let stop = if pedal < 0.0 && self.state == State::Play { self.red_ahead() } else { None };
@@ -24,7 +46,7 @@ impl Game {
             else if pedal < 0.0 { SPEED_MIN }
             else { CRUISE * self.pace().min(1.2) };
         let want = want.min(self.top_speed());
-        let rate = if stop.is_some() { 300.0 } else if want < self.speed { 160.0 } else { 90.0 };
+        let rate = if stop.is_some() { 230.0 } else if want < self.speed { 110.0 } else { 58.0 };
         self.speed += (want - self.speed).clamp(-rate * dt, rate * dt);
         let slowed = if self.splash > 0.0 { 0.6 } else { 1.0 };
         let before = self.bike_d;

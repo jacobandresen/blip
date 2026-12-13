@@ -19,6 +19,8 @@ impl Game {
         let f = flight(x, d, self.speed, side, self.wind(), self.rain());
         self.papers.push(Paper { x, d, vx: side.sign() * THROW_V, vd: self.speed * CARRY + self.wind(), t: 0.0, side, by, f,
             landed: None });
+        // tossing a paper one-handed kicks the heavy front box off-line
+        self.steer_v = (self.steer_v - side.sign() * 38.0).clamp(-STEER_V, STEER_V);
         self.cues.push(Cue::Throw);
         blip::bot::add("throws", 1.0);
     }

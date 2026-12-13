@@ -96,7 +96,7 @@ impl Game {
         let busy = match self.weather() { Weather::Rain => 0.55, Weather::Market => 0.6, Weather::Bundles => 0.8, _ => 1.0 };
         for (s, side) in Side::BOTH.into_iter().enumerate() {
             if self.ride_t < self.cycle_next[s] { continue; }
-            let gap = if side == Side::Left { 0.8 } else { 1.5 } / busy;
+            let gap = if side == Side::Left { 1.8 } else { 2.8 } / busy;
             self.cycle_next[s] = self.ride_t + gap * rand_range_f32(0.6, 1.4);
             let d = self.bike_d + if side == Side::Left { 560.0 } else { 470.0 };
             let Some(row) = row_at(d) else { continue };

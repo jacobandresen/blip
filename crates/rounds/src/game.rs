@@ -48,18 +48,18 @@ pub const SKID: f32 = 34.0;
 pub const SKID_SECS: f32 = 0.25;
 pub const THROW_GAP: f32 = 0.22;
 
-pub const SPEED_MIN: f32 = 70.0;
-pub const CRUISE: f32 = 115.0;
-pub const SPEED_MAX: f32 = 185.0;
+pub const SPEED_MIN: f32 = 82.0;
+pub const CRUISE: f32 = 132.0;
+pub const SPEED_MAX: f32 = 205.0;
 /// Market day's top speed.
-pub const MARKET_MAX: f32 = 135.0;
-/// The handlebars: steering speed and how fast it builds and settles (a damped feel, not a twitch).
-pub const STEER_V: f32 = 175.0;
-pub const STEER_ACC: f32 = 900.0;
+pub const MARKET_MAX: f32 = 148.0;
+/// The cargo bike's handlebars: heavy Christiania-bike inertia requiring early turns and active counter-steering.
+pub const STEER_V: f32 = 215.0;
+pub const STEER_ACC: f32 = 210.0;
 pub const BIKE_HW: f32 = 8.0;
 pub const BIKE_HL: f32 = 18.0;
-/// A solid thing and the bike crash only once their boxes overlap this far (px across, along): a brush is forgiven.
-pub const CRASH_INSET: (f32, f32) = (2.0, 3.0);
+/// Tighter clearance: brushing too close to cars or cyclists now clips the bike.
+pub const CRASH_INSET: (f32, f32) = (1.0, 1.5);
 /// Where the bike can ride: kerb to kerb.
 pub const RIDE: [f32; 2] = [CURB[0] + BIKE_HW + 2.0, CURB[1] - BIKE_HW - 2.0];
 
@@ -100,7 +100,7 @@ pub const AMBER_END: f32 = 6.7;
 /// before the bike's street gets green again; the rest of the time they queue at their lines.
 pub const CROSS_GO: [f32; 2] = [6.9, 8.6];
 /// How often a car comes down each side-street lane, s.
-pub const CROSS_EVERY: f32 = 2.4;
+pub const CROSS_EVERY: f32 = 3.4;
 pub const CROSS_SPEED: f32 = 170.0;
 /// The side street's two lanes, from the junction row's start: eastbound nearer, westbound farther (they keep right).
 pub const CROSS_LANES: [f32; 2] = [35.0, 75.0];
@@ -442,7 +442,7 @@ impl Game {
         for (f, lead) in flocks.into_iter().enumerate() {
             let back = if lead.side == Side::Right { -1.0 } else { 1.0 };
             self.hazards.push(Hazard { guide: true, ..lead });
-            for i in 1..(4 + (f % 3)) {
+            for i in 1..(2 + (f % 2)) {
                 let lane = BIKE_LANE[lead.side.index()] + if i % 2 == 0 { 5.0 } else { -5.0 };
                 self.hazards.push(Hazard { d: lead.d + back * 30.0 * i as f32, home: lane, x: lane, beat: i as f32 * 1.37, ..lead });
             }
@@ -450,7 +450,7 @@ impl Game {
         self.papers.clear();
         self.pops.clear();
         self.bits.clear();
-        self.bike_x = 240.0;
+        self.bike_x = BIKE_LANE[1];
         self.bike_d = LOT * 1.2;
         self.steer_v = 0.0;
         self.speed = CRUISE;

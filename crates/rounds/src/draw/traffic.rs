@@ -149,7 +149,7 @@ pub(super) fn draw_hazard(blip: &Blip, g: &Game, h: &Hazard, t: f32) {
             bicycle(blip, x, y, dir, 26.0, 9.0, lean, [236, 236, 232], false, lamps_on(g));
             // the e-bike's battery on the down tube
             blip.fill_rect(x - 1.5, y + dir * 2.0 - 3.0, 3.0, 6.0, rgb([70, 70, 78]));
-            rider_on(blip, x, y, dir, 9.0, lean, [250, 120, 60], [240, 210, 150], t * 0.8 + h.beat, 1.0);
+            rider_on(blip, x, y, dir, 9.0, lean, [90, 155, 165], [240, 210, 150], t * 0.8 + h.beat, 1.0);
             // the backpack on the rider's back, and the big tablet on the bars, glowing when stared at
             blip.fill_rect(x - 3.5, y - dir * 4.0 - 2.5, 7.0, 5.0, rgb([60, 130, 90]));
             let glow = if staring && (t * 8.0).fract() < 0.6 { [160, 230, 255] } else { [70, 110, 140] };
@@ -179,6 +179,12 @@ pub(super) fn draw_hazard(blip: &Blip, g: &Game, h: &Hazard, t: f32) {
             car(blip, x, y, false, if taxi { [36, 36, 40] } else { CARS[(h.home as usize + h.d as usize / 7) % CARS.len()] });
             blip.fill_rect(x - 8.0, y + 18.0, 4.0, 2.0, rgb([255, 250, 210]));
             blip.fill_rect(x + 4.0, y + 18.0, 4.0, 2.0, rgb([255, 250, 210]));
+            // Danish white number plate with blue EU stripe
+            blip.fill_rect(x - 4.0, y + 19.5, 8.0, 2.0, rgb([246, 246, 244]));
+            blip.fill_rect(x - 4.0, y + 19.5, 1.5, 2.0, rgb([30, 80, 180]));
+            if h.held {
+                for dx in [-8.0, 8.0] { blip.fill_glow_circle(x + dx, y - 19.0, 3.0, rgb([255, 45, 45])); }
+            }
             if taxi {
                 // a Copenhagen taxi: the TAXA sign lit on the roof
                 let (tx, ty) = lift(x, y, 19.0);
@@ -194,6 +200,9 @@ pub(super) fn draw_hazard(blip: &Blip, g: &Game, h: &Hazard, t: f32) {
                 // the reverse lights: white and glowing at the end nearest the street
                 let rx = x - h.side.sign() * 20.0;
                 for dy in [-7.0, 7.0] { blip.fill_glow_circle(rx, y + dy, 3.5, rgba([255, 255, 240], if blink { 1.0 } else { 0.6 })); }
+            } else if h.held {
+                let rear = y + if h.side == Side::Right { 19.0 } else { -19.0 };
+                for dx in [-8.0, 8.0] { blip.fill_glow_circle(x + dx, rear, 3.0, rgb([255, 45, 45])); }
             }
         }
         Hz::Dog => {
@@ -343,6 +352,12 @@ pub(super) fn draw_hazard(blip: &Blip, g: &Game, h: &Hazard, t: f32) {
             } else {
                 bicycle(blip, x, y, dir, 26.0, 9.0, 0.0, frame, pick(11, 3) == 0, lit);
                 rider_on(blip, x, y, dir, 9.0, 0.0, coat, head, t + h.d * 0.01, 1.0);
+            }
+            // Copenhagen cyclist stop hand signal: raised right arm when braking at a red light
+            if h.held {
+                let (ax, ay) = (x + 5.0 * -dir, y - 2.0);
+                blip.draw_line_ex(ax, ay, ax + 2.0 * -dir, ay - 12.0, 2.0, rgb(coat));
+                blip.fill_circle(ax + 2.0 * -dir, ay - 13.0, 2.2, rgb([236, 192, 152]));
             }
         }
         Hz::Walker => {

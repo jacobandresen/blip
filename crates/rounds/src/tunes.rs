@@ -1,87 +1,357 @@
 // Compiled by build.rs, and by the game for its tests: each uses part of this file.
 #![allow(dead_code)]
 
-// ---- music: an accordion on a morning round ---------------------------------
-// A folk tune in G for the round, the same tune hurried for hard streets (market day, Sunday, every week after
-// the first), and a whistled tune for the Canal Run.
-use blip::cosy::{self, Tone, Voice, SR};
+// ---- music: Copenhagen morning, rush hour, sunny Nyhavn, and rainy-day grunge
+// Four distinct tunes: a breezy accordion morning ride in G, a driving E-minor
+// rush-hour commute, a sunlit 16-bar kalimba run along Nyhavn, and a gritty
+// 90s grunge riff for rainy, windy, and foggy days.
+use blip::cosy::{self, midi_hz, note, Tone, Voice, SR};
 use blip::song::chords::{AM, C, D, DM, EM, F, G};
 use blip::song::{Groove, Song, H, R};
-use blip::wav::Rng;
+use blip::wav::{encode_pcm16_music, fold_tail, limit_pcm16, Rng};
 use blip::Asset;
+use std::f32::consts::TAU;
 
 const MORNING: &[[i32; 8]] = &[
-    [67, H, H, 71, 74, H, H, H],
-    [76, H, 74, H, 71, H, H, H],
-    [72, H, H, 76, 79, H, 76, H],
-    [74, H, H, H, R, R, R, R],
-    [67, H, H, 71, 74, H, 79, H],
-    [78, H, 76, H, 71, H, H, H],
-    [72, H, 71, H, 69, H, 66, H],
-    [67, H, H, H, R, R, R, R],
-    [76, H, H, H, 79, H, 76, H],
-    [74, H, H, H, 71, H, H, H],
-    [72, H, H, 74, 76, H, 72, H],
-    [74, H, H, H, R, R, R, R],
-    [76, H, 74, H, 72, H, 76, H],
-    [74, H, 71, H, 67, H, 71, H],
-    [69, H, H, 72, 71, H, 69, H],
+    [67, H, 71, 74, 76, H, 74, 71],
+    [71, H, 74, 71, 67, H, R, 67],
+    [72, H, 76, 74, 72, H, 71, 69],
+    [74, H, H, H, R, 71, 72, 74],
+    [79, H, 76, 74, 71, H, 74, H],
+    [76, H, 74, 71, 67, H, 71, H],
+    [72, H, 71, 69, 74, H, 78, H],
+    [79, H, H, H, R, R, 74, 76],
+    [76, H, 79, 76, 72, H, 76, 79],
+    [74, H, 79, 74, 71, H, 74, H],
+    [72, H, 76, 74, 72, H, 69, 72],
+    [74, H, 78, 81, 79, H, 78, H],
+    [76, H, 79, 76, 74, H, 78, 76],
+    [74, H, 71, 67, 71, H, 74, 71],
+    [69, H, 72, 71, 69, H, 66, 69],
     [67, H, H, H, R, R, R, R],
 ];
 
 const MORNING_CHORDS: &[[blip::song::Chord; 2]] = &[
     [G, G], [EM, EM], [C, C], [D, D], [G, G], [EM, EM], [AM, D], [G, G],
-    [C, C], [G, G], [AM, AM], [D, D], [C, C], [G, EM], [AM, D], [G, G],
+    [C, C], [G, G], [AM, AM], [D, D], [C, D], [G, EM], [AM, D], [G, G],
 ];
 
-/// The round: unhurried and quiet under the play: an accordion in long notes with room between the phrases, a soft
-/// marimba an octave down, a plain bass and brushes. No arpeggio running under it.
+const RUSH: &[[i32; 8]] = &[
+    [71, 74, 76, H, 71, H, 74, 71],
+    [67, 71, 74, H, 74, H, 71, 69],
+    [72, 74, 76, H, 79, H, 76, 72],
+    [72, 71, 69, 72, 74, H, 78, 74],
+    [76, H, 79, 76, 74, 71, 76, H],
+    [79, H, 78, 74, 76, H, 74, 71],
+    [72, 76, 79, 76, 74, 78, 74, 71],
+    [76, H, H, H, R, 71, 74, 76],
+    [79, H, 74, 79, 76, H, 74, 71],
+    [78, H, 74, 78, 76, H, 74, H],
+    [76, H, 72, 76, 79, H, 76, 72],
+    [72, 74, 76, 72, 74, H, 78, H],
+    [76, 79, 76, 74, 72, 76, 72, 71],
+    [74, 79, 74, 71, 74, 78, 74, 69],
+    [72, H, 76, 74, 78, H, 74, 71],
+    [76, H, H, H, R, R, R, R],
+];
+
+const RUSH_CHORDS: &[[blip::song::Chord; 2]] = &[
+    [EM, EM], [EM, D], [C, C], [AM, D], [EM, EM], [G, D], [C, D], [EM, EM],
+    [G, G], [D, D], [C, C], [AM, D], [EM, C], [G, D], [C, D], [EM, EM],
+];
+
+const CANAL: &[[i32; 8]] = &[
+    [72, H, 76, 79, 84, H, 79, H],
+    [81, H, 77, 81, 79, H, 74, H],
+    [76, H, 79, 81, 79, H, 76, 74],
+    [77, H, 76, 74, 79, H, R, 76],
+    [72, 74, 76, 79, 84, H, 83, 79],
+    [81, H, 77, 81, 84, H, 81, 77],
+    [74, H, 77, 76, 74, H, 79, 74],
+    [72, H, H, H, R, 76, 79, 81],
+    [81, H, 84, 81, 77, H, 81, H],
+    [79, H, 84, 79, 76, H, 79, H],
+    [77, H, 74, 77, 79, H, 83, 79],
+    [84, H, 79, 76, 81, H, 76, H],
+    [77, 81, 84, 81, 79, 83, 79, 74],
+    [76, 79, 84, 79, 81, 76, 72, 76],
+    [74, H, 77, 79, 83, H, 79, 74],
+    [72, H, H, H, R, R, R, R],
+];
+
+const CANAL_CHORDS: &[[blip::song::Chord; 2]] = &[
+    [C, C], [F, G], [AM, EM], [F, G], [C, C], [F, F], [DM, G], [C, C],
+    [F, F], [C, C], [DM, G], [C, AM], [F, G], [C, AM], [DM, G], [C, C],
+];
+
+const GRUNGE: &[[i32; 8]] = &[
+    [64, H, 64, 67, 71, H, R, 64],
+    [67, H, 67, 71, 74, H, 71, R],
+    [72, H, 72, 71, 67, H, R, 67],
+    [69, H, 74, H, 71, 69, 67, R],
+    [64, H, 67, 71, 74, H, 71, 67],
+    [67, H, 71, 67, 69, H, 66, R],
+    [72, H, 71, 67, 69, H, 67, 64],
+    [64, H, H, R, 66, 67, 69, 71],
+    [76, H, 76, 74, 71, H, 74, H],
+    [72, H, 72, 71, 74, H, 78, H],
+    [76, H, 79, 76, 74, H, 71, H],
+    [72, H, 76, 72, 74, H, R, 71],
+    [76, 76, 74, 71, 72, 72, 71, 67],
+    [74, H, 71, 67, 69, H, 74, H],
+    [72, H, 71, 69, 74, H, 71, 69],
+    [64, H, H, H, R, R, R, R],
+];
+
+const GRUNGE_CHORDS: &[[blip::song::Chord; 2]] = &[
+    [EM, EM], [G, G], [C, C], [D, D], [EM, EM], [G, D], [C, AM], [EM, D],
+    [EM, G], [C, D], [EM, G], [C, D], [EM, C], [G, D], [C, D], [EM, EM],
+];
+
+// ---- Bee Gees-style Monday disco (112 BPM, F minor) -------------------------
+// Four-on-the-floor kick, handclaps on 2 & 4, sizzling off-beat open hi-hats,
+// funky syncopated octave bass, 16th-note rhythm guitar chops, and soaring
+// 70s disco strings in the chorus.
+const DISCO: &[[i32; 8]] = &[
+    [65, R, 68, 70, 72, R, 70, 68],
+    [65, R, 72, 75, 77, H, 75, 72],
+    [74, R, 74, 70, 72, R, 70, 68],
+    [65, H, 68, 72, 70, H, R, R],
+    [65, R, 68, 70, 72, 75, 77, 75],
+    [74, H, 70, 74, 77, H, 74, 70],
+    [73, R, 77, 80, 77, H, 73, 72],
+    [72, H, 76, 79, 76, H, 72, 75],
+    [77, R, 77, 75, 72, R, 75, 77],
+    [79, R, 79, 75, 77, H, 75, 70],
+    [80, R, 77, 73, 77, H, 75, 73],
+    [72, H, 76, 79, 76, H, R, 72],
+    [77, 75, 77, 80, 77, R, 75, 72],
+    [74, R, 77, 74, 70, H, 74, 77],
+    [80, H, 77, 73, 77, H, 75, 73],
+    [72, H, 76, 79, 72, H, R, R],
+];
+
+/// Each bar's bass root + funky 3-note guitar/string voicing (Fm7, Bb7, Db, C7, Eb).
+const FM7: (i32, [i32; 3]) = (41, [60, 63, 68]);
+const BB7: (i32, [i32; 3]) = (46, [62, 65, 68]);
+const DB: (i32, [i32; 3]) = (49, [61, 65, 68]);
+const C7: (i32, [i32; 3]) = (48, [60, 64, 67]);
+const EB: (i32, [i32; 3]) = (51, [63, 67, 70]);
+
+const DISCO_CHORDS: [(i32, [i32; 3]); 16] = [
+    FM7, FM7, BB7, FM7, FM7, BB7, DB, C7,
+    FM7, EB, DB, C7, FM7, BB7, DB, C7,
+];
+
+fn add(buf: &mut [f32], i: usize, v: f32) {
+    if let Some(s) = buf.get_mut(i) { *s += v; }
+}
+
+/// Punchy 70s disco kick, flammed handclap, and crisp closed/open hi-hat.
+fn disco_drums(buf: &mut [f32], start: usize, step16: usize, rng: &mut Rng) {
+    for s in 0..16 {
+        let at = start + s * step16;
+        // four-on-the-floor kick
+        if s % 4 == 0 {
+            for i in 0..(0.16 * SR) as usize {
+                let t = i as f32 / SR;
+                let f = 46.0 + 115.0 * (-t / 0.028).exp();
+                add(buf, at + i, (TAU * f * t).sin() * (-t / 0.075).exp() * 0.42);
+            }
+        }
+        // snare + triple-flammed handclap on 2 & 4
+        if s == 4 || s == 12 {
+            for clap in [0.0f32, 0.011, 0.022] {
+                let off = at + (clap * SR) as usize;
+                let mut prev = 0.0f32;
+                for i in 0..(0.09 * SR) as usize {
+                    let t = i as f32 / SR;
+                    let w = rng.next_f32() * 2.0 - 1.0;
+                    let hp = w - prev * 0.7;
+                    prev = w;
+                    add(buf, off + i, hp * (-t / 0.032).exp() * 0.14);
+                }
+            }
+            for i in 0..(0.08 * SR) as usize {
+                let t = i as f32 / SR;
+                add(buf, at + i, (TAU * 195.0 * t).sin() * (-t / 0.025).exp() * 0.18);
+            }
+        }
+        // disco hi-hat: sizzling open hat on every off-beat &, tight ticks on 16ths
+        let open = s % 4 == 2;
+        let len = (if open { 0.13 } else { 0.035 } * SR) as usize;
+        let dec = if open { 0.055 } else { 0.012 };
+        let vol = if open { 0.13 } else if s % 2 == 0 { 0.05 } else { 0.035 };
+        let mut prev = 0.0f32;
+        for i in 0..len {
+            let t = i as f32 / SR;
+            let w = rng.next_f32() * 2.0 - 1.0;
+            let hp = w - prev;
+            prev = w;
+            add(buf, at + i, hp * (-t / dec).exp() * vol);
+        }
+    }
+}
+
+/// Warm detuned twin-saw disco string tone for soaring Bee Gees chorus hooks.
+fn disco_string(buf: &mut [f32], start: usize, len: usize, midi: i32, vol: f32) {
+    let f = midi_hz(midi);
+    let n = len + (0.14 * SR) as usize;
+    let mut lp = 0.0f32;
+    for i in 0..n {
+        let t = i as f32 / SR;
+        let vib = 1.0 + 0.004 * (TAU * 5.6 * t).sin() * (t / 0.12).min(1.0);
+        let a = (t / 0.025).min(1.0);
+        let rel = if i > len { (1.0 - (i - len) as f32 / (0.14 * SR)).max(0.0) } else { 1.0 };
+        let s1 = 2.0 * (f * vib * 0.996 * t).fract() - 1.0;
+        let s2 = 2.0 * (f * vib * 1.004 * t).fract() - 1.0;
+        let raw = (s1 + s2) * 0.5;
+        lp += (raw - lp) * 0.22;
+        add(buf, start + i, lp * a * rel * vol);
+    }
+}
+
+/// Funky Bee Gees-style Monday disco, rendered with real groove drums, octave bass, guitar chops, and strings.
+pub fn disco_wav() -> Vec<u8> {
+    let bpm = 112.0f32;
+    let step16 = (60.0 / bpm / 4.0 * SR) as usize;
+    let eighth = step16 * 2;
+    let bar = step16 * 16;
+    let total = bar * DISCO.len();
+    let mut buf = vec![0.0f32; total + SR as usize];
+    let mut rng = Rng(0xBEE6_EE51);
+
+    // Syncopated 16th-note disco bass pattern (semitones above root, R = rest)
+    let bass_pat: [i32; 16] = [0, R, 12, R, 0, R, 7, 10, 0, R, 12, R, 7, R, 10, 12];
+    // 16th-note funky disco rhythm guitar chops (true = crisp strum)
+    let gtr_pat: [bool; 16] = [false, false, true, true, false, false, true, false, false, false, true, true, false, false, true, false];
+
+    for (b, line) in DISCO.iter().enumerate() {
+        let b0 = b * bar;
+        let (root, triad) = DISCO_CHORDS[b];
+        let chorus = b >= 8;
+
+        disco_drums(&mut buf, b0, step16, &mut rng);
+
+        // Funky pumping octave disco bass
+        for (s, &semi) in bass_pat.iter().enumerate() {
+            if semi < 0 { continue; }
+            note(&mut buf, b0 + s * step16, step16 * 2 - 200, root + semi, 0.25, Voice::Bass);
+        }
+
+        // Crisp 16th-note disco guitar chops
+        for (s, &hit) in gtr_pat.iter().enumerate() {
+            if !hit { continue; }
+            let chop = (0.055 * SR) as usize;
+            let vol = if s % 4 == 2 { 0.08 } else { 0.055 };
+            for &m in &triad {
+                note(&mut buf, b0 + s * step16, chop, m, vol, Voice::Pluck);
+            }
+        }
+
+        // Catchy Bee Gees melody: funky electric keys + soaring disco strings (and +12 octave strings in the chorus!)
+        let mut k = 0;
+        while k < 8 {
+            let m = line[k];
+            if m >= 0 {
+                let mut len = 1;
+                while k + len < 8 && line[k + len] == H { len += 1; }
+                let at = b0 + k * eighth;
+                let dur = len * eighth;
+                note(&mut buf, at, dur, m, 0.22, Voice::Keys);
+                disco_string(&mut buf, at, dur, m, if chorus { 0.16 } else { 0.10 });
+                if chorus {
+                    disco_string(&mut buf, at, dur, m + 12, 0.11);
+                }
+                k += len;
+            } else {
+                k += 1;
+            }
+        }
+    }
+
+    let mut out = fold_tail(buf, total);
+    let peak = out.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    if peak > 0.0 {
+        for v in &mut out { *v *= 0.92 / peak; }
+    }
+    encode_pcm16_music(&limit_pcm16(&out, 26_000.0))
+}
+
+/// The morning round: breezy accordion with kalimba joining on the B-section, bouncy bass, and soft brushes.
 pub fn morning_song() -> Song<'static> {
     Song {
-        bpm: 92.0,
+        bpm: 102.0,
         melody: MORNING,
         chords: MORNING_CHORDS,
         lead: Voice::Accordion,
-        lead_vol: 0.2,
-        harmony: Some((Voice::Marimba, -12)),
-        bass: [0, R, 7, R],
+        lead_vol: 0.22,
+        harmony: Some((Voice::Kalimba, 0)),
+        bass: [0, R, 7, 12],
         arp: false,
         groove: Groove::Brush,
-        fills: false,
+        fills: true,
         echo: 0.16,
         seed: 0x0D0B_A6E1,
         ..Song::DEFAULT
     }
 }
 
-/// The same round a little quicker, for the hard streets: still brushes, a walking bass.
+/// Hard streets (weekend & week 2+): its own lively E-minor commute with backbeat drums, arpeggio, and walking bass.
 pub fn rush_song() -> Song<'static> {
-    Song { bpm: 106.0, bass: [0, 7, 12, 7], seed: 0x0D0B_F457, ..morning_song() }
+    Song {
+        bpm: 118.0,
+        melody: RUSH,
+        chords: RUSH_CHORDS,
+        lead: Voice::Accordion,
+        lead_vol: 0.24,
+        harmony: Some((Voice::Keys, -12)),
+        bass: [0, 7, 12, 7],
+        arp: true,
+        groove: Groove::Backbeat,
+        fills: true,
+        echo: 0.14,
+        seed: 0x0D0B_F457,
+        ..Song::DEFAULT
+    }
 }
 
-/// Nyhavn: soft bells over the water, slow.
+/// Nyhavn Canal Run: bright 16-bar kalimba and glockenspiel waterfront groove.
 pub fn canal_song() -> Song<'static> {
     Song {
-        bpm: 84.0,
-        melody: &[
-            [72, H, H, 76, 79, H, H, H],
-            [77, H, 76, H, 74, H, H, H],
-            [76, H, H, 79, 84, H, 83, H],
-            [81, H, H, H, 79, H, H, H],
-            [72, H, 74, 76, 77, H, 76, 74],
-            [76, H, H, H, 72, H, H, H],
-            [74, H, 76, 77, 79, H, 77, 76],
-            [72, H, H, H, R, R, R, R],
-        ],
-        chords: &[[C, C], [F, G], [AM, AM], [F, G], [F, F], [C, AM], [DM, G], [C, C]],
-        lead: Voice::Bell,
-        lead_vol: 0.24,
-        harmony: None,
-        bass: [0, R, R, 7],
+        bpm: 104.0,
+        melody: CANAL,
+        chords: CANAL_CHORDS,
+        lead: Voice::Kalimba,
+        lead_vol: 0.28,
+        harmony: Some((Voice::Glock, 0)),
+        bass: [0, R, 7, 4],
         arp: false,
-        groove: Groove::None,
-        echo: 0.22,
+        groove: Groove::Brush,
+        fills: true,
+        echo: 0.20,
         seed: 0xCA7A_1000,
+        ..Song::DEFAULT
+    }
+}
+
+/// Rain, wind, and fog: gritty 90s grunge with growling guitars, driving drums, and a heavy chorus.
+pub fn grunge_song() -> Song<'static> {
+    Song {
+        bpm: 114.0,
+        melody: GRUNGE,
+        chords: GRUNGE_CHORDS,
+        lead: Voice::Growl,
+        lead_vol: 0.28,
+        harmony: Some((Voice::Saw, 0)),
+        bass: [0, 0, 7, 0],
+        bass_voice: Voice::Growl,
+        arp: false,
+        groove: Groove::Drive,
+        fills: true,
+        echo: 0.08,
+        action: true,
+        seed: 0x905_6806,
         ..Song::DEFAULT
     }
 }
@@ -291,5 +561,7 @@ pub fn music() -> Vec<(String, Vec<u8>)> {
         ("MORNING", &|| morning_song().render()),
         ("RUSH", &|| rush_song().render()),
         ("CANAL", &|| canal_song().render()),
+        ("GRUNGE", &|| grunge_song().render()),
+        ("DISCO", &disco_wav),
     ])
 }

@@ -51,12 +51,44 @@ pub(super) fn draw_ground(blip: &Blip, g: &Game, r: usize) {
             blip.fill_circle(sx, syy - 11.0, 2.5, rgb([250, 250, 248]));
             blip.fill_rect(sx + 1.0, syy - 12.0, 3.0, 2.0, rgb([240, 130, 40]));
         }
-        // the bridge: granite parapets, wide pavements and the road between
+        // Dronning Louises Bro (Vilhelm Dahlerup, 1887): granite arch piers into the Lakes, viewing bays,
+        // wide pavements lined with green Copenhagen benches, distinct cycle tracks and the road between
+        for k in [0.18, 0.50, 0.82] {
+            let py = y + LOT * k;
+            tri((RAIL[0] - 36.0, py - 9.0), (RAIL[0] - 36.0, py + 9.0), (RAIL[0] - 50.0, py), rgb([162, 158, 152]));
+            tri((RAIL[1] + 36.0, py - 9.0), (RAIL[1] + 36.0, py + 9.0), (RAIL[1] + 50.0, py), rgb([162, 158, 152]));
+        }
+        let bay = r == 20;
+        if bay {
+            blip.fill_rect(RAIL[0] - 44.0, y + 20.0, 14.0, LOT - 40.0, rgb([184, 180, 174]));
+            blip.fill_rect(RAIL[1] + 30.0, y + 20.0, 14.0, LOT - 40.0, rgb([184, 180, 174]));
+        }
         blip.fill_rect(RAIL[0] - 30.0, y, RAIL[1] - RAIL[0] + 60.0, LOT, rgb([176, 172, 166]));
         blip.fill_rect(RAIL[0], y, RAIL[1] - RAIL[0], LOT, rgb([84, 84, 92]));
+        // wide cycle tracks along both sides of the bridge, separated by white lines + bike icons
+        for x in [RAIL[0], RAIL[1] - 24.0] {
+            blip.fill_rect(x, y, 24.0, LOT, rgb(TRACK));
+            let (cx, cy) = (x + 12.0, y + LOT * 0.5);
+            let c = rgba([236, 232, 220], 0.6);
+            blip.draw_circle(cx, cy - 5.0, 3.0, 1.0, c);
+            blip.draw_circle(cx, cy + 5.0, 3.0, 1.0, c);
+            blip.draw_line(cx, cy - 5.0, cx, cy + 5.0, c);
+        }
+        for x in [RAIL[0] + 24.0, RAIL[1] - 25.0] {
+            blip.fill_rect(x, y, 2.0, LOT, rgba([240, 236, 224], 0.8));
+        }
+        for k in 0..3 { blip.fill_rect(239.0, y + k as f32 * 38.0 + 6.0, 3.0, 20.0, rgba([240, 236, 220], 0.65)); }
         for x in [RAIL[0] - 36.0, RAIL[1] + 30.0] { blip.fill_rect(x, y, 6.0, LOT, rgb([206, 200, 190])); }
         for x in [RAIL[0] - 4.0, RAIL[1]] {
             blip.fill_rect(x, y, 4.0, LOT, rgb(KERB));
+        }
+        // iconic Copenhagen green benches lining Dronning Louises Bro overlooking the Lakes
+        for (bx, facing) in [(RAIL[0] - 25.0, 1.0f32), (RAIL[1] + 19.0, -1.0)] {
+            for k in [0.22, 0.52, 0.80] {
+                let by = y + LOT * k;
+                blip.fill_rect(bx, by - 9.0, 6.0, 18.0, rgb([36, 98, 66]));
+                blip.fill_rect(bx + if facing > 0.0 { 0.0 } else { 4.0 }, by - 9.0, 2.0, 18.0, rgb([26, 72, 48]));
+            }
         }
         // the bridge's ornate cast-iron lamp posts on the parapets, dark green-black, a cluster of globes on top
         let dark = daylight(g) < 0.45;
@@ -71,37 +103,35 @@ pub(super) fn draw_ground(blip: &Blip, g: &Game, r: usize) {
                 blip.fill_circle(mid.0, mid.1, 2.0, rgb([40, 58, 52]));
                 for (dx, dy) in [(-4.0, 0.0), (4.0, 0.0), (0.0, -3.0)] {
                     let (gx, gy) = (top.0 + dx, top.1 + dy);
-                    if dark { blip.fill_glow_circle(gx, gy, 2.6, rgb([255, 236, 190])); }
-                    else { blip.fill_circle(gx, gy, 2.3, rgb([226, 226, 220])); }
+                    if dark {
+                        blip.fill_glow_circle(gx, gy, 2.6, rgb([255, 236, 190]));
+                        let rx = x + if x < 240.0 { -22.0 } else { 22.0 };
+                        blip.fill_rect(rx - 7.0, yc - 2.0, 14.0, 4.0, rgba([255, 224, 150], 0.14));
+                    } else { blip.fill_circle(gx, gy, 2.3, rgb([226, 226, 220])); }
                 }
                 blip.fill_rect(top.0 - 1.0, top.1 - 7.0, 2.0, 4.0, rgb([34, 50, 46]));
             }
         }
         return;
     }
-    // pavements: a band of big granite slabs between strips of small cobbles, the Copenhagen way
+    // pavements: clean granite slabs along the kerb
     for s in 0..2 {
-        side_rect(blip, s, FENCE[0], y, CURB[0] - FENCE[0], LOT, rgb([150, 146, 140]));
-        side_rect(blip, s, FENCE[0] + 5.0, y, 14.0, LOT, rgb([200, 196, 188]));
-        for k in 0..5 { side_rect(blip, s, FENCE[0] + 5.0, y + k as f32 * 22.0 + 4.0, 14.0, 1.0, rgb([160, 156, 150])); }
-        for k in 0..18 {
-            let cy = y + k as f32 * 6.0 + 1.0;
-            side_rect(blip, s, FENCE[0] + 1.0, cy, 3.0, 4.0, rgb([128, 124, 120]));
-            side_rect(blip, s, FENCE[0] + 20.0, cy, 3.0, 4.0, rgb([128, 124, 120]));
-        }
+        side_rect(blip, s, FENCE[0], y, CURB[0] - FENCE[0], LOT, rgb([154, 150, 144]));
+        side_rect(blip, s, FENCE[0] + 5.0, y, 14.0, LOT, rgb([194, 190, 182]));
+        for k in 0..4 { side_rect(blip, s, FENCE[0] + 5.0, y + k as f32 * 28.0 + 4.0, 14.0, 1.0, rgb([166, 162, 156])); }
     }
-    // the road: asphalt on Noerrebro's busy street, granite setts in the old town
+    // the road: smooth asphalt, with subtle granite setts in the old town
     blip.fill_rect(CURB[0], y, CURB[1] - CURB[0], LOT, rgb([84, 84, 92]));
     let setts = district(Side::Left, r) != District::Norrebro;
-    for row in 0..(if setts { 14 } else { 0 }) {
-        let cy = y + row as f32 * 8.0;
-        let off = if (r * 14 + row).is_multiple_of(2) { 0.0 } else { 5.0 };
-        let mut cx = CURB[0] + 26.0 + off;
+    for row in 0..(if setts { 7 } else { 0 }) {
+        let cy = y + row as f32 * 16.0;
+        let off = if (r * 7 + row).is_multiple_of(2) { 0.0 } else { 8.0 };
+        let mut cx = CURB[0] + 28.0 + off;
         let mut k = 0;
-        while cx < CURB[1] - 28.0 {
-            let shade = 0.88 + scatter(r * 400 + row * 30 + k, 87) * 0.2;
-            blip.fill_rect(cx, cy, 9.0, 6.0, rgb(shade_u(COBBLE, shade)));
-            cx += 10.0;
+        while cx < CURB[1] - 30.0 {
+            let shade = 0.96 + scatter(r * 200 + row * 20 + k, 87) * 0.08;
+            blip.fill_rect(cx, cy, 12.0, 10.0, rgb(shade_u([90, 90, 98], shade)));
+            cx += 16.0;
             k += 1;
         }
     }
@@ -157,19 +187,11 @@ pub(super) fn draw_furniture(blip: &Blip, g: &Game, r: usize, y: f32) {
         let pick = scatter(r * 2 + s, 91);
         let x = mx(s, FENCE[0] + 12.0);
         if g.houses[s][r].lot == Lot::Bakery { continue; }
-        if pick < 0.24 {
+        if pick < 0.22 {
             blip.fill_circle(x + 3.0, y + 4.0, 15.0, rgba([20, 40, 20], 0.3));
             blip.fill_circle(x, y, 15.0, rgb([64, 128, 66]));
             blip.fill_circle(x - 4.0, y - 4.0, 8.0, rgb([94, 160, 86]));
             blip.fill_circle(x + 5.0, y + 3.0, 4.0, rgb([120, 176, 96]));
-        } else if pick < 0.42 {
-            for b in 0..4 {
-                let by = y - 20.0 + b as f32 * 12.0;
-                let c = [[220, 70, 70], [60, 120, 200], [60, 60, 70]][(r + b) % 3];
-                blip.fill_rect(x - 9.0, by, 18.0, 3.0, rgb(c));
-                blip.fill_circle(x - 9.0, by + 1.5, 2.5, rgb([40, 40, 46]));
-                blip.fill_circle(x + 9.0, by + 1.5, 2.5, rgb([40, 40, 46]));
-            }
         }
     }
 }
@@ -185,8 +207,8 @@ pub(super) fn draw_lot(blip: &Blip, g: &Game, s: usize, r: usize, t: f32) {
     let dy = sy(door_d(r));
     match h.lot {
         Lot::Bridge | Lot::Cross => {}
-        // the cemetery's wall runs on along the street for two lots
-        Lot::Park if (18..=19).contains(&r) => cemetery(blip, s, r, y),
+        // Assistens Kirkegaard runs along the right side of Noerrebrogade before Blaagaardsgade
+        Lot::Park if s == 1 && r <= 1 => cemetery(blip, s, r, y),
         Lot::Park if r + 2 >= ROWS => amaliehaven(blip, g, s, r, y),
         Lot::Park => draw_park(blip, s, r, y),
         Lot::Bakery => draw_bakery(blip, g, s, r, y, t),
@@ -312,6 +334,10 @@ pub(super) fn draw_bakery(blip: &Blip, g: &Game, s: usize, r: usize, y: f32, t: 
         blip.fill_circle(mx(s, 30.0 + k as f32 * 8.0) + (a * 9.0).sin() * 3.0, y + 30.0 - a * 26.0, 4.0 + a * 4.0,
             rgba([255, 255, 255], 0.35 * (1.0 - a)));
     }
+    // classic red Danish postbox by the bakery entrance
+    let (mbx, mby) = (mx(s, FENCE[0] - 6.0), y + 18.0);
+    blip.fill_rect(mbx - 3.5, mby - 4.5, 7.0, 9.0, rgb([206, 30, 38]));
+    blip.fill_rect(mbx - 2.5, mby - 1.0, 5.0, 2.0, rgb(GOLD));
     let _ = (g, r);
 }
 
@@ -350,9 +376,14 @@ pub(super) fn draw_house(blip: &Blip, g: &Game, s: usize, r: usize, y: f32, dy: 
     let rattle = g.hazards.iter().any(|z| z.kind == Hz::Dog && z.phase == TELL && (z.d - door_d(r) + 30.0).abs() < 1.0 && z.side.index() == s);
     let jig = if rattle { (t * 60.0).sin() * 2.0 } else { 0.0 };
     side_rect(blip, s, FENCE[0] - 3.0, dy - 10.0 + jig, 3.0, 20.0, rgb([236, 230, 214]));
-    // the doorstep
+    // the doorstep: warm golden highlight while an active subscriber awaits their paper
     side_rect(blip, s, WALL[0], dy - DOOR_HALF, STEP, DOOR_HALF * 2.0, rgb(STONE));
     side_rect(blip, s, WALL[0] + STEP - 2.0, dy - DOOR_HALF, 2.0, DOOR_HALF * 2.0, rgb([186, 176, 160]));
+    if h.sub && !h.done {
+        let pulse = 0.45 + 0.15 * (t * 4.0 + r as f32).sin();
+        side_rect(blip, s, WALL[0] + 1.0, dy - DOOR_HALF + 2.0, STEP - 2.0, DOOR_HALF * 2.0 - 4.0, rgba(GOLD, pulse));
+        side_rect(blip, s, WALL[0] + STEP - 2.0, dy - SLOT_HALF, 3.0, SLOT_HALF * 2.0, rgb(GOLD));
+    }
     // the neighbour on the step, waving
     if h.done && h.wave < 1.6 {
         let wave = (h.wave * 10.0).sin() * 4.0;

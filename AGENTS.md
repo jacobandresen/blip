@@ -50,7 +50,7 @@ Never edit these by hand; regenerate them:
   `web/index.html`, `web/sitemap.xml`, and the manual as pages to read (`web/book/`, from the manual pages):
   `node tools/make_page_info.mjs` (run by `build:web`); a game's description is
   in `tools/lib/page_info.mjs`, its story in its manual blurb (`web/games.html`)
-- `web/<game>/music/*.wav`: built from `tunes.rs` by the game's `build.rs`
+- `web/<game>/music/*.wav`: built from `tunes.rs` by the game's `build.rs` — do not read, inspect, or analyze `.wav` files; work in `tunes.rs` instead
 - `web/<game>/icon-*`, `manifest.json`, guide icons: `node tools/make_game_icons.mjs`
 - `web/<game>/attract.webp`: `node tools/make_attract_strips.mjs <game>`
 - Brawler's pose sheets, card and poster: `node tools/make_brawler_art.mjs`

@@ -35,13 +35,12 @@ const WALLS: [[u8; 3]; 9] = [
     [238, 184, 70], [232, 176, 64], [242, 192, 84], [186, 74, 56], [244, 216, 150], [218, 124, 74], [158, 186, 204],
     [238, 228, 204], [236, 180, 72],
 ];
-/// Red tile, mostly; now and then slate.
-const ROOFS: [[u8; 3]; 4] = [[186, 72, 46], [170, 62, 40], [198, 88, 58], [94, 96, 106]];
+/// Red tile, slate, and Copenhagen verdigris copper.
+const ROOFS: [[u8; 3]; 4] = [[186, 72, 46], [170, 62, 40], [94, 96, 106], [124, 172, 152]];
 /// Bottle green, oxblood, near black and harbour blue.
 const DOORS: [[u8; 3]; 4] = [[40, 92, 70], [124, 38, 36], [52, 44, 40], [36, 62, 98]];
 /// Shutters on a Nyboder row are oxblood.
 const SHUTTER: [u8; 3] = [140, 46, 40];
-const COBBLE: [u8; 3] = [104, 104, 112];
 const TRACK: [u8; 3] = [72, 74, 84];
 const KERB: [u8; 3] = [190, 190, 194];
 const CROSSING_BLUE: [u8; 3] = [52, 120, 200];
@@ -61,7 +60,7 @@ thread_local! {
 
 /// Something that stands up off the street, drawn upright on the screen.
 #[derive(Clone, Copy)]
-enum Stand { Statue, Guard, Post(bool, Light), Wagon, Sign }
+enum Stand { Statue, Guard, Post(bool, Light), Wagon, Sign, Metro }
 
 /// The low sun is ahead and a little to the right: shadows fall back toward the viewer and left, 2.4 px per unit of
 /// height at dawn, 0.8 by full morning.
@@ -100,6 +99,7 @@ fn draw_standing(blip: &Blip) {
             Stand::Post(big, light) => light_post(blip, x, y, big, light),
             Stand::Wagon => polsevogn(blip, x, y),
             Stand::Sign => route_sign_at(blip, x, y),
+            Stand::Metro => metro_totem(blip, x, y),
         }
     }
 }
@@ -172,6 +172,7 @@ pub fn draw_world(blip: &Blip, g: &Game, t: f32) {
         blip.set_view_pivot((ax, BIKE_Y), (240.0, BIKE_Y), ang);
         draw_street(blip, g, t, seg);
         if seg == g.seg() {
+            if g.state == State::Play { draw_aim(blip, g); }
             for p in g.papers.iter().filter(|p| p.landed.is_none()) { draw_paper(blip, p); }
             draw_bits(blip, g);
             // where the bike is on the screen, through this camera
@@ -241,41 +242,11 @@ pub fn draw_street(blip: &Blip, g: &Game, t: f32, seg: u8) {
         if visible.contains(&r) { traffic_lights(g, r); }
     }
     if visible.contains(&STATUE_ROW) || visible.contains(&(STATUE_ROW - 1)) { stand(240.0, sy(statue_d()) + STATUE_HALF, Stand::Statue); }
-    for &r in &visible { pedestrians(blip, g, r, t); }
+    // Copenhagen Metro M-totem right outside Marmorkirken station on Frederiksgade
+    if visible.contains(&35) { stand(mx(0, 134.0), sy(door_d(35) - 36.0), Stand::Metro); }
     if seg == 0 && (visible.contains(&(TURN_ROW - 1)) || visible.contains(&TURN_ROW)) { route_sign(); }
     draw_overhead(blip, g, &visible);
     if g.weather() == Weather::Market { for &r in &visible { draw_bunting(blip, g, r, t); } }
-}
-
-/// People on the pavements in the early morning: joggers, someone walking a dog, a bag of bread from the bakery,
-/// a commuter with a coffee. Only scenery: they keep to the pavement.
-fn pedestrians(blip: &Blip, g: &Game, r: usize, t: f32) {
-    if matches!(g.houses[0][r].lot, Lot::Bridge | Lot::Cross | Lot::Palace) { return; }
-    for s in 0..2 {
-        let k = r * 2 + s;
-        if scatter(k, 61) > 0.25 { continue; }
-        let kind = (scatter(k, 62) * 4.0) as usize;
-        let speed = [70.0, 26.0, 30.0, 34.0][kind] * if scatter(k, 63) > 0.5 { 1.0 } else { -1.0 };
-        let d = r as f32 * LOT + (scatter(k, 64) * LOT + t * speed).rem_euclid(LOT);
-        let x = mx(s, 137.0 + (scatter(k, 65) - 0.5) * 10.0);
-        let y = sy(d);
-        let coat = if g.rain() { [[250, 210, 40], [40, 60, 110], [60, 140, 90]][k % 3] }
-            else { [[200, 70, 70], [60, 90, 150], [230, 220, 200], [70, 120, 90], [40, 40, 50]][k % 5] };
-        let swing = (t * if kind == 0 { 12.0 } else { 6.0 } + k as f32).sin() * 2.0;
-        person(blip, x, y, coat, [[80, 60, 40], [230, 200, 120], [30, 24, 20]][k % 3], swing);
-        match kind {
-            1 => {
-                // a dog on a lead, trotting ahead
-                let dy = y - speed.signum() * 14.0;
-                blip.draw_line(x, y, x + 3.0, dy, rgb([60, 40, 30]));
-                blip.fill_rect(x + 1.0, dy - 4.0, 5.0, 8.0, rgb([[150, 100, 60], [40, 36, 34], [220, 210, 190]][k % 3]));
-            }
-            2 => blip.fill_rect(x + 5.0, y + 1.0, 5.0, 7.0, rgb([230, 214, 170])),
-            3 => blip.fill_rect(x - 9.0, y - 1.0, 3.0, 4.0, rgb([250, 250, 250])),
-            _ => {}
-        }
-        if g.rain() { blip.fill_circle(x, y - 3.0, 9.0, rgba([[40, 40, 50], [200, 40, 50], [40, 90, 160]][k % 3], 0.95)); }
-    }
 }
 
 /// A Movia city bus in height: yellow sides with red ends and a black band of windows, the roof's grey units, the
@@ -375,6 +346,41 @@ fn polsevogn(blip: &Blip, cx: f32, base: f32) {
     blip.fill_rect(cx - 22.0, base - 14.0, 44.0, 3.0, rgb([200, 30, 40]));
     blip.fill_circle(cx - 14.0, base, 4.0, rgb([40, 40, 44]));
     blip.fill_circle(cx + 14.0, base, 4.0, rgb([40, 40, 44]));
+}
+
+/// Copenhagen Metro M-totem: slender charcoal pillar topped with a red Cityringen M badge,
+/// plus a small glass skylight prism beside the entrance.
+pub(super) fn metro_totem(blip: &Blip, cx: f32, base: f32) {
+    blip.fill_rect(cx - 4.0 + 2.0, base - 3.0, 8.0, 5.0, rgba([20, 20, 30], 0.3));
+    blip.fill_rect(cx - 2.5, base - 34.0, 5.0, 34.0, rgb([46, 50, 58]));
+    blip.fill_rect(cx - 9.0, base - 48.0, 18.0, 16.0, rgb([206, 36, 44]));
+    blip.draw_rect(cx - 9.0, base - 48.0, 18.0, 16.0, rgb([246, 246, 244]));
+    blip.draw_text("M", cx - 5.0, base - 45.0, 2.0, rgb([250, 250, 248]));
+}
+
+/// Christianshavns Torv Metro station (KHR Architecture): granite plaza, three daylight glass pyramids,
+/// steel-and-glass lift shaft, and the red Copenhagen Metro M-totem.
+pub(super) fn christianshavn_metro(blip: &Blip, x0: f32, base: f32) {
+    // pale granite square at Christianshavns Torv
+    blip.fill_rect(x0, base - 34.0, 142.0, 36.0, rgb([174, 170, 164]));
+    blip.draw_rect(x0, base - 34.0, 142.0, 36.0, rgb([138, 134, 128]));
+    // three signature glass skylight pyramids channelling daylight down to the platforms
+    for i in 0..3 {
+        let px = x0 + 26.0 + i as f32 * 30.0;
+        let py = base - 10.0;
+        tri((px - 11.0, py), (px, py), (px, py - 18.0), rgb([166, 212, 232]));
+        tri((px, py), (px + 11.0, py), (px, py - 18.0), rgb([112, 164, 192]));
+        blip.draw_line(px - 11.0, py, px, py - 18.0, rgb([234, 244, 250]));
+        blip.draw_line(px + 11.0, py, px, py - 18.0, rgb([80, 114, 136]));
+        blip.draw_line(px, py, px, py - 18.0, rgb([210, 232, 244]));
+    }
+    // glass-and-steel lift tower
+    let lx = x0 + 106.0;
+    blip.fill_rect(lx, base - 32.0, 14.0, 24.0, rgba([180, 222, 240], 0.85));
+    blip.draw_rect(lx, base - 32.0, 14.0, 24.0, rgb([56, 60, 68]));
+    blip.fill_rect(lx - 1.0, base - 35.0, 16.0, 4.0, rgb([62, 66, 74]));
+    // red M-totem right on the square
+    metro_totem(blip, x0 + 131.0, base - 4.0);
 }
 
 /// The lights at a junction, on posts at the corners: for the bike's street and its own small cycle lights.
@@ -515,6 +521,34 @@ pub fn draw_paper(blip: &Blip, p: &Paper) {
 /// The player's riders are drawn this much larger than the town's, so the bike is found at a glance.
 const PLAYER_SIZE: f32 = 1.3;
 
+/// Subtle landing cue for a left/right throw: lights up when lined up with a live target.
+pub(super) fn draw_aim(blip: &Blip, g: &Game) {
+    if g.state == State::Play && (g.stock <= 0 || g.in_junction() && g.heading.abs() > 0.2) { return; }
+    for side in Side::BOTH {
+        let (x, y, col) = if g.state == State::Canal {
+            let (lx, ld) = g.canal_landing(side);
+            let on = g.targets.iter().any(|tg| tg.hit < 0.0 && (tg.x - lx).abs() < 15.0 && (tg.d - ld).abs() < 15.0);
+            (lx, sy(ld), if on { Some((GOLD, 7.0)) } else { None })
+        } else {
+            let f = flight(g.bike_x, g.bike_d + 10.0, g.speed, side, g.wind(), g.rain());
+            let (what, row) = g.would_hit(side);
+            let hit = match (what, row) {
+                (Outcome::Letterbox, Some(r)) if g.houses[side.index()][r].sub && !g.houses[side.index()][r].done => Some((GOLD, 7.0)),
+                (Outcome::Doorstep, Some(r)) if g.houses[side.index()][r].sub && !g.houses[side.index()][r].done => Some(([255, 250, 230], 5.5)),
+                (Outcome::Sample, Some(r)) if !g.houses[side.index()][r].sub && !g.houses[side.index()][r].sampled => Some(([140, 220, 255], 6.0)),
+                _ => None,
+            };
+            (f.x, sy(f.d), hit)
+        };
+        if let Some((c, r)) = col {
+            blip.fill_glow_circle(x, y, r, rgba(c, 0.35));
+            blip.draw_circle(x, y, r, 1.5, rgba(c, 0.9));
+        } else {
+            blip.fill_circle(x, y, 2.2, rgba([255, 255, 255], 0.2));
+        }
+    }
+}
+
 pub fn draw_bike(blip: &Blip, g: &Game, t: f32, x: f32, y: f32) {
     if g.state == State::Crash {
         // over it goes: the bike on its side, papers out, the rider sitting up with stars
@@ -532,24 +566,38 @@ pub fn draw_bike(blip: &Blip, g: &Game, t: f32, x: f32, y: f32) {
         return;
     }
     if g.safe > 0.0 && (t * 12.0).fract() < 0.5 { return; }
-    let lean = (g.steer_v / STEER_V) * 3.0;
+    let lean = (g.steer_v / STEER_V).clamp(-1.0, 1.0) * 6.5;
+    if matches!(g.state, State::Play | State::Canal) {
+        blip.draw_circle(x + lean * 0.4, y - 8.0, 23.0, 1.5, rgba([255, 244, 190], 0.35));
+    }
     let tandem = g.two_player;
     let lit = lamps_on(g);
-    // a long-john: the small front wheel, the box ahead of the bars, the rider (two on the tandem) sitting up behind
+    if lit && matches!(g.state, State::Play | State::Canal) {
+        // soft forward headlight cone illuminating the cycle track in dawn/fog
+        for k in 0..5 {
+            let kf = k as f32;
+            blip.fill_rect(x + lean * (1.0 + kf * 0.15) - 5.0 - kf * 2.2, y - 42.0 - kf * 11.0, 10.0 + kf * 4.4, 11.0,
+                rgba([255, 244, 195], 0.14 - kf * 0.022));
+        }
+    }
+    // a Copenhagen long-john cargo bike: black steel frame, rounded birchwood box swinging smoothly into turns
     let rear = if tandem { 28.0 } else { 10.0 };
     let (front, centre) = (-34.0, (rear - 34.0) / 2.0);
-    bicycle(blip, x, y + centre, -1.0, rear - front, 7.0 + centre, lean, [40, 110, 160], false, lit);
+    bicycle(blip, x, y + centre, -1.0, rear - front, 7.0 + centre, lean, [34, 38, 44], false, lit);
     let rain = g.rain();
     let coat1 = if rain { [250, 210, 40] } else { [236, 110, 60] };
     let arm = |cd: f32| if cd > THROW_GAP - 0.14 { 8.0 } else { 0.0 };
     let (al, ar) = (arm(g.throw_cd[0]), arm(g.throw_cd[1]));
-    // the box: a plywood tub with a dark rim, the day's papers stacked in it
-    let (bx, by) = (x + lean, y - 18.0);
+    // the cargo box: birchwood tub with subtle rounded corners and a Danish red/white reflective front trim
+    let (bx, by) = (x + lean * 0.85, y - 18.0);
     let (ox, oy) = sun(2.0);
-    blip.fill_rect(bx - 10.0 + ox, by - 10.0 + oy, 20.0, 20.0, rgba([16, 16, 24], 0.28));
-    blip.fill_rect(bx - 10.0, by - 10.0, 20.0, 20.0, rgb([120, 80, 44]));
-    blip.fill_rect(bx - 9.0, by - 9.0, 18.0, 18.0, rgb([186, 136, 80]));
-    for k in [-4.5, 0.5, 5.5] { blip.fill_rect(bx - 9.0, by + k - 0.5, 18.0, 1.0, rgb([160, 112, 64])); }
+    blip.fill_rect(bx - 10.0 + ox, by - 9.0 + oy, 20.0, 18.0, rgba([16, 16, 24], 0.28));
+    blip.fill_rect(bx - 10.0, by - 9.0, 20.0, 18.0, rgb([120, 80, 44]));
+    blip.fill_rect(bx - 9.0, by - 10.0, 18.0, 20.0, rgb([120, 80, 44]));
+    blip.fill_rect(bx - 9.0, by - 8.5, 18.0, 17.0, rgb([194, 146, 88]));
+    blip.fill_rect(bx - 8.0, by - 10.0, 16.0, 2.0, rgb([220, 44, 48]));
+    blip.fill_rect(bx - 3.0, by - 10.0, 6.0, 2.0, rgb([248, 248, 246]));
+    for k in [-4.5, 0.5, 5.5] { blip.fill_rect(bx - 9.0, by + k - 0.5, 18.0, 1.0, rgb([162, 114, 66])); }
     let shown = g.stock.clamp(0, 6);
     for i in 0..shown {
         let (px, py) = (bx - 5.0 + (i % 2) as f32 * 10.0, by - 6.0 + (i / 2) as f32 * 5.0);
@@ -596,11 +644,11 @@ pub fn draw_weather(blip: &Blip, g: &Game, t: f32) {
     let bottom = WIN_H as f32 - BAR_H;
     match g.weather() {
         Weather::Rain if g.state != State::Canal => {
-            blip.fill_rect(0.0, top, w, bottom - top, rgba([40, 60, 90], 0.18));
-            for k in 0..70 {
+            blip.fill_rect(0.0, top, w, bottom - top, rgba([40, 60, 90], 0.12));
+            for k in 0..36 {
                 let x = scatter(k, 51) * w;
                 let y = top + ((scatter(k, 52) + t * 1.8) % 1.0) * (bottom - top);
-                blip.draw_line(x, y, x - 3.0, y + 12.0, rgba([200, 220, 245], 0.45));
+                blip.draw_line(x, y, x - 3.0, y + 10.0, rgba([200, 220, 245], 0.28));
             }
         }
         Weather::Fog if g.state != State::Canal => {
@@ -622,12 +670,12 @@ pub fn draw_weather(blip: &Blip, g: &Game, t: f32) {
         }
         Weather::Wind(_) if g.state != State::Canal => {
             let dir = -g.wind().signum();
-            for k in 0..14 {
+            for k in 0..8 {
                 let x = scatter(k, 61) * w + (t * 3.0 + k as f32).sin() * 12.0;
                 let y = top + ((scatter(k, 62) + dir * t * 0.5).rem_euclid(1.0)) * (bottom - top);
                 let c = [[220, 140, 50], [200, 90, 50], [150, 170, 60]][k % 3];
                 let spin = (t * 6.0 + k as f32).sin();
-                blip.fill_rect(x - 3.0 * spin.abs() - 1.0, y - 2.0, 6.0 * spin.abs() + 2.0, 4.0, rgb(c));
+                blip.fill_rect(x - 2.5 * spin.abs() - 1.0, y - 1.5, 5.0 * spin.abs() + 2.0, 3.0, rgba(c, 0.7));
             }
         }
         _ => {}
