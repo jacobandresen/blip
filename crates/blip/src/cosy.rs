@@ -1,4 +1,4 @@
-//! Bubbler's sound, shared: sine-led tones, a pulse softened with a sine,
+//! Soft instruments for the gentle games: sine-led tones, a pulse softened with a sine,
 //! rounded pitch sweeps, bell dings and glassy sparkles, and jingles of a
 //! lead doubled by a bell. Everything is soft-limited, never hard noise.
 

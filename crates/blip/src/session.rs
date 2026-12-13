@@ -1,5 +1,5 @@
-//! Score, lives and level state for one play session.
-//! Call `reset` to start a new game.
+//! One game from start to game over: score, best, lives, level and streaks. `reset` starts a new game;
+//! `lose_life_after` takes a life and starts the respawn or game-over wait.
 
 /// Returned by [`Session::lose_life`] so callers can branch cleanly without
 /// inspecting the lives count themselves.
@@ -108,7 +108,16 @@ impl Continue {
     pub fn remaining(&self) -> f32 { self.left.max(0.0) }
 }
 
-/// Per-session score state shared by every game.
+/// One player's game: score, lives and level, from `reset` to game over.
+///
+/// ```ignore
+/// let mut sess = Session::new(3).extend_at(10_000, 20_000); // three lives, an extra one at 10k and every 20k after
+/// sess.add_score(50);
+/// match sess.lose_life_after(&mut wait, 1.5) {            // 1.5 s to respawn, or the game-over wait
+///     LifeResult::StillAlive => state = State::Dead,
+///     LifeResult::GameOver => state = State::Over,       // the score has been reported
+/// }
+/// ```
 pub struct Session {
     pub score: i32,
     pub lives: i32,

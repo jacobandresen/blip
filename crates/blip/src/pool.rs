@@ -1,4 +1,4 @@
-//! Helpers for fixed-size arrays of active and inactive entities.
+//! Many things of one kind (bullets, sparks, enemies) in a fixed-size array: spawn into a free slot, iterate the live ones.
 
 /// Reports whether an entity occupies an active pool slot.
 pub trait Pooled {
