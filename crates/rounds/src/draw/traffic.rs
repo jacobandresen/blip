@@ -6,11 +6,13 @@ use super::*;
 
 pub(super) fn person(blip: &Blip, x: f32, y: f32, coat: [u8; 3], hair: [u8; 3], swing: f32) {
     let (ox, oy) = sun(2.5);
-    blip.fill_circle(x + ox, y + oy, 7.0, rgba([20, 20, 30], 0.25));
-    blip.fill_rect(x - 8.0, y - 2.0 + swing, 4.0, 4.0, rgb(coat));
-    blip.fill_rect(x + 4.0, y - 2.0 - swing, 4.0, 4.0, rgb(coat));
-    blip.fill_circle(x, y, 6.0, rgb(coat));
+    blip.fill_circle(x + ox, y + oy, 7.2, rgba([20, 20, 30], 0.28));
+    blip.fill_rect(x - 8.0, y - 2.0 + swing, 4.0, 4.0, rgb(shade_u(coat, 0.90)));
+    blip.fill_rect(x + 4.0, y - 2.0 - swing, 4.0, 4.0, rgb(shade_u(coat, 0.90)));
+    blip.fill_circle(x, y, 6.2, rgb(shade_u(coat, 0.78)));
+    blip.fill_circle(x - 0.4, y - 0.4, 5.4, rgb(coat));
     blip.fill_circle(x, y - 1.0, 4.0, rgb(hair));
+    blip.fill_circle(x - 1.0, y - 2.2, 1.3, rgba([255, 255, 255], 0.24));
 }
 
 /// Are bike lamps on: in the blue hour before the sun is up, and in fog (the law asks for lights in the dark).
@@ -99,13 +101,35 @@ pub(super) fn rider_on(blip: &Blip, x: f32, y: f32, dir: f32, bars: f32, steer: 
 }
 
 pub(super) fn car(blip: &Blip, x: f32, y: f32, across: bool, body: [u8; 3]) {
-    // a small box in height: the body, then the glasshouse and the roof
+    // a small box in height: grounded shadow, sculpted body with lamps, glasshouse with sky reflection, and roof gleam
     let (hw, hh) = if across { (20.0, 11.0) } else { (11.0, 20.0) };
     let (ox, oy) = sun(4.0);
-    blip.fill_rect(x - hw + ox, y - hh + oy, hw * 2.0, hh * 2.0, rgba([20, 20, 30], 0.3));
-    block(x, y, hw, hh, 0.0, 10.0, rgb(shade_u(body, 0.85)), rgb(body));
-    let (cw, ch) = if across { (hw * 0.5, hh - 1.5) } else { (hw - 1.5, hh * 0.5) };
-    block(x, y, cw, ch, 10.0, 17.0, rgb([110, 140, 170]), rgb(shade_u(body, 0.92)));
+    blip.fill_rect(x - hw + ox, y - hh + oy, hw * 2.0, hh * 2.0, rgba([18, 18, 28], 0.34));
+    block(x, y, hw, hh, 0.0, 10.0, rgb(shade_u(body, 0.84)), rgb(body));
+    let (cw, ch) = if across { (hw * 0.52, hh - 1.5) } else { (hw - 1.5, hh * 0.52) };
+    block(x, y, cw, ch, 10.0, 17.0, rgb([96, 128, 158]), rgb(shade_u(body, 0.94)));
+    // Specular sky reflection across the windshield & glossy roof highlight.
+    let top_l = lift(x - cw * 0.7, y - ch * 0.7, 17.2);
+    let top_r = lift(x + cw * 0.7, y - ch * 0.2, 17.2);
+    blip.draw_line_ex(top_l.0, top_l.1, top_r.0, top_r.1, 2.0, rgba([255, 255, 255], 0.26));
+    // Subtle headlamps and tail lamps on the car's bumper ends.
+    let head_c = rgba([255, 248, 210], 0.85);
+    let tail_c = rgba([230, 52, 48], 0.85);
+    if across {
+        for dy in [-6.5f32, 6.5] {
+            let (hx, hy) = lift(x + hw - 1.0, y + dy, 5.5);
+            let (tx, ty) = lift(x - hw + 1.0, y + dy, 5.5);
+            blip.fill_circle(hx, hy, 1.6, head_c);
+            blip.fill_circle(tx, ty, 1.4, tail_c);
+        }
+    } else {
+        for dx in [-6.5f32, 6.5] {
+            let (hx, hy) = lift(x + dx, y - hh + 1.0, 5.5);
+            let (tx, ty) = lift(x + dx, y + hh - 1.0, 5.5);
+            blip.fill_circle(hx, hy, 1.6, head_c);
+            blip.fill_circle(tx, ty, 1.4, tail_c);
+        }
+    }
 }
 
 pub(super) fn draw_hazard(blip: &Blip, g: &Game, h: &Hazard, t: f32) {

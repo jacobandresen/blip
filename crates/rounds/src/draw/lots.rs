@@ -211,7 +211,7 @@ pub(super) fn draw_lot(blip: &Blip, g: &Game, s: usize, r: usize, t: f32) {
         Lot::Park if s == 1 && r <= 1 => cemetery(blip, s, r, y),
         Lot::Park if r + 2 >= ROWS => amaliehaven(blip, g, s, r, y),
         Lot::Park => draw_park(blip, s, r, y),
-        Lot::Bakery => draw_bakery(blip, g, s, r, y, t),
+        Lot::Bakery => draw_bakery(blip, s, y, t),
         Lot::Tower | Lot::Church => forecourt(blip, s, y, r),
         Lot::Palace | Lot::Mouth | Lot::Corner => {}
         Lot::House { drive } => draw_house(blip, g, s, r, y, dy, drive, t),
@@ -318,7 +318,7 @@ pub(super) fn amaliehaven(blip: &Blip, g: &Game, s: usize, r: usize, y: f32) {
     }
 }
 
-pub(super) fn draw_bakery(blip: &Blip, g: &Game, s: usize, r: usize, y: f32, t: f32) {
+pub(super) fn draw_bakery(blip: &Blip, s: usize, y: f32, t: f32) {
     // the bakery's forecourt, a striped awning over it and the golden pretzel sign
     side_rect(blip, s, WALL[0], y, FENCE[0] - WALL[0] + 4.0, LOT, rgb(PAVE));
     for k in 0..7 {
@@ -338,7 +338,6 @@ pub(super) fn draw_bakery(blip: &Blip, g: &Game, s: usize, r: usize, y: f32, t: 
     let (mbx, mby) = (mx(s, FENCE[0] - 6.0), y + 18.0);
     blip.fill_rect(mbx - 3.5, mby - 4.5, 7.0, 9.0, rgb([206, 30, 38]));
     blip.fill_rect(mbx - 2.5, mby - 1.0, 5.0, 2.0, rgb(GOLD));
-    let _ = (g, r);
 }
 
 #[allow(clippy::too_many_arguments)]

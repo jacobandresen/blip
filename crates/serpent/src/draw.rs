@@ -6,6 +6,10 @@ use super::*;
 /// and two butterflies about it, as in Mabe Village.
 pub(super) fn draw_board(blip: &Blip, field: &Texture2D) {
     blip.draw_texture(field, 0.0, HUD_H as f32, field.width(), field.height());
+    let (w, h) = (WIN_W as f32, (WIN_H - HUD_H) as f32);
+    // Warm dappled sunlight pools filtering across the meadow lawn.
+    blip.fill_circle(w * 0.30, HUD_H as f32 + h * 0.32, 130.0, BlipColor { r: 1.0, g: 0.96, b: 0.65, a: 0.065 });
+    blip.fill_circle(w * 0.72, HUD_H as f32 + h * 0.68, 120.0, BlipColor { r: 1.0, g: 0.96, b: 0.65, a: 0.055 });
     draw_cloud_shadow(blip, blip::now());
     draw_butterflies(blip, blip::now());
     draw_owl(blip, blip::now());
@@ -118,9 +122,17 @@ pub(super) fn draw_body(blip: &Blip, pts: &[(f32, f32)], joint: impl Fn(usize) -
     if !marks { return; }
     for &i in &joints {
         let c = cs[i];
-        let hi = BlipColor { r: (c.r + 0.25).min(1.0), g: (c.g + 0.12).min(1.0), b: (c.b + 0.2).min(1.0), a: 1.0 };
-        seg(i, -rs[i] * 0.3, -rs[i] * 0.3, 0.36, 0.0, hi);
-        if i % 2 == 0 && i + 2 < n { blip.fill_circle(pts[i].0, pts[i].1, rs[i] * 0.5, blip::shade(c, 0.6)); }
+        let hi = BlipColor { r: (c.r + 0.28).min(1.0), g: (c.g + 0.16).min(1.0), b: (c.b + 0.20).min(1.0), a: 0.85 };
+        let lo = blip::shade(c, 0.72);
+        // Underside volume shadow + sunlit dorsal sheen along the body.
+        seg(i, rs[i] * 0.24, rs[i] * 0.24, 0.44, 0.0, lo);
+        seg(i, -rs[i] * 0.30, -rs[i] * 0.30, 0.36, 0.0, hi);
+        if i % 2 == 0 && i + 2 < n {
+            // Natural diamond dorsal scale marking instead of a flat round polka dot.
+            let (px, py) = pts[i];
+            let dr = rs[i] * 0.48;
+            blip.fill_quad((px, py - dr * 0.8), (px + dr, py), (px, py + dr * 0.8), (px - dr, py), blip::shade(c, 0.62));
+        }
     }
 }
 
@@ -189,6 +201,12 @@ pub(super) fn draw_snake(blip: &Blip, g: &Game) {
     let (sx, sy) = (hx + fx * 3.0, hy + fy * 3.0);
     blip.fill_capsule(nx, ny, sx, sy, hr + 1.5, hr * 0.8 + 1.5, BLIP_INK);
     blip.fill_capsule(nx, ny, sx, sy, hr, hr * 0.8, head);
+    // Sunlit brow sheen & tiny nostrils on the snout.
+    let brow = BlipColor { r: (head.r + 0.22).min(1.0), g: (head.g + 0.14).min(1.0), b: (head.b + 0.14).min(1.0), a: 0.7 };
+    blip.fill_capsule(nx - 1.5, ny - 1.5, hx - 1.0, hy - 1.5, hr * 0.48, hr * 0.36, brow);
+    for side in [-1.0f32, 1.0] {
+        blip.fill_circle(sx + fx * 3.8 - fy * side * 2.2, sy + fy * 3.8 + fx * side * 2.2, 0.9, blip::shade(head, 0.45));
+    }
     // A forked tongue flicks out now and then, in the direction of travel.
     if g.state == State::Play && blip::now().rem_euclid(1.6) < 0.18 {
         let (bx, by) = (hx + fx * (hr + 2.0), hy + fy * (hr + 2.0));
@@ -209,6 +227,7 @@ pub(super) fn draw_snake(blip: &Blip, g: &Game) {
         let (ex, ey) = (hx + fx * 3.0 - fy * side * 5.5, hy + fy * 3.0 + fx * side * 5.5);
         blip.fill_circle(ex, ey, 3.6, BLIP_WHITE);
         blip.fill_circle(ex + fx * 1.4, ey + fy * 1.4, 1.8, BLIP_INK);
+        blip.fill_circle(ex + fx * 0.6 - 0.9, ey + fy * 0.6 - 0.9, 0.85, BLIP_WHITE);
     }
 }
 
@@ -249,6 +268,11 @@ pub(super) fn draw_obstacles(blip: &Blip, g: &Game) {
         if solid && k % 3 != 0 {
             let s = if k % 2 == 0 { 1.0 } else { -1.0 };
             blip.draw_line_ex(cx + s * r * 0.2, cy + r * 0.1, cx + s * r * 0.5, cy + r * 0.45, 1.5, tint((0.22, 0.23, 0.27)));
+        }
+        // Soft moss patch & tiny grass blades nestled around the base of weathered boulders.
+        if solid && k % 2 == 0 {
+            blip.fill_circle(cx - r * 0.45, cy + r * 0.42, r * 0.24, tint((0.26, 0.48, 0.22)));
+            blip.fill_circle(cx - r * 0.25, cy + r * 0.52, r * 0.16, tint((0.36, 0.58, 0.26)));
         }
     }
 }

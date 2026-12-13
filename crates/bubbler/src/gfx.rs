@@ -472,7 +472,7 @@ mod tests {
                 (64, 72)
             };
             assert_eq!((img.w, img.h), expected_size, "{path}");
-            let mut alpha = img.px.chunks_exact(4).map(|px| px[3]);
+            let mut alpha = img.px.as_chunks::<4>().0.iter().map(|px| px[3]);
             assert!(alpha.clone().any(|a| a > 0), "{path}");
             if path.contains("TITLE_SKY") {
                 assert!(alpha.all(|a| a == 255), "{path}");

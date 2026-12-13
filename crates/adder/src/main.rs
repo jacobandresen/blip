@@ -242,29 +242,36 @@ fn draw_viper(blip: &Blip, s: &arena::Snake) {
     // A dark edge under the body and a light stripe along its back; gaps keep only their dim stroke.
     let ink = BLIP_INK;
     let none = BlipColor { a: 0.0, ..c };
-    // Its shadow on the floor, then the ink rim.
-    let shadow = || s.path.iter().rev().map(|p| (p.x + 2.0, p.y + 3.0, false));
-    blip.draw_polyline(shadow(), thick, BLIP_SHADOW, none);
+    // Its shadow on the floor, subtle ambient floor reflection glow, then the ink rim and specular back ridge.
+    let shadow = || s.path.iter().rev().map(|p| (p.x + 2.5, p.y + 3.5, false));
+    blip.draw_polyline(shadow(), thick + 1.0, BLIP_SHADOW, none);
+    if s.alive {
+        blip.draw_polyline(pts(), thick + 7.0, BlipColor { a: 0.10, ..c }, none);
+    }
     blip.draw_polyline(pts(), thick + 3.0, ink, none);
     blip.draw_polyline(pts(), thick, c, gap);
-    let back = BlipColor { r: (c.r + 0.3).min(1.0), g: (c.g + 0.3).min(1.0), b: (c.b + 0.3).min(1.0), ..c };
-    blip.draw_polyline(pts(), (thick * 0.3).max(1.0), back, none);
+    let back = BlipColor { r: (c.r + 0.35).min(1.0), g: (c.g + 0.35).min(1.0), b: (c.b + 0.35).min(1.0), ..c };
+    blip.draw_polyline(pts(), (thick * 0.32).max(1.0), back, none);
     if !s.alive { return; }
     if let Some(p) = s.path.front() {
         blip.draw_line_ex(s.head.x, s.head.y, p.x, p.y, thick, c);
     }
-    // the viper's head: a wedge a little wider than the body, a darker edge, two eyes, the tongue flicking now and
-    // then (drawing only: the collision is the body's)
+    // The viper's head: cast shadow, soft head glow, sculpted diamond scales, bright eyes, and flicking tongue.
     let (dx, dy) = (s.heading.cos(), s.heading.sin());
     let (px, py) = (-dy, dx);
     let at = |f: f32, w: f32| (s.head.x + dx * f + px * w, s.head.y + dy * f + py * w);
-    let dark = blip::shade(c, 0.55);
-    blip.fill_quad(at(7.0, 0.0), at(-2.5, 6.5), at(-9.0, 0.0), at(-2.5, -6.5), dark);
-    blip.fill_quad(at(5.5, 0.0), at(-2.0, 5.0), at(-7.5, 0.0), at(-2.0, -5.0), c);
+    let at_s = |f: f32, w: f32| (s.head.x + 2.5 + dx * f + px * w, s.head.y + 3.5 + dy * f + py * w);
+    let dark = blip::shade(c, 0.52);
+    blip.fill_glow_circle(s.head.x, s.head.y, 13.0, BlipColor { a: 0.22, ..c });
+    blip.fill_quad(at_s(7.0, 0.0), at_s(-2.5, 6.5), at_s(-9.0, 0.0), at_s(-2.5, -6.5), BLIP_SHADOW);
+    blip.fill_quad(at(7.2, 0.0), at(-2.5, 6.6), at(-9.0, 0.0), at(-2.5, -6.6), dark);
+    blip.fill_quad(at(5.6, 0.0), at(-2.0, 5.1), at(-7.5, 0.0), at(-2.0, -5.1), c);
+    // Subtle sunlit ridge along the viper's brow.
+    blip.fill_quad(at(4.0, 0.0), at(-1.0, 2.2), at(-5.5, 0.0), at(-1.0, -2.2), back);
     for side in [-2.6f32, 2.6] {
-        let (ex, ey) = at(1.0, side);
-        blip.fill_rect(ex - 1.0, ey - 1.0, 2.0, 2.0, BLIP_WHITE);
-        blip.fill_rect(ex - 0.5, ey - 0.5, 1.0, 1.0, BLIP_INK);
+        let (ex, ey) = at(1.2, side);
+        blip.fill_circle(ex, ey, 1.5, BLIP_WHITE);
+        blip.fill_circle(ex + dx * 0.4, ey + dy * 0.4, 0.85, BLIP_INK);
     }
     let t = blip::now();
     if (t * 1.3 + s.seat as f32 * 0.37).fract() < 0.18 {
@@ -299,6 +306,15 @@ fn draw_standings(blip: &Blip, w: &World) {
 
 fn draw_world(blip: &Blip, w: &World, pit: &Texture2D) {
     blip.draw_texture(pit, 0.0, 0.0, WIN_W as f32, WIN_H as f32);
+    // Warm overhead spotlight pool & deep recessed wall shadows around the pit rim, plus brass corner bolts.
+    let (cx, cy) = (arena::PIT_X + arena::PIT_W * 0.5, arena::PIT_Y + arena::PIT_H * 0.5);
+    blip.fill_spotlight(cx, cy, 210.0, BlipColor { r: 0.45, g: 0.50, b: 0.72, a: 0.065 });
+    blip.fill_inset_shadow(arena::PIT_X, arena::PIT_Y, arena::PIT_W, arena::PIT_H, 7.0, 0.26);
+    for (bx, by) in [(5.0f32, 33.0f32), (WIN_W as f32 - 5.0, 33.0), (5.0, WIN_H as f32 - 5.0), (WIN_W as f32 - 5.0, WIN_H as f32 - 5.0)] {
+        blip.fill_circle(bx, by, 2.6, BLIP_INK);
+        blip.fill_circle(bx, by, 1.8, BlipColor { r: 0.76, g: 0.62, b: 0.34, a: 1.0 });
+        blip.fill_circle(bx - 0.5, by - 0.5, 0.7, BLIP_CREAM);
+    }
     for s in &w.snakes { draw_viper(blip, s); }
     w.fx.draw(blip);
 }

@@ -15,6 +15,9 @@ pub(super) fn draw_background(blip: &Blip, g: &Game) {
         col((ch(pal.sky0.0, pal.sky1.0, t), ch(pal.sky0.1, pal.sky1.1, t), ch(pal.sky0.2, pal.sky1.2, t)), 1.0)
     });
     draw_bokeh(blip, pal);
+    // Soft overhead nursery/cavern depth glow and subtle recessed border wall shadows.
+    blip.fill_spotlight(WIN_W as f32 * 0.5, HUD + (WIN_H as f32 - HUD) * 0.42, 230.0, col(pal.glow, 0.055));
+    blip.fill_inset_shadow(TILE, HUD, WIN_W as f32 - TILE * 2.0, WIN_H as f32 - HUD, 7.0, 0.24);
 }
 
 pub(super) fn draw_bokeh(blip: &Blip, pal: &levels::Palette) {
@@ -73,6 +76,10 @@ pub(super) fn draw_tiles(blip: &Blip, art: &art::Art, g: &Game, ox: f32, oy: f32
                 continue;
             }
             let (x, y) = (c as f32 * TILE + ox, HUD + r as f32 * TILE + oy);
+            // Soft drop shadow beneath floating platforms so cushions sit in real depth above the backdrop.
+            if !border {
+                blip.fill_rect(x + 2.0, y + TILE, TILE, 6.0, rgba(0.06, 0.02, 0.10, 0.28));
+            }
             // a platform's tiles join into one long cushion, rounded at its two ends
             let joins = |c: usize| c > 0 && c < COLS - 1 && g.tiles[r][c];
             let piece = if border {
@@ -156,15 +163,19 @@ pub(super) fn draw_heart(h: &Heart, ox: f32, oy: f32, scale: f32, c: BlipColor) 
     draw_circle(x - s * 0.6, y - s * 0.15, s * 0.2, rgba(1.0, 1.0, 1.0, 0.8 * c.a));
 }
 
-/// A bubble's glass: tinted with its owner's colour, a rim, and the window's shine.
+/// A bubble's glass: tinted with its owner's colour, iridescent dual rim, bounce light, and window shine.
 pub(super) fn draw_glass(x: f32, y: f32, rx: f32, ry: f32, owner: usize, body: f32, rim: BlipColor) {
     // pale pastel glass (a deep tint over the dusk sky read as grey)
     let tint = if owner == 0 { (200, 255, 215) } else { (200, 228, 255) };
     draw_ellipse(x, y, rx, ry, 0.0, col(tint, body));
-    blip::macroquad::shapes::draw_ellipse_lines(x, y, rx, ry, 0.0, 1.8, rim);
+    // Soft lower-right bounce sheen inside the soap film.
     let r = (rx + ry) / 2.0;
-    draw_ellipse(x - r * 0.38, y - r * 0.42, r * 0.3, r * 0.17, -35.0, rgba(1.0, 1.0, 1.0, 0.85));
-    blip::macroquad::shapes::draw_circle(x + r * 0.45, y + r * 0.35, 1.2, rgba(1.0, 1.0, 1.0, 0.6));
+    draw_ellipse(x + r * 0.22, y + r * 0.28, rx * 0.56, ry * 0.34, -22.0, rgba(1.0, 0.86, 0.98, 0.14));
+    blip::macroquad::shapes::draw_ellipse_lines(x, y, rx, ry, 0.0, 1.8, rim);
+    blip::macroquad::shapes::draw_ellipse_lines(x, y, (rx - 1.4).max(1.0), (ry - 1.4).max(1.0), 0.0, 0.9, rgba(1.0, 1.0, 1.0, 0.28));
+    draw_ellipse(x - r * 0.38, y - r * 0.42, r * 0.32, r * 0.17, -35.0, rgba(1.0, 1.0, 1.0, 0.88));
+    blip::macroquad::shapes::draw_circle(x - r * 0.52, y - r * 0.12, (r * 0.08).max(1.1), rgba(1.0, 1.0, 1.0, 0.55));
+    blip::macroquad::shapes::draw_circle(x + r * 0.45, y + r * 0.35, 1.3, rgba(1.0, 1.0, 1.0, 0.65));
 }
 
 /// Candy colours, picked per drop so a shower of them is a pick-and-mix.
@@ -311,6 +322,9 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
         let shake = if e.windup > 0.0 || e.crouch > 0.0 { (e.t * 70.0).sin() * 1.4 } else { 0.0 };
         let (sx, sy, tilt, bob) = plush_pose(e);
         let live = plush_live(e);
+        if e.on_ground && e.kind != Kind::Ghost {
+            draw_ellipse(e.x + ox, e.y + oy + 2.0, 12.0 * s, 3.6 * s, 0.0, rgba(0.08, 0.02, 0.14, 0.34));
+        }
         art.enemy(
             e.kind,
             e.x + ox + shake,
@@ -342,6 +356,9 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
             let ph = (g.state_t * 6.5 + i as f32 * 1.3).sin().abs();
             bob -= ph * 9.0;
             squash *= 0.88 + ph * 0.2;
+        }
+        if p.on_ground {
+            draw_ellipse(p.cx() + ox, p.y + P_H + oy + 1.0, 12.5, 3.8, 0.0, rgba(0.08, 0.02, 0.14, 0.36));
         }
         art.player(blip, p.cx() + ox, p.y + P_H + oy + bob, i, TOY_SCALE, p.face, squash, p.blink < 0.0);
         // the candy flying into the open mouth

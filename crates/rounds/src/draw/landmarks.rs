@@ -91,7 +91,6 @@ pub(super) fn rundetaarn_up(blip: &Blip, g: &Game, s: usize, r: usize) {
     blip.fill_circle(c.0 + ox, c.1 + oy, rad + 6.0, rgba([20, 20, 30], 0.28));
     let glass = if daylight(g) < 0.4 { [255, 214, 130] } else { [56, 64, 84] };
     round_wall(c, rad, 0.0, hh, [150, 88, 66], &mut |am, _, _| {
-        let _ = &glass;
         // windows on the ramp's spiral: one strip in three has one, higher the further round
         let turn = (am / TAU * 9.0).round() as i32;
         if turn % 2 != 0 { return; }

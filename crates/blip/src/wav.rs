@@ -111,9 +111,14 @@ pub fn encode_pcm16_half(samples: &[i16]) -> Vec<u8> {
     encode_at(&half, SAMPLE_RATE / 2)
 }
 
+/// Decode the 16-bit little-endian mono PCM samples from a WAV slice (starting after the 44-byte header).
+pub fn pcm_samples(wav: &[u8]) -> impl Iterator<Item = i16> + '_ {
+    wav.get(44..).unwrap_or(&[]).as_chunks::<2>().0.iter().map(|&b| i16::from_le_bytes(b))
+}
+
 /// `encode_pcm16_half` for a sound that is already a full-rate WAV.
 pub fn halved(wav: &[u8]) -> Vec<u8> {
-    let pcm: Vec<i16> = wav[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    let pcm: Vec<i16> = pcm_samples(wav).collect();
     encode_pcm16_half(&pcm)
 }
 

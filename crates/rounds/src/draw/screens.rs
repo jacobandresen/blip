@@ -209,7 +209,6 @@ pub fn draw_title(blip: &Blip, g: &Game, hi: i32, t: f32) {
     blip.draw_panel(48.0, 318.0, WIN_W as f32 - 96.0, 60.0, 1.0);
     label(blip, by.pick("A D STEER  W S SPEED", "STICK STEERS AND PEDALS", "DRAG TO STEER AND PEDAL"), cx, 330.0, 2.0, BLIP_WHITE);
     label(blip, by.pick("F THROWS LEFT  G RIGHT", "A THROWS LEFT  B RIGHT", "TAP LEFT OR RIGHT TO THROW"), cx, 354.0, 2.0, BLIP_WHITE);
-    let _ = BLIP_BLACK;
 }
 
 /// Copenhagen at dawn, as a postcard: the sky warming, the towers dark against it (Vor Frelsers Kirke's twisting

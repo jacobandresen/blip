@@ -48,7 +48,6 @@ pub fn tick(g: &mut Game, frame: u32) {
         return;
     }
     let w = g.wizards[0].tile;
-    let (x, y) = g.wizard_px(0);
     match s.as_str() {
         "bolt" => {
             g.wizards[0].facing = Dir::Right;
@@ -105,8 +104,6 @@ pub fn tick(g: &mut Game, frame: u32) {
                 }
             }
         }
-        _ => {
-            let _ = (x, y);
-        }
+        _ => {}
     }
 }

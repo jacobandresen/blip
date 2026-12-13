@@ -8,10 +8,15 @@ use super::*;
 /// The brick parapet behind the fighters is the quiet band.
 pub(crate) fn draw_rooftop(blip: &Blip, shake: f32, t: f32, roar: Roar) {
     const HORIZON: f32 = 214.0;
-    let c = |r: f32, g: f32, b: f32| BlipColor { r, g, b, a: 1.0 };
     let low = c(0.96, 0.60, 0.36);
     draw_sky(blip, shake, HORIZON, c(0.16, 0.14, 0.36), low);
+    // Warm dusk halos around the low sun and high twilight clouds catching the orange glow.
+    for (r, a) in [(54.0f32, 0.12f32), (38.0, 0.20)] {
+        blip.fill_circle(120.0, HORIZON - 16.0 + shake, r, BlipColor { r: 1.0, g: 0.72, b: 0.42, a });
+    }
     blip.fill_circle(120.0, HORIZON - 16.0 + shake, 26.0, c(1.0, 0.82, 0.50));
+    draw_dusk_clouds(blip, shake, t, 4, 0x6c1, 48.0, 56.0, 72.0, 86.0,
+        BlipColor { r: 0.40, g: 0.26, b: 0.44, a: 0.72 }, BlipColor { r: 0.98, g: 0.66, b: 0.44, a: 0.62 });
 
     // The skyline across the river: towers in two rows, windows coming on.
     for (row, (salt, tone)) in [(0xb1u32, 0.50f32), (0xb5, 0.0)].into_iter().enumerate() {
@@ -24,8 +29,14 @@ pub(crate) fn draw_rooftop(blip: &Blip, shake: f32, t: f32, roar: Roar) {
                 + if scatter(i, salt ^ 9) > 0.86 { 46.0 } else { 0.0 };
             let top = HORIZON - h + shake;
             blip.fill_rect(x, top, w - 2.0, h + 2.0, body);
-            // A spire on the tall ones.
-            if h > 110.0 { blip.fill_rect(x + w / 2.0 - 1.5, top - 20.0, 3.0, 20.0, body); }
+            // A spire on the tall ones, with a blinking red aircraft beacon at its tip.
+            if h > 110.0 {
+                blip.fill_rect(x + w / 2.0 - 1.5, top - 20.0, 3.0, 20.0, body);
+                if (t * 1.4 + i as f32 * 0.9).fract() < 0.45 {
+                    blip.fill_circle(x + w / 2.0, top - 21.0, 1.8, c(1.0, 0.22, 0.18));
+                    blip.fill_glow_circle(x + w / 2.0, top - 21.0, 6.0, BlipColor { r: 1.0, g: 0.24, b: 0.20, a: 0.35 });
+                }
+            }
             if row == 0 { continue; }
             let mut wy = top + 6.0;
             let mut k = 0;
@@ -52,11 +63,15 @@ pub(crate) fn draw_rooftop(blip: &Blip, shake: f32, t: f32, roar: Roar) {
         stroke(blip, V(gx + k * 6.0, gy - 12.0), V(gx + k * 6.0, gy + 12.0), 0.7, 0.7, steel);
     }
     stroke(blip, V(gx - 19.0, gy + 7.0), V(gx + 19.0, gy - 9.0), 0.8, 0.8, steel);
-    // Neon: it drops out for a blink every couple of seconds.
-    let lit = if (t * 0.5).fract() < 0.92 { c(1.0, 0.36, 0.30) } else { c(0.50, 0.14, 0.14) };
+    // Neon: it drops out for a blink every couple of seconds, casting a soft crimson glow when lit.
+    let on = (t * 0.5).fract() < 0.92;
+    let lit = if on { c(1.0, 0.36, 0.30) } else { c(0.50, 0.14, 0.14) };
     let sy = HORIZON - 118.0 + shake;
     for sx in [182.0f32, 216.0, 250.0] { blip.fill_rect(sx, sy + 18.0, 1.5, 34.0, c(0.10, 0.08, 0.14)); }
     blip.fill_rect(174.0, sy - 4.0, 84.0, 22.0, c(0.10, 0.07, 0.12));
+    if on {
+        blip.fill_glow_circle(216.0, sy + 7.0, 44.0, BlipColor { r: 1.0, g: 0.28, b: 0.26, a: 0.14 });
+    }
     blip.draw_text("QUEENS", 180.0, sy, 2.0, lit);
 
     let poster = V(500.0, 112.0 + shake);
@@ -64,9 +79,13 @@ pub(crate) fn draw_rooftop(blip: &Blip, shake: f32, t: f32, roar: Roar) {
     FILM_POSTER.with(|art| blip.draw_texture(art, poster.0 - 82.5, poster.1 - 46.0, 165.0, 92.0));
     blip.draw_rect(poster.0 - 82.5, poster.1 - 46.0, 165.0, 92.0, c(0.78, 0.28, 0.42));
 
-    // The river, and the bridge over it: a cantilever in steel, two towers
-    // with their spikes and the trusses hung between and beyond them.
+    // The river, shimmering with city lights, and the bridge over it: a cantilever in steel.
     blip.fill_rect(0.0, HORIZON + shake, WIN_W as f32, 14.0, c(0.34, 0.26, 0.42));
+    for i in 0..16 {
+        let rx = 18.0 + i as f32 * 40.0 + (t * 2.2 + i as f32).sin() * 4.0;
+        let ry = HORIZON + 3.0 + (i % 3) as f32 * 3.5 + shake;
+        blip.fill_rect(rx, ry, 10.0, 1.5, BlipColor { r: 1.0, g: 0.80, b: 0.48, a: 0.32 });
+    }
     let iron = c(0.20, 0.14, 0.22);
     // Painted steel with the last of the sun on it, or it is lost against
     // the towers behind.

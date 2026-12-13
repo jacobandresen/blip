@@ -36,7 +36,6 @@ impl Game {
         }
         for &(i, x, d, hw, hl, vx, vd) in &movers {
             if self.hazards[i].kind == Hz::Dog || vx == 0.0 && vd == 0.0 { continue; }
-            let _ = ();
             let seg = self.hazards[i].seg;
             // where it would be in a moment, and whether something else is there, ahead of it
             let backing = vx.abs() < 0.01 && vd == 0.0;

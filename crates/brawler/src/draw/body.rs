@@ -77,16 +77,49 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
     let flash = if hitstop > 0.0 && f.act == Act::Hitstun { 0.5 }
                 else if invulnerable(f) && ((now * 30.0) as i32) % 2 == 0 { 0.3 }
                 else { 0.0 };
-    // Loose ends trail: back when moving forward, down on the way up, up on
-    // the way down, with a small flutter at rest.
+    // Loose ends trail: back when moving forward, whipped back on attacks,
+    // bounced on landings, down on the way up, up on the way down, with a small flutter at rest.
+    let (atk_drift, atk_rise) = if f.act == Act::Attack {
+        let m = f.scaled(move_data(f.mv));
+        let start = m.startup * F;
+        let active_end = start + m.active * F;
+        let whip = if f.t < start {
+            (f.t / start.max(0.001)).powi(2)
+        } else if f.t <= active_end + 3.0 * F {
+            1.0
+        } else {
+            (1.0 - (f.t - active_end - 3.0 * F) / (m.recovery * F).max(0.01)).clamp(0.0, 1.0)
+        };
+        let surge = match f.mv {
+            MoveId::FlyingKick | MoveId::Special => 300.0,
+            MoveId::HighKick | MoveId::Roundhouse | MoveId::Sweep | MoveId::Hook => 240.0,
+            MoveId::Uppercut => 160.0,
+            _ => 140.0,
+        };
+        let up = if f.mv == MoveId::Uppercut || (f.mv == MoveId::Special && matches!(f.special(), Special::TalonKick)) {
+            -260.0 * whip
+        } else {
+            0.0
+        };
+        (surge * whip, up)
+    } else {
+        (0.0, 0.0)
+    };
+    let land_drop = if f.land > 0.0 && !f.airborne() {
+        let k = 1.0 - (f.land / LAND_ABSORB).clamp(0.0, 1.0);
+        -220.0 * (std::f32::consts::PI * k).sin() * f.land_force
+    } else {
+        0.0
+    };
     let drift = match f.act {
         Act::Walk => a.walk,
         // The head snaps back and the loose ends are left behind it, flung forward.
         Act::Hitstun if !f.struck_body && !f.struck_legs => -300.0 * (1.0 - f.t * 3.4).clamp(0.0, 1.0) * f.struck_force,
+        Act::Attack => f.vx * f.facing + atk_drift,
         _ => f.vx * f.facing,
     };
-    let rise = if f.airborne() { f.vy } else { 0.0 };
-    let wind = (-(drift / 260.0).clamp(-1.0, 1.0) * 0.5 + (now * 5.0 + i as f32).sin() * 0.05,
+    let rise = (if f.airborne() { f.vy } else { 0.0 }) + atk_rise + land_drop;
+    let wind = (-(drift / 260.0).clamp(-1.0, 1.0) * 0.65 + (now * 5.0 + i as f32).sin() * 0.06,
                 -(rise / 600.0).clamp(-1.0, 1.0) * 0.7);
     // A blink every three seconds or so, the two fighters out of step.
     let blink = (now * 0.31 + i as f32 * 0.37).fract() < 0.035;
@@ -361,6 +394,105 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
                 stroke(blip, at(13.0), at(30.0), 2.0, 0.6, BLIP_WHITE);
             }
         }
+    }
+
+    // Crisp arcade motion smear arcs for heavy & signature strikes across the roster.
+    if f.act == Act::Attack {
+        draw_strike_trail(blip, f, &a, rig, now, i, &k);
+    }
+}
+
+/// Sleek tapered motion trail following the striking limb through the peak snap of heavy and special attacks,
+/// plus signature charge/release accents (Ryuka's cupped chi orb, Aurelia's bronze gleam, Webber's wrist glint).
+fn draw_strike_trail(blip: &Blip, f: &Fighter, a: &Archetype, rig: Rig, now: f32, idx: usize, k: &Skeleton) {
+    let m = f.scaled(move_data(f.mv));
+    let start = m.startup * F;
+    let active_end = start + m.active * F;
+    let z = a.size;
+
+    // RYUKA's Chi Bolt gathers a glowing orb between his cupped palms before launch.
+    if f.mv == MoveId::Special && a.build == Build::Gi && a.special == Special::ChiBolt && f.t < start {
+        let charge = (f.t / start.max(0.001)).clamp(0.0, 1.0);
+        let mid = along(k.hand_lead, k.hand_rear, 0.5);
+        let r = (3.0 + 6.5 * charge) * z;
+        let hot = rgb(a.trim);
+        blip.fill_glow_circle(mid.0, mid.1, r * 1.9, BlipColor { a: 0.45 * charge, ..hot });
+        blip.fill_circle(mid.0, mid.1, r * 0.65, blend(hot, BLIP_YELLOW, 0.7));
+        blip.fill_circle(mid.0, mid.1, r * 0.32, BLIP_WHITE);
+    }
+
+    // WEBBER's Web Shot flashes a taut white silk spark off his outstretched wrist at release.
+    if f.mv == MoveId::Special && a.build == Build::Spider && f.t >= start * 0.85 && f.t <= active_end + 2.0 * F {
+        let tip = V(k.hand_lead.0 + f.facing * 12.0 * z, k.hand_lead.1);
+        stroke(blip, k.hand_lead, tip, 1.6 * z, 0.5 * z, BLIP_WHITE);
+    }
+
+    // AURELIA's Bronze Breaker flashes a golden shock-arc ahead of her armoured lead forearm.
+    if f.mv == MoveId::Special && a.build == Build::Gladiator && f.t >= start * 0.75 && f.t <= active_end + 2.0 * F {
+        let lead = V(k.hand_lead.0 + f.facing * 6.0 * z, k.hand_lead.1);
+        let gold = rgb(a.trim);
+        stroke(blip, V(lead.0 - f.facing * 4.0 * z, lead.1 - 14.0 * z),
+            V(lead.0 + f.facing * 4.0 * z, lead.1 + 12.0 * z), 2.4 * z, 1.0 * z,
+            BlipColor { a: 0.75, ..blend(gold, BLIP_WHITE, 0.35) });
+    }
+
+    // Skip generic trail on moves that have their own weapon/beam visuals or non-striking calls.
+    if f.calling || (f.mv == MoveId::Special && matches!(f.special(), Special::Nunchaku | Special::LaserVision | Special::DriveBy)) {
+        return;
+    }
+    let heavy = matches!(f.mv,
+        MoveId::LowKick | MoveId::HighKick | MoveId::Roundhouse | MoveId::JumpKick | MoveId::FlyingKick
+        | MoveId::Uppercut | MoveId::Hook | MoveId::Sweep | MoveId::Special);
+    if !heavy { return; }
+
+    // Draw the smear from late startup through the end of the active window.
+    let from = start * 0.56;
+    let until = active_end + 2.0 * F;
+    if f.t < from || f.t > until { return; }
+
+    let leg = matches!(f.mv, MoveId::LowKick | MoveId::HighKick | MoveId::Roundhouse | MoveId::JumpKick | MoveId::FlyingKick | MoveId::Sweep)
+        || (f.mv == MoveId::Special && f.special() == Special::TalonKick);
+    let pick_point = |sk: &Skeleton, who_f: &Fighter| {
+        if leg {
+            let switched = match who_f.mv {
+                MoveId::HighKick => who_f.alt_kick,
+                MoveId::Roundhouse => true,
+                _ => false,
+            };
+            let (knee, ankle) = if who_f.far_leads ^ (switched && !who_f.airborne()) {
+                (sk.knee_rear, sk.ankle_rear)
+            } else {
+                (sk.knee_lead, sk.ankle_lead)
+            };
+            let (dx, dy, _) = foot_dir(knee, ankle, who_f.facing, rig.ground, z);
+            V(ankle.0 + dx * FOOT * 0.45 * a.bulk * z, ankle.1 + dy * FOOT * 0.45 * a.bulk * z)
+        } else if who_f.alt_punch {
+            sk.hand_rear
+        } else {
+            sk.hand_lead
+        }
+    };
+
+    let fade = if f.t > active_end {
+        (1.0 - (f.t - active_end) / (2.0 * F)).clamp(0.0, 1.0)
+    } else {
+        ((f.t - from) / (start - from).max(0.001)).clamp(0.0, 1.0)
+    };
+    let tint = blend(rgb(a.accent()), BLIP_WHITE, 0.55);
+    let mut prev = pick_point(k, f);
+    for step in 1..=3 {
+        let mut was = *f;
+        was.t = (f.t - step as f32 * F * 0.75).max(0.0);
+        let sk = skeleton(rig, &pose_of(now - step as f32 * F * 0.75, &was, idx));
+        let cur = pick_point(&sk, &was);
+        // Guard against tiny jitter or discontinuous wraps.
+        let d = dist(prev, cur);
+        if d < 2.0 * z || d > 52.0 * z { break; }
+        let w1 = (3.4 - step as f32 * 0.75) * z * a.bulk.min(1.2);
+        let w2 = (2.6 - step as f32 * 0.70).max(0.5) * z * a.bulk.min(1.2);
+        let alpha = (0.48 - step as f32 * 0.12) * fade;
+        stroke(blip, prev, cur, w1, w2, BlipColor { a: alpha.max(0.0), ..tint });
+        prev = cur;
     }
 }
 

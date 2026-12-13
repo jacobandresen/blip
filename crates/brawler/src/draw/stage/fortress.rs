@@ -7,7 +7,6 @@ use super::*;
 /// quiet band.
 pub(crate) fn draw_fortress(blip: &Blip, shake: f32, t: f32) {
     const HORIZON: f32 = 230.0;
-    let c = |r: f32, g: f32, b: f32| BlipColor { r, g, b, a: 1.0 };
     let low = c(0.36, 0.60, 0.74);
     draw_sky(blip, shake, HORIZON, c(0.04, 0.07, 0.20), low);
 
@@ -25,8 +24,10 @@ pub(crate) fn draw_fortress(blip: &Blip, shake: f32, t: f32) {
         // Flat colour, mixed with the sky it hangs in: brightest along the top.
         let sky = blend(c(0.04, 0.07, 0.20), low, top / HORIZON);
         let green = c(0.30, 0.95, 0.62);
+        let violet = c(0.56, 0.34, 0.88);
+        blip.fill_rect(x, top - 10.0, 10.0, len * 0.45, blend(sky, violet, 0.22));
         blip.fill_rect(x, top, 10.0, len, blend(sky, green, 0.22));
-        blip.fill_rect(x, top, 10.0, len * 0.4, blend(sky, green, 0.42));
+        blip.fill_rect(x, top, 10.0, len * 0.4, blend(sky, green, 0.44));
     }
 
     // Far ice ridges on the horizon.
@@ -61,8 +62,9 @@ pub(crate) fn draw_fortress(blip: &Blip, shake: f32, t: f32) {
         stroke(blip, V(a.0, a.1 - w * 0.4), V(b.0, b.1 - 0.5), w * 0.5, 0.8, lit);
     }
     // The console: a bank of crystal rods stood in a block of ice, each one
-    // lit from inside and none in step with its neighbour.
+    // lit from inside with a soft cyan aura, none in step with its neighbour.
     let desk = HORIZON + 2.0 + shake;
+    blip.fill_glow_circle(308.0, desk - 18.0, 44.0, BlipColor { r: 0.45, g: 0.92, b: 1.0, a: 0.14 });
     stroke(blip, V(268.0, desk), V(348.0, desk), 9.0, 9.0, dark);
     stroke(blip, V(268.0, desk - 3.0), V(348.0, desk - 3.0), 6.0, 6.0, lit);
     for i in 0..9 {
@@ -72,13 +74,20 @@ pub(crate) fn draw_fortress(blip: &Blip, shake: f32, t: f32) {
         let rod = blend(c(0.62, 0.90, 1.0), BLIP_WHITE, glow);
         blip.fill_rect(x - 2.0, desk - 6.0 - h, 4.0, h, dark);
         blip.fill_rect(x - 1.0, desk - 6.0 - h, 2.0, h, rod);
+        if glow > 0.65 {
+            blip.fill_glow_circle(x, desk - 6.0 - h, 7.0, BlipColor { r: 0.72, g: 0.96, b: 1.0, a: 0.25 * glow });
+        }
     }
 
-    // The snowfield, down to the ice the fight is on, and broken crystal at
-    // either edge.
+    // The snowfield, down to the ice the fight is on, with subtle aurora ice sheen and crystal edges.
     let snow = c(0.84, 0.91, 0.97);
     blip.fill_rect(0.0, HORIZON + 6.0 + shake, WIN_W as f32, FLOOR_Y - HORIZON - 6.0, snow);
     blip.fill_rect(0.0, HORIZON + 6.0 + shake, WIN_W as f32, 4.0, edge);
+    for i in 0..7 {
+        let sx = 40.0 + i as f32 * 88.0 + (t * 0.4 + i as f32).sin() * 8.0;
+        let sy = HORIZON + 18.0 + (i % 3) as f32 * 14.0 + shake;
+        blip.fill_rect(sx, sy, 38.0, 2.0, BlipColor { r: 0.50, g: 0.92, b: 0.84, a: 0.14 });
+    }
     blip.fill_rect(0.0, FLOOR_Y - 10.0 + shake, WIN_W as f32, 10.0, shade(snow, 0.88));
     for (x, lean) in [(14.0f32, 0.5f32), (44.0, -0.2), (600.0, -0.5), (628.0, 0.2)] {
         let base = V(x, FLOOR_Y + shake);

@@ -10,6 +10,8 @@ use macroquad::shapes::{
 use macroquad::texture::{draw_texture_ex, DrawTextureParams, Texture2D};
 use macroquad::window::clear_background;
 
+use crate::color::BLIP_CREAM;
+use crate::math::{scatter, wrap};
 use crate::Blip;
 
 impl Blip {
@@ -149,6 +151,47 @@ impl Blip {
         draw_circle(cx, cy, r * 2.6, halo);
         draw_circle(cx, cy, r * 1.5, mid);
         draw_circle(cx, cy, r, c);
+    }
+
+    /// Draw a soft overhead spotlight pool (two concentric translucent discs): lifts the centre of an arena
+    /// or tabletop without washing out the edges.
+    pub fn fill_spotlight(&self, cx: f32, cy: f32, r: f32, c: Color) {
+        draw_circle(cx, cy, r, c);
+        draw_circle(cx, cy, r * 0.62, Color { a: c.a * 0.72, ..c });
+    }
+
+    /// Draw recessed inner-wall shadows along the top and sides of a sunken court or pit.
+    pub fn fill_inset_shadow(&self, x: f32, y: f32, w: f32, h: f32, depth: f32, a: f32) {
+        let top = Color::new(0.0, 0.0, 0.02, a);
+        let side = Color::new(0.0, 0.0, 0.02, a * 0.85);
+        draw_rectangle(x, y, w, depth, top);
+        draw_rectangle(x, y, depth * 0.85, h, side);
+        draw_rectangle(x + w - depth * 0.85, y, depth * 0.85, h, side);
+    }
+
+    /// Draw a deterministic twinkling starfield across `(x, y, w, h)` with subtle warm/cool star tints and
+    /// soft halos on the brightest stars. Pass non-zero `drift` for slow parallax motion.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_starfield(&self, x: f32, y: f32, w: f32, h: f32, count: usize, salt: u32, t: f32, drift: (f32, f32)) {
+        for i in 0..count {
+            let sx = scatter(i, salt ^ 0x11);
+            let sy = scatter(i, salt ^ 0x23);
+            let layer = (i % 3) as f32;
+            let spd = 0.4 + layer * 0.6;
+            let px = x + wrap(sx * w + t * drift.0 * spd, 0.0, w);
+            let py = y + wrap(sy * h + t * drift.1 * spd, 0.0, h);
+            let tw = 0.45 + 0.55 * (t * (0.9 + scatter(i, salt ^ 0x37) * 1.8) + i as f32 * 1.7).sin();
+            let bright = layer == 2.0 && i % 5 == 0;
+            let s = if bright { 2.0 } else { 1.0 };
+            let a = (0.28 + layer * 0.18) * tw;
+            let col = match i % 4 {
+                0 => Color::new(0.80, 0.89, 1.0, a),
+                1 => Color::new(1.0, 0.91, 0.76, a),
+                _ => Color { a, ..BLIP_CREAM },
+            };
+            if bright { draw_circle(px.round() + 1.0, py.round() + 1.0, 2.8, Color { a: a * 0.22, ..col }); }
+            draw_rectangle(px.round(), py.round(), s, s, col);
+        }
     }
 
     /// Draw a texture stretched to fill the given rectangle.

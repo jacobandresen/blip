@@ -42,14 +42,14 @@ fn draw_sky(blip: &Blip, pal: &Pal, t: f32) {
     let top = rgb(pal.sky);
     let low = blip::blend(top, BLIP_INK, 0.6);
     blip.fill_bands(0.0, 0.0, w, h, 24, |k| blip::blend(top, low, k));
-    // Stars, each twinkling on its own clock.
-    for k in 0..46 {
-        let x = blip::scatter(k, 11) * w;
-        let y = HUD_H + blip::scatter(k, 23) * (h - HUD_H);
-        let tw = 0.5 + 0.5 * (t * (0.8 + blip::scatter(k, 5) * 2.0) + k as f32).sin();
-        let s = if k % 7 == 0 { 2.0 } else { 1.0 };
-        blip.fill_rect(x.round(), y.round(), s, s, BlipColor { r: 0.9, g: 0.9, b: 1.0, a: 0.25 + 0.5 * tw });
-    }
+    // Soft cosmic nebula glow behind the pyramid for deep space atmosphere.
+    let neb1 = blip::blend(rgb(pal.off), top, 0.45);
+    let neb2 = blip::blend(LIT, top, 0.72);
+    blip.fill_circle(w * 0.5, h * 0.52, 210.0, BlipColor { a: 0.09, ..neb1 });
+    blip.fill_circle(w * 0.34, h * 0.38, 130.0, BlipColor { a: 0.06, ..neb2 });
+    blip.fill_circle(w * 0.68, h * 0.60, 140.0, BlipColor { a: 0.06, ..neb1 });
+    // Stars, each twinkling on its own clock with subtle colour temperature and tiny bright halos.
+    blip.draw_starfield(0.0, HUD_H, w, h - HUD_H, 56, 0x4b01, t, (0.0, 0.0));
 }
 
 // ---- cubes ------------------------------------------------------------------------------------------------------
@@ -59,13 +59,20 @@ fn rhombus(x: f32, y: f32, k: f32) -> [(f32, f32); 4] {
     [(x, y - HALF_H * k), (x + HALF_W * k, y), (x, y + HALF_H * k), (x - HALF_W * k, y)]
 }
 
-/// One cube with its top centre at (x, y): sides, top, the ink round it.
+/// One cube with its top centre at (x, y): sides with subtle vertical shading, top bevel highlight, and crisp ink rim.
 fn draw_cube(blip: &Blip, x: f32, y: f32, top: BlipColor, left: BlipColor, right: BlipColor, a: f32) {
     let [t, r, b, l] = rhombus(x, y, 1.0);
     let down = |p: (f32, f32)| (p.0, p.1 + SIDE);
+    let mid = |p: (f32, f32)| (p.0, p.1 + SIDE * 0.52);
     blip.fill_quad(l, b, down(b), down(l), alpha(left, a));
     blip.fill_quad(b, r, down(r), down(b), alpha(right, a));
+    // Subtle lower-half vertical shade on both side walls for dimensional depth.
+    blip.fill_quad(mid(l), mid(b), down(b), down(l), alpha(BLIP_INK, 0.14 * a));
+    blip.fill_quad(mid(b), mid(r), down(r), down(b), alpha(BLIP_INK, 0.18 * a));
     blip.fill_quad(t, r, b, l, alpha(top, a));
+    // Crisp specular edge highlight catching the overhead light along the top-left ridge.
+    blip.draw_line_ex(l.0 + 1.5, l.1, t.0, t.1 + 1.2, 1.4, alpha(BLIP_WHITE, 0.34 * a));
+    blip.draw_line_ex(t.0, t.1 + 1.2, r.0 - 1.5, r.1, 1.2, alpha(BLIP_WHITE, 0.22 * a));
     let ink = alpha(BLIP_INK, a);
     for (p, q) in [(t, r), (r, down(r)), (down(r), down(b)), (down(b), down(l)), (down(l), l), (l, t)] {
         blip.draw_line_ex(p.0, p.1, q.0, q.1, 2.0, ink);
@@ -255,11 +262,15 @@ const BALLOON: [BlipColor; 3] = [
 ];
 
 fn draw_balloon(blip: &Blip, x: f32, y: f32, colour: BlipColor) {
-    blip.draw_line_ex(x, y + 13.0, x + 1.5, y + 30.0, 1.0, BLIP_CREAM);
+    let sw = (blip::now() * 2.8 + x * 0.05).sin() * 2.5;
+    blip.draw_line_ex(x, y + 13.0, x + sw, y + 22.0, 1.0, BLIP_CREAM);
+    blip.draw_line_ex(x + sw, y + 22.0, x - sw * 0.5 + 1.5, y + 31.0, 1.0, BLIP_CREAM);
     draw_ellipse(x, y, 12.0, 14.0, 0.0, BLIP_INK);
     draw_ellipse(x, y, 10.5, 12.5, 0.0, colour);
+    // Subtle underside bounce shading and glossy top specular highlight.
+    draw_ellipse(x + 2.5, y + 4.0, 7.0, 7.5, 0.2, alpha(BLIP_INK, 0.16));
     blip.fill_triangle((x - 3.0, y + 15.0), (x + 3.0, y + 15.0), (x, y + 11.0), BLIP_INK);
-    draw_ellipse(x - 4.0, y - 5.0, 3.0, 4.0, -0.5, alpha(BLIP_WHITE, 0.7));
+    draw_ellipse(x - 4.0, y - 5.0, 3.0, 4.2, -0.5, alpha(BLIP_WHITE, 0.76));
 }
 
 fn draw_balloons(blip: &Blip, g: &Game, t: f32) {

@@ -150,7 +150,14 @@ std::thread_local! {
     static LIGHT: std::cell::Cell<Option<(f32, f32)>> = const { std::cell::Cell::new(None) };
     /// The colour of the light and of the shade (see `tint_light`).
     static TINT: std::cell::Cell<(BlipColor, BlipColor)> = const { std::cell::Cell::new((BLIP_WHITE, BLIP_BLACK)) };
+    /// Current outline stroke width: `LINE` for fighters, thinner for distant bystanders so their linework scales.
+    static LINE_W: std::cell::Cell<f32> = const { std::cell::Cell::new(LINE) };
 }
+
+/// Active outline thickness for `shape` and body parts (`LINE` for fighters, thinner for bystanders).
+pub(crate) fn line_w() -> f32 { LINE_W.get() }
+/// Set the outline thickness for shapes drawn after this (`LINE` to restore fighter defaults).
+pub(crate) fn set_line_w(w: f32) { LINE_W.set(w); }
 
 /// The light on each stage, then the shade it leaves: a warm sunset and a violet dusk on the docks, moonlight at
 /// the temple. Highlights lean to the first and shadows to the second, so a fighter stands in the scene's own
@@ -188,7 +195,8 @@ pub(crate) fn light_from(fwd: Option<f32>) {
 /// each piece is cel-shaded: a shadow down its far side and a glint along
 /// its near one, the three tones a sprite of the period is painted in.
 pub(crate) fn shape(blip: &Blip, caps: &[Cap], fill: BlipColor, ink: BlipColor) {
-    for &(a, b, r1, r2) in caps { stroke(blip, a, b, r1 + LINE, r2 + LINE, ink); }
+    let lw = line_w();
+    for &(a, b, r1, r2) in caps { stroke(blip, a, b, r1 + lw, r2 + lw, ink); }
     for &(a, b, r1, r2) in caps { stroke(blip, a, b, r1, r2, fill); }
     cel(blip, caps, fill);
 }
@@ -300,16 +308,17 @@ pub(crate) fn draw_leg(blip: &Blip, l: &Look, hip: V, knee: V, ankle: V, fwd: f3
     // The pose places the sole; a kick (well off the floor) places the ankle
     // itself, with the foot pointed along the shin.
     let (dx, dy, k) = foot_dir(knee, ankle, fwd, ground, l.size);
-    let rest = ground - ANKLE * b - LINE;
-    let planted = ankle.1 - (ANKLE * b + LINE) * (1.0 - k) >= rest - 0.5;
-    let flat = V(ankle.0, (ankle.1 - (ANKLE * b + LINE) * (1.0 - k)).min(rest));
+    let lw = line_w();
+    let rest = ground - ANKLE * b - lw;
+    let planted = ankle.1 - (ANKLE * b + lw) * (1.0 - k) >= rest - 0.5;
+    let flat = V(ankle.0, (ankle.1 - (ANKLE * b + lw) * (1.0 - k)).min(rest));
 
     // The foot in its own frame: `d` toward the toes, `n` toward the sole.
     let (nx, ny) = (-dy * fwd, dx * fwd);
     let at = |d: f32, n: f32| V(flat.0 + (dx * d + nx * n) * b, flat.1 + (dy * d + ny * n) * b);
     let toe_r = if booted { 3.4 } else { 2.8 };
     let (heel_at, ball, toe) = (at(-3.0, ANKLE - 5.0), at(8.0, ANKLE - 3.6),
-                                at(FOOT - toe_r - LINE / b, ANKLE - toe_r));
+                                at(FOOT - toe_r - lw / b, ANKLE - toe_r));
     // Heel up: about the ball on the floor, about the ankle off it.
     let heel = if planted { heel.max(0.0) } else { heel };
     let (ankle, heel_at, ball, toe) = if planted {
@@ -328,7 +337,7 @@ pub(crate) fn draw_leg(blip: &Blip, l: &Look, hip: V, knee: V, ankle: V, fwd: f3
         Build::Tunic => (10.2, 6.8, 6.8, 4.0),
         Build::Bare | Build::Gladiator | Build::Ganger => (10.0, 7.6, 7.2, 5.0),
         Build::Turtle | Build::Giant => (10.0, 7.4, 7.2, 4.0),
-        Build::Civvy => (9.4, 7.0, 6.6, 4.2),
+        Build::Civvy => (8.0, 6.0, 5.6, 3.6),
         Build::Track => (9.0, 6.6, 6.4, 4.0),
     };
     let swell = along(knee, ankle, 0.30);
@@ -442,14 +451,16 @@ pub(crate) fn draw_arm(blip: &Blip, l: &Look, shoulder: V, elbow: V, hand: V, op
 
     // Shoulder cap, an upper arm that swells at the biceps, a forearm that
     // swells below the elbow and narrows to the wrist.
+    let civ = l.build == Build::Civvy;
+    let arm_k = if civ { 0.78 } else { 1.0 };
     let wrist = at(-4.0, 0.0);
     let biceps = along(shoulder, elbow, 0.45);
     let swell = along(elbow, wrist, 0.30);
     shape(blip, &[
-        (shoulder, biceps, 7.6 * b, 6.9 * b),
-        (biceps, elbow, 6.9 * b, 5.0 * b),
-        (elbow, swell, 5.0 * b, 5.9 * b),
-        (swell, wrist, 5.9 * b, 3.9 * b),
+        (shoulder, biceps, 7.6 * arm_k * b, 6.9 * arm_k * b),
+        (biceps, elbow, 6.9 * arm_k * b, 5.0 * arm_k * b),
+        (elbow, swell, 5.0 * arm_k * b, 5.9 * arm_k * b),
+        (swell, wrist, 5.9 * arm_k * b, 3.9 * arm_k * b),
     ], if sleeved { l.c(l.cloth) } else { skin }, ink);
     if l.build == Build::Ganger && !l.far {
         let tattoo = shade(skin, 0.48);
@@ -458,8 +469,8 @@ pub(crate) fn draw_arm(blip: &Blip, l: &Look, shoulder: V, elbow: V, hand: V, op
         stroke(blip, along(shoulder, elbow, 0.49), along(shoulder, elbow, 0.71), 0.65 * b, 0.55 * b, tattoo);
     }
     if matches!(l.build, Build::Uniform | Build::Civvy) {
-        let end = along(shoulder, elbow, if l.build == Build::Civvy { 0.55 } else { 0.24 });
-        shape(blip, &[(shoulder, end, 8.6 * b, 7.2 * b)], trim, ink);
+        let end = along(shoulder, elbow, if civ { 0.52 } else { 0.24 });
+        shape(blip, &[(shoulder, end, 8.6 * arm_k * b, 7.2 * arm_k * b)], trim, ink);
     }
     // What is worn on the forearm, inside the arm's own outline.
     let band = |from: f32, to: f32| stroke(blip, along(swell, wrist, from), along(swell, wrist, to),
@@ -568,7 +579,8 @@ pub(crate) fn draw_torso(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32) {
     let seat_at = |across: f32| V(hip.0 + (-sy * fwd * across - sx) * b, hip.1 + (sx * fwd * across - sy) * b);
     let seat = (seat_at(-1.0), seat_at(3.0), 8.2 * b, 8.6 * b);
     let seat_c = if l.build == Build::Turtle { l.c(l.skin) } else { l.c(l.cloth) };
-    for &(a, c, r1, r2) in trunk.iter().chain([&seat]) { stroke(blip, a, c, r1 + LINE, r2 + LINE, ink); }
+    let lw = line_w();
+    for &(a, c, r1, r2) in trunk.iter().chain([&seat]) { stroke(blip, a, c, r1 + lw, r2 + lw, ink); }
     stroke(blip, seat.0, seat.1, seat.2, seat.3, seat_c);
     cel(blip, &[seat], seat_c);
     for &(a, c, r1, r2) in &trunk { stroke(blip, a, c, r1, r2, body); }
@@ -733,13 +745,15 @@ pub(crate) fn draw_cape(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32, level:
     let b = l.bulk;
     let (sx, sy) = unit(hip, neck);
     let top = V(neck.0 - sx * 6.0 * b - fwd * 5.0 * b, neck.1 - sy * 6.0 * b);
-    // Half down the spine, half straight down with a little drift behind.
+    // Half down the spine, half straight down with a little drift behind; reacts to wind on attacks & landings.
     let follow = 0.5 + 0.5 * level;
-    let (hx, hy) = (-fwd * 0.30, 1.0);
+    let gust = l.wind.0.clamp(-0.9, 0.9);
+    let lift = l.wind.1.clamp(-0.7, 0.7);
+    let (hx, hy) = (-fwd * (0.30 - gust * 0.65), (1.0 + lift * 0.45).max(0.25));
     let (dx, dy) = (hx + (-sx - hx) * follow, hy + (-sy - hy) * follow);
     let m = dx.hypot(dy).max(1e-3);
     let (dx, dy) = (dx / m, dy / m);
-    let wave = (now * (3.0 + 6.0 * level)).sin() * (1.5 + 3.0 * level) * b;
+    let wave = (now * (3.2 + 6.0 * level + gust.abs() * 5.0)).sin() * (1.8 + 3.0 * level + gust.abs() * 3.5) * b;
     let len = 64.0 * b;
     let at = |k: f32, side: f32| {
         let radius = if k <= 0.45 { 11.0 } else { 7.0 };
@@ -770,8 +784,12 @@ pub(crate) fn draw_belt(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32) {
     stroke(blip, V(at.0 - px * w, at.1 - py * w), V(at.0 + px * w, at.1 + py * w), r, r, c);
     let knot = V(at.0 + fwd * 1.0 * b, at.1);
     match l.build {
-        // The knot and one end hanging off it.
-        Build::Gi | Build::Duelist => stroke(blip, knot, V(knot.0 + fwd * 1.5, knot.1 + 10.0 * b), 2.2 * b, 1.2 * b, c),
+        // The knot and one end hanging off it, swinging with movement and strikes.
+        Build::Gi | Build::Duelist => {
+            let sway = l.wind.0 * 9.0 * b;
+            let lift = l.wind.1 * 4.0 * b;
+            stroke(blip, knot, V(knot.0 + fwd * (1.5 + sway), knot.1 + (10.0 + lift).max(4.0) * b), 2.2 * b, 1.2 * b, c);
+        }
         // A buckle in the mask's colour.
         Build::Turtle => blip.fill_circle(knot.0, knot.1, 3.4 * b, l.c(l.trim)),
         _ => {}
@@ -780,7 +798,8 @@ pub(crate) fn draw_belt(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32) {
 
 /// Head, neck, hair or mask, and a face in the given mood.
 pub(crate) fn draw_head(blip: &Blip, l: &Look, fw: f32, head: V, neck: V, mood: Mood) {
-    let r = head_r(l.bulk / l.size) * l.size;
+    // Bystanders have slightly smaller, more natural 6-head proportions than the heroic 5-head fighters.
+    let r = head_r(l.bulk / l.size) * l.size * if l.build == Build::Civvy { 0.85 } else { 1.0 };
     let ink = l.ink();
     let hair = l.c(l.hair);
     let masked = l.build == Build::Spider;
@@ -794,8 +813,9 @@ pub(crate) fn draw_head(blip: &Blip, l: &Look, fw: f32, head: V, neck: V, mood: 
         let length = x.hypot(y).max(0.001);
         (x / length, y / length)
     };
+    let lw = line_w();
     let at = |f: f32, d: f32| V(head.0 + (-uy * fw * f - ux * d) * r,
-        (head.1 + (ux * fw * f - uy * d) * r).min(l.floor - r - LINE));
+        (head.1 + (ux * fw * f - uy * d) * r).min(l.floor - r - lw));
     let dot = |f: f32, d: f32, k: f32| (at(f, d), at(f, d), k * r, k * r);
 
     // Hair first, since it sticks out behind the skull and needs the line.
@@ -841,13 +861,15 @@ pub(crate) fn draw_head(blip: &Blip, l: &Look, fw: f32, head: V, neck: V, mood: 
                           (at(0.20, -0.92), at(0.66 + 0.4 * l.wind.0, -0.55 + 0.4 * l.wind.1), 0.24 * r, 0.10 * r)],
         Build::Civvy => match l.hairdo {
             1 => &[],
-            2 => &[dot(-0.25, -0.45, 0.82), (at(-0.70, -0.30), at(-0.86 + l.wind.0, 0.95), 0.52 * r, 0.40 * r)],
-            3 => &[dot(-0.25, -0.45, 0.80), dot(-1.00, -0.55, 0.36)],
-            4 => &[dot(-0.18, -0.50, 0.96), dot(-0.66, -0.12, 0.66)],
-            _ => &[dot(-0.30, -0.42, 0.78), dot(-0.64, -0.06, 0.46)],
+            2 => &[dot(-0.25, -0.45, 0.80), (at(-0.68, -0.25), at(-0.82 + l.wind.0, 0.92), 0.46 * r, 0.34 * r)],
+            3 => &[dot(-0.25, -0.45, 0.78), dot(-0.98, -0.52, 0.34)],
+            4 => &[dot(-0.18, -0.50, 0.90), dot(-0.64, -0.10, 0.60)],
+            5 => &[dot(-0.22, -0.48, 0.78), (at(-0.82, -0.18), at(-1.25 + l.wind.0, 0.55), 0.26 * r, 0.14 * r)],
+            6 => &[dot(-0.26, -0.46, 0.76), (at(-0.10, -0.82), at(0.42, -0.68), 0.30 * r, 0.18 * r)],
+            _ => &[dot(-0.30, -0.42, 0.76), dot(-0.62, -0.06, 0.44)],
         },
     };
-    for &(a, b, r1, r2) in locks { stroke(blip, a, b, r1 + LINE, r2 + LINE, ink); }
+    for &(a, b, r1, r2) in locks { stroke(blip, a, b, r1 + lw, r2 + lw, ink); }
 
     // Neck, skull and jaw as one silhouette. The jaw hung off the front of
     // the skull is what makes it a profile; a turtle has a muzzle instead.
@@ -938,7 +960,7 @@ pub(crate) fn draw_head(blip: &Blip, l: &Look, fw: f32, head: V, neck: V, mood: 
 
     // The face: brow, eye, mouth, and each one changes with the mood.
     // (DRAKE's brows are heavy and straight, his famous scowl.)
-    let brow = match l.build { Build::Giant => 0.14, Build::Track => 0.13, _ => 0.10 };
+    let brow = match l.build { Build::Giant => 0.14, Build::Track => 0.13, Build::Civvy => 0.065, _ => 0.10 };
     // The brow throws a shadow over the eye.
     if LIGHT.get().is_some() && !l.prone {
         stroke(blip, at(0.26, -0.30), at(0.82, -0.14), 0.09 * r, 0.07 * r, shade(skin, 0.80));
@@ -951,6 +973,11 @@ pub(crate) fn draw_head(blip: &Blip, l: &Look, fw: f32, head: V, neck: V, mood: 
         let eye = at(0.50, -0.08);
         if l.blink && mood == Mood::Calm {
             line(at(0.30, -0.06), at(0.70, -0.06), 0.06);
+        } else if l.build == Build::Civvy {
+            // Subtle, natural eye for bystanders instead of the large heroic comic eye.
+            blip.fill_circle(eye.0, eye.1, 0.14 * r, BLIP_WHITE);
+            blip.fill_circle(eye.0 + fw * 0.05 * r, eye.1, 0.09 * r, dark);
+            stroke(blip, at(0.32, -0.17), at(0.66, -0.15), 0.045 * r, 0.04 * r, shade(hair, 0.75));
         } else {
             blip.fill_circle(eye.0, eye.1, 0.22 * r, BLIP_WHITE);
             blip.fill_circle(eye.0 + fw * 0.08 * r, eye.1, 0.12 * r, dark);
@@ -959,7 +986,7 @@ pub(crate) fn draw_head(blip: &Blip, l: &Look, fw: f32, head: V, neck: V, mood: 
                 stroke(blip, at(0.26, -0.24), at(0.74, -0.20), 0.13 * r, 0.11 * r, skin);
             }
         }
-        if mood == Mood::Happy { line(at(0.24, -0.44), at(0.80, -0.44), brow); }
+        if mood == Mood::Happy || l.build == Build::Civvy { line(at(0.24, -0.38), at(0.78, -0.38), brow); }
         else { line(at(0.20, -0.40), at(0.84, -0.24), brow); }
     }
     match mood {

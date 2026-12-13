@@ -23,12 +23,17 @@ pub(super) fn draw_ship(blip: &Blip, ship: &Ship, invuln_t: f32, level: i32, col
         let flick = rand_range_f32(0.5, 1.0);
         let flame = (ship.x - fwd.0 * (10.0 + 10.0 * flick), ship.y - fwd.1 * (10.0 + 10.0 * flick));
         let (l, r) = ((tail.0 * 0.4 + left.0 * 0.6, tail.1 * 0.4 + left.1 * 0.6), (tail.0 * 0.4 + right.0 * 0.6, tail.1 * 0.4 + right.1 * 0.6));
+        blip.fill_glow_circle(tail.0 - fwd.0 * 4.0, tail.1 - fwd.1 * 4.0, 12.0 + 4.0 * flick,
+            BlipColor { r: 1.0, g: 0.68, b: 0.24, a: 0.35 });
         outlined_shape(blip, tail, &[l, flame, r], BLIP_GOLD, 1.5);
+        blip.fill_circle(tail.0 - fwd.0 * 3.0, tail.1 - fwd.1 * 3.0, 2.5, BLIP_WHITE);
     }
     outlined_shape(blip, (ship.x, ship.y), &[nose, left, tail, right], color, 2.0);
-    // The canopy.
-    blip.fill_circle(ship.x + fwd.0 * 3.0, ship.y + fwd.1 * 3.0, 2.5, BLIP_INK);
-    blip.fill_circle(ship.x + fwd.0 * 3.0 - 0.5, ship.y + fwd.1 * 3.0 - 0.5, 1.5, BLIP_SEA);
+    // Subtle fuselage centerline highlight + glossy cockpit canopy.
+    blip.draw_line_ex(nose.0 - fwd.0 * 3.0, nose.1 - fwd.1 * 3.0, tail.0, tail.1, 1.2, BlipColor { a: 0.35, ..BLIP_WHITE });
+    blip.fill_circle(ship.x + fwd.0 * 3.0, ship.y + fwd.1 * 3.0, 2.8, BLIP_INK);
+    blip.fill_circle(ship.x + fwd.0 * 3.0 - 0.5, ship.y + fwd.1 * 3.0 - 0.5, 1.7, BLIP_SEA);
+    blip.fill_circle(ship.x + fwd.0 * 3.6 - 0.9, ship.y + fwd.1 * 3.6 - 0.9, 0.7, BLIP_WHITE);
 }
 
 // Line smearing and rock colours increase by wave; flowers appear from wave 3.
@@ -230,14 +235,28 @@ pub(super) fn draw_rock(blip: &Blip, a: &Asteroid, level: i32, t: f32) {
         }
     }
     if !flower {
-        // A solid lump: ink rim, stone body, a lit face and two craters.
+        // A sculpted asteroid: ink rim, shaded stone body, lit top-left facet, surface fracture line, and recessed craters.
         let pts: Vec<(f32, f32)> = lines.iter().map(|&(p, _)| at(p)).collect();
         outlined_shape(blip, (a.x, a.y), &pts, c, 2.0);
         let r = a.size.radius();
-        for (k, (dx, dy)) in [(0.3f32, 0.25f32), (-0.2, -0.35)].into_iter().enumerate() {
+        let hi = blip::blend(c, BLIP_WHITE, 0.34);
+        let cr_dark = blip::shade(c, 0.56);
+        let cr_mid = blip::shade(c, 0.74);
+        // Subtle sunlit ridge along the upper-left facet.
+        if pts.len() >= 4 {
+            let (p0, p1) = (pts[0], pts[pts.len() / 2]);
+            let mid = ((p0.0 + p1.0) * 0.5 - 1.0, (p0.1 + p1.1) * 0.5 - 1.0);
+            blip.draw_line(a.x + (p0.0 - a.x) * 0.55, a.y + (p0.1 - a.y) * 0.55, mid.0, mid.1, cr_dark);
+        }
+        // Sculpted craters: dark recessed bowl + lit bottom-right inner rim catching the top-left sunlight.
+        for (k, (dx, dy, kr)) in [(0.30f32, 0.24f32, 0.17f32), (-0.22, -0.32, 0.14), (0.05, -0.05, 0.10)].into_iter().enumerate() {
+            if k == 2 && r < 18.0 { continue; }
             let (s, co) = (a.rot + k as f32).sin_cos();
             let (x, y) = (a.x + (dx * co - dy * s) * r, a.y + (dx * s + dy * co) * r);
-            blip.fill_circle(x, y, r * 0.16, blip::shade(c, 0.7));
+            let cr = r * kr;
+            blip.fill_circle(x + 0.9, y + 0.9, cr, hi);
+            blip.fill_circle(x, y, cr, cr_dark);
+            blip.fill_circle(x + 0.7, y + 0.7, cr * 0.72, cr_mid);
         }
     } else {
         for &(p, q) in &lines {
@@ -281,10 +300,13 @@ pub(super) fn draw_saucer(blip: &Blip, s: &Saucer, level: i32) {
             smear_line(blip, (pts[i], pts[j]), (was[i], was[j]), age, BLIP_HEART);
         }
     }
+    blip.fill_glow_circle(s.x, s.y + h * 0.8, w * 0.42, BlipColor { r: 1.0, g: 0.35, b: 0.45, a: 0.18 });
     blip.fill_circle(s.x, s.y - h, dw * 0.45 + 2.0, BLIP_INK);
     blip.fill_circle(s.x, s.y - h, dw * 0.45, BLIP_SEA);
+    blip.fill_circle(s.x - dw * 0.14, s.y - h - dw * 0.14, dw * 0.16, BlipColor { a: 0.75, ..BLIP_WHITE });
     outlined_shape(blip, (s.x, s.y), &pts, BLIP_HEART, 2.0);
     for k in [-1.0f32, 0.0, 1.0] {
+        blip.fill_glow_circle(s.x + k * w * 0.25, s.y, 4.0, BlipColor { a: 0.35, ..BLIP_GOLD });
         blip.fill_rect(s.x + k * w * 0.25 - 1.0, s.y - 1.0, 2.0, 2.0, BLIP_GOLD);
     }
 }
@@ -299,20 +321,12 @@ pub(super) fn draw_crystal(blip: &Blip, c: &Crystal, t: f32) {
     blip.fill_circle(c.x - 1.0, c.y - 2.0, 1.5 + (t * 6.0).sin().abs() * 1.0, BLIP_CREAM);
 }
 
-/// Three layers of stars drifting at different speeds, the near ones brighter, each twinkling: depth and motion
-/// behind an otherwise black wave 1. Placed by a hash, so the game's random numbers are untouched.
+/// Three layers of stars drifting at different speeds over subtle deep-space nebula clouds, with warm/cool tints.
 pub(super) fn draw_stars(blip: &Blip, t: f32) {
-    for i in 0..110u32 {
-        let h = i.wrapping_mul(0x9E37_79B9).rotate_left(7).wrapping_mul(0x85EB_CA6B);
-        let layer = (h % 3) as f32;
-        let speed = 3.0 + layer * 5.0;
-        let x = wrap((h >> 4) as f32 % PLAY_W as f32 + t * speed, 0.0, PLAY_W as f32);
-        let y = wrap((h >> 14) as f32 % PLAY_H as f32 + t * speed * 0.4, 0.0, PLAY_H as f32) + PLAY_Y0;
-        let tw = 0.6 + 0.4 * (t * (1.0 + layer) + i as f32 * 1.7).sin();
-        let a = (0.28 + layer * 0.2) * tw;
-        let s = if layer == 2.0 { 2.0 } else { 1.0 };
-        blip.fill_rect(x, y, s, s, BlipColor { a, ..BLIP_CREAM });
-    }
+    // Faint cosmic dust nebula wisps for spatial depth even on Wave 1.
+    blip.fill_circle(PLAY_W as f32 * 0.24, PLAY_Y0 + PLAY_H as f32 * 0.32, 160.0, BlipColor { r: 0.22, g: 0.18, b: 0.42, a: 0.14 });
+    blip.fill_circle(PLAY_W as f32 * 0.76, PLAY_Y0 + PLAY_H as f32 * 0.68, 180.0, BlipColor { r: 0.14, g: 0.26, b: 0.38, a: 0.12 });
+    blip.draw_starfield(0.0, PLAY_Y0, PLAY_W as f32, PLAY_H as f32, 120, 0x4e70, t, (8.0, 3.2));
 }
 
 pub(super) fn draw_play(blip: &Blip, g: &Game, blot: &Texture2D) {

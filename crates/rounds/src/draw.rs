@@ -4,7 +4,7 @@
 use crate::game::*;
 use crate::levels::*;
 use blip::color::{from_rgb as rgb, from_rgba as rgba, *};
-use blip::{scatter, text_width, Blip, BlipColor, BLIP_BLACK, BLIP_WHITE};
+use blip::{scatter, text_width, Blip, BlipColor, BLIP_WHITE};
 use std::f32::consts::{PI, TAU};
 mod landmarks;
 mod lots;

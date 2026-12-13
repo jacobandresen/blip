@@ -1491,7 +1491,7 @@ pub fn music() -> Vec<(String, Vec<u8>)> {
 mod tests {
     use super::*;
 
-    fn pcm(wav: &[u8]) -> Vec<i16> { wav[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect() }
+    fn pcm(wav: &[u8]) -> Vec<i16> { blip::wav::pcm_samples(wav).collect() }
 
     #[test]
     fn every_loop_runs_on_into_its_start_without_a_click() {

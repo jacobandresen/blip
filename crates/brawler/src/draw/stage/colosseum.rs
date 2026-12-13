@@ -7,11 +7,11 @@ use super::*;
 /// the sunlit tiers beyond, the stone floor scattered with rubble, nobody watching but a kitten on a block, its head
 /// following the fight (`focus`).
 pub(crate) fn draw_colosseum(blip: &Blip, shake: f32, t: f32, focus: f32, roar: Roar) {
-    let c = |r, g, b| BlipColor { r, g, b, a: 1.0 };
     let w = WIN_W as f32;
     let top = FLOOR_Y + shake;
-    // The sky over the far side, seen through the arches.
+    // The sky over the far side, seen through the arches, with warm Roman clouds drifting past.
     blip.fill_bands(0.0, shake, w, 220.0, 10, |k| c(0.38 + 0.30 * k, 0.60 + 0.22 * k, 0.86 + 0.06 * k));
+    draw_puff_clouds(blip, shake, t, 3, 0xc31, 48.0, 36.0, 0.96, BlipColor { r: 1.0, g: 0.98, b: 0.94, a: 0.72 });
     // The far side of the bowl: tier on tier of sunlit arcades, paler with distance.
     let stone = c(0.86, 0.74, 0.56);
     for tier in 0..4 {
@@ -126,9 +126,12 @@ pub(crate) fn draw_colosseum(blip: &Blip, shake: f32, t: f32, focus: f32, roar: 
     let block = c(0.58, 0.54, 0.48);
     // (Inside x 42 to 598, what the closest camera keeps.)
     for (bx, bw, bh) in [(52.0f32, 50.0f32, 30.0f32), (250.0, 30.0, 14.0), (556.0, 40.0, 24.0)] {
+        // Grounded cast shadow slanting away from the Roman sun.
+        blip.fill_rect(bx + 6.0, top - 3.0, bw + 12.0, 4.0, BlipColor { r: 0.0, g: 0.0, b: 0.0, a: 0.22 });
         blip.fill_rect(bx - 1.0, top - bh - 1.0, bw + 2.0, bh + 2.0, INK);
         blip.fill_rect(bx, top - bh, bw, bh, block);
-        blip.fill_rect(bx, top - bh, bw, 3.0, shade(block, 1.12));
+        blip.fill_rect(bx, top - bh, bw, 3.0, shade(block, 1.15));
+        blip.fill_rect(bx + bw - 4.0, top - bh, 4.0, bh, shade(block, 0.84));
         blip.fill_rect(bx + bw * 0.6, top - bh + 6.0, 1.0, bh - 8.0, shade(block, 0.8));
     }
     // A big blow startles it: up off its haunches for half a second, then settling (the crowd's roar, with no crowd).

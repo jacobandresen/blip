@@ -29,11 +29,17 @@ pub(super) fn draw_backdrop(blip: &Blip, level: i32) {
             let (x, y) = ((tx * TILE) as f32, (HUD_H + ty * TILE) as f32);
             let s = TILE as f32;
             blip.fill_rect(x + 1.0, y + 1.0, s - 2.0, s - 2.0, tone(if (tx + ty) % 2 == 0 { 0.9 } else { 0.82 }));
-            blip.fill_rect(x + 1.0, y + 1.0, s - 2.0, 1.0, tone(1.08));
+            blip.fill_rect(x + 1.0, y + 1.0, s - 2.0, 1.0, tone(1.12));
+            blip.fill_rect(x + 1.0, y + 1.0, 1.0, s - 2.0, tone(1.04));
             let (cx, cy) = (x + s / 2.0, y + s / 2.0);
-            blip.fill_quad((cx, cy - 4.0), (cx + 4.0, cy), (cx, cy + 4.0), (cx - 4.0, cy), tone(0.76));
+            blip.fill_quad((cx, cy - 4.0), (cx + 4.0, cy), (cx, cy + 4.0), (cx - 4.0, cy), tone(0.74));
         }
     }
+    // Overhead arena spotlight & recessed metallic side-wall shadows so the playfield feels physical and deep.
+    let cx = WIN_W as f32 * 0.5;
+    let cy = HUD_H as f32 + (WIN_H - HUD_H) as f32 * 0.44;
+    blip.fill_spotlight(cx, cy, 220.0, BlipColor { r: 0.55, g: 0.65, b: 0.95, a: 0.065 });
+    blip.fill_inset_shadow(0.0, HUD_H as f32, WIN_W as f32, (WIN_H - HUD_H) as f32, 7.0, 0.30);
 }
 
 const DROP_PNGS: [&[u8]; 6] = [
@@ -131,10 +137,13 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
             blip.fill_rect(x + 2.0, py + 2.0, g.pad_w - 4.0, ph - 4.0, c);
         }
     }
+    // Subtle glowing energy halo under the paddle + grounded shadow + crisp specular highlight strip.
+    blip.fill_glow_circle(g.pad_x + g.pad_w * 0.5, py + ph * 0.6, g.pad_w * 0.42, BlipColor { r: 0.30, g: 0.68, b: 1.0, a: 0.14 });
     blip.draw_shadow(g.pad_x + g.pad_w / 2.0 + 3.0, py + ph + 4.0, g.pad_w);
     blip.draw_texture_region(paddle, 0.0, 0.0, cap, 24.0, g.pad_x, py, cap_w, ph);
     blip.draw_texture_region(paddle, cap, 0.0, sw - 2.0 * cap, 24.0, g.pad_x + cap_w, py, g.pad_w - 2.0 * cap_w, ph);
     blip.draw_texture_region(paddle, sw - cap, 0.0, cap, 24.0, g.pad_x + g.pad_w - cap_w, py, cap_w, ph);
+    blip.fill_rect(g.pad_x + cap_w * 0.8, py + 2.0, g.pad_w - cap_w * 1.6, 1.5, BlipColor { r: 1.0, g: 1.0, b: 1.0, a: 0.45 });
 
     // Seeking: smooth ramp once SEEK_AFTER passes; the target brick pulses and rising balls glow gold.
     let seek_k = if g.seeking() { ((g.since_break - SEEK_AFTER) / 0.5).clamp(0.0, 1.0) } else { 0.0 };
