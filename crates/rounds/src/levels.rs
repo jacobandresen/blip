@@ -51,7 +51,7 @@ pub const ROUTE: [&str; 2] = [
 
 /// Where the street is: the name shown as the bike rides into it, from that row on.
 pub const PLACES: &[(usize, &str)] = &[
-    (0, "NOERREBROGADE"), (11, "BLAAGAARDSGADE"), (12, "NOERREBROGADE"), (18, "ASSISTENS KIRKEGAARD"),
+    (0, "ASSISTENS KIRKEGAARD"), (2, "NOERREBROGADE"), (11, "BLAAGAARDSGADE"), (12, "NOERREBROGADE"), (18, "SOEERNE"),
     (20, "DRONNING LOUISES BRO"), (22, "KOEBMAGERGADE"), (23, "RUNDETAARN"), (25, "STORE KONGENSGADE"), (26, "NYBODER"),
     (30, "FREDERIKSGADE"), (35, "MARMORKIRKEN"), (36, "FREDERIKSGADE"), (40, "AMALIENBORG SLOTSPLADS"), (42, "AMALIEHAVEN"),
 ];
@@ -178,36 +178,36 @@ use Side::{Left as L, Right as R};
 pub const DAYS: [Day; 7] = [
     Day {
         name: "MONDAY", weather: Weather::Clear, tell: "A CLEAR MORNING",
-        hazards: &[(5, L, Car), (7, R, Pigeons(232)), (10, R, Dog), (14, L, Cart), (17, R, Car), (26, L, Dog),
+        hazards: &[(5, L, Car), (7, R, Pigeons(232)), (10, R, Dog), (14, L, Cart), (17, R, Car),
             (28, R, Pigeons(260)), (33, L, Car), (38, R, Blader), (8, R, Cyclist), (17, L, Cyclist), (30, R, Cyclist),
             (23, R, Tourist)],
         traffic: &[26, 36],
     },
     Day {
         name: "TUESDAY", weather: Weather::Clear, tell: "BINS OUT, SPRINKLERS ON",
-        hazards: &[(4, R, Car), (6, L, Sprinkler), (9, R, Dog), (13, L, Car), (15, L, Cart), (16, R, Sprinkler),
-            (19, L, Dog), (24, R, Van), (26, L, Blader), (31, R, Car), (34, L, Sprinkler), (37, L, Car), (39, R, Dog),
+        hazards: &[(4, R, Car), (6, L, Sprinkler), (13, L, Car), (15, L, Cart), (16, R, Sprinkler),
+            (24, R, Van), (26, L, Blader), (31, R, Car), (34, L, Sprinkler), (37, L, Car),
             (7, L, Cyclist), (12, R, Cyclist), (28, R, Cyclist), (36, L, Cyclist), (22, L, Tourist), (34, R, Tourist)],
         traffic: &[12, 27, 38],
     },
     Day {
         name: "WEDNESDAY", weather: Weather::Wind(-60.0), tell: "WINDY: THROWS DRIFT BACK",
-        hazards: &[(5, L, Car), (8, R, Blader), (10, L, Dog), (12, R, Pigeons(250)), (16, L, Cart), (17, R, Car),
+        hazards: &[(5, L, Car), (8, R, Blader), (12, R, Pigeons(250)), (16, L, Cart), (17, R, Car),
             (23, R, Dog), (25, L, Van), (30, R, Blader), (33, L, Car), (36, R, Sprinkler), (42, R, Car), (6, R, Cyclist),
             (14, L, Cyclist), (27, R, Cyclist), (23, R, Tourist), (38, L, Tourist)],
         traffic: &[14, 26, 34],
     },
     Day {
         name: "THURSDAY", weather: Weather::Rain, tell: "RAIN: PAPERS SKID, AIM SHORT",
-        hazards: &[(4, R, Car), (6, L, Puddle(200)), (9, R, Puddle(286)), (12, L, Dog), (13, L, Car), (16, R, Cart),
-            (18, R, Puddle(230)), (23, R, Car), (25, L, Dog), (28, L, Puddle(190)), (31, R, Car), (33, R, Puddle(262)),
-            (36, L, Blader), (37, L, Car), (39, R, Dog), (11, R, Cyclist), (26, L, Cyclist)],
+        hazards: &[(4, R, Car), (6, L, Puddle(200)), (9, R, Puddle(286)), (13, L, Car), (16, R, Cart),
+            (18, R, Puddle(230)), (23, R, Car), (28, L, Puddle(190)), (31, R, Car), (33, R, Puddle(262)),
+            (36, L, Blader), (37, L, Car), (11, R, Cyclist), (26, L, Cyclist)],
         traffic: &[10, 25, 30, 38],
     },
     Day {
         name: "FRIDAY", weather: Weather::Fog, tell: "FOG: LOOK FOR THE LIT DOORS",
-        hazards: &[(5, L, Car), (7, R, Dog), (10, R, Car), (13, L, Blader), (15, L, Cart), (17, R, Car),
-            (19, L, Dog), (24, L, Car), (26, R, Blader), (31, R, Car), (34, L, Dog), (38, R, Van), (42, R, Car),
+        hazards: &[(5, L, Car), (10, R, Car), (13, L, Blader), (15, L, Cart), (17, R, Car),
+            (24, L, Car), (26, R, Blader), (31, R, Car), (34, L, Dog), (38, R, Van), (42, R, Car),
             (12, R, Cyclist), (29, L, Cyclist), (24, L, Tourist), (36, R, Tourist)],
         traffic: &[16, 27, 36],
     },
@@ -221,8 +221,8 @@ pub const DAYS: [Day; 7] = [
     },
     Day {
         name: "SUNDAY", weather: Weather::Bundles, tell: "SUNDAY BUNDLES: DOUBLE POINTS",
-        hazards: &[(6, R, Blader), (9, L, Dog), (14, L, Cart), (17, R, Car), (22, R, Dog), (26, L, Blader),
-            (30, R, Cart), (33, L, Car), (36, R, Blader), (39, L, Dog), (5, R, Cyclist), (11, L, Cyclist), (19, R, Cyclist),
+        hazards: &[(6, R, Blader), (14, L, Cart), (17, R, Car), (22, R, Dog), (26, L, Blader),
+            (30, R, Cart), (33, L, Car), (36, R, Blader), (5, R, Cyclist), (11, L, Cyclist), (19, R, Cyclist),
             (28, L, Cyclist), (35, R, Cyclist), (13, L, Tourist), (23, L, Tourist), (31, R, Tourist), (38, R, Tourist)],
         traffic: &[26],
     },

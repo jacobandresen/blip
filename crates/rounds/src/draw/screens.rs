@@ -61,29 +61,27 @@ pub fn draw_bar(blip: &Blip, g: &Game, t: f32) {
     blip.fill_rect(0.0, y, w, BAR_H, BLIP_INK);
     blip.fill_rect(0.0, y + 1.0, w, 2.0, BLIP_CREAM);
     let ty = y + 9.0;
-    blip.draw_text(WEEKDAYS[g.day], 10.0, ty, 2.0, rgb([255, 236, 200]));
-    weather_icon(blip, g.weather(), 64.0, y + 15.0, 0.55, t);
+    blip.draw_text(WEEKDAYS[g.day], 12.0, ty, 2.0, rgb([255, 236, 200]));
     // papers in the box
-    blip.fill_rect(90.0, ty + 2.0, 14.0, 8.0, rgb([248, 246, 236]));
-    blip.fill_rect(96.0, ty + 2.0, 2.0, 8.0, rgb([200, 60, 60]));
+    blip.fill_rect(72.0, ty + 2.0, 14.0, 8.0, rgb([248, 246, 236]));
+    blip.fill_rect(78.0, ty + 2.0, 2.0, 8.0, rgb([200, 60, 60]));
     let low = g.stock <= 3 && (t * 4.0).fract() < 0.5;
-    blip.draw_number(g.stock, 110.0, ty, 2.0, if low { rgb([255, 120, 110]) } else { BLIP_WHITE });
+    blip.draw_number(g.stock, 92.0, ty, 2.0, if low { rgb([255, 120, 110]) } else { BLIP_WHITE });
     // the round: homes that take the paper (a house: the hearts up top are lives)
-    blip.fill_rect(160.0, ty + 4.0, 12.0, 8.0, BLIP_CREAM);
-    tri((158.0, ty + 5.0), (174.0, ty + 5.0), (166.0, ty - 2.0), BLIP_HEART);
-    blip.fill_rect(165.0, ty + 7.0, 3.0, 5.0, BLIP_INK);
-    blip.draw_number(g.subscribers() as i32, 178.0, ty, 2.0, BLIP_WHITE);
+    blip.fill_rect(142.0, ty + 4.0, 12.0, 8.0, BLIP_CREAM);
+    tri((140.0, ty + 5.0), (156.0, ty + 5.0), (148.0, ty - 2.0), BLIP_HEART);
+    blip.fill_rect(147.0, ty + 7.0, 3.0, 5.0, BLIP_INK);
+    blip.draw_number(g.subscribers() as i32, 160.0, ty, 2.0, BLIP_WHITE);
     if g.two_player {
-        blip.draw_text("2P", 230.0, ty, 2.0, rgb([140, 230, 160]));
-        blip.draw_number(g.score2, 258.0, ty, 2.0, BLIP_WHITE);
+        blip.draw_text("2P", 214.0, ty, 2.0, rgb([140, 230, 160]));
+        blip.draw_number(g.score2, 242.0, ty, 2.0, BLIP_WHITE);
     }
     // how far along the round
-    let (x0, x1) = (if g.two_player { 350.0 } else { 236.0 }, w - 44.0);
+    let (x0, x1) = (if g.two_player { 334.0 } else { 222.0 }, w - 24.0);
     let k = if g.state == State::Canal { 1.0 - g.timer.remaining() / CANAL_SECS } else { g.bike_d / g.end_d() };
     blip.fill_rect(x0, ty + 4.0, x1 - x0, 4.0, rgb([70, 62, 80]));
     blip.fill_rect(x0, ty + 4.0, (x1 - x0) * k.clamp(0.0, 1.0), 4.0, rgb([240, 190, 90]));
-    blip.fill_circle(x0 + (x1 - x0) * k.clamp(0.0, 1.0), ty + 6.0, 5.0, rgb([236, 110, 60]));
-    blip.fill_circle(x1 + 6.0, ty + 6.0, 5.0, rgb([120, 200, 140]));
+    blip.fill_circle(x0 + (x1 - x0) * k.clamp(0.0, 1.0), ty + 6.0, 4.0, rgb([236, 110, 60]));
 }
 
 pub fn draw_card(blip: &Blip, g: &Game, t: f32) {
@@ -98,7 +96,7 @@ pub fn draw_card(blip: &Blip, g: &Game, t: f32) {
     blip.draw_centered(g.today().tell, y + 150.0, 2.0, ink);
     blip.draw_centered(&format!("ROUND {} HOMES", g.subscribers()), y + 182.0, 2.0, rgb([200, 80, 90]));
     blip.draw_centered(&format!("PAPERS {}", g.stock), y + 206.0, 2.0, ink);
-    if g.weather() == Weather::Wind(-60.0) || matches!(g.weather(), Weather::Wind(_)) {
+    if matches!(g.weather(), Weather::Wind(_)) {
         // the wind's way, an arrow along the street
         let dir = -g.wind().signum();
         let (ax, ay) = (290.0, y + 112.0);
@@ -135,7 +133,7 @@ pub fn draw_tally(blip: &Blip, g: &Game) {
             let pulse = 0.75 + 0.25 * (g.clock * 6.0).sin();
             blip.draw_centered(&format!("PERFECT DAY +{}", g.tally.perfect), y + 252.0, 2.0, BlipColor { a: pulse, ..accent });
         }
-        blip.draw_centered("NEXT: THE CANAL RUN", y + 282.0, 2.0, rgb([60, 110, 150]));
+        blip.draw_centered("NEXT: KONGENS NYTORV & NYHAVN", y + 282.0, 2.0, rgb([60, 110, 150]));
     }
 }
 
@@ -152,15 +150,32 @@ pub fn draw_week(blip: &Blip, g: &Game) {
     blip.draw_centered("THE STREETS GET BUSIER", y + 180.0, 2.0, rgb([60, 110, 150]));
 }
 
+/// Classic Copenhagen white enamel street sign with dark blue border and lettering.
+fn street_sign(blip: &Blip, name: &str, cx: f32, y: f32, alpha: f32) {
+    let sz = 1.5;
+    let tw = text_width(name, sz);
+    let (w, h) = (tw + 18.0, 18.0);
+    let x = (cx - w / 2.0).round();
+    blip.fill_rect(x + 2.0, y + 2.0, w, h, rgba([16, 20, 32], 0.25 * alpha));
+    blip.fill_rect(x, y, w, h, rgba([248, 246, 240], 0.94 * alpha));
+    blip.draw_rect(x + 2.0, y + 2.0, w - 4.0, h - 4.0, rgba([22, 52, 110], 0.95 * alpha));
+    blip.draw_text(name, (cx - tw / 2.0).round(), y + 4.0, sz, rgba([22, 52, 110], alpha));
+}
+
 pub fn draw_canal_hud(blip: &Blip, g: &Game) {
-    if g.clock < 2.2 {
-        let a = (2.2 - g.clock).min(1.0);
+    let place = if g.bike_d < NYHAVN_HEAD - 20.0 { "KONGENS NYTORV" } else { "NYHAVN" };
+    street_sign(blip, place, 240.0, HUD_H + 34.0, 0.92);
+    if g.bike_d < NYHAVN_HEAD - 20.0 {
+        let a = ((NYHAVN_HEAD - 20.0 - g.bike_d) / 80.0).clamp(0.0, 1.0);
+        label(blip, "KONGENS NYTORV", 240.0, 120.0, 4.0, rgba([255, 236, 200], a));
+    } else if g.clock < 3.6 {
+        let a = (3.6 - g.clock).min(1.0);
         label(blip, "NYHAVN", 240.0, 120.0, 5.0, rgba([255, 236, 200], a));
         label(blip, "PAPERS FOR THE CAFES", 240.0, 176.0, 2.0, rgba([255, 255, 255], a));
         label(blip, "AND THE BOATS", 240.0, 200.0, 2.0, rgba([255, 255, 255], a));
     }
     let secs = g.timer.remaining().ceil() as i32;
-    label(blip, &secs.to_string(), 240.0, HUD_H + 10.0, 3.0, rgb(if secs <= 3 { [255, 140, 120] } else { [255, 255, 255] }));
+    label(blip, &secs.to_string(), 240.0, HUD_H + 8.0, 3.0, rgb(if secs <= 3 { [255, 140, 120] } else { [255, 255, 255] }));
 }
 
 pub fn draw_banner(blip: &Blip, g: &Game) {
@@ -168,10 +183,10 @@ pub fn draw_banner(blip: &Blip, g: &Game) {
     if g.in_junction() && g.heading < 0.5 {
         label(blip, "TURN LEFT HERE", 240.0, BIKE_Y - 90.0, 2.0, rgb([255, 236, 160]));
     }
-    if g.state == State::Play && g.place_t < 3.0 {
-        let a = (3.0 - g.place_t).min(1.0) * (g.place_t * 3.0).min(1.0);
-        let name = PLACES[g.place].1;
-        blip.draw_message(name, 240.0, HUD_H + 22.0, 2.0, BLIP_CREAM, a);
+    if g.state == State::Play {
+        let pop = (g.place_t * 4.0).min(1.0);
+        let alpha = if g.place_t < 2.5 { pop } else { 0.88 };
+        street_sign(blip, PLACES[g.place].1, 240.0, HUD_H + 8.0, alpha);
     }
     if let Some((text, left)) = &g.banner {
         label(blip, text, 240.0, 150.0, 2.0, rgba(GOLD, left.min(1.0)));

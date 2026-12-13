@@ -79,12 +79,14 @@ fn hands(two: bool) -> (f32, f32, Vec<(Side, usize)>) {
 
 fn skip() -> bool { key_pressed(BLIP_KEY_SPACE) || key_pressed(BLIP_KEY_F) }
 
-/// The tune for now: the round (hurried on hard streets), the canal, or none.
+/// The tune for now: disco on Monday, grunge in bad weather, hurried on hard streets, the canal in Nyhavn, or morning.
 fn track(g: &Game) -> Option<usize> {
     match g.state {
         State::Over => None,
         State::Canal => Some(2),
-        State::Title => Some(0),
+        State::Title => Some(4),
+        _ if g.day == 0 => Some(4),
+        _ if matches!(g.weather(), Weather::Rain | Weather::Fog | Weather::Wind(_)) => Some(3),
         _ => Some(if g.hard() { 1 } else { 0 }),
     }
 }
@@ -102,7 +104,7 @@ async fn main() {
     // The tandem's back seat stays open for a friend on their own device.
     web::set_players(2);
     let sfx = Sounds::load().await;
-    let mut music = Jukebox::new("rounds", &["MORNING", "RUSH", "CANAL"]);
+    let mut music = Jukebox::new("rounds", &["MORNING", "RUSH", "CANAL", "GRUNGE", "DISCO"]);
     if blip.screenshot_mode { pose_for_screenshot(&mut g); }
 
     // Player two's J on a card or a tally between rides: they climb on as the next ride starts.

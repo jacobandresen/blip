@@ -101,6 +101,13 @@ pub(super) fn rundetaarn_up(blip: &Blip, g: &Game, s: usize, r: usize) {
         blip.draw_line_ex(b.0, b.1, t.0, t.1, 3.5, rgb([226, 214, 196]));
         blip.draw_line_ex(b.0, b.1, t.0, t.1, 2.0, rgb(glass));
     });
+    // King Christian IV's iconic gilded rebus inscription high on the brick facade (1642)
+    let (rx, ry) = up((c.0 + if s == 0 { rad } else { -rad }, c.1), hh - 10.0);
+    blip.fill_rect(rx - 7.0, ry - 4.0, 14.0, 8.0, rgba([120, 68, 52], 0.9));
+    for dx in [-4.5, -1.5, 1.5, 4.5] {
+        blip.fill_circle(rx + dx, ry - 1.5, 1.1, rgb(GOLD));
+    }
+    blip.draw_line_ex(rx - 5.0, ry + 2.0, rx + 5.0, ry + 2.0, 1.4, rgb(GOLD));
     // brick courses and the cornice ring
     round_wall(c, rad + 2.0, hh - 3.0, hh, [216, 206, 188], &mut |_, _, _| {});
     round_top(c, rad + 2.0, hh, rgb([196, 186, 168]));
@@ -239,14 +246,20 @@ pub(super) fn palace(blip: &Blip, s: usize, r: usize) {
     tri(face(mid - 20.0, hh), face(mid + 20.0, hh), face(mid, hh + 12.0), rgb(shade_u(stone, 1.06)));
     let (c0, c1) = (face(mid - 20.0, hh), face(mid + 20.0, hh));
     blip.draw_line(c0.0, c0.1, c1.0, c1.1, rgb(shade_u(stone, 0.8)));
-    // a Royal Life Guard on watch by the palace: bearskin, dark blue tunic, white belts, light blue trousers
+    // a Royal Life Guard on watch by the palace beside their classic red-and-white sentry box (skilderhus)
     if r == STATUE_ROW {
         stand(mx(s, 128.0), sy(door_d(r)), Stand::Guard);
     }
 }
 
-/// A Royal Life Guard, standing (`step` 0) or marching.
+/// A Royal Life Guard, standing (`step` 0) or marching, with Amalienborg's classic red sentry box beside them.
 pub fn guard(blip: &Blip, x: f32, y: f32, step: f32) {
+    // red-and-white wooden skilderhus beside the guard
+    let bx = x + if x < 240.0 { -13.0 } else { 13.0 };
+    blip.fill_rect(bx - 5.0, y - 16.0, 10.0, 18.0, rgb([196, 30, 38]));
+    blip.draw_rect(bx - 5.0, y - 16.0, 10.0, 18.0, rgb([246, 244, 238]));
+    blip.fill_rect(bx - 3.0, y - 12.0, 6.0, 14.0, rgb([44, 24, 26]));
+    tri((bx - 6.0, y - 16.0), (bx + 6.0, y - 16.0), (bx, y - 22.0), rgb([166, 24, 32]));
     blip.fill_rect(x - 4.0, y - 2.0, 10.0, 4.0, rgba([20, 20, 30], 0.3));
     blip.fill_rect(x - 3.0, y - 12.0 + step.max(0.0), 2.0, 12.0 - step.max(0.0), rgb([120, 150, 200]));
     blip.fill_rect(x + 1.0, y - 12.0 - step.min(0.0), 2.0, 12.0 + step.min(0.0), rgb([120, 150, 200]));

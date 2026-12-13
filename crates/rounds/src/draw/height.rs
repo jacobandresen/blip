@@ -83,7 +83,12 @@ pub(super) fn house_colours(s: usize, r: usize, k: usize) -> ([u8; 3], [u8; 3]) 
 pub(super) fn draw_building(blip: &Blip, g: &Game, s: usize, r: usize, t: f32) {
     let h = g.houses[s][r];
     let k = r * 2 + s;
-    let (wall, roof) = house_colours(s, r, k);
+    let (mut wall, mut roof) = house_colours(s, r, k);
+    let active = h.sub && !h.done;
+    if !active {
+        wall = mute(wall, 0.45);
+        roof = mute(roof, 0.45);
+    }
     let nyboder = district(side_of(s), r) == District::Nyboder;
     // Nyboder's doors are all bottle green
     let door = if nyboder { [44, 96, 64] } else { DOORS[(scatter(k, 3) * DOORS.len() as f32) as usize % DOORS.len()] };
@@ -101,20 +106,26 @@ pub(super) fn draw_building(blip: &Blip, g: &Game, s: usize, r: usize, t: f32) {
         quad((back, yy), (w, yy), lift(w, yy, hh), lift(back, yy, hh), shade(wall, 0.78));
         tri(lift(back, yy, hh), lift(w, yy, hh), lift(ridge, yy, hh + rise), shade(wall, 0.78));
     }
+    // dynamic morning cast shadow from the terrace across the forecourt/pavement
+    let (sx, sy_) = sun(hh * 0.22);
+    let shade_col = rgba([20, 24, 42], 0.16 * (1.15 - daylight(g) * 0.45));
+    quad((w, y0), (w, y1), (w + sx, y1 + sy_), (w + sx, y0 + sy_), shade_col);
     // the front wall
     quad((w, y0), (w, y1), face(y1, hh), face(y0, hh), rgb(wall));
-    // the plinth: Nyboder's is tarred black, elsewhere the wall darkened
+    // the plinth: Nyboder's is tarred black, elsewhere the wall darkened + Copenhagen stringcourse band above ground floor
     if nyboder { quad((w, y0), (w, y1), face(y1, 4.0), face(y0, 4.0), rgb([38, 34, 32])); }
-    else { quad((w, y0), (w, y1), face(y1, 3.0), face(y0, 3.0), shade(wall, 0.7)); }
-    // windows: two floors either side of the door, white frames (Nyboder's green), shutters upstairs (Nyboder's on
-    // every floor, a dusty raspberry)
-    let frame = rgb(if nyboder { [58, 106, 70] } else { [246, 240, 228] });
-    let shutter = if nyboder { [168, 70, 78] } else { SHUTTER };
+    else {
+        quad((w, y0), (w, y1), face(y1, 3.0), face(y0, 3.0), shade(wall, 0.7));
+        quad(face(y0, 17.5), face(y1, 17.5), face(y1, 19.5), face(y0, 19.5), rgb([242, 236, 222]));
+    }
+    // windows: white frames (Nyboder's bottle-green frames, no pink shutters), classic shutters only in Indre By
+    let frame = rgb(if nyboder { [46, 94, 62] } else { [246, 240, 228] });
+    let shutter = SHUTTER;
     let lit_now = |i: usize| lit(g, s, (r * 4 + i) % (ROWS * 4) / 4) && scatter(k * 8 + i, 9) > 0.3;
     let floors: Vec<(f32, f32)> = if hh < 30.0 { vec![(7.0, 17.0)] } else {
         (0..((hh - 4.0) / 13.0) as i32).map(|f| (5.0 + f as f32 * 13.0, 13.0 + f as f32 * 13.0)).collect()
     };
-    let shutters = matches!(district(side_of(s), r), District::Nyboder | District::IndreBy);
+    let shutters = district(side_of(s), r) == District::IndreBy;
     for (fi, &(v0, v1)) in floors.iter().enumerate() {
         for (i, off) in [-40.0f32, -18.0, 18.0, 40.0].into_iter().enumerate() {
             if fi == 0 && off.abs() < 20.0 { continue; }
@@ -126,6 +137,12 @@ pub(super) fn draw_building(blip: &Blip, g: &Game, s: usize, r: usize, t: f32) {
             quad(face(a - 1.0, v0 - 1.0), face(b + 1.0, v0 - 1.0), face(b + 1.0, v1 + 1.0), face(a - 1.0, v1 + 1.0), frame);
             let glass = if lit_now(i + fi * 4) { [255, 214, 120] } else { [70, 90, 116] };
             quad(face(a, v0), face(b, v0), face(b, v1), face(a, v1), rgb(glass));
+            // classic Danish Dannebrog window mullions (vertical centre bar + upper cross bar)
+            let (mid_y, top_v) = ((a + b) * 0.5, v0 + (v1 - v0) * 0.65);
+            let (m0, m1) = (face(mid_y, v0), face(mid_y, v1));
+            let (c0, c1) = (face(a, top_v), face(b, top_v));
+            blip.draw_line(m0.0, m0.1, m1.0, m1.1, frame);
+            blip.draw_line(c0.0, c0.1, c1.0, c1.1, frame);
             if fi > 0 && h.done && h.wave < 1.5 {
                 let c = (1.0 - h.wave / 1.5).max(0.0);
                 quad(face(a, v0), face(a + (b - a) * c * 0.5, v0), face(a + (b - a) * c * 0.5, v1), face(a, v1), rgb([236, 226, 206]));
@@ -138,8 +155,12 @@ pub(super) fn draw_building(blip: &Blip, g: &Game, s: usize, r: usize, t: f32) {
     quad(face(dy - 8.0, 0.0), face(dy + 8.0, 0.0), face(dy + 8.0, 19.0), face(dy - 8.0, 19.0),
         rgb(if open_door { [255, 230, 160] } else { door }));
     let flap = if h.flap < 0.35 { 1.0 - h.flap / 0.35 } else { 0.0 };
-    let slot = if h.sub { GOLD } else { [120, 110, 96] };
+    let slot = if active { GOLD } else { [120, 110, 96] };
     quad(face(dy - SLOT_HALF, 9.0 - flap * 2.0), face(dy + SLOT_HALF, 9.0 - flap * 2.0), face(dy + SLOT_HALF, 11.0), face(dy - SLOT_HALF, 11.0), rgb(slot));
+    if active {
+        let (sx, sy_) = face(dy, 10.0);
+        blip.fill_glow_circle(sx, sy_, 4.5, rgba(GOLD, 0.55));
+    }
     if h.sub && lit(g, s, r) {
         let (lx, ly) = face(dy - 13.0, 16.0);
         blip.fill_glow_circle(lx, ly, 4.0, rgba(LAMP, 0.9));
@@ -175,6 +196,20 @@ pub(super) fn draw_building(blip: &Blip, g: &Game, s: usize, r: usize, t: f32) {
                 rgba([236, 232, 240], 0.45 * cold * (1.0 - a)));
         }
     }
+    // Søtorvet's twin neo-baroque copper spires flanking the entry to Indre By right after Dronning Louises Bro,
+    // plus copper corner spires in Indre By / Frederiksstaden ("City of Spires")
+    let sotorvet = r == 22;
+    let corner_spire = matches!(district(side_of(s), r), District::IndreBy | District::Frederiksstaden)
+        && open(r as i64 - 1) && scatter(k, 19) > 0.45;
+    if sotorvet || corner_spire {
+        let base_y = if sotorvet { y1 - 12.0 } else { y1 - 16.0 };
+        let spire_h = if sotorvet { 34.0 } else { 24.0 };
+        let base = lift(mx(s, 62.0), base_y, hh + rise - 4.0);
+        let tip = lift(mx(s, 62.0), base_y, hh + rise + spire_h);
+        let copper = rgb([120, 174, 152]);
+        tri((base.0 - 8.0, base.1), (base.0 + 8.0, base.1), tip, copper);
+        blip.fill_circle(tip.0, tip.1, 2.0, rgb(GOLD));
+    }
     // goodwill: two hearts over a subscriber's roof, one breaking as a paper is missed
     if h.sub || h.cancelled < 2.0 {
         let (hx, hy) = lift(w, dy, 27.0);
@@ -192,6 +227,12 @@ pub(super) fn draw_building(blip: &Blip, g: &Game, s: usize, r: usize, t: f32) {
 pub(super) fn side_of(s: usize) -> Side { if s == 0 { Side::Left } else { Side::Right } }
 
 pub(super) fn shade_u(c: [u8; 3], k: f32) -> [u8; 3] { [(c[0] as f32 * k) as u8, (c[1] as f32 * k) as u8, (c[2] as f32 * k) as u8] }
+
+/// Desaturate `c` toward its luma by `k` (0..1), so non-target buildings recede behind active ones.
+fn mute(c: [u8; 3], k: f32) -> [u8; 3] {
+    let g = c[0] as f32 * 0.3 + c[1] as f32 * 0.59 + c[2] as f32 * 0.11;
+    [0, 1, 2].map(|i| blip::lerp(c[i] as f32, g, k) as u8)
+}
 
 /// A Danish pennant on a garden flagpole, streaming with the wind: the wind's tell.
 pub(super) fn draw_flag(blip: &Blip, g: &Game, s: usize, y: f32, t: f32) {
