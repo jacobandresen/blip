@@ -50,6 +50,13 @@ const GRAV: f32 = 950.0;
 const MAX_FALL: f32 = 300.0; // a floaty fall: you steer your landings
 const JUMP_V: f32 = 470.0; // ~4.8 tiles, one platform up with room to spare
 const RUN: f32 = 118.0;
+const SLOPE_SLIDE: f32 = 88.0; // downhill drift on slippery slopes
+const WATER_PUSH: f32 = 260.0; // gentle downward splash current inside waterfalls
+const PIN_SAFE: f32 = 2.4;
+const PIN_WARN: f32 = 3.25;
+const PIN_CYCLE: f32 = 4.4;
+const DOOR_SHAKE: f32 = 0.65;
+const DOOR_OPEN: f32 = 2.5;
 const P_W: f32 = 20.0;
 const P_H: f32 = 22.0;
 const E_W: f32 = 20.0;
@@ -132,6 +139,70 @@ enum Kind {
     Walker,
     Hopper,
     Ghost,
+    Clever,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+enum Tile {
+    #[default]
+    Empty,
+    Block,
+    SlopeUp,   // '/' rises left-to-right (slides left)
+    SlopeDown, // '\' falls left-to-right (slides right)
+    Trapdoor,  // '_' wobbly hinged cushion
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+enum DoorState {
+    Closed,
+    Shaking,
+    Open,
+}
+
+#[derive(Clone, Copy)]
+struct Trapdoor {
+    c: usize,
+    r: usize,
+    state: DoorState,
+    t: f32,
+}
+
+#[derive(Clone, Copy)]
+struct PinTrap {
+    c: usize,
+    r: usize,
+    t: f32,
+}
+
+impl PinTrap {
+    fn warning(&self) -> bool {
+        self.t >= PIN_SAFE && self.t < PIN_WARN
+    }
+    fn sprung(&self) -> bool {
+        self.t >= PIN_WARN
+    }
+    /// Center and half-extents (cx, cy, hx, hy) of the active pin spikes, shared by collision and bot hit boxes.
+    fn hitbox(&self) -> (f32, f32, f32, f32) {
+        let cx = self.c as f32 * TILE + TILE * 0.5;
+        let bottom = HUD + (self.r as f32 + 1.0) * TILE;
+        (cx, bottom - 5.5, TILE * 0.5 - 5.0, 5.5)
+    }
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+enum Social {
+    None,
+    Play,
+    Squabble,
+}
+
+#[derive(Copy, Clone, Default)]
+struct BodyContact {
+    on_ground: bool,
+    wall: bool,
+    /// -1.0 on SlopeUp ('/', slides left), +1.0 on SlopeDown ('\', slides right), 0.0 on flat.
+    slope: f32,
+    in_water: bool,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -184,6 +255,8 @@ struct Player {
     vy: f32,
     face: f32,
     on_ground: bool,
+    slope: f32,
+    in_water: bool,
     lives: i32,
     score: i32,
     blow_cd: f32,
@@ -211,6 +284,8 @@ impl Player {
             vy: 0.0,
             face,
             on_ground: false,
+            slope: 0.0,
+            in_water: false,
             lives: LIVES,
             score: 0,
             blow_cd: 0.0,
@@ -231,6 +306,8 @@ impl Player {
         self.vx = 0.0;
         self.vy = 0.0;
         self.on_ground = false;
+        self.slope = 0.0;
+        self.in_water = false;
         self.alive = true;
         self.dead_t = 0.0;
         self.safe = RESPAWN_SAFE;
@@ -252,6 +329,8 @@ struct Enemy {
     vy: f32,
     dir: f32,
     on_ground: bool,
+    slope: f32,
+    in_water: bool,
     angry: bool,
     t: f32,
     jump_cd: f32,
@@ -265,6 +344,49 @@ struct Enemy {
     /// Crouching before a jump (seconds left), and the leap (vx, vy) it springs into.
     crouch: f32,
     leap: (f32, f32),
+    /// Plushie-to-plushie social state: playing together or briefly squabbling.
+    social: Social,
+    social_t: f32,
+    social_cd: f32,
+    social_partner: (f32, f32),
+    /// Clever plushie: bubble-dodge cooldown and anime glasses-glint timer.
+    dodge_cd: f32,
+    glint: f32,
+}
+
+impl Enemy {
+    fn spawn(kind: Kind, x: f32, y: f32, angry: bool, pop_in: f32) -> Self {
+        let dir = if x < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };
+        let ghost = if kind == Kind::Ghost { 62.0 } else { 0.0 };
+        Self {
+            kind,
+            x,
+            y,
+            vx: if kind == Kind::Ghost { dir * ghost } else { 0.0 },
+            vy: ghost,
+            dir,
+            on_ground: false,
+            slope: 0.0,
+            in_water: false,
+            angry,
+            t: blip::rand_range_f32(0.0, 3.0),
+            jump_cd: blip::rand_range_f32(0.8, 2.0),
+            edge_cd: 0.0,
+            active: true,
+            pop_in,
+            seed: x * 0.37 + y * 0.11,
+            shot_cd: blip::rand_range_f32(2.5, 4.5),
+            windup: 0.0,
+            crouch: 0.0,
+            leap: (0.0, 0.0),
+            social: Social::None,
+            social_t: 0.0,
+            social_cd: blip::rand_range_f32(1.0, 3.2),
+            social_partner: (x, y),
+            dodge_cd: 0.6,
+            glint: if kind == Kind::Clever { 0.7 } else { 0.0 },
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -369,7 +491,8 @@ struct Stats {
     fruit: u32,
     deaths_enemy: u32,
     deaths_skull: u32,
-    deaths_by: [u32; 3],
+    deaths_trap: u32,
+    deaths_by: [u32; 4],
     deaths_round: [u32; ROUNDS],
     hurries: u32,
     skulls: u32,
@@ -381,7 +504,12 @@ struct Game {
     chain: (i32, f32), // the last multi-catch and how long its banner has left
     state: State,
     round: usize,
-    tiles: [[bool; COLS]; ROWS],
+    tiles: [[Tile; COLS]; ROWS],
+    water: [[bool; COLS]; ROWS],
+    water_heads: Vec<(usize, usize)>,
+    pin_traps: Vec<PinTrap>,
+    trapdoors: Vec<Trapdoor>,
+    trapdoor_at: [[Option<usize>; COLS]; ROWS],
     p: [Player; 2],
     /// The continue offered when every dragon is out of hearts, and the best score player one reached before one
     /// was taken (a continue starts the score afresh; the best of the run is what is reported).
@@ -430,6 +558,7 @@ fn level_spawns(round: usize) -> Spawns {
                 'w' => es.push((Kind::Walker, x, foot - E_H)),
                 'h' => es.push((Kind::Hopper, x, foot - E_H)),
                 'g' => es.push((Kind::Ghost, x, foot - E_H)),
+                'c' => es.push((Kind::Clever, x, foot - E_H)),
                 _ => {}
             }
         }
@@ -445,7 +574,12 @@ impl Game {
             chain: (0, 0.0),
             state: State::Title,
             round: 0,
-            tiles: [[false; COLS]; ROWS],
+            tiles: [[Tile::Empty; COLS]; ROWS],
+            water: [[false; COLS]; ROWS],
+            water_heads: Vec::new(),
+            pin_traps: Vec::new(),
+            trapdoors: Vec::new(),
+            trapdoor_at: [[None; COLS]; ROWS],
             p: [Player::new(a, 1.0), Player::new(b, -1.0)],
             enemies: Vec::new(),
             bubbles: Vec::new(),
@@ -473,9 +607,35 @@ impl Game {
         self.round = round;
         blip::bot::levels(ROUNDS);
         blip::bot::reached_level(round as i32 + 1);
+        self.tiles = [[Tile::Empty; COLS]; ROWS];
+        self.water = [[false; COLS]; ROWS];
+        self.water_heads.clear();
+        self.pin_traps.clear();
+        self.trapdoors.clear();
+        self.trapdoor_at = [[None; COLS]; ROWS];
         for (r, row) in LEVELS[round].iter().enumerate() {
             for (c, ch) in row.chars().enumerate() {
-                self.tiles[r][c] = ch == '#';
+                match ch {
+                    '#' => self.tiles[r][c] = Tile::Block,
+                    '/' => self.tiles[r][c] = Tile::SlopeUp,
+                    '\\' => self.tiles[r][c] = Tile::SlopeDown,
+                    '_' => {
+                        let idx = self.trapdoors.len();
+                        self.tiles[r][c] = Tile::Trapdoor;
+                        self.trapdoor_at[r][c] = Some(idx);
+                        self.trapdoors.push(Trapdoor { c, r, state: DoorState::Closed, t: 0.0 });
+                    }
+                    '^' => {
+                        let phase = ((c * 13 + r * 7) % 15) as f32 * 0.14;
+                        self.pin_traps.push(PinTrap { c, r, t: phase % PIN_SAFE });
+                    }
+                    '~' => {
+                        self.water[r][c] = true;
+                        self.water_heads.push((c, r));
+                    }
+                    '|' => self.water[r][c] = true,
+                    _ => {}
+                }
             }
         }
         let (a, b, es) = level_spawns(round);
@@ -483,33 +643,8 @@ impl Game {
         self.p[1].spawn = b;
         self.enemies = es
             .into_iter()
-            .map(|(kind, x, y)| Enemy {
-                kind,
-                x,
-                y,
-                vx: 0.0,
-                vy: 0.0,
-                dir: if x < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 },
-                on_ground: false,
-                angry: false,
-                t: blip::rand_range_f32(0.0, 3.0),
-                jump_cd: blip::rand_range_f32(0.8, 2.0),
-                edge_cd: 0.0,
-                active: true,
-                pop_in: 0.0,
-                seed: x * 0.37 + y * 0.11,
-                shot_cd: blip::rand_range_f32(2.5, 4.5),
-                windup: 0.0,
-                crouch: 0.0,
-                leap: (0.0, 0.0),
-            })
+            .map(|(kind, x, y)| Enemy::spawn(kind, x, y, false, 0.0))
             .collect();
-        for e in self.enemies.iter_mut() {
-            if e.kind == Kind::Ghost {
-                e.vx = e.dir * 62.0;
-                e.vy = 62.0;
-            }
-        }
         self.bubbles.clear();
         self.fruits.clear();
         self.shots.clear();
@@ -550,28 +685,100 @@ impl Game {
         web::spend_coin(); // player two's coin: two players, two coins
     }
 
+    /// Whether cell `(c, r)` is a flat solid platform (a cushion block, or a trapdoor that has not opened).
     fn platform(&self, c: i32, r: i32) -> bool {
         if c < 0 || c >= COLS as i32 || r < 1 || r >= ROWS as i32 {
             return false;
         }
-        self.tiles[r as usize][c as usize]
+        match self.tiles[r as usize][c as usize] {
+            Tile::Block => true,
+            Tile::Trapdoor => self.trapdoor_at[r as usize][c as usize]
+                .map(|idx| self.trapdoors[idx].state != DoorState::Open)
+                .unwrap_or(false),
+            _ => false,
+        }
     }
 
-    /// Anything under the span x0..x1 at the row whose top edge is `foot`?
-    fn floor_at(&self, x0: f32, x1: f32, foot: f32) -> bool {
-        let r = ((foot - HUD) / TILE).round() as i32;
-        if ((HUD + r as f32 * TILE) - foot).abs() > 0.5 {
+    /// If cell `(c, r)` is a slippery slope, returns `(surface_y, slide_dir)` at horizontal coordinate `cx`.
+    fn slope_surface(&self, c: i32, r: i32, cx: f32) -> Option<(f32, f32)> {
+        if c < 0 || c >= COLS as i32 || r < 1 || r >= ROWS as i32 {
+            return None;
+        }
+        let u = ((cx - c as f32 * TILE) / TILE).clamp(0.0, 1.0);
+        let top = HUD + r as f32 * TILE;
+        match self.tiles[r as usize][c as usize] {
+            Tile::SlopeUp => Some((top + (1.0 - u) * TILE, -1.0)),
+            Tile::SlopeDown => Some((top + u * TILE, 1.0)),
+            _ => None,
+        }
+    }
+
+    /// Whether cell `(c, r)` is any walkable surface (flat cushion, closed trapdoor, or slippery slope).
+    fn walkable(&self, c: i32, r: i32) -> bool {
+        if self.platform(c, r) {
+            return true;
+        }
+        if c < 0 || c >= COLS as i32 || r < 1 || r >= ROWS as i32 {
             return false;
         }
-        let (c0, c1) = ((x0 / TILE).floor() as i32, ((x1 - 0.01) / TILE).floor() as i32);
-        (c0..=c1).any(|c| self.platform(c, r))
+        matches!(self.tiles[r as usize][c as usize], Tile::SlopeUp | Tile::SlopeDown)
     }
 
-    /// Integrate a body with one-way platforms: it passes up through
-    /// blocks and lands on their tops. Returns (on_ground, hit_wall).
+    /// Whether world point `(x, y)` sits inside a waterfall stream.
+    fn in_water(&self, x: f32, y: f32) -> bool {
+        let c = (x / TILE).floor() as i32;
+        let r = ((y - HUD) / TILE).floor() as i32;
+        if c < 0 || c >= COLS as i32 || r < 0 || r >= ROWS as i32 {
+            return false;
+        }
+        self.water[r as usize][c as usize]
+    }
+
+    /// Anything under the span x0..x1 at `foot` (including an adjoining slope so walkers stride onto slides)?
+    fn floor_at(&self, x0: f32, x1: f32, foot: f32) -> bool {
+        let r = ((foot - HUD) / TILE).round() as i32;
+        let (c0, c1) = ((x0 / TILE).floor() as i32, ((x1 - 0.01) / TILE).floor() as i32);
+        if ((HUD + r as f32 * TILE) - foot).abs() <= 1.5
+            && (c0..=c1).any(|c| self.platform(c, r) || self.slope_surface(c, r - 1, (x0 + x1) * 0.5).is_some())
+        {
+            return true;
+        }
+        let cx = (x0 + x1) * 0.5;
+        let c = (cx / TILE).floor() as i32;
+        let rf = ((foot - HUD) / TILE).floor() as i32;
+        ((rf - 1)..=(rf + 1)).any(|rr| {
+            self.slope_surface(c, rr, cx).is_some_and(|(sy, _)| (sy - foot).abs() <= 10.0)
+        })
+    }
+
+    /// Trigger any closed trapdoor directly under a standing body.
+    fn touch_trapdoor(&mut self, x: f32, y: f32, w: f32, h: f32) {
+        let foot = y + h;
+        let r = ((foot - HUD) / TILE).round() as i32;
+        if r < 1 || r >= ROWS as i32 || ((HUD + r as f32 * TILE) - foot).abs() > 3.0 {
+            return;
+        }
+        let (c0, c1) = (((x + 3.0) / TILE).floor() as i32, ((x + w - 3.0) / TILE).floor() as i32);
+        for c in c0..=c1 {
+            if c < 0 || c >= COLS as i32 { continue; }
+            if let Some(idx) = self.trapdoor_at[r as usize][c as usize] {
+                if self.trapdoors[idx].state == DoorState::Closed {
+                    self.trapdoors[idx].state = DoorState::Shaking;
+                    self.trapdoors[idx].t = 0.0;
+                }
+            }
+        }
+    }
+
+    /// Integrate a body with one-way platforms, slippery slopes, and waterfall currents.
     #[allow(clippy::too_many_arguments)]
-    fn move_body(&self, x: &mut f32, y: &mut f32, vx: &mut f32, vy: &mut f32, w: f32, h: f32, dt: f32) -> (bool, bool) {
-        *vy = (*vy + GRAV * dt).min(MAX_FALL);
+    fn move_body(
+        &self, x: &mut f32, y: &mut f32, vx: &mut f32, vy: &mut f32, w: f32, h: f32, was_on_ground: bool, dt: f32,
+    ) -> BodyContact {
+        let in_water = self.in_water(*x + w * 0.5, *y + h * 0.5);
+        let max_fall = if in_water { MAX_FALL + 55.0 } else { MAX_FALL };
+        let extra_g = if in_water { WATER_PUSH } else { 0.0 };
+        *vy = (*vy + (GRAV + extra_g) * dt).min(max_fall);
         *x += *vx * dt;
         let mut wall = false;
         let (lo, hi) = (TILE, WIN_W as f32 - TILE - w);
@@ -586,18 +793,44 @@ impl Game {
         let old_foot = *y + h;
         *y += *vy * dt;
         let mut ground = false;
+        let mut slope = 0.0;
         if *vy >= 0.0 {
             let foot = *y + h;
-            let r0 = ((old_foot - HUD) / TILE).ceil() as i32;
-            let r1 = ((foot - HUD) / TILE).floor() as i32;
-            for r in r0..=r1 {
-                let top = HUD + r as f32 * TILE;
-                let (c0, c1) = (((*x + 3.0) / TILE).floor() as i32, ((*x + w - 3.0) / TILE).floor() as i32);
-                if (c0..=c1).any(|c| self.platform(c, r)) {
-                    *y = top - h;
-                    *vy = 0.0;
-                    ground = true;
-                    break;
+            let cx = *x + w * 0.5;
+            let c_mid = (cx / TILE).floor() as i32;
+            // Check slippery slopes first so ascending/descending along diagonal ramps stays glued.
+            let allow_below = if was_on_ground { 12.0 } else { 0.0 };
+            let r_min = (((old_foot - 8.0) - HUD) / TILE).floor() as i32;
+            let r_max = (((foot + allow_below + 2.0) - HUD) / TILE).floor() as i32;
+            for r in r_min..=r_max {
+                if let Some((sy, sdir)) = self.slope_surface(c_mid, r, cx) {
+                    if old_foot <= sy + 8.0 && foot + allow_below >= sy {
+                        *y = sy - h;
+                        *vy = 0.0;
+                        ground = true;
+                        slope = sdir;
+                        break;
+                    }
+                }
+            }
+            // Otherwise check flat platforms (with a tiny step tolerance when stepping off the top of a slope).
+            if !ground {
+                let top_slack = if was_on_ground { 5.0 } else { 0.0 };
+                let bot_slack = if was_on_ground { 6.0 } else { 0.0 };
+                let r0 = ((old_foot - top_slack - HUD) / TILE).ceil() as i32;
+                let r1 = ((foot + bot_slack - HUD) / TILE).floor() as i32;
+                for r in r0..=r1 {
+                    let top = HUD + r as f32 * TILE;
+                    if old_foot > top + top_slack + 0.5 {
+                        continue;
+                    }
+                    let (c0, c1) = (((*x + 3.0) / TILE).floor() as i32, ((*x + w - 3.0) / TILE).floor() as i32);
+                    if (c0..=c1).any(|c| self.platform(c, r)) {
+                        *y = top - h;
+                        *vy = 0.0;
+                        ground = true;
+                        break;
+                    }
                 }
             }
         }
@@ -613,7 +846,7 @@ impl Game {
         if *y > WIN_H as f32 {
             *y = HUD - h;
         }
-        (ground, wall)
+        BodyContact { on_ground: ground, wall, slope, in_water }
     }
 
     /// An expanding shockwave ring.
@@ -687,10 +920,11 @@ fn update_play(g: &mut Game, dt: f32, inp: [Input; 2], sfx: &Sounds) {
     if !g.hurry && g.round_t >= hurry_at(g.round) { hurry_up(g, sfx); }
     let player_starts = std::array::from_fn(|i| (g.p[i].cx(), g.p[i].cy()));
     let enemy_starts: Vec<(f32, f32)> = g.enemies.iter().map(|e| (e.x + E_W / 2.0, e.y + E_H / 2.0)).collect();
+    update_traps(g, dt, sfx);
     move_players(g, inp, dt, sfx);
     // one squeak at a time, however many toys hop together
     g.hop_cd -= dt;
-    if move_toys(g, dt) && g.hop_cd <= 0.0 {
+    if move_toys(g, dt, sfx) && g.hop_cd <= 0.0 {
         g.hop_cd = 0.3;
         play_sfx_volume(&sfx.hop, 0.35);
     }
@@ -721,6 +955,8 @@ fn hurry_up(g: &mut Game, sfx: &Sounds) {
     g.stats.hurries += 1;
     for e in g.enemies.iter_mut() {
         e.angry = true;
+        e.social = Social::None;
+        e.social_t = 0.0;
     }
     play_sfx(&sfx.hurry);
 }

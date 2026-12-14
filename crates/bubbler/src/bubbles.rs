@@ -90,7 +90,7 @@ pub(super) fn move_bubbles(
         let was_free = b.trapped.is_none();
         match b.phase {
             Phase::Shoot => blow(g, &mut b, dt, sfx, enemy_starts),
-            Phase::Float => rise(&mut b, dt),
+            Phase::Float => rise(g, &mut b, dt),
             Phase::Top => gather(&mut b, dt),
         }
         // inside the walls, at whatever size it now is
@@ -141,10 +141,16 @@ pub(super) fn blow(g: &mut Game, b: &mut Bubble, dt: f32, sfx: &Sounds, enemy_st
     }
 }
 
-/// It floats up, swaying (slower with a monster inside), to the ceiling.
-pub(super) fn rise(b: &mut Bubble, dt: f32) {
-    b.y -= if b.trapped.is_some() { RISE_TRAPPED } else { RISE } * dt;
-    b.x += (b.wob * 2.2).sin() * 10.0 * dt;
+/// It floats up, swaying (slower with a monster inside), to the ceiling; a waterfall swirls it outward.
+pub(super) fn rise(g: &Game, b: &mut Bubble, dt: f32) {
+    if g.in_water(b.x, b.y) {
+        let push_x = if b.wob.sin() >= 0.0 { 1.0 } else { -1.0 };
+        b.y = (b.y + 55.0 * dt).min(WIN_H as f32 - TILE - b.radius());
+        b.x += push_x * 68.0 * dt;
+    } else {
+        b.y -= if b.trapped.is_some() { RISE_TRAPPED } else { RISE } * dt;
+        b.x += (b.wob * 2.2).sin() * 10.0 * dt;
+    }
     if b.y <= b.top_y() {
         b.y = b.top_y();
         b.phase = Phase::Top;
@@ -164,27 +170,15 @@ pub(super) fn burst(g: &mut Game, b: &mut Bubble, sfx: &Sounds) {
     if let Some((kind, _)) = b.trapped {
         g.stats.escapes += 1;
         play_sfx_volume(&sfx.huff, 0.7);
-        let ghost = if kind == Kind::Ghost { 62.0 } else { 0.0 };
-        g.enemies.push(Enemy {
-            kind,
-            x: b.x - E_W / 2.0,
-            y: b.y - E_H / 2.0,
-            vx: ghost,
-            vy: ghost,
-            dir: if blip::rand_range_f32(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 },
-            on_ground: false,
-            angry: true,
-            t: 0.0,
-            jump_cd: 0.5,
-            edge_cd: 0.0,
-            active: true,
-            pop_in: 1.0,
-            seed: b.x * 0.37 + b.y * 0.11,
-            shot_cd: blip::rand_range_f32(1.5, 3.0),
-            windup: 0.0,
-            crouch: 0.0,
-            leap: (0.0, 0.0),
-        });
+        let mut e = Enemy::spawn(kind, b.x - E_W / 2.0, b.y - E_H / 2.0, true, 1.0);
+        e.dir = if blip::rand_range_f32(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
+        if kind == Kind::Ghost {
+            e.vx = e.dir * 62.0;
+        }
+        e.t = 0.0;
+        e.jump_cd = 0.5;
+        e.shot_cd = blip::rand_range_f32(1.5, 3.0);
+        g.enemies.push(e);
     }
     g.burst(b.x, b.y, 6, rgba(1.0, 1.0, 1.0, 0.6), 60.0, false);
 }

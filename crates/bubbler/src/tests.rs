@@ -18,12 +18,73 @@ fn every_round_is_a_full_grid_with_both_players_and_something_to_trap() {
 #[test]
 fn nobody_starts_inside_a_wall() {
     for (round, rows) in LEVELS.iter().enumerate() {
-        let solid = |(r, c): (usize, usize)| rows[r].as_bytes()[c] == b'#';
+        let solid = |(r, c): (usize, usize)| matches!(rows[r].as_bytes()[c], b'#' | b'/' | b'\\' | b'_' | b'^');
         let (a, b, monsters) = level_spawns(round);
         for (x, y) in [a, b].into_iter().chain(monsters.iter().map(|&(_, x, y)| (x, y))) {
-            assert!(!solid(cell(x + 1.0, y + 1.0)), "round {}: a start at ({x}, {y}) is in a wall", round + 1);
+            assert!(!solid(cell(x + 1.0, y + 1.0)), "round {}: a start at ({x}, {y}) is in a solid/trap tile", round + 1);
         }
     }
+}
+
+#[test]
+fn traps_waterfalls_slopes_and_clever_plushies_are_well_placed() {
+    let (mut has_slopes, mut has_water, mut has_pins, mut has_doors, mut has_clever) = (false, false, false, false, false);
+    for (round, rows) in LEVELS.iter().enumerate() {
+        for (r, row) in rows.iter().enumerate() {
+            for (c, ch) in row.chars().enumerate() {
+                match ch {
+                    '/' | '\\' => {
+                        has_slopes = true;
+                        assert!(c > 0 && c + 1 < COLS && r > 0 && r + 1 < ROWS, "round {}: slope on border", round + 1);
+                    }
+                    '^' => {
+                        has_pins = true;
+                        assert!(r + 1 < ROWS && rows[r + 1].as_bytes()[c] == b'#', "round {}: pin trap at ({c},{r}) must sit on '#'", round + 1);
+                    }
+                    '_' => {
+                        has_doors = true;
+                        assert!(r + 1 < ROWS && rows[r + 1].as_bytes()[c] != b'#', "round {}: trapdoor at ({c},{r}) blocked below", round + 1);
+                    }
+                    '~' => {
+                        has_water = true;
+                        assert!(r + 1 < ROWS && rows[r + 1].as_bytes()[c] == b'|', "round {}: waterfall head at ({c},{r}) has no stream", round + 1);
+                    }
+                    'c' => has_clever = true,
+                    _ => {}
+                }
+            }
+        }
+    }
+    assert!(ROUNDS >= 12, "expected expanded level count");
+    assert!(has_slopes && has_water && has_pins && has_doors && has_clever);
+}
+
+#[test]
+fn slippery_slopes_guide_bodies_along_the_ramp() {
+    let mut g = Game::new();
+    g.load_round(1); // Round 2 has symmetric slopes at row 7..9
+    // Drop a body directly above the '\' slope at col 6, row 7
+    let mut x = 6.0 * TILE + 2.0;
+    let mut y = HUD + 6.5 * TILE - P_H;
+    let (mut vx, mut vy) = (0.0f32, 80.0f32);
+    let mut hit = BodyContact::default();
+    for _ in 0..30 {
+        hit = g.move_body(&mut x, &mut y, &mut vx, &mut vy, P_W, P_H, hit.on_ground, 1.0 / 60.0);
+        if hit.on_ground { break; }
+    }
+    assert!(hit.on_ground && hit.slope > 0.0, "expected body to land on downhill right slope");
+}
+
+#[test]
+fn trapdoors_shake_and_open_when_stepped_on() {
+    let mut g = Game::new();
+    g.load_round(3); // Round 4 has trapdoors
+    assert!(!g.trapdoors.is_empty());
+    let d = g.trapdoors[0];
+    let (x, y) = (d.c as f32 * TILE + 2.0, HUD + d.r as f32 * TILE - P_H);
+    assert!(g.platform(d.c as i32, d.r as i32));
+    g.touch_trapdoor(x, y, P_W, P_H);
+    assert_eq!(g.trapdoors[0].state, DoorState::Shaking);
 }
 
 #[test]

@@ -65,23 +65,247 @@ pub(super) fn sparkle(x: f32, y: f32, r: f32, c: BlipColor) {
     draw_triangle(vec2(x, y - r), vec2(x, y + r), vec2(x + w, y), c);
 }
 
-pub(super) fn draw_tiles(blip: &Blip, art: &art::Art, g: &Game, ox: f32, oy: f32) {
+pub(super) fn draw_waterfalls(blip: &Blip, g: &Game, ox: f32, oy: f32, t: f32) {
+    use blip::macroquad::shapes::{draw_circle, draw_line};
     for r in 0..ROWS {
         for c in 0..COLS {
-            if !(g.tiles[r][c] || c == 0 || c == COLS - 1) {
-                continue;
+            if !g.water[r][c] { continue; }
+            let (x, y) = (c as f32 * TILE + ox, HUD + r as f32 * TILE + oy);
+            // Translucent pastel-aqua cascade curtain
+            blip.fill_rect(x + 1.0, y, TILE - 2.0, TILE + 1.0, rgba(0.36, 0.84, 0.98, 0.34));
+            blip.fill_rect(x + 4.0, y, TILE - 8.0, TILE + 1.0, rgba(0.66, 0.95, 1.0, 0.30));
+            // Animated downward foam streaks
+            let flow = (t * 145.0) % TILE;
+            for k in 0..3 {
+                let sx = x + 4.5 + k as f32 * 7.5 + ((t * 3.0 + r as f32 + k as f32).sin() * 1.1);
+                let sy = y + ((flow + k as f32 * 9.0) % TILE);
+                let len = (y + TILE - sy).min(9.0);
+                draw_line(sx, sy, sx, sy + len, 1.8, rgba(0.92, 0.99, 1.0, 0.62));
             }
-            let border = c == 0 || c == COLS - 1 || r == 0 || r == ROWS - 1;
-            if (r == 0 || r == ROWS - 1) && !g.tiles[r][c] {
+            // Splash foam if water hits a solid surface or slope right beneath this cell
+            let below_solid = r + 1 < ROWS && !g.water[r + 1][c] && g.tiles[r + 1][c] != Tile::Empty;
+            if below_solid {
+                let by = y + TILE;
+                for k in 0..3 {
+                    let fx = x + 4.0 + k as f32 * 8.0;
+                    let bob = (t * 11.0 + k as f32 * 2.1 + c as f32).sin().abs();
+                    draw_ellipse(fx, by - 1.0 - bob * 2.5, 5.5, 3.2, 0.0, rgba(0.88, 0.99, 1.0, 0.82));
+                }
+                let drop_t = (t * 3.8 + c as f32 * 0.7).fract();
+                let dy = -drop_t * (1.0 - drop_t) * 28.0;
+                draw_circle(x + 6.0 + drop_t * 12.0, by + dy - 2.0, 2.0, rgba(0.85, 0.98, 1.0, 0.85 * (1.0 - drop_t)));
+                draw_circle(x + 18.0 - drop_t * 12.0, by + dy - 2.0, 1.8, rgba(0.85, 0.98, 1.0, 0.8 * (1.0 - drop_t)));
+            }
+        }
+    }
+    // Cute foamy spring crests at each waterfall source
+    for &(c, r) in &g.water_heads {
+        let (x, y) = (c as f32 * TILE + ox, HUD + r as f32 * TILE + oy);
+        let pulse = (t * 5.0 + c as f32).sin() * 1.2;
+        draw_ellipse(x + TILE * 0.5, y + 3.0, TILE * 0.58 + pulse * 0.4, 5.5, 0.0, rgba(0.75, 0.96, 1.0, 0.88));
+        draw_ellipse(x + TILE * 0.25, y + 2.0 - pulse * 0.3, 6.0, 4.2, 0.0, rgba(0.95, 1.0, 1.0, 0.92));
+        draw_ellipse(x + TILE * 0.75, y + 2.0 + pulse * 0.3, 6.0, 4.2, 0.0, rgba(0.95, 1.0, 1.0, 0.92));
+    }
+}
+
+fn draw_slope(x: f32, y: f32, up_right: bool, t: f32) {
+    use blip::macroquad::shapes::draw_line;
+    // Glossy pastel-ice slide slab (thickness 12 px) with drop shadow, frosted lip, and sparkles
+    let thick = 11.0;
+    let (p0, p1) = if up_right {
+        (vec2(x, y + TILE), vec2(x + TILE, y))
+    } else {
+        (vec2(x, y), vec2(x + TILE, y + TILE))
+    };
+    let b0 = vec2(p0.x, p0.y + thick);
+    let b1 = vec2(p1.x, p1.y + thick);
+    let sh0 = vec2(b0.x + 1.5, b0.y + 4.0);
+    let sh1 = vec2(b1.x + 1.5, b1.y + 4.0);
+    // Soft shadow beneath slide
+    draw_triangle(b0, b1, sh1, rgba(0.05, 0.04, 0.14, 0.28));
+    draw_triangle(b0, sh1, sh0, rgba(0.05, 0.04, 0.14, 0.28));
+    // Translucent icy-sky body
+    draw_triangle(p0, p1, b1, rgba(0.56, 0.86, 0.98, 0.92));
+    draw_triangle(p0, b1, b0, rgba(0.46, 0.78, 0.95, 0.92));
+    // Darker underside trim
+    draw_line(b0.x, b0.y, b1.x, b1.y, 2.2, rgba(0.24, 0.52, 0.78, 0.92));
+    // Glossy frosted top surface
+    draw_line(p0.x, p0.y + 1.2, p1.x, p1.y + 1.2, 3.6, rgba(0.92, 0.99, 1.0, 0.96));
+    draw_line(p0.x, p0.y + 4.2, p1.x, p1.y + 4.2, 1.5, rgba(0.75, 0.95, 1.0, 0.75));
+    // Shimmer glint gliding down the icy slope
+    let u = ((t * 1.1 + x * 0.03) % 1.0).clamp(0.0, 1.0);
+    let u = if up_right { 1.0 - u } else { u };
+    let gx = p0.x + (p1.x - p0.x) * u;
+    let gy = p0.y + (p1.y - p0.y) * u + 2.0;
+    sparkle(gx, gy, 3.2, rgba(1.0, 1.0, 1.0, 0.85));
+}
+
+fn draw_trapdoors(blip: &Blip, g: &Game, ox: f32, oy: f32, t: f32) {
+    use blip::macroquad::shapes::{draw_circle, draw_line};
+    for d in &g.trapdoors {
+        let (x, y) = (d.c as f32 * TILE + ox, HUD + d.r as f32 * TILE + oy);
+        let jx = if d.state == DoorState::Shaking { (t * 70.0).sin() * 1.8 } else { 0.0 };
+        let jy = if d.state == DoorState::Shaking { (t * 53.0).cos() * 1.1 } else { 0.0 };
+        match d.state {
+            DoorState::Closed | DoorState::Shaking => {
+                let warn = d.state == DoorState::Shaking;
+                let fill = if warn { col((255, 198, 152), 1.0) } else { col((245, 224, 188), 1.0) };
+                let rim = if warn { col((235, 105, 120), 1.0) } else { col((188, 138, 118), 1.0) };
+                blip.fill_rect(x + 1.0 + jx, y + 10.0 + jy, TILE - 2.0, 4.0, rgba(0.06, 0.02, 0.10, 0.25));
+                // Two stitched cushion flaps meeting at the middle
+                let gap = if warn { 2.0 } else { 0.8 };
+                blip.fill_rect(x + 1.0 + jx, y + 1.0 + jy, TILE * 0.5 - 1.0 - gap, 9.0, fill);
+                blip.fill_rect(x + TILE * 0.5 + gap + jx, y + 1.0 + jy, TILE * 0.5 - 1.0 - gap, 9.0, fill);
+                draw_line(x + 1.0 + jx, y + 1.5 + jy, x + TILE - 1.0 + jx, y + 1.5 + jy, 1.6, rgba(1.0, 1.0, 1.0, 0.75));
+                draw_line(x + 1.0 + jx, y + 10.0 + jy, x + TILE - 1.0 + jx, y + 10.0 + jy, 1.6, rim);
+                // Center dashed seam + gold hinges on each end
+                draw_line(x + TILE * 0.5 + jx, y + 1.0 + jy, x + TILE * 0.5 + jx, y + 10.0 + jy, 1.4, rim);
+                draw_circle(x + 3.0 + jx, y + 5.5 + jy, 2.0, col((240, 190, 95), 1.0));
+                draw_circle(x + TILE - 3.0 + jx, y + 5.5 + jy, 2.0, col((240, 190, 95), 1.0));
+            }
+            DoorState::Open => {
+                // Flaps swung open downward on both hinges
+                let flap = col((220, 194, 160), 0.85);
+                blip.fill_rect(x + 1.0, y + 2.0, 4.5, 11.0, flap);
+                blip.fill_rect(x + TILE - 5.5, y + 2.0, 4.5, 11.0, flap);
+                draw_circle(x + 3.0, y + 4.0, 2.0, col((240, 190, 95), 0.9));
+                draw_circle(x + TILE - 3.0, y + 4.0, 2.0, col((240, 190, 95), 0.9));
+            }
+        }
+    }
+}
+
+fn draw_pin_traps(blip: &Blip, g: &Game, ox: f32, oy: f32, t: f32) {
+    use blip::macroquad::shapes::draw_circle;
+    for tr in &g.pin_traps {
+        let (x, floor_y) = (tr.c as f32 * TILE + ox, HUD + (tr.r as f32 + 1.0) * TILE + oy);
+        let cx = x + TILE * 0.5;
+        let warn = tr.warning();
+        let sprung = tr.sprung();
+        let jx = if warn { (t * 68.0 + tr.c as f32).sin() * 1.4 } else { 0.0 };
+        // Sprung bright coral-pink pins (or peeking tips during warning!)
+        let pin_h = if sprung {
+            let pop = ((tr.t - PIN_WARN) / 0.1).clamp(0.0, 1.0);
+            12.0 * blip::ease_out_cubic(pop)
+        } else if warn {
+            3.5 + (t * 24.0).sin().abs() * 1.5
+        } else {
+            0.0
+        };
+        if pin_h > 0.5 {
+            for k in -1..=1 {
+                let px = cx + k as f32 * 5.8 + jx;
+                let base_y = floor_y - 4.0;
+                let tip_y = base_y - pin_h;
+                let pin_c = if sprung { col((255, 88, 128), 1.0) } else { col((255, 185, 110), 0.95) };
+                draw_triangle(vec2(px - 2.8, base_y), vec2(px + 2.8, base_y), vec2(px, tip_y), pin_c);
+                draw_triangle(vec2(px - 1.1, base_y), vec2(px + 0.6, base_y), vec2(px, tip_y + 1.5), rgba(1.0, 0.92, 0.96, 0.7));
+            }
+            if sprung {
+                draw_ellipse(cx, floor_y - 8.0, 11.0, 6.0, 0.0, rgba(1.0, 0.35, 0.55, 0.18));
+            }
+        }
+        // Toy pin-cushion base strip
+        let base_c = if sprung {
+            col((215, 72, 118), 1.0)
+        } else if warn {
+            col((245, 165, 95), 1.0)
+        } else {
+            col((135, 92, 155), 1.0)
+        };
+        blip.fill_rect(x + 2.0 + jx, floor_y - 5.0, TILE - 4.0, 5.0, base_c);
+        blip.fill_rect(x + 3.0 + jx, floor_y - 5.0, TILE - 6.0, 1.5, rgba(1.0, 0.96, 0.92, 0.6));
+        if warn {
+            // Clear warning sparkle above the jiggling trap
+            let a = 0.65 + 0.35 * (t * 18.0).sin().abs();
+            draw_circle(cx + jx, floor_y - 13.0, 2.2, rgba(1.0, 0.92, 0.45, a));
+            blip.fill_rect(cx - 1.0 + jx, floor_y - 20.5, 2.0, 5.2, rgba(1.0, 0.92, 0.45, a));
+        }
+    }
+}
+
+/// Cute floating emotes above plushies when they play together or squabble angrily!
+fn draw_social_emote(e: &Enemy, ox: f32, oy: f32, t: f32) {
+    use blip::macroquad::shapes::{draw_circle, draw_line};
+    if e.social == Social::None {
+        return;
+    }
+    // Draw one shared emblem per pair (from the left plushie, or by seed tie-break) + tiny personal accents
+    let ex = e.x + E_W * 0.5 + ox;
+    let ey = e.y + oy - 16.0;
+    let is_lead = ex <= e.social_partner.0 + ox + 1.0;
+    match e.social {
+        Social::Play => {
+            if is_lead {
+                let mx = (ex + e.social_partner.0 + ox) * 0.5;
+                let my = ey - 6.0 - (t * 6.0).sin().abs() * 4.0;
+                draw_heart(&Heart { x: mx, y: my, t: 0.35, sway: 0.0 }, 0.0, 0.0, 0.85, col((255, 130, 190), 0.95));
+            }
+            // Little musical note / happy sparkle bouncing over each playing plushie
+            let ny = ey - 2.0 - (t * 8.0 + e.seed).sin().abs() * 5.0;
+            let nx = ex + e.dir * 8.0;
+            if (e.seed as i32) % 2 == 0 {
+                let nc = col((255, 236, 130), 0.95);
+                draw_circle(nx, ny + 4.0, 2.5, nc);
+                draw_line(nx + 2.0, ny + 4.0, nx + 2.0, ny - 4.0, 1.5, nc);
+                draw_line(nx + 2.0, ny - 4.0, nx + 6.0, ny - 2.5, 1.5, nc);
+            } else {
+                sparkle(nx, ny, 4.2, col((180, 245, 255), 0.95));
+            }
+        }
+        Social::Squabble => {
+            // Comic anger pop-vein mark + puffing steam clouds!
+            let ax = ex - e.dir * 10.0;
+            let ay = ey - 1.0 + (t * 24.0 + e.seed).sin() * 1.2;
+            let c = col((255, 95, 120), 0.98);
+            for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                draw_line(ax + sx * 1.4, ay + sy * 4.2, ax + sx * 1.4, ay + sy * 1.4, 1.6, c);
+                draw_line(ax + sx * 1.4, ay + sy * 1.4, ax + sx * 4.2, ay + sy * 1.4, 1.6, c);
+            }
+            if is_lead {
+                // Tiny comic squiggle cloud between the two arguing plushies
+                let mx = (ex + e.social_partner.0 + ox) * 0.5;
+                let my = ey - 5.0 + (t * 20.0).cos() * 1.5;
+                draw_line(mx - 4.0, my - 3.0, mx + 2.0, my, 1.8, col((255, 225, 110), 0.95));
+                draw_line(mx + 2.0, my, mx - 2.0, my + 3.0, 1.8, col((255, 225, 110), 0.95));
+                draw_line(mx - 2.0, my + 3.0, mx + 4.0, my + 6.0, 1.8, col((255, 225, 110), 0.95));
+            }
+        }
+        Social::None => {}
+    }
+}
+
+pub(super) fn draw_tiles(blip: &Blip, art: &art::Art, g: &Game, ox: f32, oy: f32, t: f32) {
+    for r in 0..ROWS {
+        for c in 0..COLS {
+            let tile = g.tiles[r][c];
+            let border_col = c == 0 || c == COLS - 1;
+            if tile == Tile::Empty && !border_col {
                 continue;
             }
             let (x, y) = (c as f32 * TILE + ox, HUD + r as f32 * TILE + oy);
+            match tile {
+                Tile::SlopeUp => {
+                    draw_slope(x, y, true, t);
+                    continue;
+                }
+                Tile::SlopeDown => {
+                    draw_slope(x, y, false, t);
+                    continue;
+                }
+                Tile::Trapdoor => continue,
+                Tile::Empty | Tile::Block => {}
+            }
+            let border = border_col || r == 0 || r == ROWS - 1;
+            if (r == 0 || r == ROWS - 1) && tile != Tile::Block {
+                continue;
+            }
             // Soft drop shadow beneath floating platforms so cushions sit in real depth above the backdrop.
             if !border {
                 blip.fill_rect(x + 2.0, y + TILE, TILE, 6.0, rgba(0.06, 0.02, 0.10, 0.28));
             }
             // a platform's tiles join into one long cushion, rounded at its two ends
-            let joins = |c: usize| c > 0 && c < COLS - 1 && g.tiles[r][c];
+            let joins = |c: usize| c > 0 && c < COLS - 1 && g.tiles[r][c] == Tile::Block;
             let piece = if border {
                 4
             } else {
@@ -95,6 +319,8 @@ pub(super) fn draw_tiles(blip: &Blip, art: &art::Art, g: &Game, ox: f32, oy: f32
             art.tile(blip, g.round, piece, x, y, TILE);
         }
     }
+    draw_trapdoors(blip, g, ox, oy, t);
+    draw_pin_traps(blip, g, ox, oy, t);
 }
 
 // ---- plush toys ------------------------------------------------------------
@@ -131,7 +357,7 @@ pub(super) fn draw_bubble(art: &art::Art, b: &Bubble, ox: f32, oy: f32, t: f32, 
         let tilt = if escaping { (t * 26.0).sin() * 0.14 } else { (t * 3.0 + b.wob).sin() * 0.05 };
         // caught: hands pressed up on the glass, patting it; breaking out, they flail
         let pat = if escaping { (t * 20.0 + b.wob).sin() * 0.8 } else { (t * 5.0 + b.wob).sin() * 0.18 };
-        let live = art::Live { arms: [2.1 + pat, 2.1 - pat], blink: (t * 0.3 + b.wob * 0.17).fract() < 0.045 };
+        let live = art::Live { arms: [2.1 + pat, 2.1 - pat], blink: (t * 0.3 + b.wob * 0.17).fract() < 0.045, glint: 0.0 };
         art.toy_in_bubble(kind, angry, x + shake, y, sx, sy, tilt, live);
         // cheeks flattened on the glass: a pale pressed patch where each side touches
         for side in [-1.0, 1.0] {
@@ -310,7 +536,8 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
     let (ox, oy) =
         if g.shake > 0.0 { ((t * 90.0).sin() * g.shake * 8.0, (t * 77.0).cos() * g.shake * 8.0) } else { (0.0, 0.0) };
     draw_background(blip, g);
-    draw_tiles(blip, art, g, ox, oy);
+    draw_waterfalls(blip, g, ox, oy, t);
+    draw_tiles(blip, art, g, ox, oy, t);
     for f in &g.fruits {
         draw_fruit(f, ox, oy);
     }
@@ -319,11 +546,15 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
             continue;
         }
         let s = blip::ease_out_cubic(e.pop_in);
-        let shake = if e.windup > 0.0 || e.crouch > 0.0 { (e.t * 70.0).sin() * 1.4 } else { 0.0 };
+        let shake = if e.windup > 0.0 || e.crouch > 0.0 || e.social == Social::Squabble {
+            (e.t * 70.0).sin() * 1.4
+        } else {
+            0.0
+        };
         let (sx, sy, tilt, bob) = plush_pose(e);
         let live = plush_live(e);
         if e.on_ground && e.kind != Kind::Ghost {
-            draw_ellipse(e.x + ox, e.y + oy + 2.0, 12.0 * s, 3.6 * s, 0.0, rgba(0.08, 0.02, 0.14, 0.34));
+            draw_ellipse(e.x + E_W * 0.5 + ox, e.y + E_H + oy + 1.0, 12.0 * s, 3.6 * s, 0.0, rgba(0.08, 0.02, 0.14, 0.34));
         }
         art.enemy(
             e.kind,
@@ -331,12 +562,13 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
             e.y + oy + bob,
             s.max(0.05) * PLUSH_SCALE,
             s,
-            e.angry,
-            // the way it is going; a ghost drifting nearly still keeps its heading
-            if e.vx.abs() > 1.0 { e.vx.signum() } else { e.dir },
+            e.angry || e.social == Social::Squabble,
+            // while socializing, always face the partner; otherwise the way it moves
+            if e.social != Social::None || e.vx.abs() <= 1.0 { e.dir } else { e.vx.signum() },
             (sx, sy, tilt),
             live,
         );
+        draw_social_emote(e, ox, oy, t);
     }
     for (i, p) in g.p.iter().enumerate() {
         if !p.joined {
@@ -433,6 +665,16 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
 pub(super) fn plush_pose(e: &Enemy) -> (f32, f32, f32, f32) {
     let breathe = (e.t * 3.1 + e.x * 0.05).sin() * 0.035;
     let squash = |s: f32| (1.0 / s, s);
+    if e.social == Social::Play {
+        let hop = (e.t * 10.5 + e.seed).sin().abs();
+        let (sx, sy) = squash(0.92 + hop * 0.18);
+        return (sx, sy, e.dir * (0.08 + hop * 0.08), -hop * 5.5);
+    }
+    if e.social == Social::Squabble {
+        let stomp = (e.t * 15.0 + e.seed).sin().abs();
+        let (sx, sy) = squash(0.86 + stomp * 0.14);
+        return (sx, sy, e.dir * 0.12 + (e.t * 26.0).sin() * 0.06, -stomp * 3.0);
+    }
     if e.crouch > 0.0 {
         // a squat before the spring: wide and low
         let (sx, sy) = squash(0.8);
@@ -448,29 +690,36 @@ pub(super) fn plush_pose(e: &Enemy) -> (f32, f32, f32, f32) {
         let (sx, sy) = squash((1.0 - e.vy / 1600.0).clamp(0.82, 1.22));
         return (sx, sy, e.vx.signum() * 0.1, 0.0);
     }
+    let slope_tilt = e.slope * 0.28;
     if e.vx.abs() > 5.0 {
         // a waddle: one rock and one little hop a step, squashing as each foot lands
         let step = e.x * 0.22;
         let land = step.cos().abs();
         let (sx, sy) = squash(1.0 + 0.09 * (1.0 - land) - 0.05 * land + breathe);
-        return (sx, sy, step.sin() * 0.16, -(1.0 - land) * 3.0);
+        return (sx, sy, step.sin() * 0.16 + slope_tilt, -(1.0 - land) * 3.0);
     }
     let (sx, sy) = squash(1.0 + breathe);
-    (sx, sy, (e.t * 1.3).sin() * 0.03, 0.0)
+    (sx, sy, (e.t * 1.3).sin() * 0.03 + slope_tilt, 0.0)
 }
 
 /// A free toy's arms and blinks: the arms swing as it waddles, go up in a cheer when it leaps, paddle as a
-/// floater drifts, and now and then, standing about, it waves; it blinks at its own random moments.
+/// floater drifts, wave joyfully when playing, flail when squabbling, and now and then wave while standing.
 pub(super) fn plush_live(e: &Enemy) -> art::Live {
     let calm = (e.t * 2.0 + e.seed).sin() * 0.08;
     // its own clock: a wave about one beat in six, a blink every 3 s or so
     let beat = (e.t * 0.23 + e.seed * 0.071).fract();
-    let blink = (e.t * 0.31 + e.seed * 0.13).fract() < 0.045;
+    let blink = (e.t * 0.31 + e.seed * 0.13).fract() < 0.045 || (e.social == Social::Play && (e.t * 2.4 + e.seed).sin() > 0.65);
     let waving = |rest: f32| {
         let w = 2.6 + (e.t * 13.0).sin() * 0.4;
         if (e.seed as i32) % 2 == 0 { [w, rest] } else { [rest, w] }
     };
-    let arms = if e.crouch > 0.0 {
+    let arms = if e.social == Social::Play {
+        let w = (e.t * 14.0 + e.seed).sin() * 0.55;
+        [2.3 + w, 2.3 - w]
+    } else if e.social == Social::Squabble {
+        let w = (e.t * 24.0 + e.seed).sin() * 0.7;
+        [1.8 + w, 1.8 - w]
+    } else if e.crouch > 0.0 {
         [0.15, 0.15]
     } else if !e.on_ground && e.kind != Kind::Ghost {
         let wig = (e.t * 18.0).sin() * 0.2;
@@ -486,7 +735,7 @@ pub(super) fn plush_live(e: &Enemy) -> art::Live {
     } else {
         [0.35 + calm, 0.35 - calm]
     };
-    art::Live { arms, blink }
+    art::Live { arms, blink, glint: e.glint }
 }
 
 // ---- cosy text -------------------------------------------------------------

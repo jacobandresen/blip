@@ -213,7 +213,7 @@ fn heart(img: &mut Image, x: f32, y: f32, s: f32, c: [u8; 4]) {
 /// A squishy toy, after the Kawaii Kuties: a round silicone ball with nub ears,
 /// stubby arms and feet, huge eyes and a face or belly patch, turned a little
 /// to the right (mirrored it faces left). `kind` 0 an owl (the walker), 1 a
-/// shiba dog (the hopper), 2 a panda (the floater).
+/// shiba dog (the hopper), 2 a panda (the floater), 3 a clever bear with glasses.
 fn plush(body: Rgb, angry_body: Rgb, kind: usize, angry: bool) -> Vec<u8> {
     let body = if angry { angry_body } else { body };
     let mut img = Image::new(64, 72);
@@ -233,9 +233,16 @@ fn plush(body: Rgb, angry_body: Rgb, kind: usize, angry: bool) -> Vec<u8> {
                 fill(&mut img, rgba(cream, 255), move |px, py| py > 12.0 && py < 22.0 && (px - x).abs() < (py - 11.5) * 0.3);
             }
         }
-        _ => {
+        2 => {
             for x in [15.0, 49.0] {
                 ball(&mut img, x, 15.0, 6.5, 6.5, (70, 62, 80));
+            }
+        }
+        _ => {
+            // round bear ears with cream inner patches
+            for x in [15.0, 49.0] {
+                ball(&mut img, x, 15.0, 7.0, 7.0, body);
+                fill(&mut img, rgba(cream, 255), ell(x, 15.5, 3.8, 3.8, 0.0, 0.0));
             }
         }
     }
@@ -277,7 +284,7 @@ fn plush(body: Rgb, angry_body: Rgb, kind: usize, angry: bool) -> Vec<u8> {
             fill(&mut img, [255, 120, 150, 255], ell(35.0, 46.5, 3.0, 3.6, 0.0, 0.0));
             omega(&mut img, 35.0, 42.5, 1.3, ink);
         }
-        _ => {
+        2 => {
             // eye patches tipped outward, blue eyes, a small nose
             fill(&mut img, [70, 62, 80, 255], ell(24.0, 33.0, 7.5, 9.0, 0.5, 0.0));
             fill(&mut img, [70, 62, 80, 255], ell(44.0, 33.0, 7.5, 9.0, -0.5, 0.0));
@@ -286,11 +293,39 @@ fn plush(body: Rgb, angry_body: Rgb, kind: usize, angry: bool) -> Vec<u8> {
             fill(&mut img, ink, ell(34.0, 41.0, 2.4, 1.6, 0.0, 0.0));
             omega(&mut img, 34.0, 44.5, 1.3, ink);
         }
+        _ => {
+            // clever bear: cream muzzle, neat bow-tie, teal eyes, and big round glasses
+            fill(&mut img, rgba(cream, 255), ell(34.0, 45.0, 12.0, 8.0, 0.0, 0.0));
+            iris_eye(&mut img, 24.5, 32.5, 4.4, (90, 195, 210));
+            iris_eye(&mut img, 43.5, 32.5, 4.4, (90, 195, 210));
+            fill(&mut img, ink, ell(34.0, 41.0, 2.4, 1.6, 0.0, 0.0));
+            omega(&mut img, 34.0, 44.5, 1.25, ink);
+            bow(&mut img, 34.0, 54.5, 4.0, 0.0, (255, 120, 165));
+            // big round spectacles: translucent sky lenses, dark rims with warm gold gleam, bridge and arms
+            for gx in [24.5f32, 43.5] {
+                fill(&mut img, [225, 248, 255, 85], ell(gx, 32.5, 6.4, 6.4, 0.0, 0.0));
+                img.line((gx - 3.6, 29.0), (gx - 0.8, 31.8), 1.5, [255, 255, 255, 175]);
+                // frame ring: dark outer outline + bright gold rim so it reads on every backdrop
+                fill(&mut img, [62, 38, 72, 255], move |px, py| {
+                    let d = (px - gx).hypot(py - 32.5);
+                    (5.9..=8.6).contains(&d)
+                });
+                fill(&mut img, [250, 212, 108, 255], move |px, py| {
+                    let d = (px - gx).hypot(py - 32.5);
+                    (6.5..=7.9).contains(&d)
+                });
+            }
+            img.line((32.5, 32.2), (35.5, 32.2), 2.4, [62, 38, 72, 255]);
+            img.line((32.7, 32.2), (35.3, 32.2), 1.2, [250, 212, 108, 255]);
+            img.line((10.5, 31.0), (16.5, 32.0), 2.0, [62, 38, 72, 255]);
+            img.line((51.5, 32.0), (57.0, 31.0), 2.0, [62, 38, 72, 255]);
+        }
     }
     if angry {
         // cross, but cute: a pout, not a glare (small soft brows, big red cheeks, a puff of steam)
-        img.line((20.0, 24.0), (27.0, 25.5), 1.6, [140, 60, 90, 255]);
-        img.line((48.0, 24.0), (41.0, 25.5), 1.6, [140, 60, 90, 255]);
+        let brow_y = if kind == 3 { 22.0 } else { 24.0 };
+        img.line((20.0, brow_y), (27.0, brow_y + 1.5), 1.6, [140, 60, 90, 255]);
+        img.line((48.0, brow_y), (41.0, brow_y + 1.5), 1.6, [140, 60, 90, 255]);
         fill(&mut img, [255, 255, 255, 200], ell(55.0, 14.0, 3.0, 2.2, 0.0, 0.0));
         fill(&mut img, [255, 255, 255, 170], ell(59.0, 10.0, 2.0, 1.6, 0.0, 0.0));
     }
@@ -334,15 +369,21 @@ fn dragon(body: Rgb, player: usize) -> Vec<u8> {
 }
 
 /// Each round's brick: its face, its lit edge and its shadow.
-const TILES: [(Rgb, Rgb, Rgb); 8] = [
+const TILES: [(Rgb, Rgb, Rgb); 14] = [
     ((240, 120, 180), (255, 190, 225), (160, 60, 120)),
     ((80, 200, 230), (170, 240, 255), (30, 110, 150)),
+    ((95, 220, 210), (190, 255, 245), (35, 135, 130)),
     ((250, 180, 60), (255, 230, 150), (170, 100, 20)),
     ((110, 220, 110), (190, 255, 180), (40, 130, 60)),
     ((190, 110, 250), (230, 190, 255), (110, 50, 170)),
+    ((120, 175, 245), (200, 228, 255), (55, 95, 165)),
     ((255, 120, 120), (255, 196, 186), (170, 56, 70)),
+    ((125, 232, 170), (204, 255, 225), (45, 140, 92)),
     ((226, 222, 84), (252, 250, 176), (136, 130, 34)),
+    ((250, 145, 220), (255, 212, 245), (165, 65, 140)),
+    ((160, 150, 248), (220, 214, 255), (85, 76, 162)),
     ((150, 240, 210), (222, 255, 240), (60, 150, 130)),
+    ((252, 156, 118), (255, 218, 195), (172, 78, 56)),
 ];
 
 /// A round's block as a sofa cushion (64x64, shown smoothed): puffed up in
@@ -419,13 +460,16 @@ pub fn generate() -> Vec<Asset> {
         ("images/TITLE_LETTER_7.png", title_letter('R', 6)),
         ("images/PLAYER_GREEN.png", dragon((120, 220, 150), 0)),
         ("images/PLAYER_BLUE.png", dragon((130, 190, 255), 1)),
-        // the squishies: a blue owl (pink when cross), an orange shiba (red), a white panda (pink)
+        // the squishies: a blue owl (pink when cross), an orange shiba (red), a white panda (pink),
+        // and a lavender clever bear with glasses (berry when cross)
         ("images/ROBOT.png", plush((150, 190, 215), (245, 110, 175), 0, false)),
         ("images/ROBOT_ANGRY.png", plush((150, 190, 215), (245, 110, 175), 0, true)),
         ("images/BUNNY.png", plush((245, 165, 85), (240, 105, 85), 1, false)),
         ("images/BUNNY_ANGRY.png", plush((245, 165, 85), (240, 105, 85), 1, true)),
         ("images/GHOST.png", plush((246, 244, 250), (255, 200, 222), 2, false)),
         ("images/GHOST_ANGRY.png", plush((246, 244, 250), (255, 200, 222), 2, true)),
+        ("images/CLEVER.png", plush((182, 158, 238), (236, 118, 198), 3, false)),
+        ("images/CLEVER_ANGRY.png", plush((182, 158, 238), (236, 118, 198), 3, true)),
     ];
     let names = [
         ("images/TILE_1.png", "images/TILE_1_L.png", "images/TILE_1_M.png", "images/TILE_1_R.png", "images/BORDER_1.png"),
@@ -436,6 +480,12 @@ pub fn generate() -> Vec<Asset> {
         ("images/TILE_6.png", "images/TILE_6_L.png", "images/TILE_6_M.png", "images/TILE_6_R.png", "images/BORDER_6.png"),
         ("images/TILE_7.png", "images/TILE_7_L.png", "images/TILE_7_M.png", "images/TILE_7_R.png", "images/BORDER_7.png"),
         ("images/TILE_8.png", "images/TILE_8_L.png", "images/TILE_8_M.png", "images/TILE_8_R.png", "images/BORDER_8.png"),
+        ("images/TILE_9.png", "images/TILE_9_L.png", "images/TILE_9_M.png", "images/TILE_9_R.png", "images/BORDER_9.png"),
+        ("images/TILE_10.png", "images/TILE_10_L.png", "images/TILE_10_M.png", "images/TILE_10_R.png", "images/BORDER_10.png"),
+        ("images/TILE_11.png", "images/TILE_11_L.png", "images/TILE_11_M.png", "images/TILE_11_R.png", "images/BORDER_11.png"),
+        ("images/TILE_12.png", "images/TILE_12_L.png", "images/TILE_12_M.png", "images/TILE_12_R.png", "images/BORDER_12.png"),
+        ("images/TILE_13.png", "images/TILE_13_L.png", "images/TILE_13_M.png", "images/TILE_13_R.png", "images/BORDER_13.png"),
+        ("images/TILE_14.png", "images/TILE_14_L.png", "images/TILE_14_M.png", "images/TILE_14_R.png", "images/BORDER_14.png"),
     ];
     for (round, (single, left, mid, right, border)) in names.into_iter().enumerate() {
         for (piece, name) in [single, left, mid, right].into_iter().enumerate() {
@@ -453,7 +503,7 @@ mod tests {
     #[test]
     fn sprites_and_round_tiles_have_their_intended_png_sizes() {
         let assets = generate();
-        assert_eq!(assets.len(), 62);
+        assert_eq!(assets.len(), 94);
         for (path, bytes) in assets {
             assert!(path.starts_with("images/"));
             let img = Image::from_png(&bytes);

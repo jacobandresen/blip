@@ -87,6 +87,7 @@ fn think(g: &Game, pi: usize, mem: &mut Mind) -> Input {
             .map(|e| (e.x + E_W / 2.0, e.y + E_H / 2.0, false))
     };
     if let Some(shot) = incoming_shot(g, p) { return dodge_shot(p, shot); }
+    if let Some(k) = avoid_pin_trap(g, p) { return k; }
     if let Some(k) = clear_below(g, p) { return k; }
     if let Some((dx, _)) = danger { return flee(p, dx); }
     let mut k = Input::default();
@@ -116,6 +117,28 @@ fn dodge_shot(p: &Player, shot: &Shot) -> Input {
     k.jump = p.on_ground && shot.vy.abs() < 60.0;
     k.jump_held = k.jump;
     k
+}
+
+/// A warning or sprung pin trap right under or just ahead of the dragon: hop over or step away!
+fn avoid_pin_trap(g: &Game, p: &Player) -> Option<Input> {
+    let (px, py) = (p.cx(), p.y + P_H);
+    let tr = g.pin_traps.iter().find(|t| {
+        if !(t.warning() || t.sprung()) { return false; }
+        let (tx, ty, hx, _) = t.hitbox();
+        let dx = tx - px;
+        let same_row = (ty + 5.5 - py).abs() < 18.0;
+        let under = dx.abs() < hx + 12.0 && same_row;
+        let ahead = dx * p.vx.signum() > 0.0 && dx.abs() < hx + 26.0 && same_row;
+        under || ahead
+    })?;
+    let (tx, _, _, _) = tr.hitbox();
+    let mut k = Input::default();
+    steer(&mut k, if tx > px { -1.0 } else { 1.0 });
+    if p.on_ground {
+        k.jump = true;
+        k.jump_held = true;
+    }
+    Some(k)
 }
 
 /// In the air over a monster: steer clear of it.
@@ -183,18 +206,23 @@ fn go_for(g: &Game, p: &Player, mem: &mut Mind, (dx, dy): (f32, f32), tx: f32, i
 /// A bubble this far above the dragon's middle (px) is out of a jump's reach (116 px up, popping 30 px further).
 const CLIMB_ABOVE: f32 = 130.0;
 
-/// The middle of the nearest platform cell a jump from the floor at `foot` lands on, weighed toward `tx`.
+/// The middle of the nearest flat platform cell (falling back to slopes) a jump from `foot` lands on, weighed toward `tx`.
 fn ledge_toward(g: &Game, px: f32, foot: f32, tx: f32) -> Option<f32> {
     let rise = JUMP_V * JUMP_V / (2.0 * GRAV) - 8.0;
-    let mut spots = Vec::new();
+    let mut flat = Vec::new();
+    let mut slopes = Vec::new();
     for r in 1..ROWS as i32 - 1 {
         let top = HUD + r as f32 * TILE;
         if top >= foot - 8.0 || top < foot - rise { continue; }
         for c in 1..COLS as i32 - 1 {
-            if g.platform(c, r) && !g.platform(c, r - 1) { spots.push(c as f32 * TILE + TILE / 2.0); }
+            if g.platform(c, r) && !g.platform(c, r - 1) {
+                flat.push(c as f32 * TILE + TILE / 2.0);
+            } else if g.walkable(c, r) && !g.walkable(c, r - 1) {
+                slopes.push(c as f32 * TILE + TILE / 2.0);
+            }
         }
     }
-    best(spots, |x| (x - px).abs() + (x - tx).abs())
+    best(if flat.is_empty() { slopes } else { flat }, |x| (x - px).abs() + (x - tx).abs())
 }
 
 /// A rock or spark that will hit the dragon within 0.4 s, both moving as they are.
@@ -238,6 +266,10 @@ fn hit_boxes(g: &Game) {
     let mut hazards: Vec<Mover> = g.enemies.iter().filter(|e| e.active && e.pop_in >= 1.0)
         .map(|e| Mover::still(e.x + E_W / 2.0, e.y + E_H / 2.0).sized(E_W / 2.0 - ix, E_H / 2.0 - iy)).collect();
     hazards.extend(g.shots.iter().filter(|s| s.active).map(|s| Mover::still(s.x, s.y).sized(SHOT_REACH.0 + ix, SHOT_REACH.1 + iy)));
+    hazards.extend(g.pin_traps.iter().filter(|t| t.sprung()).map(|t| {
+        let (tx, ty, hx, hy) = t.hitbox();
+        Mover::still(tx, ty).sized(hx, hy)
+    }));
     blip::bot::near(&[me], &hazards);
 }
 
@@ -271,11 +303,11 @@ pub fn report(g: &Game) {
     use blip::bot::set;
     let st = &g.stats;
     set("score", (g.p[0].score + g.p[1].score) as f64);
-    set("deaths", (st.deaths_enemy + st.deaths_skull) as f64);
+    set("deaths", (st.deaths_enemy + st.deaths_skull + st.deaths_trap) as f64);
     for (name, n) in [
         ("traps", st.traps), ("escapes", st.escapes), ("pops", st.pops), ("kills", st.kills),
         ("fruit", st.fruit), ("deaths_enemy", st.deaths_enemy), ("deaths_skull", st.deaths_skull),
-        ("hurries", st.hurries), ("skulls", st.skulls), ("bounces", st.bounces),
+        ("deaths_trap", st.deaths_trap), ("hurries", st.hurries), ("skulls", st.skulls), ("bounces", st.bounces),
     ] {
         set(name, n as f64);
     }
@@ -283,7 +315,7 @@ pub fn report(g: &Game) {
     for (n, count) in st.chains.iter().enumerate().skip(2).filter(|(_, c)| **c > 0) {
         set(&format!("chain{n}"), *count as f64);
     }
-    for (kind, n) in ["walker", "hopper", "ghost"].iter().zip(st.deaths_by) {
+    for (kind, n) in ["walker", "hopper", "ghost", "clever"].iter().zip(st.deaths_by) {
         if n > 0 { set(&format!("death_{kind}"), n as f64); }
     }
     for (r, n) in st.deaths_round.iter().enumerate().filter(|(_, n)| **n > 0) {
