@@ -30,18 +30,23 @@ pub(super) fn move_candies(g: &mut Game, dt: f32, sfx: &Sounds, player_starts: [
     g.fruits.retain(|f| f.active);
 }
 
-/// A sweet in the air falls and slides to a stop where it lands; on the ground it waits, until the floor goes.
+/// A sweet in the air falls and slides down slopes; on flat ground it waits, until the floor goes.
 fn tumble(g: &Game, f: &mut Fruit, dt: f32) {
     if !f.on_ground {
         let (mut x, mut y, mut vx, mut vy) = (f.x, f.y, f.vx, f.vy);
-        let (ground, _) = g.move_body(&mut x, &mut y, &mut vx, &mut vy, 16.0, 16.0, dt);
+        let hit = g.move_body(&mut x, &mut y, &mut vx, &mut vy, 16.0, 16.0, false, dt);
         f.x = x;
         f.y = y;
-        f.vx = vx * (1.0 - 0.8 * dt);
         f.vy = vy;
-        if ground {
+        if hit.on_ground && hit.slope != 0.0 {
+            // Sweets slide happily down slippery slopes until reaching flat ground!
+            f.vx += (hit.slope * 115.0 - vx) * (6.0 * dt).min(1.0);
+            f.on_ground = false;
+        } else if hit.on_ground {
             f.on_ground = true;
             f.vx = 0.0;
+        } else {
+            f.vx = vx * (1.0 - 0.8 * dt);
         }
     } else if !g.floor_at(f.x, f.x + 16.0, f.y + 16.0) {
         f.on_ground = false;

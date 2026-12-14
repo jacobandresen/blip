@@ -360,6 +360,9 @@ function pageUrl(path, params) {
   var s = q.toString().replace(/(^|&)app=(&|$)/, '$1app$2');
   return path + (s ? '?' + s : '');
 }
+function joinUrl(code) {
+  return location.href.split(/[?#]/)[0] + '?seat=2&mode=code&table=' + encodeURIComponent(code);
+}
 function inGameApp() {
   return new URLSearchParams(location.search).has('app') || (typeof blipAppMode === 'function' && blipAppMode());
 }
@@ -391,7 +394,7 @@ function pageMatch() {
   var card = document.createElement('div');
   card.id = 'net-card';
   card.innerHTML = '<div class="net-panel net-term"><div class="net-head">' + headTitle + '</div>' +
-    (isCode ? '<div class="net-token-box"><span class="net-token" aria-label="Lobby code"></span><button type="button" class="net-copy">📋 Copy</button><button type="button" class="net-share" hidden>📤 Share</button></div>' : '') +
+    (isCode ? '<div class="net-token-box"><span class="net-token" aria-label="Lobby code"></span><button type="button" class="net-copy">📋 Copy link</button><a class="net-sms" hidden>💬 SMS</a><button type="button" class="net-share" hidden>📤 Share</button></div>' : '') +
     '<div class="net-msg"></div>' +
     '<div class="net-sub"></div>' +
     (isCode ? '<div class="net-dots" aria-hidden="true"><i></i><i></i><i></i></div>' : '<canvas class="net-scope" width="240" height="44" aria-hidden="true"></canvas>') +
@@ -443,22 +446,29 @@ function pageMatch() {
       code = tableCode(cryptoRandom);
       try { history.replaceState(null, '', pageUrl(location.pathname, { seat: 1, mode: 'code', table: code })); } catch (e) {}
     }
-    var tokenEl = card.querySelector('.net-token'), copyBtn = card.querySelector('.net-copy'), shareBtn = card.querySelector('.net-share');
+    var tokenEl = card.querySelector('.net-token'), copyBtn = card.querySelector('.net-copy'), smsBtn = card.querySelector('.net-sms'), shareBtn = card.querySelector('.net-share');
+    var inviteUrl = joinUrl(code);
+    var inviteText = 'Join my ' + game.name + ' game on BLIP! Code: ' + code;
     renderTiles(tokenEl, code);
     copyBtn.addEventListener('click', function () {
       var done = function () {
         copyBtn.textContent = '🙌 Copied!';
-        setTimeout(function () { copyBtn.textContent = '📋 Copy'; }, 1600);
+        setTimeout(function () { copyBtn.textContent = '📋 Copy link'; }, 1600);
       };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, done);
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inviteUrl).then(done, done);
       else done();
     });
+    if (smsBtn && seat === 1) {
+      smsBtn.hidden = false;
+      smsBtn.href = 'sms:?&body=' + encodeURIComponent(inviteText + '\n' + inviteUrl);
+    }
     if (shareBtn && typeof navigator.share === 'function' && seat === 1) {
       shareBtn.hidden = false;
       shareBtn.addEventListener('click', function () {
         navigator.share({
           title: 'Play ' + game.name + ' on BLIP!',
-          text: 'Join my ' + game.name + ' game on BLIP! Code: ' + code
+          text: inviteText,
+          url: inviteUrl
         }).catch(function () {});
       });
     }

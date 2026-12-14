@@ -42,32 +42,69 @@ fn fall_out(p: &mut Player, dt: f32) {
     if p.lives > 0 { p.place(); } else { p.alive = false; }
 }
 
-/// Runs toward the stick, jumps from the ground (a puff of dust, a squash), and lands (another, if it fell hard).
+/// Runs toward the stick, slides on slippery slopes, splashes in waterfalls, and jumps with a puff of dust.
 fn run_and_jump(g: &mut Game, i: usize, k: &Input, dt: f32, sfx: &Sounds) {
     let (mut x, mut y, mut vx, mut vy) = (g.p[i].x, g.p[i].y, g.p[i].vx, g.p[i].vy);
+    let was_ground = g.p[i].on_ground;
+    let was_water = g.p[i].in_water;
+    let on_slope = was_ground && g.p[i].slope != 0.0;
     let dir = k.right as i32 as f32 - k.left as i32 as f32;
-    vx += (dir * RUN - vx) * (18.0 * dt).min(1.0);
+    let speed = if was_water { RUN * 0.88 } else { RUN };
+    if on_slope {
+        let target = dir * speed + g.p[i].slope * SLOPE_SLIDE;
+        vx += (target - vx) * (5.2 * dt).min(1.0);
+        if vx.abs() > 95.0 && blip::rand_range_f32(0.0, 1.0) < dt * 16.0 {
+            g.parts.push(blip::EffectParticle {
+                x: x + P_W * 0.5,
+                y: y + P_H - 2.0,
+                vx: -vx * 0.25 + blip::rand_range_f32(-18.0, 18.0),
+                vy: -blip::rand_range_f32(15.0, 40.0),
+                life: 0.28,
+                max_life: 0.28,
+                data: ParticleStyle { c: rgba(0.85, 0.96, 1.0, 0.8), size: 2.0, star: true, ring: false },
+            });
+        }
+    } else {
+        vx += (dir * speed - vx) * (18.0 * dt).min(1.0);
+    }
     if dir != 0.0 { g.p[i].face = dir; }
-    if k.jump && g.p[i].on_ground {
-        vy = -JUMP_V;
+    let mut jumped = false;
+    if k.jump && was_ground {
+        vy = if was_water { -JUMP_V * 0.92 } else { -JUMP_V };
         g.p[i].squash = 1.35;
+        jumped = true;
         let (fx, fy) = (x + P_W / 2.0, y + P_H);
         player_dust(g, fx, fy, (40.0, 70.0), (5.0, 20.0), 0.25, 0.45, 1.8);
         play_sfx_volume(&sfx.jump, 0.5);
     }
-    let was_air = !g.p[i].on_ground;
     let fall_speed = vy;
-    let (ground, _) = g.move_body(&mut x, &mut y, &mut vx, &mut vy, P_W, P_H, dt);
-    if ground && was_air && fall_speed > 150.0 {
+    let hit = g.move_body(&mut x, &mut y, &mut vx, &mut vy, P_W, P_H, was_ground && !jumped, dt);
+    if hit.on_ground && !was_ground && fall_speed > 150.0 {
         g.p[i].squash = 0.7;
         player_dust(g, x + P_W / 2.0, y + P_H, (30.0, 60.0), (10.0, 30.0), 0.3, 0.5, 2.0);
+    }
+    if hit.on_ground && hit.slope == 0.0 {
+        g.touch_trapdoor(x, y, P_W, P_H);
+    }
+    if hit.in_water && (!was_water || blip::rand_range_f32(0.0, 1.0) < dt * 10.0) {
+        g.parts.push(blip::EffectParticle {
+            x: x + P_W * 0.5 + blip::rand_range_f32(-6.0, 6.0),
+            y: y + P_H * 0.4,
+            vx: blip::rand_range_f32(-42.0, 42.0),
+            vy: -blip::rand_range_f32(30.0, 75.0),
+            life: 0.32,
+            max_life: 0.32,
+            data: ParticleStyle { c: rgba(0.7, 0.95, 1.0, 0.85), size: 2.2, star: false, ring: false },
+        });
     }
     let p = &mut g.p[i];
     p.x = x;
     p.y = y;
     p.vx = vx;
     p.vy = vy;
-    p.on_ground = ground;
+    p.on_ground = hit.on_ground;
+    p.slope = hit.slope;
+    p.in_water = hit.in_water;
     p.squash += (1.0 - p.squash) * (12.0 * dt).min(1.0);
     p.walk += vx.abs() * dt * 0.09;
 }
@@ -140,14 +177,22 @@ pub(super) fn hurt_players(
         };
         let hit_shot = shot_hits[pi] || g.shots.iter().any(|s| shot_hits_player(s, px, py));
         if hit_shot { g.shots.retain(|s| !shot_hits_player(s, px, py)); }
-        if killer.is_some() || hit_shot || hit_skull { knock_out(g, pi, sfx, killer, hit_skull); }
+        let hit_trap = g.pin_traps.iter().any(|t| {
+            if !t.sprung() { return false; }
+            let (tx, ty, hx, hy) = t.hitbox();
+            let (rx, ry) = (P_W * 0.5 - CONTACT_INSET.0 + hx, P_H * 0.5 - CONTACT_INSET.1 + hy);
+            blip::sweep_hits(from, (px, py), (tx, ty), (tx, ty), (-rx, -ry, 2.0 * rx, 2.0 * ry))
+        });
+        if killer.is_some() || hit_shot || hit_skull || hit_trap {
+            knock_out(g, pi, sfx, killer, hit_skull, hit_trap);
+        }
     }
 }
 
-/// Player `pi` is caught (by a monster `killer`, a shot, or the skull): counted, and knocked up out of the room.
-pub(super) fn knock_out(g: &mut Game, pi: usize, sfx: &Sounds, killer: Option<Kind>, by_skull: bool) {
+/// Player `pi` is caught (by a monster `killer`, a shot, a pin trap, or the skull): counted, and knocked up out of the room.
+pub(super) fn knock_out(g: &mut Game, pi: usize, sfx: &Sounds, killer: Option<Kind>, by_skull: bool, by_trap: bool) {
     if pi == 0 { blip::bot::add("hit_caught", 1.0); }
-    if by_skull { g.stats.deaths_skull += 1; } else { g.stats.deaths_enemy += 1; }
+    if by_skull { g.stats.deaths_skull += 1; } else if by_trap { g.stats.deaths_trap += 1; } else { g.stats.deaths_enemy += 1; }
     if let Some(k) = killer { g.stats.deaths_by[k as usize] += 1; }
     if blip::bot::active() { report_death(g, pi); }
     g.stats.deaths_round[g.round] += 1;

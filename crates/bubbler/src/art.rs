@@ -10,8 +10,8 @@ pub(super) struct Art {
     title_start: [Texture2D; 3],
     title_sky: Texture2D,
     players: [Texture2D; 2],
-    enemies: [[Texture2D; 2]; 3],
-    tiles: [[Texture2D; 5]; 8],
+    enemies: [[Texture2D; 2]; 4],
+    tiles: [[Texture2D; 5]; 14],
 }
 
 impl Art {
@@ -36,6 +36,7 @@ impl Art {
                 [load(blip::png!("ROBOT")), load(blip::png!("ROBOT_ANGRY"))].map(soft),
                 [load(blip::png!("BUNNY")), load(blip::png!("BUNNY_ANGRY"))].map(soft),
                 [load(blip::png!("GHOST")), load(blip::png!("GHOST_ANGRY"))].map(soft),
+                [load(blip::png!("CLEVER")), load(blip::png!("CLEVER_ANGRY"))].map(soft),
             ],
             // per round: a lone cushion, a run's left end, middle and right end, and the wall
             tiles: [
@@ -47,6 +48,12 @@ impl Art {
                 [blip::png!("TILE_6"), blip::png!("TILE_6_L"), blip::png!("TILE_6_M"), blip::png!("TILE_6_R"), blip::png!("BORDER_6")],
                 [blip::png!("TILE_7"), blip::png!("TILE_7_L"), blip::png!("TILE_7_M"), blip::png!("TILE_7_R"), blip::png!("BORDER_7")],
                 [blip::png!("TILE_8"), blip::png!("TILE_8_L"), blip::png!("TILE_8_M"), blip::png!("TILE_8_R"), blip::png!("BORDER_8")],
+                [blip::png!("TILE_9"), blip::png!("TILE_9_L"), blip::png!("TILE_9_M"), blip::png!("TILE_9_R"), blip::png!("BORDER_9")],
+                [blip::png!("TILE_10"), blip::png!("TILE_10_L"), blip::png!("TILE_10_M"), blip::png!("TILE_10_R"), blip::png!("BORDER_10")],
+                [blip::png!("TILE_11"), blip::png!("TILE_11_L"), blip::png!("TILE_11_M"), blip::png!("TILE_11_R"), blip::png!("BORDER_11")],
+                [blip::png!("TILE_12"), blip::png!("TILE_12_L"), blip::png!("TILE_12_M"), blip::png!("TILE_12_R"), blip::png!("BORDER_12")],
+                [blip::png!("TILE_13"), blip::png!("TILE_13_L"), blip::png!("TILE_13_M"), blip::png!("TILE_13_R"), blip::png!("BORDER_13")],
+                [blip::png!("TILE_14"), blip::png!("TILE_14_L"), blip::png!("TILE_14_M"), blip::png!("TILE_14_R"), blip::png!("BORDER_14")],
             ]
             .map(|set| set.map(|bytes| soft(load(bytes)))),
         }
@@ -187,31 +194,49 @@ impl Art {
                 Kind::Walker => (mix(body, (255, 255, 255), 0.55), (60, 40, 70), [(25.0, 32.0), (43.0, 32.0)]),
                 Kind::Hopper => (body, (60, 40, 70), [(26.0, 32.0), (44.0, 32.0)]),
                 Kind::Ghost => ((70, 62, 80), (235, 230, 245), [(25.0, 33.0), (43.0, 33.0)]),
+                Kind::Clever => (body, (60, 40, 70), [(24.5, 32.5), (43.5, 32.5)]),
             };
             for (u, v) in eyes {
                 let p = at(u, v);
-                draw_ellipse(p.0, p.1, 4.8 * k, 5.8 * k, tilt.to_degrees(), rgb(lid, 1.0));
-                let arc = [at(u - 3.4, v - 0.5), at(u, v + 1.8), at(u + 3.4, v - 0.5)];
+                let (rx, ry) = if kind == Kind::Clever { (4.2 * k, 4.6 * k) } else { (4.8 * k, 5.8 * k) };
+                draw_ellipse(p.0, p.1, rx, ry, tilt.to_degrees(), rgb(lid, 1.0));
+                let arc = [at(u - 3.2, v - 0.5), at(u, v + 1.6), at(u + 3.2, v - 0.5)];
                 draw_line(arc[0].0, arc[0].1, arc[1].0, arc[1].1, 1.3 * k, rgb(lash, 1.0));
                 draw_line(arc[1].0, arc[1].1, arc[2].0, arc[2].1, 1.3 * k, rgb(lash, 1.0));
+                if kind == Kind::Clever {
+                    // keep the glasses rim gleaming over closed lids
+                    blip::macroquad::shapes::draw_circle_lines(p.0, p.1, 7.2 * k, 1.6 * k, rgb((250, 212, 108), 1.0));
+                }
             }
+        }
+        if kind == Kind::Clever && live.glint > 0.0 {
+            // clever glasses anime-gleam star on the corner of the lens
+            let p = at(48.0, 27.0);
+            let r = (3.5 + 3.5 * live.glint) * k;
+            let c = BlipColor::new(1.0, 0.98, 0.78, (live.glint * 1.4).min(1.0) * alpha);
+            draw_line(p.0 - r, p.1, p.0 + r, p.1, 1.6 * k, c);
+            draw_line(p.0, p.1 - r, p.0, p.1 + r, 1.6 * k, c);
+            draw_circle(p.0, p.1, 1.6 * k, BlipColor::new(1.0, 1.0, 1.0, alpha * live.glint.min(1.0)));
         }
     }
 }
 
-/// What makes a toy look alive this frame: its arms' angles (left, right; 0 hanging, 3 up) and a blink.
+/// What makes a toy look alive this frame: its arms' angles (left, right; 0 hanging, 3 up), a blink, and
+/// a glasses glint (0..1) for the clever plushie.
 #[derive(Clone, Copy)]
 pub(super) struct Live {
     pub arms: [f32; 2],
     pub blink: bool,
+    pub glint: f32,
 }
 
 /// A toy's (body, limb) colours.
 type ToyColours = ((u8, u8, u8), (u8, u8, u8));
 /// Each toy's (body, limb) colours, calm and cross: the same as gfx.rs paints them.
-const TOY_COLOURS: [[ToyColours; 2]; 3] = [
+const TOY_COLOURS: [[ToyColours; 2]; 4] = [
     [((150, 190, 215), (138, 175, 198)), ((245, 110, 175), (225, 101, 161))],
     [((245, 165, 85), (225, 152, 78)), ((240, 105, 85), (221, 97, 78))],
     [((246, 244, 250), (70, 62, 80)), ((255, 200, 222), (70, 62, 80))],
+    [((182, 158, 238), (167, 145, 219)), ((236, 118, 198), (217, 108, 182))],
 ];
 

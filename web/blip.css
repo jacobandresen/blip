@@ -941,7 +941,7 @@ canvas {
 }
 :is(#net-card:not(.pairing),.lobby:not([data-beep="listening"]):not([data-beep="heard"])) .net-scope {display:none}
 .net-buttons {display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:18px}
-:is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-share,.net-code-host,.net-code-join,.lobby button:not(.lobby-beep-toggle,.lobby-use-code),.lobby-wifi) {
+:is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-sms,.net-share,.net-code-host,.net-code-join,.lobby button:not(.lobby-beep-toggle,.lobby-use-code),.lobby-wifi) {
   padding:10px 14px;
   border:3px solid var(--blip-ink);
   border-radius:10px;
@@ -955,23 +955,23 @@ canvas {
   cursor:pointer;
   transition:transform .15s cubic-bezier(.3,1.6,.5,1);
 }
-:is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-share,.net-code-host,.net-code-join,.lobby button:not(.lobby-beep-toggle,.lobby-use-code),.lobby-wifi):is(:hover,:focus-visible) {
+:is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-sms,.net-share,.net-code-host,.net-code-join,.lobby button:not(.lobby-beep-toggle,.lobby-use-code),.lobby-wifi):is(:hover,:focus-visible) {
   transform:translateY(-2px) scale(1.04);
   outline:3px solid var(--blip-gold);
   outline-offset:2px;
 }
-:is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-share,.net-code-host,.net-code-join,.lobby button:not(.lobby-beep-toggle,.lobby-use-code),.lobby-wifi):active {
+:is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-sms,.net-share,.net-code-host,.net-code-join,.lobby button:not(.lobby-beep-toggle,.lobby-use-code),.lobby-wifi):active {
   transform:translateY(3px);
   box-shadow:0 1px 0 var(--blip-ink);
 }
 :is(.net-act[data-seat="1"],#net-card[data-seat="1"] .net-act,.net-code-host,.lobby-game) {background:var(--net-send);color:var(--blip-ink);rotate:-2deg}
-:is(.net-act[data-seat="2"],#net-card[data-seat="2"] .net-act,.net-code-join,.net-share,.lobby-listen,.lobby-join) {
+:is(.net-act[data-seat="2"],#net-card[data-seat="2"] .net-act,.net-code-join,.net-sms,.net-share,.lobby-listen,.lobby-join) {
   background:var(--net-catch);
   color:var(--blip-ink);
   rotate:2deg;
 }
 :is(#net-card .net-wifi,#net-card .net-alt,.lobby .lobby-wifi) {background:var(--blip-gold);color:var(--blip-ink)}
-:is(.net-wifi,.net-alt,.net-code-other,.net-share,.net-token-box,.net-beep-fallback,.net-beep-toggle)[hidden] {display:none}
+:is(.net-wifi,.net-alt,.net-code-other,.net-sms,.net-share,.net-token-box,.net-beep-fallback,.net-beep-toggle)[hidden] {display:none}
 :is(.net-beep-toggle,.lobby .lobby-beep-toggle,.lobby .lobby-use-code) {
   margin-top:12px;
   padding:4px 6px;
@@ -1090,7 +1090,7 @@ canvas {
 :root[data-appstyle] #net-card .net-divider {margin:14px 0 10px;color:rgba(235,235,245,.65);font-size:13px;font-weight:500;line-height:1.3}
 :root[data-appstyle] #net-card .net-health {padding:10px 12px;border-width:1.5px;border-radius:12px;font-size:13px;font-weight:600;line-height:1.4}
 :root[data-appstyle] #net-card .net-code-err {font-size:13px;font-weight:600;line-height:1.4}
-:root[data-appstyle] #net-card :is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-share,.net-code-host,.net-code-join) {
+:root[data-appstyle] #net-card :is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-sms,.net-share,.net-code-host,.net-code-join) {
   min-height:44px;
   padding:10px 16px;
   border:0;
@@ -1159,7 +1159,7 @@ canvas {
 @keyframes net-burst {from {opacity:1;transform:scale(.4)} to {opacity:0;transform:scale(1.2)}}
 @media(prefers-reduced-motion:reduce) {
   :is(.friend-tab,#net-card .net-msg,#net-card .net-panel,#net-card .net-panel::before,.net-tile,.net-dots i) {animation:none}
-  :is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-share,.net-code-host,.net-code-join,.net-tile,.lobby button,.lobby-wifi) {
+  :is(.net-leave,.net-act,.net-wifi,.net-alt,.net-code-other,.net-copy,.net-sms,.net-share,.net-code-host,.net-code-join,.net-tile,.lobby button,.lobby-wifi) {
     rotate:none;
     transition:none;
   }

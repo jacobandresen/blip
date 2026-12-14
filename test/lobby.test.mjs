@@ -511,20 +511,31 @@ test('pageMatch (host lobby): auto-generates code, renders 4 arcade tiles, copy/
   assert.equal(tiles.length, 4);
   assert.equal(card.querySelector('.net-token').textContent, code);
 
-  // Copy button copies code and changes to 🙌 Copied!
+  const expectedUrl = `https://example.com/rally/index.html?seat=2&mode=code&table=${code}`;
+
+  // Copy button copies full guest join URL and changes to 🙌 Copied!
   const copyBtn = card.querySelector('.net-copy');
   copyBtn.click();
   await tick();
-  assert.deepEqual(b.copied, [code]);
+  assert.deepEqual(b.copied, [expectedUrl]);
   assert.equal(copyBtn.textContent, '🙌 Copied!');
 
-  // Share button visible on host when navigator.share exists.
+  // SMS button visible on host with full guest join link in body.
+  const smsBtn = card.querySelector('.net-sms');
+  assert.equal(smsBtn.hidden, false);
+  assert.ok(smsBtn.href.startsWith('sms:?&body='));
+  const smsBody = decodeURIComponent(smsBtn.href.slice('sms:?&body='.length));
+  assert.ok(smsBody.includes(expectedUrl), `expected full URL in SMS body, got: ${smsBody}`);
+  assert.ok(smsBody.includes(code), `expected code in SMS body, got: ${smsBody}`);
+
+  // Share button visible on host when navigator.share exists and passes full guest join URL.
   const shareBtn = card.querySelector('.net-share');
   assert.equal(shareBtn.hidden, false);
   shareBtn.click();
   await tick();
   assert.equal(b.shared.length, 1);
   assert.match(b.shared[0].text, new RegExp(code));
+  assert.equal(b.shared[0].url, expectedUrl);
 
   // Relay waiting -> friendly open message, never hushes Howler!
   b.createdSignals.relay[0]._setState('waiting');
@@ -538,6 +549,30 @@ test('pageMatch (host lobby): auto-generates code, renders 4 arcade tiles, copy/
   assert.equal(card.querySelector('.net-head').textContent, 'LOBBY \u00b7 24 MS');
   assert.equal(card.querySelector('.net-act').hidden, true);
   assert.equal(card.querySelector('.net-alt').hidden, true);
+});
+
+test('pageMatch (invite links): strips host-only query params from shared full link and hides SMS/Share for guests', async () => {
+  const host = bootPage({ url: 'https://example.com/bubbler/index.html?app&from=home&seat=1&mode=code&table=ACDE', hasShare: true });
+  await tick();
+  const hCard = host.doc.getElementById('net-card');
+  const full = 'https://example.com/bubbler/index.html?seat=2&mode=code&table=ACDE';
+  hCard.querySelector('.net-copy').click();
+  await tick();
+  assert.deepEqual(host.copied, [full]);
+  assert.equal(hCard.querySelector('.net-sms').hidden, false);
+  assert.equal(
+    decodeURIComponent(hCard.querySelector('.net-sms').href.slice('sms:?&body='.length)),
+    `Join my BUBBLER game on BLIP! Code: ACDE\n${full}`
+  );
+  hCard.querySelector('.net-share').click();
+  await tick();
+  assert.equal(host.shared[0].url, full);
+
+  const guest = bootPage({ url: full, hasShare: true });
+  await tick();
+  const gCard = guest.doc.getElementById('net-card');
+  assert.equal(gCard.querySelector('.net-sms').hidden, true);
+  assert.equal(gCard.querySelector('.net-share').hidden, true);
 });
 
 test('pageMatch (lobby failures): every failure shows .trouble, Switch to Blip-Beep, Try again, and never auto-leaves on blocked/unheard', async () => {
