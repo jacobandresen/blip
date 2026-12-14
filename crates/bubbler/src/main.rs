@@ -528,8 +528,9 @@ struct Game {
     hurry: bool,
     shake: f32,
     two_up: bool, // player two joined this game (a match or a bot run)
-    hop_cd: f32,  // until a toy's hop may squeak again
-    extend: bool, // the last clear gave a life back
+    hop_cd: f32,        // until a toy's hop may squeak again
+    social_sfx_cd: f32, // until another plushie cuddle/grr voice plays
+    extend: bool,       // the last clear gave a life back
 }
 
 /// The game has ended (Over or Won). A one-player game.s score goes to the
@@ -597,6 +598,7 @@ impl Game {
             shake: 0.0,
             two_up: false,
             hop_cd: 0.0,
+            social_sfx_cd: 0.0,
             extend: false,
         };
         g.load_round(0);
@@ -887,6 +889,7 @@ impl Game {
 
 blip::sounds!(Sounds {
     blow, pop, trap, kill = "defeated", fruit, jump, lose = "lost", bounce, sparkle, huff, hop,
+    cuddle, giggle, grr, moan,
     round = "jingle_round", clear = "jingle_clear", hurry = "jingle_hurry", over = "jingle_over", won = "jingle_won"
 });
 
@@ -922,8 +925,9 @@ fn update_play(g: &mut Game, dt: f32, inp: [Input; 2], sfx: &Sounds) {
     let enemy_starts: Vec<(f32, f32)> = g.enemies.iter().map(|e| (e.x + E_W / 2.0, e.y + E_H / 2.0)).collect();
     update_traps(g, dt, sfx);
     move_players(g, inp, dt, sfx);
-    // one squeak at a time, however many toys hop together
+    // one squeak or cuddle/grr voice at a time
     g.hop_cd -= dt;
+    g.social_sfx_cd = (g.social_sfx_cd - dt).max(0.0);
     if move_toys(g, dt, sfx) && g.hop_cd <= 0.0 {
         g.hop_cd = 0.3;
         play_sfx_volume(&sfx.hop, 0.35);
@@ -982,6 +986,21 @@ fn conf() -> blip::macroquad::window::Conf {
     window_conf("BUBBLER", WIN_W, WIN_H)
 }
 
+const TRACKS: [&str; 7] = ["THEME", "BOUNCE", "CASCADE", "SLIDE", "CLEVER", "TECHNO", "HURRY"];
+const HURRY_TRACK: usize = 6;
+/// Music track per round (no consecutive repeats; introduces every variant early and ends on TECHNO).
+const ROUND_TRACK: [usize; ROUNDS] = [0, 3, 2, 4, 5, 1, 2, 3, 1, 5, 2, 4, 3, 5];
+
+fn track_for(g: &Game) -> usize {
+    if g.state == State::Title {
+        0
+    } else if g.state == State::Play && g.hurry {
+        HURRY_TRACK
+    } else {
+        ROUND_TRACK[g.round]
+    }
+}
+
 #[blip::macroquad::main(conf)]
 async fn main() {
     blip::bot::playthroughs(bot::PLAYTHROUGHS);
@@ -993,8 +1012,8 @@ async fn main() {
     web::set_players(2);
 
     let sfx = Sounds::load().await;
-    // The theme, and the same tune faster for HURRY UP.
-    let mut music = Jukebox::new("bubbler", &["THEME", "HURRY"]);
+    // Classic theme, five varied drum-driven variants (including techno), and HURRY UP.
+    let mut music = Jukebox::new("bubbler", &TRACKS);
     let mut shot_frame = 0u32;
     #[cfg(not(target_arch = "wasm32"))]
     let mut scene_set = false;
@@ -1040,7 +1059,7 @@ async fn main() {
 
         let want_music = matches!(g.state, State::Play | State::Intro | State::Clear | State::Title);
         if want_music {
-            music.play(if g.state == State::Play && g.hurry { 1 } else { 0 });
+            music.play(track_for(&g));
         } else {
             music.stop();
         }

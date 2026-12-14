@@ -169,7 +169,9 @@ pub(super) fn burst(g: &mut Game, b: &mut Bubble, sfx: &Sounds) {
     b.active = false;
     if let Some((kind, _)) = b.trapped {
         g.stats.escapes += 1;
-        play_sfx_volume(&sfx.huff, 0.7);
+        let pick = blip::rand_range_f32(0.0, 1.0);
+        let voice = if pick < 0.35 { &sfx.grr } else if pick < 0.7 { &sfx.moan } else { &sfx.huff };
+        play_sfx_volume(voice, 0.68);
         let mut e = Enemy::spawn(kind, b.x - E_W / 2.0, b.y - E_H / 2.0, true, 1.0);
         e.dir = if blip::rand_range_f32(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
         if kind == Kind::Ghost {

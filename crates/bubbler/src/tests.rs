@@ -134,3 +134,22 @@ fn the_game_goes_on_while_a_joined_player_has_lives_or_is_falling() {
     g.p[0].dead_t = 0.0;
     assert!(!players_left(&g));
 }
+
+#[test]
+fn every_music_variant_plays_without_back_to_back_repeats() {
+    for &t in &ROUND_TRACK {
+        assert!(t < HURRY_TRACK, "normal rounds should not play HURRY");
+    }
+    for pair in ROUND_TRACK.windows(2) {
+        assert_ne!(pair[0], pair[1], "consecutive rounds should vary music");
+    }
+    for variant in 0..HURRY_TRACK {
+        assert!(ROUND_TRACK.contains(&variant), "variant {} ({}) is never played", variant, TRACKS[variant]);
+    }
+    let mut g = Game::new();
+    g.state = State::Play;
+    g.round = 4; // Round 5: Waterslide Park -> TECHNO
+    assert_eq!(TRACKS[track_for(&g)], "TECHNO");
+    g.hurry = true;
+    assert_eq!(TRACKS[track_for(&g)], "HURRY");
+}

@@ -55,12 +55,19 @@ fn socialize_toys(g: &mut Game, dt: f32, sfx: &Sounds) {
             g.enemies[j].dir = -face_a;
             g.enemies[j].social_partner = (a.x + E_W * 0.5, a.y + E_H * 0.5);
             let (mx, my) = ((a.x + b.x + E_W) * 0.5, (a.y + b.y) * 0.5 - 4.0);
+            let alt = blip::rand_range_f32(0.0, 1.0) < 0.5;
             if squabble {
                 g.burst(mx, my, 5, rgba(1.0, 0.55, 0.65, 0.85), 55.0, false);
-                play_sfx_volume(&sfx.huff, 0.25);
+                if g.social_sfx_cd <= 0.0 {
+                    play_sfx_volume(if alt { &sfx.grr } else { &sfx.moan }, 0.58);
+                    g.social_sfx_cd = 0.5;
+                }
             } else {
                 g.burst(mx, my, 6, rgba(1.0, 0.88, 0.96, 0.9), 50.0, true);
-                play_sfx_volume(&sfx.hop, 0.22);
+                if g.social_sfx_cd <= 0.0 {
+                    play_sfx_volume(if alt { &sfx.cuddle } else { &sfx.giggle }, 0.55);
+                    g.social_sfx_cd = 0.5;
+                }
             }
             break;
         }
@@ -102,6 +109,10 @@ pub(super) fn move_toys(g: &mut Game, dt: f32, sfx: &Sounds) -> bool {
                 e.social = Social::None;
                 if was_squabble {
                     // Turn away in a cute huff and hop apart!
+                    if g.social_sfx_cd <= 0.0 {
+                        play_sfx_volume(&sfx.huff, 0.35);
+                        g.social_sfx_cd = 0.45;
+                    }
                     e.dir = -e.dir;
                     if e.kind == Kind::Ghost {
                         e.vx = e.dir * 62.0 * fast;
