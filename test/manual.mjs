@@ -16,7 +16,7 @@ for (const width of [1280, 390]) {
     // It reads the flight while it is in the air: at its own speed.
     playAnimationsAt(1);
     t.after(() => playAnimationsAt(4));
-    const { page, origin } = await openPage(t, 'chromium', { viewport: { width, height: 900 } });
+    const { page, origin } = await openPage(t, { viewport: { width, height: 900 } });
     await page.goto(`${origin}/index.html`);
     const book = page.locator('#manual-book');
     assert.ok((await book.boundingBox()).x > width / 2, 'the book is stored on the right of the fascia');
@@ -60,7 +60,7 @@ for (const width of [1280, 390]) {
 }
 
 test('with reduced motion the book opens and closes without a flight', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: { width: 1280, height: 900 } });
+  const { page, origin } = await openPage(t, { viewport: { width: 1280, height: 900 } });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`${origin}/index.html`);
   await page.locator('#manual-book').click();
@@ -72,7 +72,7 @@ test('with reduced motion the book opens and closes without a flight', async (t)
 
 for (const [slug, title] of [['about', 'about blip'], ['controls', 'controls'], ['history', 'history']]) {
   test(`/${slug}.html opens the manual at its ${slug} chapter`, async (t) => {
-    const { page, origin } = await openPage(t, 'chromium', { viewport: { width: 1280, height: 844 } });
+    const { page, origin } = await openPage(t, { viewport: { width: 1280, height: 844 } });
     await page.goto(`${origin}/${slug}.html`);
     await page.waitForFunction(() => !document.getElementById('manual-overlay').hidden);
     assert.equal((await page.locator('#manual-book-title').textContent()).toLowerCase(), title);
@@ -82,7 +82,7 @@ for (const [slug, title] of [['about', 'about blip'], ['controls', 'controls'], 
 const SLUGS = [...GAME_SLUGS].sort();
 
 async function openManual(t, query, { width = 1280, height = 844 } = {}) {
-  const { page, origin } = await openPage(t, 'chromium', { hasTouch: width < 700, viewport: { width, height } });
+  const { page, origin } = await openPage(t, { hasTouch: width < 700, viewport: { width, height } });
   await page.goto(`${origin}/index.html?manual=${query}`);
   await page.waitForFunction(() => document.querySelector('.manual-page-content .manual-leaf-sheet')
     && document.getElementById('manual-page-count').textContent.split('/')[1].trim() !== '01'
@@ -370,7 +370,7 @@ for (const [width, height] of [[1280, 800], [800, 600], [390, 844]]) {
 }
 
 test('on a wide screen the book lands closed, its cover swings open about the spine, and the book is whole again at the end', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: DESKTOP });
+  const { page, origin } = await openPage(t, { viewport: DESKTOP });
   await page.goto(`${origin}/index.html`);
   await page.waitForSelector('.card-focused');
   await page.waitForTimeout(1500);

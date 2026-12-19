@@ -22,6 +22,8 @@ var TWO_PLAYER_KEYS = {
 function blipLandscape() {
   return window.innerHeight <= 520 && window.innerWidth > window.innerHeight * 1.25;
 }
+/** A phone: its game pages show the picture to the screen's edges (blip.css "On a phone"). */
+function blipPhone() { return blipHasTouch() && (blipLandscape() || innerWidth <= 620); }
 function blipApplyLayout() {
   var layout = blipLandscape() ? 'landscape' : 'upright';
   document.documentElement.setAttribute('data-layout', layout);
@@ -105,22 +107,24 @@ function blipSetControls(choice) {
 // platform runs/blows/jumps, action steers by dragging and has holdable actions.
 // `legend` is the control list printed on the cabinet's screen in the arcade.
 // `capLabel` is printed on the panel by a one-button game's caps (default FIRE; a two-button game labels its `buttons`).
+// `medals`: the scores that win bronze, silver and gold (bots measured 2026-12-19 over 3 minutes: bronze just past random
+// play, silver a good game, gold two to three times that).
 // `net: true` offers the game for two devices (blip_net.js, lobby.html).
 // `controls` is the key legend a PC sees after the first coin: [label, keys, alternative keys]; `hint` labels the touch strip; `mouseHint` labels a touchscreen laptop's mouse controls.
 var BLIP_GAMES = {
-  serpent:            { name: 'SERPENT', legend: 'STEER',  accent: '50, 200, 50', capLabel: 'START', touchControls: [['STEER',['SWIPE']],['START',['TAP']]], controls: [['STEER',['↑','←','↓','→'],['W','A','S','D']],['START',['SPACE']]],
+  serpent:            { name: 'SERPENT', medals: [300, 2000, 8000], legend: 'STEER',  accent: '50, 200, 50', capLabel: 'START', touchControls: [['STEER',['SWIPE']],['START',['TAP']]], controls: [['STEER',['↑','←','↓','→'],['W','A','S','D']],['START',['SPACE']]],
                          touch: { kind: 'swipe', hint: 'Swipe to steer', mouseHint: 'Click and drag to steer' } },
-  bouncer:            { name: 'BOUNCER', legend: 'MOVE · LAUNCH',  accent: '0, 200, 200', capLabel: 'LAUNCH', touchControls: [['MOVE',['DRAG']],['LAUNCH',['TAP']]], controls: [['MOVE',['←','→'],['A','D']],['LAUNCH',['SPACE']]],
+  bouncer:            { name: 'BOUNCER', medals: [1000, 5000, 15000], legend: 'MOVE · LAUNCH',  accent: '0, 200, 200', capLabel: 'LAUNCH', touchControls: [['MOVE',['DRAG']],['LAUNCH',['TAP']]], controls: [['MOVE',['←','→'],['A','D']],['LAUNCH',['SPACE']]],
                          touch: { kind: 'drag', hint: 'Tap to launch', mouseHint: 'Point to move &middot; Click to launch' } },
-  defender:  { name: 'DEFENDER', legend: 'MOVE · FIRE', accent: '200, 50, 200', touchControls: [['MOVE',['DRAG']],['FIRE',['HOLD']]], controls: [['MOVE',['←','→'],['A','D']],['FIRE',['SPACE']]],
+  defender:  { name: 'DEFENDER', medals: [1500, 6000, 15000], legend: 'MOVE · FIRE', accent: '200, 50, 200', touchControls: [['MOVE',['DRAG']],['FIRE',['HOLD']]], controls: [['MOVE',['←','→'],['A','D']],['FIRE',['SPACE']]],
                          touch: { kind: 'drag', hint: 'Hold to fire', mouseHint: 'Point to move &middot; Hold the button to fire' } },
   // Rally plays by its dial on every device: no touch strip.
   rally:              { name: 'RALLY', legend: 'BAT · SERVE',    accent: '220, 50, 50', net: true, capLabel: 'SERVE', touchControls: [['MOVE YOUR BAT',['SPIN THE DIAL']],['SERVE',['TAP']]], controls: [['YOUR BAT',['W','S'],['↑','↓']],['SERVE',['SPACE']]] },
-  meteors:            { name: 'METEORS', legend: 'TURN · THRUST · FIRE',  accent: '180, 180, 180', touchControls: [['TURN AND THRUST',['DRAG']],['FIRE',['TOUCH FIRE']],['HYPERSPACE',['TOUCH HYPERSPACE']]], controls: [['TURN',['←','→'],['A','D']],['THRUST',['↑'],['W']],['FIRE',['SPACE']],['HYPERSPACE',['Z']]],
+  meteors:            { name: 'METEORS', medals: [800, 2500, 8000], legend: 'TURN · THRUST · FIRE',  accent: '180, 180, 180', touchControls: [['TURN AND THRUST',['DRAG']],['FIRE',['TOUCH FIRE']],['HYPERSPACE',['TOUCH HYPERSPACE']]], controls: [['TURN',['←','→'],['A','D']],['THRUST',['↑'],['W']],['FIRE',['SPACE']],['HYPERSPACE',['Z']]],
                          touch: { kind: 'action', hint: 'Drag to turn and thrust', actions: ['FIRE', 'HYPER'] },
                          buttons: [{ key: ' ', code: 'Space', label: 'FIRE' }, { key: 'z', code: 'KeyZ', label: 'HYPER' }] },
   // Two caps; holding toward hits high. `keys` maps P1 to WASD.
-  brawler:            { name: 'BRAWLER', legend: 'MOVE · PUNCH · KICK', accent: '220, 60, 40', net: true, touchControls: [['MOVE',['DRAG']],['PUNCH',['TOUCH PUNCH']],['KICK',['TOUCH KICK']]], controls: [['MOVE',['←','→'],['A','D']],['PUNCH',['SPACE'],['F']],['KICK',['Z'],['G']]],
+  brawler:            { name: 'BRAWLER', medals: [20000, 75000, 200000], legend: 'MOVE · PUNCH · KICK', accent: '220, 60, 40', net: true, touchControls: [['MOVE',['DRAG']],['PUNCH',['TOUCH PUNCH']],['KICK',['TOUCH KICK']]], controls: [['MOVE',['←','→'],['A','D']],['PUNCH',['SPACE'],['F']],['KICK',['Z'],['G']]],
                          touch: { kind: 'action', hint: 'Drag to move', actions: ['PUNCH', 'KICK'] },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'PUNCH' },
                                    { key: 'g', code: 'KeyG', label: 'KICK' }],
@@ -129,7 +133,7 @@ var BLIP_GAMES = {
   // A tribute to Bubble Bobble. Two caps: bubble (fire) and jump; up
   // jumps too. Like Brawler, player one is WASD so the arrows are player
   // two's, who drops in with their own bubble or jump.
-  bubbler:            { name: 'BUBBLER', sticker: 'かわいい', legend: 'RUN · BUBBLE · JUMP', accent: '120, 210, 255', net: true, touchControls: [['RUN',['SLIDE']],['BUBBLE',['TAP']],['JUMP',['FLICK UP']]], controls: [['RUN',['←','→'],['A','D']],['BUBBLE',['SPACE'],['F']],['JUMP',['↑'],['W']]],
+  bubbler:            { name: 'BUBBLER', medals: [10000, 30000, 80000], sticker: 'かわいい', legend: 'RUN · BUBBLE · JUMP', accent: '120, 210, 255', net: true, touchControls: [['RUN',['SLIDE']],['BUBBLE',['TAP']],['JUMP',['FLICK UP']]], controls: [['RUN',['←','→'],['A','D']],['BUBBLE',['SPACE'],['F']],['JUMP',['↑'],['W']]],
                          touch: { kind: 'platform', hint: 'Touch to bubble &middot; slide to run &middot; swipe up to jump',
                                   mouseHint: 'Drag to run &middot; click to bubble &middot; drag up to jump' },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'BUBBLE' },
@@ -137,20 +141,20 @@ var BLIP_GAMES = {
                          keys: TWO_PLAYER_KEYS },
   // A bullet-weaving shooter: fine nudges. A small dead zone, a long pivot
   // leash so re-centring neutralises, and a firm notch so a dodge holds.
-  raider:         { name: 'RAIDER', legend: 'STEER · FIRE', accent: '50, 100, 220', net: true, touchControls: [['STEER AND THROTTLE',['DRAG']],['FIRE',['TOUCH FIRE']],['BREAK',['TOUCH BREAK']]], controls: [['STEER',['←','→'],['A','D']],['THROTTLE',['↑','↓'],['W','S']],['FIRE',['SPACE']],['BREAK',['G'],['Z']]],
+  raider:         { name: 'RAIDER', medals: [50000, 250000, 750000], legend: 'STEER · FIRE', accent: '50, 100, 220', net: true, touchControls: [['STEER AND THROTTLE',['DRAG']],['FIRE',['TOUCH FIRE']],['BREAK',['TOUCH BREAK']]], controls: [['STEER',['←','→'],['A','D']],['THROTTLE',['↑','↓'],['W','S']],['FIRE',['SPACE']],['BREAK',['G'],['Z']]],
                          touch: { kind: 'action', hint: 'Drag to steer and throttle', actions: ['FIRE', 'BREAK'] },
                          buttons: [{ key: ' ', code: 'Space', label: 'FIRE' }, { key: 'g', code: 'KeyG', label: 'BREAK' }],
                          stick: { engage: 11, release: 6, maxR: 58, hyst: 12 } },
   // Viper-inspired trail arena: relative left/right turns, passable dim gaps.
   // Space only starts/restarts; J joins player two. Drag steers by horizontal position.
-  adder:              { name: 'ADDER', legend: 'TURN LEFT · RIGHT', accent: '224, 160, 52', net: true, touchControls: [['STEER',['DRAG']],['START',['TAP']]], controls: [['TURN',['A','D'],['←','→']],['START',['SPACE']]],
+  adder:              { name: 'ADDER', medals: [200, 600, 1500], legend: 'TURN LEFT · RIGHT', accent: '224, 160, 52', net: true, touchControls: [['STEER',['DRAG']],['START',['TAP']]], controls: [['TURN',['A','D'],['←','→']],['START',['SPACE']]],
                          buttons: [{ key: ' ', code: 'Space', label: 'START' }],
                          keys: Object.assign({}, TWO_PLAYER_KEYS, { p2button2: TWO_PLAYER_KEYS.p2button1 }),
                          touch: { kind: 'drag', hint: 'Drag left/right to steer &middot; tap to start',
                                   mouseHint: 'Point left/right to steer &middot; click to start' } },
   // A maze shooter in the spirit of Wizard of Wor: 4-way stick, A casts a
   // bolt down the corridor, B casts reveal. Two caps on a snappable stick.
-  warlock:            { name: 'WARLOCK', legend: 'MOVE · BOLT · REVEAL', accent: '150, 60, 200', net: true, cabinetTitle: true, touchControls: [['MOVE',['DRAG']],['BOLT',['TOUCH BOLT']],['REVEAL',['TOUCH REVEAL']]], controls: [['MOVE',['←','↑','↓','→'],['W','A','S','D']],['BOLT',['SPACE'],['F']],['REVEAL',['Z'],['G']]],
+  warlock:            { name: 'WARLOCK', medals: [500, 2500, 7500], legend: 'MOVE · BOLT · REVEAL', accent: '150, 60, 200', net: true, cabinetTitle: true, touchControls: [['MOVE',['DRAG']],['BOLT',['TOUCH BOLT']],['REVEAL',['TOUCH REVEAL']]], controls: [['MOVE',['←','↑','↓','→'],['W','A','S','D']],['BOLT',['SPACE'],['F']],['REVEAL',['Z'],['G']]],
                          touch: { kind: 'action', hint: 'Drag to move', actions: ['BOLT', 'REVEAL'] },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'BOLT' },
                                    { key: 'g', code: 'KeyG', label: 'REVEAL' }],
@@ -159,7 +163,7 @@ var BLIP_GAMES = {
   // A paper round in the spirit of Paperboy: houses on both sides, A throws left and B right. The stick steers
   // (a damped, handlebar-like pull) and pedals. A second player climbs on the back of the tandem: the front seat
   // steers and throws left, the back seat pedals and throws right.
-  rounds:             { name: 'ROUNDS', legend: 'STEER · THROW LEFT · RIGHT', accent: '240, 120, 150', net: true, touchControls: [['STEER AND PEDAL',['DRAG']],['THROW LEFT',['TOUCH LEFT']],['THROW RIGHT',['TOUCH RIGHT']]], controls: [['STEER',['A','D'],['←','→']],['FASTER · SLOWER',['W','S'],['↑','↓']],['THROW LEFT',['F'],['SPACE']],['THROW RIGHT',['G'],['Z']]],
+  rounds:             { name: 'ROUNDS', medals: [500, 2000, 6000], legend: 'STEER · THROW LEFT · RIGHT', accent: '240, 120, 150', net: true, touchControls: [['STEER AND PEDAL',['DRAG']],['THROW LEFT',['TOUCH LEFT']],['THROW RIGHT',['TOUCH RIGHT']]], controls: [['STEER',['A','D'],['←','→']],['FASTER · SLOWER',['W','S'],['↑','↓']],['THROW LEFT',['F'],['SPACE']],['THROW RIGHT',['G'],['Z']]],
                          touch: { kind: 'action', hint: 'Drag to steer and pedal', actions: ['LEFT', 'RIGHT'] },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'LEFT' },
                                    { key: 'g', code: 'KeyG', label: 'RIGHT' }],
@@ -167,13 +171,13 @@ var BLIP_GAMES = {
                          stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } },
   // A cube-hopper in the spirit of Q*bert: four diagonal hops and a stomp. A straight push hops the diagonal a
   // quarter turn clockwise (up hops up-right), so arrows work; a swipe snaps to the nearest diagonal.
-  kubo:               { name: 'KUBO', legend: 'HOP · STOMP', accent: '250, 196, 60', net: true, touchControls: [['HOP',['SWIPE']],['STOMP',['TAP']]], controls: [['HOP',['↑','→','↓','←'],['W','D','S','A']],['STOMP',['SPACE'],['F']]],
+  kubo:               { name: 'KUBO', medals: [1500, 10000, 25000], legend: 'HOP · STOMP', accent: '250, 196, 60', net: true, touchControls: [['HOP',['SWIPE']],['STOMP',['TAP']]], controls: [['HOP',['↑','→','↓','←'],['W','D','S','A']],['STOMP',['SPACE'],['F']]],
                          touch: { kind: 'swipe', diagonal: true, hint: 'Swipe to hop &middot; tap to stomp', mouseHint: 'Click and drag to hop &middot; click to stomp' },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'STOMP' }],
                          keys: TWO_PLAYER_KEYS },
   // A coastal road trip in the spirit of OutRun: the stick steers, A is the gas and B the brake (both down brakes).
   // Automatic gears; the road forks left (gentler) or right (harder) at the end of every stage.
-  coast:              { name: 'COAST', legend: 'STEER · GAS · NITRO · BRAKE', accent: '40, 180, 150', touchControls: [['STEER',['DRAG']],['GAS',['ALWAYS ON']],['NITRO',['TOUCH NITRO']],['BRAKE',['TOUCH BRAKE']]], controls: [['STEER',['←','→'],['A','D']],['GAS',['↑'],['W']],['NITRO',['SPACE'],['F']],['BRAKE',['Z','↓'],['G','S']]],
+  coast:              { name: 'COAST', medals: [15000, 50000, 120000], legend: 'STEER · GAS · NITRO · BRAKE', accent: '40, 180, 150', touchControls: [['STEER',['DRAG']],['GAS',['ALWAYS ON']],['NITRO',['TOUCH NITRO']],['BRAKE',['TOUCH BRAKE']]], controls: [['STEER',['←','→'],['A','D']],['GAS',['↑'],['W']],['NITRO',['SPACE'],['F']],['BRAKE',['Z','↓'],['G','S']]],
                          touch: { kind: 'action', hint: 'Drag to steer', actions: ['NITRO', 'BRAKE'] },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'NITRO' },
                                    { key: 'g', code: 'KeyG', label: 'BRAKE' }],

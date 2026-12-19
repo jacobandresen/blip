@@ -19,7 +19,7 @@ playAnimationsAt(4);
 
 /** A phone with the games' wasm held back: these tests read the pages, not play them. */
 async function phone(t, opts = {}) {
-  const handle = await openPage(t, 'chromium', { hasTouch: true, viewport: PHONE, ...opts });
+  const handle = await openPage(t, { hasTouch: true, viewport: PHONE, ...opts });
   await handle.page.route('**/*.wasm', () => {});
   return handle;
 }
@@ -144,7 +144,7 @@ test('the context menu sits beside its icon and inside the screen', async (t) =>
 });
 
 test('in edit mode an icon is dragged to a new place, which is kept', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: PHONE });
+  const { page, origin } = await openPage(t, { viewport: PHONE });
   await page.goto(`${origin}/home.html`);
   await page.locator('#app-grid [data-slug="adder"]').dispatchEvent('contextmenu');
   await page.locator('[data-action="edit"]').click();
@@ -223,7 +223,7 @@ test('a long press offers Add to Home Screen, which shows how on the game page',
 });
 
 test('Safari is shown the Share steps; Chrome gets its own Install button', async (t) => {
-  const ios = await openPage(t, 'chromium', { hasTouch: true, viewport: PHONE });
+  const ios = await openPage(t, { hasTouch: true, viewport: PHONE });
   await ios.page.route('**/*.wasm', () => {});
   await ios.page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1' }));
   await ios.page.goto(`${ios.origin}/adder/?install`);
@@ -291,7 +291,7 @@ test('opened from its own icon, a game plays free and stays itself', async (t) =
 });
 
 test('a game opened as an app draws a clean, sharp picture: no CRT, full pixel density', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: PHONE });
+  const { page, origin } = await openPage(t, { viewport: PHONE });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: false });
   // Record what the game is told when it asks, through the bridge's own import.
@@ -345,7 +345,7 @@ test('the drawn status bar is for a PC: a phone or tablet has its own', async (t
   const { page, origin } = await phone(t);
   await page.goto(`${origin}/home.html`);
   assert.equal(await page.locator('.status-time').isVisible(), false);
-  const pc = await openPage(t, 'chromium', { viewport: DESKTOP });
+  const pc = await openPage(t, { viewport: DESKTOP });
   await pc.page.goto(`${pc.origin}/home.html`);
   assert.equal(await pc.page.locator('.status-time').isVisible(), true);
   assert.equal(await pc.page.locator('.status-battery').isVisible(), true);
@@ -390,7 +390,7 @@ test('over a game, Guide opens a sheet at that game, and Done puts it away', asy
 });
 
 test('app mode on a PC needs no deck; a tablet drops it for a gamepad until touched', async (t) => {
-  const pc = await openPage(t, 'chromium', { viewport: DESKTOP });
+  const pc = await openPage(t, { viewport: DESKTOP });
   await pc.page.route('**/*.wasm', () => {});
   await pc.page.goto(`${pc.origin}/serpent/?app`);
   await pc.page.waitForFunction(() => typeof BlipController === 'object');
@@ -435,7 +435,7 @@ test('in app mode the controls card and the Guide pause the game', async (t) => 
 });
 
 test('the first time a game opens in app mode it shows its controls, paused, until a key', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: DESKTOP });
+  const { page, origin } = await openPage(t, { viewport: DESKTOP });
   await page.goto(`${origin}/bouncer/?app`);   // the game itself runs here
   await page.waitForFunction(() => document.documentElement.hasAttribute('data-card'), null, { timeout: 30000 });
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-paused')), true);

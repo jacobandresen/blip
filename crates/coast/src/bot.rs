@@ -6,6 +6,9 @@ use super::*;
 use blip::bot::rollout::Mover;
 use blip::bot::{Goal::*, Pad, Playthrough};
 
+/// Mama Torque went by (legend.rs).
+pub fn met_legend() { blip::bot::add("legend", 1.0); }
+
 /// What the bot must show it can do in COAST.
 pub const PLAYTHROUGHS: &[Playthrough] = &[
     Playthrough {

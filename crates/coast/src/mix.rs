@@ -13,6 +13,8 @@ pub struct Mix {
     engine: [LoopVoice; 4],
     /// The throttle as the engine hears it: eased, and closed through a shift.
     load: f32,
+    /// The throttle eased slower: how far `load` runs ahead of it is the bark of a throttle just opened.
+    settled: f32,
     tyres: LoopVoice,
     wind_low: LoopVoice,
     wind_high: LoopVoice,
@@ -68,16 +70,22 @@ impl Mix {
         if driving && g.rush > 0.3 && g.pulse.floor() > self.beat { play_sfx_volume(&sfx.heart, 0.2 + 0.6 * g.rush); }
         self.beat = g.pulse.floor();
         // The engine at its revs, crossfaded between the two nearest bands so the pitch glides with them, and between
-        // its sound on the throttle and off it (a shift closes the throttle for a moment, the revs dropping to the next
-        // gear's).
-        let open = driving && held_gas && !brake && car.shift <= 0.0 && car.mode == Mode::Drive;
-        self.load += (open as i32 as f32 - self.load) * (dt * 12.0).min(1.0);
+        // its sound on the throttle and off it (a shift up closes the throttle for a moment, the revs dropping to the
+        // next gear's; a shift down blips it to bring them up).
+        let open = match g.state {
+            State::Count => car.revving,
+            _ if car.shift > 0.0 => car.gear < car.from_gear,
+            _ => driving && held_gas && !brake && car.mode == Mode::Drive,
+        };
+        self.load += (open as i32 as f32 - self.load) * (dt * 16.0).min(1.0);
+        self.settled += (self.load - self.settled) * (dt * 2.5).min(1.0);
+        let bark = (self.load - self.settled).max(0.0);
         if driving {
             let f = ((car.rpm / tunes_rpm::LOW).ln() / (tunes_rpm::HIGH / tunes_rpm::LOW).ln() * (ENGINE_BANDS - 1) as f32)
                 .clamp(0.0, (ENGINE_BANDS - 1) as f32 - 0.001);
             let (lo, t) = (f.floor() as usize, f.fract());
-            // The V8 up front of the mix, above the wind at speed (it was under it at 0.13 + 0.1).
-            let level = (0.18 + 0.14 * (car.rpm / RED_RPM).min(1.0)) * dull;
+            // The V8 up front of the mix, well above the wind at speed, and half as loud again as the throttle opens.
+            let level = (0.22 + 0.18 * (car.rpm / RED_RPM).min(1.0)) * (1.0 + 0.5 * bark) * dull;
             for (band, w) in [(lo, (t * std::f32::consts::FRAC_PI_2).cos()), (lo + 1, (t * std::f32::consts::FRAC_PI_2).sin())] {
                 let v = band % 2;
                 self.engine[v].set(band, &sfx.engine[band], level * w * (0.35 + 0.65 * self.load));

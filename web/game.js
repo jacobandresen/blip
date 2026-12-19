@@ -25,6 +25,7 @@ register_plugin = function (importObject) {
     };
     importObject.env.blip_game_over = function (score) { window.blipGameOver(score); };
     importObject.env.blip_high_score = function () { return window.blipHighScore(); };
+    importObject.env.blip_goal = function (which) { return window.blipGoal(which); };
     // Touch play: is a finger down in this slot, and where, as a
     // fraction of the canvas (axis 0 = x, 1 = y).
     importObject.env.blip_touch_down = function (slot) {
@@ -285,7 +286,10 @@ window.blipSpendCoin = function () {
 // fit before the bar's next control). Without a top bar (fullscreen) it keeps off the picture: the band above it or a
 // margin beside it; in play with no room anywhere it steps aside till the game ends.
 function inPlay(on) {
+  var was = document.documentElement.hasAttribute('data-in-play');
   document.documentElement.toggleAttribute('data-in-play', on);
+  if (was !== !!on && blipPhone() && blipLandscape()) fillCanvas();
+  if (on && dareTab) dareTab.hidden = true;
   placeFriend();
   return 1;
 }
@@ -324,10 +328,12 @@ function placeFriend() {
   if (pic && pic.w && pic.h) { w = Math.min(cr.width, cr.height * pic.w / pic.h); h = Math.min(cr.height, cr.width * pic.h / pic.w); }
   var p = { left: cr.left + (cr.width - w) / 2, top: cr.top + (cr.height - h) / 2, right: cr.left + (cr.width + w) / 2 };
   jw = tab.offsetWidth; jh = tab.offsetHeight;
-  if (p.top >= jh + 2 * gap) {
+  // Beside the picture on the left it hangs below the logo.
+  var logo = document.querySelector('.blip-logo'), lb = logo ? logo.getBoundingClientRect().bottom : 0;
+  if (p.top - (blipPhone() ? cr.top : 0) >= jh + 2 * gap) {
     tab.style.top = (p.top - jh - gap) + 'px';
   } else if (p.left >= jw + 4 * gap) {
-    tab.style.top = (p.top + 2 * gap) + 'px'; tab.style.left = ((p.left - jw) / 2) + 'px'; tab.style.right = 'auto';
+    tab.style.top = Math.max(p.top + 2 * gap, blipPhone() ? lb + 2 * gap : 0) + 'px'; tab.style.left = ((p.left - jw) / 2) + 'px'; tab.style.right = 'auto';
   } else if (innerWidth - p.right >= jw + 4 * gap) {
     tab.style.top = (p.top + 2 * gap) + 'px'; tab.style.left = (p.right + (innerWidth - p.right - jw) / 2) + 'px'; tab.style.right = 'auto';
   } else if (play) root.setAttribute('data-friend-off', '');
@@ -343,11 +349,56 @@ new MutationObserver(function () { requestAnimationFrame(placeFriend); }).observ
 // (blipSpendCoin).
 window.blipGameOver = function (score) {
   inPlay(false);
+  offerDare(score | 0);
   if (GAME && (score | 0) > blipHighScore()) {
     try { localStorage.setItem('blip-best-' + GAME.slug, String(score | 0)); } catch (e) {}
   }
   showBest();
 };
+
+// A friend's dare: a link to the game that carries the score to beat (?beat=12340). The HUD and the end screen show it
+// (blip_goal), and so does the coin wall.
+var DARE = GAME && GAME.medals ? Math.min(parseInt((/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('beat') || '') || ['0'])[0], 10), 999999999) : 0;
+if (DARE) overlay.querySelector('.nco-msg').textContent = 'CAN YOU BEAT ' + DARE.toLocaleString('en') + '?';
+// The medals' scores (0 to 2) and the dare (3); 0 in a match, whose score is not one player's.
+window.blipGoal = function (which) {
+  if (!GAME || !GAME.medals || window.blipNetMatch) return 0;
+  return which === 3 ? DARE : GAME.medals[which] || 0;
+};
+
+// Dare a friend, at game over: the phone's share sheet, or the link copied. Not on a kiosk, whose player has no one to
+// send it to from there.
+var dareTab = null;
+function offerDare(score) {
+  if (score <= 0 || !GAME || !GAME.medals || window.blipNetMatch) return;
+  if (!dareTab) {
+    dareTab = Object.assign(document.createElement('button'), { className: 'dare-tab', type: 'button' });
+    dareTab.addEventListener('click', sendDare);
+    document.body.appendChild(dareTab);
+  }
+  dareTab.dataset.score = score;
+  dareTab.textContent = 'Dare a friend';
+  dareTab.hidden = false;
+  placeDare();
+}
+function sendDare() {
+  var score = +dareTab.dataset.score, name = blipTitleCase(GAME.name);
+  var url = location.origin + location.pathname.replace(/index\.html$/, '') + '?beat=' + score;
+  var text = 'I scored ' + score.toLocaleString('en') + ' in ' + name + '. Can you beat it?';
+  function say(words) { dareTab.textContent = words; canvas.focus({ preventScroll: true }); }
+  if (HAS_TOUCH && navigator.share) navigator.share({ title: name + ' on BLIP', text: text, url: url }).catch(function () {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + url).then(function () { say('Link copied!'); }, function () { say('Could not copy'); });
+}
+// Below the end screen's box, inside the picture.
+function placeDare() {
+  if (!dareTab || dareTab.hidden) return;
+  var cr = canvas.getBoundingClientRect(), pic = window.blipPicture;
+  var h = pic && pic.w ? Math.min(cr.height, cr.width * pic.h / pic.w) : cr.height;
+  dareTab.style.left = (cr.left + cr.width / 2) + 'px';
+  dareTab.style.top = (cr.top + (cr.height + h) / 2 - h * 0.11) + 'px';
+}
+window.addEventListener('resize', function () { requestAnimationFrame(placeDare); });
+window.addEventListener('blip-picture', function () { requestAnimationFrame(placeDare); });
 
 // The title bar's subtitle in app mode: the score to beat.
 function showBest(sign) {
@@ -622,6 +673,8 @@ blipApplyLayout();
 
 /** The deck's controls (its documented parts) and the touch strip: what the picture keeps clear of. */
 function deckControls(bar) {
+  // With touch chosen the deck's own controls are hidden; sideways only the action buttons stand beside the picture.
+  if (document.documentElement.hasAttribute('data-touch') && blipLandscape()) return Array.prototype.slice.call(bar.querySelectorAll('#touch-strip .ts-action'));
   var deck = bar.querySelector('blip-deck'), own = deck && deck.shadowRoot;
   var parts = own ? Array.prototype.slice.call(own.querySelectorAll('[part~="stick"], [part~="dpad"], [part~="dial"], [part~="button"]')) : [];
   return parts.concat(Array.prototype.slice.call(bar.querySelectorAll('#touch-strip .ts-half')));
@@ -649,6 +702,16 @@ function bareScreen() {
   return root.hasAttribute('data-bare') || (root.hasAttribute('data-fullscreen') && !blipHasTouch());
 }
 
+/** The notch's and rounded corners' widths at the screen's sides. */
+function sideInsets() {
+  var probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)';
+  document.body.appendChild(probe);
+  var s = getComputedStyle(probe), both = { left: parseFloat(s.paddingLeft) || 0, right: parseFloat(s.paddingRight) || 0 };
+  probe.remove();
+  return both;
+}
+
 // App mode needs no deck where nothing plays on it: a PC (keys or a pad),
 // or a tablet with a gamepad connected (cabinet.js sets data-pad), until a
 // finger touches the screen again.
@@ -670,10 +733,11 @@ function bareScreen() {
 function fillCanvas() {
   blipApplyLayout();
   var tb = document.getElementById('topbar');
-  var bare = bareScreen();
+  var bare = bareScreen(), phone = !bare && blipPhone();
+  document.documentElement.toggleAttribute('data-phone', phone);
   // The frame is FRAME_PAD wide; without it the picture needs no margin.
-  var PAD = bare ? 0 : FRAME_PAD;
-  var screenInset = bare ? 0 : FRAME_PAD + 1;
+  var PAD = bare || phone ? 0 : FRAME_PAD;
+  var screenInset = bare || phone ? 0 : FRAME_PAD + 1;
   // The picture starts at the cabinet fascia and uses the same 14px inset as
   // the display below the arcade on the landing page.
   var GAP = 0;
@@ -681,12 +745,14 @@ function fillCanvas() {
   TOPBAR_H = bare || blipLandscape() ? 0 : (tb ? Math.max(deckCover(tb), 56) : 56);
   var mb = document.getElementById('marquee-bar');
   // Fullscreen on a PC has no top bar: the picture takes the whole screen (blip.css).
-  if (mb && !fullscreenPC()) {
+  // Sideways on a phone the sign goes while a game is played: it took an eighth of the height.
+  if (mb && !fullscreenPC() && !(phone && blipLandscape() && document.documentElement.hasAttribute('data-in-play'))) {
     MARQUEE_H = Math.max(mb.offsetHeight, 28);
   } else MARQUEE_H = 0;
   // Sideways the controls stand in the two gutters; keep the picture out
   // of them (a wide game like Brawler would otherwise run under the cross).
   var gl = PAD, gr = PAD;
+  if (phone && blipLandscape()) { var side = sideInsets(); gl = side.left; gr = side.right; }
   if (blipLandscape() && tb) {
     var mid = window.innerWidth / 2;
     var ctl = deckControls(tb);
@@ -701,7 +767,7 @@ function fillCanvas() {
   if (!bare && !blipLandscape()) {
     var cabinetWidth = parseFloat(getComputedStyle(document.documentElement)
       .getPropertyValue('--cabinet-width')) || innerWidth - 32;
-    var screenWidth = Math.min(innerWidth - 32, cabinetWidth) - screenInset * 2;
+    var screenWidth = phone ? innerWidth : Math.min(innerWidth - 32, cabinetWidth) - screenInset * 2;
     w = Math.max(0, Math.min(w, screenWidth));
     gl = gr = (innerWidth - w) / 2;
   }

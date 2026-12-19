@@ -695,6 +695,13 @@ function playArcadeDock() {
     var button = switchButton('home-switch-btn', 'home-switch', 'Switch to the home screen', 'Home screen',
       '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="4" height="4" rx="1.2"/><rect x="7" y="1" width="4" height="4" rx="1.2"/><rect x="1" y="7" width="4" height="4" rx="1.2"/><rect x="7" y="7" width="4" height="4" rx="1.2"/></svg>');
     button.addEventListener('click', function () { blipSetFrontend('home'); location.replace(up + 'home.html'); });
+    // The way to the source, in the bar's far corner: its words show as a bubble under it (blip.css).
+    var code = document.createElement('a');
+    code.id = 'github-link'; code.href = 'https://github.com/jacobandresen/blip'; code.target = '_blank'; code.rel = 'noopener';
+    code.setAttribute('aria-label', 'Blip on GitHub: come and help build the arcade');
+    code.innerHTML = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4 4.2V9.8M10 4.2V5.2Q10 7 8 7H6Q4 7 4 8.6"/><circle cx="4" cy="2.8" r="1.5"/><circle cx="10" cy="2.8" r="1.5"/><circle cx="4" cy="11.2" r="1.5"/></svg>' +
+      '<span><b>The next game could be yours!</b>Got an idea, a bug or a new level? Come and build Blip with us on GitHub.</span>';
+    document.body.appendChild(code);
     var mute = document.getElementById('mute-btn');
     if (mute) {
       blipSyncMuteButton(blipMuted());

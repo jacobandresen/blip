@@ -130,8 +130,7 @@ body {
 .row:focus-visible { outline: 2px solid var(--tint); outline-offset: -2px; border-radius: var(--radius); }
 .row img { width: 32px; height: 32px; border-radius: 7px; flex: none; }
 .row-text { flex: 1; min-width: 0; }
-.row-sub { display: block; font: 400 .9375rem/1.333 var(--font); color: var(--label-2); }   /* Subheadline 15/20 */
-/* The disclosure indicator: this row opens a page. */
+.row-sub { display: block; font: 400 .9375rem/1.333 var(--font); color: var(--label-2); }   /* The disclosure indicator: this row opens a page. */
 .row.nav::after {
   content: ''; flex: none; width: 8px; height: 8px; margin-left: 4px;
   border: solid var(--label-3); border-width: 2px 2px 0 0; transform: rotate(45deg);

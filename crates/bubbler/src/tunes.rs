@@ -897,7 +897,7 @@ fn cuddle_voice() -> Vec<f32> {
     // Soft purring coo gliding up a sweet major third (520 -> 660 Hz), then a tiny warm nuzzle chirp (660 -> 820 Hz)
     let mut ph = 0.0f32;
     let n1 = (0.22 * SR) as usize;
-    for i in 0..n1 {
+    for (i, s) in a.iter_mut().enumerate().take(n1) {
         let t = i as f32 / SR;
         let k = t / 0.22;
         let f = 520.0 + 140.0 * (PI * 0.5 * k).sin();
@@ -905,7 +905,7 @@ fn cuddle_voice() -> Vec<f32> {
         let purr = 0.8 + 0.2 * (2.0 * PI * 24.0 * t).sin();
         let w = (2.0 * PI * ph).sin() * 0.78 + (4.0 * PI * ph).sin() * 0.18 + (6.0 * PI * ph).sin() * 0.06;
         let env = (t / 0.025).min(1.0) * (1.0 - k).powf(0.85);
-        a[i] += w * purr * env * 0.62;
+        *s += w * purr * env * 0.62;
     }
     let off = (0.17 * SR) as usize;
     let n2 = (0.22 * SR) as usize;

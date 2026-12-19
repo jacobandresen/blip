@@ -20,6 +20,7 @@ mod art;
 mod levels;
 mod bot;
 mod toys;
+mod moods;
 mod draw;
 mod players;
 mod bubbles;
@@ -194,6 +195,15 @@ enum Social {
     None,
     Play,
     Squabble,
+    /// Teasing a dragon, running off from one, startled, asleep, reaching for a friend in a bubble; on the way to a
+    /// party, dancing at it (moods.rs).
+    Tease,
+    Scamper,
+    Gasp,
+    Nap,
+    Worry,
+    Meet,
+    Dance,
 }
 
 #[derive(Copy, Clone, Default)]
@@ -349,6 +359,8 @@ struct Enemy {
     social_t: f32,
     social_cd: f32,
     social_partner: (f32, f32),
+    /// Teases in a row so far.
+    teases: u8,
     /// Clever plushie: bubble-dodge cooldown and anime glasses-glint timer.
     dodge_cd: f32,
     glint: f32,
@@ -383,6 +395,7 @@ impl Enemy {
             social_t: 0.0,
             social_cd: blip::rand_range_f32(1.0, 3.2),
             social_partner: (x, y),
+            teases: 0,
             dodge_cd: 0.6,
             glint: if kind == Kind::Clever { 0.7 } else { 0.0 },
         }
@@ -516,6 +529,7 @@ struct Game {
     cont: blip::Continue,
     run_best: i32,
     enemies: Vec<Enemy>,
+    party: moods::Party,
     bubbles: Vec<Bubble>,
     fruits: Vec<Fruit>,
     parts: blip::EffectParticles<ParticleStyle>,
@@ -583,6 +597,7 @@ impl Game {
             trapdoor_at: [[None; COLS]; ROWS],
             p: [Player::new(a, 1.0), Player::new(b, -1.0)],
             enemies: Vec::new(),
+            party: moods::Party::new(),
             bubbles: Vec::new(),
             fruits: Vec::new(),
             parts: blip::EffectParticles::new(60.0, 2.0),
@@ -647,6 +662,7 @@ impl Game {
             .into_iter()
             .map(|(kind, x, y)| Enemy::spawn(kind, x, y, false, 0.0))
             .collect();
+        self.party = moods::Party::new();
         self.bubbles.clear();
         self.fruits.clear();
         self.shots.clear();

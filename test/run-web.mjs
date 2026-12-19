@@ -12,7 +12,7 @@ import { run } from './lib/run.mjs';
 const LANES = [
   { name: 'game', concurrency: 1, files: ['touch', 'aisle-perf', 'controls'] },
   { name: 'layout', concurrency: 2, files: ['iphone14-room', 'manual', 'cabinet', 'attract', 'home',
-    'arcade-room', 'touch-controls', 'machine-identity', 'topbar-layout', 'kiosk-room', 'machine-launch'] },
+    'arcade-room', 'touch-controls', 'machine-identity', 'topbar-layout', 'kiosk-room', 'machine-launch', 'shell'] },
 ];
 
 const codes = await Promise.all(LANES.map((lane) => run(process.execPath,

@@ -164,7 +164,7 @@ function drawCadence(times) {
 
 for (const [name, slug] of GAMES.filter(([name]) => !process.env.BLIP_VISUAL_GAME || process.env.BLIP_VISUAL_GAME === name)) {
   test(`${name} enters play and responds to movement`, async (t) => {
-    const { page, origin } = await openPage(t, 'chromium', { viewport: { width: 1000, height: 900 } });
+    const { page, origin } = await openPage(t, { viewport: { width: 1000, height: 900 } });
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
     // Free play with no deck: the picture alone.

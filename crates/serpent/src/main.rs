@@ -9,9 +9,6 @@ use blip::{Shake,
     Timer, BLIP_BLACK, BLIP_GRAY, BLIP_CREAM, BLIP_GOLD, BLIP_GREEN, BLIP_INK, BLIP_LEAF, BLIP_RED, BLIP_WHITE, BLIP_YELLOW,
 };
 
-// The effects and music are made by build.rs; the tests check them here.
-#[cfg(test)]
-mod tunes;
 mod bot;
 mod levels;
 mod draw;

@@ -219,7 +219,6 @@
 .manual-contents button:hover > span,.manual-contents button[aria-current] > span {text-decoration:underline;text-underline-offset:3px}
 .manual-contents button:focus-visible {outline:1px dashed #66665d;outline-offset:2px}
 .manual-contents button:disabled {cursor:default;opacity:.6}
-.manual-game-index-title {margin:22px 0 8px;font:italic 16px/1.3 Georgia,serif;}
 .manual-game-contents button {min-height:32px}
 /* Thirteen games and six studios outgrow one column on a short page: two, like a cabinet's game index. */
 @media(min-width:701px) {.manual-game-contents {grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px}}
@@ -244,7 +243,6 @@
   .manual-open-book[data-show-contents] .manual-turn {visibility:hidden}
   .manual-open-left h2 {position:static;margin:28px 0 14px;font-size:18px}
   .manual-paper-mark {  max-width:calc(100% - 30px);font-size:8px;}
-  .manual-game-index-title {margin-top:20px}
   .manual-page-number {  height:52px;margin:0 56px 0 18px;align-items:flex-end;padding-bottom:8px }
   .manual-page-content {inset:52px 0 0;height:auto}
   .manual-footnote {left:24px;bottom:24px;font-size:10px}
@@ -252,7 +250,6 @@
 }
 @media(max-height:520px) {
   .manual-open-left h2 {margin:12px 0 8px;font-size:14px}
-  .manual-game-index-title {font-size:13px}
   .manual-game-contents {grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px}
   .manual-contents button,.manual-game-contents button {font-size:11px}
   .manual-stamp,.manual-footnote {display:none}
@@ -275,7 +272,6 @@
 @media(max-height:360px) {
   .manual-open-left {padding:12px 18px}
   .manual-open-left h2 {margin:8px 0 6px;font-size:12px}
-  .manual-game-index-title {margin:8px 0 4px;font-size:11px}
   .manual-contents button,.manual-game-contents button {min-height:22px;padding:2px 0;font-size:10px}
 }
 
@@ -592,7 +588,6 @@
 .manual-contents button:hover > span,.manual-contents button[aria-current] > span {color:var(--red);text-decoration:none}
 .manual-contents button:focus-visible {outline:1px dotted var(--red)}
 .manual-game-contents button {font:italic 12px/1.3 Georgia,serif;letter-spacing:0;text-transform:none;color:var(--ink-soft)}
-.manual-game-index-title {color:var(--red);font:700 8.5px/1 var(--display);letter-spacing:.26em;text-transform:uppercase}
 .manual-stamp {border-color:var(--red);color:var(--red);opacity:.5}
 .manual-footnote {color:#8a7f66}
 
@@ -632,8 +627,6 @@
 .manual-page-content table {font:700 11px/1.5 'Courier New',monospace;border-top:1px solid #6e5f3c55}
 .manual-page-content td {border-bottom-color:#6e5f3c40;color:#1b2430}
 .manual-page-content kbd {border-color:#8f8466;border-bottom-width:2px;border-radius:3px;background:#fffaea;color:#1d3550}
-.manual-page-content .studio-name,.manual-page-content .game-title {  color:var(--head);font:800 16px/1.2 var(--display) }
-.manual-page-content .studio-dates,.manual-page-content .game-origin {color:var(--red)}
 .manual-game-blurb::first-letter {color:var(--red);font-family:var(--display);font-weight:800}
 .manual-figure img {border-color:#5d4a2c;background:#1b1a20;filter:none!important}
 .manual-figure figcaption {color:var(--ink-soft)}

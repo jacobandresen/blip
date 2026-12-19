@@ -1,70 +1,67 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openPage, gameReady, openPhone, PHONE, DESKTOP, insertCoins, playAnimationsAt } from './lib/harness.mjs';
-import { GAMES } from './lib/games.mjs';
 
 // The shell's transitions four times as fast: these tests check where things go, not how long it takes.
 playAnimationsAt(4);
 
-for (const engine of ['chromium']) {
-  test(`touchscreen control selection uses gesture strips, preserving Rally, in ${engine}`, async (t) => {
-    const { page, origin } = await openPage(t, engine, { hasTouch: true, viewport: PHONE });
-    await page.goto(`${origin}/bouncer/index.html`);
-    await page.waitForSelector('#touch-strip');
-    assert.equal(await page.locator('#touch-strip').isVisible(), true, 'the arcade opens a touch strip');
-    assert.equal(await page.locator('blip-deck [part~="stick"]').first().isVisible(), false, 'no arcade stick');
-    assert.equal(await page.locator('blip-deck [part~="dpad"]').first().isVisible(), false, 'no duplicate pad behind the strip');
+test(`touchscreen control selection uses gesture strips, preserving Rally`, async (t) => {
+  const { page, origin } = await openPage(t, { hasTouch: true, viewport: PHONE });
+  await page.goto(`${origin}/bouncer/index.html`);
+  await page.waitForSelector('#touch-strip');
+  assert.equal(await page.locator('#touch-strip').isVisible(), true, 'the arcade opens a touch strip');
+  assert.equal(await page.locator('blip-deck [part~="stick"]').first().isVisible(), false, 'no arcade stick');
+  assert.equal(await page.locator('blip-deck [part~="dpad"]').first().isVisible(), false, 'no duplicate pad behind the strip');
 
-    // Exercise the shared first-paint policy over every game, front end and `?controls=` override.
-    const policies = await page.evaluate(() => {
-      const results = [];
-      for (const frontend of ['home', 'cabinet']) {
-        blipSetFrontend(frontend);
-        for (const slug of Object.keys(BLIP_GAMES)) {
-          for (const query of ['', '?controls=stick', '?controls=pad']) {
-            history.replaceState(null, '', `/${slug}/index.html${query}`);
-            blipApplyControls();
-            results.push({ slug, query, frontend, selected: blipFrontendControls(), effective: blipControls(),
-              touch: document.documentElement.getAttribute('data-touch'), kind: BLIP_GAMES[slug].touch?.kind || null });
-          }
+  // Exercise the shared first-paint policy over every game, front end and `?controls=` override.
+  const policies = await page.evaluate(() => {
+    const results = [];
+    for (const frontend of ['home', 'cabinet']) {
+      blipSetFrontend(frontend);
+      for (const slug of Object.keys(BLIP_GAMES)) {
+        for (const query of ['', '?controls=stick', '?controls=pad']) {
+          history.replaceState(null, '', `/${slug}/index.html${query}`);
+          blipApplyControls();
+          results.push({ slug, query, frontend, selected: blipFrontendControls(), effective: blipControls(),
+            touch: document.documentElement.getAttribute('data-touch'), kind: BLIP_GAMES[slug].touch?.kind || null });
         }
       }
-      return results;
-    });
-    for (const state of policies) {
-      if (state.slug === 'rally') {
-        if (state.query === '') assert.equal(state.selected, { cabinet: 'stick', home: 'touch' }[state.frontend], 'Rally retains its front-end selection');
-        if (state.query === '?controls=pad') assert.equal(state.selected, 'pad');
-        continue;
-      }
-      const choice = state.query === '?controls=stick' ? 'stick' : state.query === '?controls=pad' ? 'pad' : 'touch';
-      assert.equal(state.selected, choice, JSON.stringify(state));
-      assert.equal(state.touch, choice === 'touch' ? state.kind : null, JSON.stringify(state));
-      assert.equal(state.effective, choice, JSON.stringify(state));
     }
-
-    await page.goto(`${origin}/meteors/index.html`);
-    await page.waitForSelector('#touch-strip');
-    assert.equal(await page.locator('#touch-strip').isVisible(), true, 'action games use touch controls');
-    assert.equal(await page.locator('.ts-action').count(), 2, 'fire and hyperspace have touch zones');
-    assert.equal(await page.locator('blip-deck [part~="dpad"]').first().isVisible(), false, 'the pad is hidden');
-    assert.equal(await page.locator('blip-deck [part~="stick"]').first().isVisible(), false);
-    await page.goto(`${origin}/rally/index.html`);
-    await page.waitForSelector('blip-deck [part~="dial"]');
-    assert.equal(await page.locator('blip-deck [part~="dial"]').isVisible(), true, 'Rally keeps its dial');
+    return results;
   });
-}
+  for (const state of policies) {
+    if (state.slug === 'rally') {
+      if (state.query === '') assert.equal(state.selected, { cabinet: 'stick', home: 'touch' }[state.frontend], 'Rally retains its front-end selection');
+      if (state.query === '?controls=pad') assert.equal(state.selected, 'pad');
+      continue;
+    }
+    const choice = state.query === '?controls=stick' ? 'stick' : state.query === '?controls=pad' ? 'pad' : 'touch';
+    assert.equal(state.selected, choice, JSON.stringify(state));
+    assert.equal(state.touch, choice === 'touch' ? state.kind : null, JSON.stringify(state));
+    assert.equal(state.effective, choice, JSON.stringify(state));
+  }
+
+  await page.goto(`${origin}/meteors/index.html`);
+  await page.waitForSelector('#touch-strip');
+  assert.equal(await page.locator('#touch-strip').isVisible(), true, 'action games use touch controls');
+  assert.equal(await page.locator('.ts-action').count(), 2, 'fire and hyperspace have touch zones');
+  assert.equal(await page.locator('blip-deck [part~="dpad"]').first().isVisible(), false, 'the pad is hidden');
+  assert.equal(await page.locator('blip-deck [part~="stick"]').first().isVisible(), false);
+  await page.goto(`${origin}/rally/index.html`);
+  await page.waitForSelector('blip-deck [part~="dial"]');
+  assert.equal(await page.locator('blip-deck [part~="dial"]').isVisible(), true, 'Rally keeps its dial');
+});
 
 test('a desktop keeps the arcade controls and explicit deck choices', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: DESKTOP });
+  const { page, origin } = await openPage(t, { viewport: DESKTOP });
   await page.goto(`${origin}/bouncer/index.html`);
   assert.equal(await page.evaluate(() => blipControls()), 'stick');
   await page.goto(`${origin}/bouncer/index.html?controls=pad`);
   assert.equal(await page.evaluate(() => blipControls()), 'pad');
 });
 
-for (const engine of ['chromium']) test(`a touch player can choose joystick or D-pad and keep that choice in ${engine}`, async (t) => {
-  const { page, origin } = await openPage(t, engine, { hasTouch: true, viewport: { width: 810, height: 1080 } });
+test(`a touch player can choose joystick or D-pad and keep that choice`, async (t) => {
+  const { page, origin } = await openPage(t, { hasTouch: true, viewport: { width: 810, height: 1080 } });
   await page.goto(`${origin}/meteors/index.html`);
   assert.equal(await page.evaluate(() => blipControls()), 'touch');
   await page.locator('#card-button').click();
@@ -89,7 +86,7 @@ for (const engine of ['chromium']) test(`a touch player can choose joystick or D
 });
 
 test('action touch zones steer and hold game buttons without a pad', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { hasTouch: true, viewport: { width: 810, height: 1080 } });
+  const { page, origin } = await openPage(t, { hasTouch: true, viewport: { width: 810, height: 1080 } });
   for (const [slug, actionKey] of [['meteors', ' '], ['brawler', 'f'], ['raider', ' ']]) {
     await page.goto(`${origin}/${slug}/index.html`);
     await insertCoins(page);
@@ -149,7 +146,7 @@ test('two real touch contacts keep Brawler steering and attacking together', asy
 });
 
 test('changing controller style releases a held touch direction', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { hasTouch: true, viewport: { width: 810, height: 1080 } });
+  const { page, origin } = await openPage(t, { hasTouch: true, viewport: { width: 810, height: 1080 } });
   await page.goto(`${origin}/raider/index.html`);
   await insertCoins(page);
   const result = await page.evaluate(() => {
@@ -186,3 +183,29 @@ test('control choices and card fit an iPhone landscape safe area', async (t) => 
   }
 });
 
+test('on a phone the picture is as wide as the screen upright, and as tall as it sideways in play', async (t) => {
+  for (const [width, height] of [[390, 664], [375, 667], [844, 390], [667, 375]]) {
+    for (const slug of ['coast', 'raider', 'serpent']) {
+      const { page, origin } = await openPhone(t, { width, height });
+      await page.goto(`${origin}/${slug}/index.html?controls=touch`);
+      await gameReady(page);
+      await page.evaluate(() => {
+        document.documentElement.setAttribute('data-in-play', '');
+        window.dispatchEvent(new Event('resize'));
+      });
+      await page.waitForTimeout(200);
+      const { w, h, right, buttons } = await page.evaluate(() => {
+        const c = document.getElementById('glcanvas').getBoundingClientRect(), pic = window.blipPicture, k = Math.min(c.width / pic.w, c.height / pic.h);
+        const lefts = [...document.querySelectorAll('.ts-action')].map((b) => b.getBoundingClientRect()).filter((r) => r.width).map((r) => r.left);
+        return { w: pic.w * k, h: pic.h * k, right: c.right, buttons: Math.min(...lefts, innerWidth) };
+      });
+      const at = `${slug} at ${width}x${height}: ${Math.round(w)}x${Math.round(h)}`;
+      if (height > width) assert.ok(w > width * 0.98, at);
+      else {
+        assert.ok(h > height * 0.98, at);
+        assert.ok(right <= buttons, `${at}, clear of the buttons`);
+      }
+      await page.context().close();
+    }
+  }
+});

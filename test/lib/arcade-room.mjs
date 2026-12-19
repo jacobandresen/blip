@@ -1,16 +1,4 @@
 // Deterministic input and image comparison for the arcade-room tests. Uses the normal pointer/render path.
-import { readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
-
-const ROOM_SOURCES = ['index.html', 'arcade.css', 'blip.css', 'blip_core.js', 'game.js', 'history.html', 'sw.js',
-  'aisle.js', 'machine-deck.html', 'cabinet.js'];
-
-export function currentRoomHash() {
-  const hash = createHash('sha256');
-  for (const file of ROOM_SOURCES) hash.update(file).update(readFileSync(new URL(`../../web/${file}`, import.meta.url)));
-  return hash.digest('hex');
-}
-
 export async function holdHalfway(page, direction = 1) {
   const start = await page.evaluate(() => {
     const grid = document.getElementById('game-grid'), r = grid.getBoundingClientRect();

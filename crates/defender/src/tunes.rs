@@ -1,5 +1,4 @@
-// Compiled by build.rs, and by the game for its tests: each uses part of this file.
-#![allow(dead_code)]
+// Compiled by build.rs.
 
 use blip::cosy::{self, Tone, Voice};
 use blip::song::{Groove, Song, H, R};

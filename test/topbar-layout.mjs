@@ -1,99 +1,34 @@
-// The logo belongs on the marquee; the control deck carries no coin box.
-// Check both placements across every page and viewport. Animations are
-// disabled first so boot flourishes don't shift bounding boxes.
+// The logo belongs on the marquee, whatever the page or the screen, and the control deck carries no coin box.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_SLUGS } from './lib/games.mjs';
-import { openPage, HTTP_PORT, evaluate, waitFor, sleep } from './lib/harness.mjs';
+import { openPage, machineReady } from './lib/harness.mjs';
 
-const GAME_PAGES = GAME_SLUGS.map((slug) => `${slug}/index.html`);
-
-// The manual's pages send a visitor to the arcade's book, so the arcade stands for them.
-const KIOSK_PAGES = ['index.html'];
-
-const VIEWPORTS = [
-  { name: 'desktop', width: 1280, height: 800 },
-  { name: 'narrow desktop', width: 768, height: 600 },
-  { name: 'phone portrait', width: 390, height: 700 },
-  { name: 'small phone', width: 320, height: 568 },
-  { name: 'phone landscape (short)', width: 700, height: 360 },
-];
-
-const FREEZE_ANIMATIONS = `(function () {
-  var s = document.createElement('style');
-  s.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; }';
-  document.head.appendChild(s);
-  return true;
-})()`;
-
-/** Geometry of the marquee and the shared bottom deck. */
-const MEASURE = `(function () {
-  function box(el) {
-    if (!el) return null;
-    var b = el.getBoundingClientRect();
-    return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, h: b.height, w: b.width };
-  }
-  var bar = document.querySelector('#marquee-bar') || document.querySelector('.top-marquee-bar');
-  var logo = document.querySelector('.blip-logo');
-  var coin = document.querySelector('#insert-coin-btn') || document.querySelector('#kiosk-insert-btn');
-  return {
-    bar: box(bar), logo: box(logo),
-    coinShown: !!coin && coin.getClientRects().length > 0,
-    winW: window.innerWidth,
-  };
-})()`;
-
-// A pixel of slack: sub-pixel rounding at fractional device ratios, and
-// the strip's own 1px bottom border, are not "hanging out of the bar".
+// Wide to narrow, a desktop, phones, and a phone on its side.
+const SIZES = [[1280, 800], [768, 600], [390, 700], [320, 568], [700, 360]];
+// Sub-pixel rounding and the bar's own 1px border are not "hanging out of the bar".
 const SLACK = 1.5;
 
-function assertInsideBar(m, label) {
-  assert.ok(m.bar, `${label}: no top bar found`);
-  assert.ok(m.logo, `${label}: no BLIP logo found`);
-
-  for (const [name, el] of [['BLIP logo', m.logo]]) {
-    assert.ok(el.bottom <= m.bar.bottom + SLACK,
-      `${label}: the ${name} hangs ${(el.bottom - m.bar.bottom).toFixed(1)}px below the bar ` +
-      `(bar ${m.bar.h.toFixed(0)}px tall, ${name} ${el.h.toFixed(0)}px)`);
-    assert.ok(el.top >= m.bar.top - SLACK,
-      `${label}: the ${name} sticks ${(m.bar.top - el.top).toFixed(1)}px above the bar`);
-
-    // Horizontally inside the viewport too — an element pushed off the
-    // right edge is just as gone as one hanging below the bar.
-    assert.ok(el.left >= -SLACK, `${label}: the ${name} starts off the left edge (${el.left.toFixed(1)}px)`);
-    assert.ok(el.right <= m.winW + SLACK,
-      `${label}: the ${name} runs ${(el.right - m.winW).toFixed(1)}px past the right edge`);
-  }
-
-  // The deck is the machine's control panel; coins go in at the cabinet's door, never on the deck.
-  assert.equal(m.coinShown, false, `${label}: a coin box shows on the control deck`);
-
-}
-
-/** Page-wide horizontal overflow, reported apart from the bar: a real defect,
- * but not this test's subject. */
-test(`the BLIP logo stays on the marquee and the deck carries no coin box`, async (t) => {
-  const { page, cdp } = await openPage(t);
+test('the BLIP logo stays on the marquee and the deck carries no coin box', async (t) => {
+  const { page, origin } = await openPage(t);
   await page.route('**/*.wasm', () => {});   // the bar belongs to the shell; no game needs to run
-
-  assert.ok(GAME_PAGES.length > 0, 'found no built game pages to check');
-
-  for (const vp of VIEWPORTS) {
-    for (const rel of [...GAME_PAGES, ...KIOSK_PAGES]) {
-      await t.test(`${rel} at ${vp.name} ${vp.width}x${vp.height}`, async () => {
-        await page.setViewportSize({ width: vp.width, height: vp.height });
-        await cdp.send('Page.navigate', { url: `http://127.0.0.1:${HTTP_PORT}/${rel}` });
-        await waitFor(cdp, "document.readyState === 'complete'", 20000);
-        await evaluate(cdp, FREEZE_ANIMATIONS);
-        // The game pages build their marquee from game.js after load.
-        await waitFor(cdp, `!!(document.querySelector('#marquee-bar') || document.querySelector('.top-marquee-bar'))`, 15000);
-        if (rel !== 'index.html') await waitFor(cdp, `!!document.querySelector('.deck-housing')`, 15000); // the arcade has no deck
-        await sleep(120); // let the strip's own layout settle before measuring
-
-        const m = await evaluate(cdp, MEASURE);
-        assertInsideBar(m, `${rel} @ ${vp.width}x${vp.height}`);
-      });
+  for (const path of ['index.html', ...GAME_SLUGS.map((slug) => `${slug}/index.html`)]) {
+    await page.goto(`${origin}/${path}`);
+    if (path === 'index.html') await machineReady(page);
+    else await page.waitForSelector('.deck-housing', { state: 'attached' });
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      const m = await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
+        done({ bar: box('#marquee-bar, .top-marquee-bar'), logo: box('.blip-logo'),
+          coin: Boolean(document.querySelector('#insert-coin-btn, #kiosk-insert-btn')?.getClientRects().length) });
+      }))));
+      const { bar, logo } = m, label = `${path} at ${width}x${height}`;
+      assert.ok(logo.top >= bar.top - SLACK && logo.bottom <= bar.bottom + SLACK && logo.left >= -SLACK && logo.right <= width + SLACK,
+        `${label}: the logo leaves the bar: ${JSON.stringify(m)}`);
+      // Coins go in at the cabinet's door, never on the deck.
+      assert.equal(m.coin, false, `${label}: a coin box shows on the control deck`);
     }
   }
 });

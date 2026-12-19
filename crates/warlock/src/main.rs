@@ -4,8 +4,6 @@
 //! hides. Cleansed rune stones keep the wraiths at bay; every chamber holds
 //! its own lesson, and the Warlock himself waits at the bottom.
 
-#[cfg(test)]
-mod tunes;
 mod bot;
 #[cfg(not(target_arch = "wasm32"))]
 mod scene;

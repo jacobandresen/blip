@@ -1,29 +1,19 @@
-// Desktop Chromium at iPhone 14 CSS dimensions, not a real iPhone or iOS Simulator.
+// The arcade on an iPhone 14, upright and sideways, with and without Safari's toolbars: every machine's screen paints
+// while it passes and changes while it stands in front. Desktop Chromium at the phone's dimensions, not a real iPhone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { devices } from 'playwright';
 import { openPage, PHONE } from './lib/harness.mjs';
-import { attractMask, holdHalfway, imageDifference, currentRoomHash } from './lib/arcade-room.mjs';
+import { attractMask, holdHalfway, imageDifference } from './lib/arcade-room.mjs';
 
 const DIR = new URL('artifacts/iphone14-room/', import.meta.url);
-// BLIP_ROOM_ARTIFACTS=1 also saves a screenshot of every pass for the gallery (slow at DPR 3).
-const ARTIFACTS = process.env.BLIP_ROOM_ARTIFACTS === '1';
-const steps = [
-  { name: 'portrait', width: 390, height: 844, mode: 'full' },
-  { name: 'landscape', width: 844, height: 390, mode: 'full' },
-  { name: 'portrait', width: 390, height: 844, mode: 'lite' },
-  { name: 'landscape', width: 844, height: 390, mode: 'lite' },
-  { name: 'portrait-toolbar', ...devices['iPhone 14'].viewport, mode: 'full' },
-  { name: 'landscape-toolbar', ...devices['iPhone 14 landscape'].viewport, mode: 'full' },
-  { name: 'portrait-toolbar', ...devices['iPhone 14'].viewport, mode: 'lite' },
-  { name: 'landscape-toolbar', ...devices['iPhone 14 landscape'].viewport, mode: 'lite' },
-  { name: 'portrait-return', width: 390, height: 844, mode: 'full' },
+// Two pages walk at once, each turned once: the test waits on the aisle and on decoding far more than it computes.
+const WALKS = [
+  [{ name: 'portrait', width: 390, height: 844 }, { name: 'landscape-toolbar', ...devices['iPhone 14 landscape'].viewport }],
+  [{ name: 'landscape', width: 844, height: 390 }, { name: 'portrait-toolbar', ...devices['iPhone 14'].viewport }],
 ];
-// Select one circuit while diagnosing a layout: BLIP_ROOM_CASE=landscape-toolbar-full.
-const cases = process.env.BLIP_ROOM_CASE ? steps.filter(s => `${s.name}-${s.mode}` === process.env.BLIP_ROOM_CASE) : steps;
-if (!cases.length) throw new Error(`Unknown BLIP_ROOM_CASE: ${process.env.BLIP_ROOM_CASE}`);
 
 async function paintedRegion(page, region, shot) {
   return page.evaluate(async ({ region, png }) => {
@@ -57,30 +47,23 @@ async function paintedRegion(page, region, shot) {
   }, { region, png: 'data:image/png;base64,' + shot.toString('base64') });
 }
 
-// Each room mode walks its own circuit of rotations on its own page, the two at once: the test waits on the aisle and
-// on decoding far more than it computes (34 s of CPU in 168 s as one circuit).
-const engine = 'chromium';
-async function walk(t, chain, steps) {
-  const { page, origin } = await openPage(t, engine, { viewport: PHONE, hasTouch: true,
+async function walk(t, steps) {
+  const { page, origin } = await openPage(t, { viewport: PHONE, hasTouch: true,
     deviceScaleFactor: 3, isMobile: true, userAgent: devices['iPhone 14'].userAgent });
-  const sourceHash = currentRoomHash();
   const cdp = await page.context().newCDPSession(page);
   const errors = []; page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(`${origin}/index.html?room=full`);
+  await page.goto(`${origin}/index.html`);
   await page.waitForFunction(() => document.querySelector('.card-focused[data-loop-ready]') &&
     !document.documentElement.hasAttribute('data-cabinet-arranging'));
   await mkdir(DIR, { recursive: true });
-  const count = await page.locator('#game-grid .card').count(), report = [];
+  const count = await page.locator('#game-grid .card').count();
   for (const config of steps) {
     await page.setViewportSize({ width: config.width, height: config.height });
     const insets = config.width > config.height ? { top: 0, bottom: 21, left: 47, right: 47 }
       : { top: 47, bottom: 34, left: 0, right: 0 };
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: config.width, height: config.height, deviceScaleFactor: 3, mobile: true });
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
-    await page.evaluate(({ mode, insets }) => {
-      document.documentElement.dataset.room = mode;
-      window.__safe = insets;
-    }, { mode: config.mode, insets });
+    await page.evaluate((insets) => { window.__safe = insets; }, insets);
     await page.waitForFunction((landscape) => document.documentElement.dataset.layout === (landscape ? 'landscape' : 'upright'), config.width > config.height);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     for (let i = 0; i < count; i++) {
@@ -113,9 +96,7 @@ async function walk(t, chain, steps) {
           await writeFile(new URL('failed-region.json', DIR),JSON.stringify({config,region,paint},null,2));
         }
         if (paint.lit >= 10) assert.ok(paint.fraction > .2, `${config.name}, passing ${region.machine}: ${JSON.stringify(paint)}`);
-        report.push({ orientation: config.name, mode: config.mode, insets, position: 'half', machine: region.machine, ...paint });
       }
-      if (ARTIFACTS) await page.screenshot({ path: fileURLToPath(new URL(`${engine}-${config.name}-${config.mode}-${i}-half.png`, DIR)) });
       await page.evaluate(() => {
         for (const strip of document.querySelectorAll('.card-loop-frame')) for (const animation of strip.getAnimations()) animation.play();
       });
@@ -156,21 +137,7 @@ async function walk(t, chain, steps) {
     }
   }
   assert.deepEqual(errors, [], 'no browser errors while walking and rotating');
-  assert.equal(currentRoomHash(), sourceHash, 'room sources stayed unchanged throughout the check');
-  await writeFile(new URL(`${engine}-${chain}.json`, DIR), JSON.stringify({ engine, browser: page.context().browser().version(), sourceHash,
-    emulation: 'desktop Chromium, iPhone 14 mobile viewport, DPR 3 and safe-area overrides', report }, null, 2));
 }
 
-test(`iPhone 14 room screens paint while passing, wrapping and rotating in ${engine}`, { concurrency: true }, async (t) => {
-  await Promise.all(['full', 'lite'].map((mode) => {
-    const steps = cases.filter((step) => step.mode === mode);
-    return steps.length && t.test(`${mode} room`, (t) => walk(t, mode, steps));
-  }));
-  const images = (await readdir(DIR)).filter((name) => /^chromium-[\w-]+\.png$/.test(name)).sort();
-  await writeFile(new URL('index.html', DIR), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-    <title>iPhone 14 room checks</title><style>body{background:#21150f;color:#fff1df;font:15px system-ui;margin:20px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}img{width:100%}figure{margin:0}a{color:#ffd37a}</style>
-    <h1>iPhone 14 room checks</h1><p>Desktop Chromium at 390×844 and 844×390 with touch enabled. These are emulations, not real-device captures.</p>
-    <p>${cases.length} circuits per engine. Each passing screen is checked against its decoded game strip; centered screens must paint changing frames.</p>
-    <p><a href="../arcade-room/index.html">Room/reference gallery</a> · <a href="chromium-full.json">full room</a> · <a href="chromium-lite.json">lite room</a> measurements</p>
-    <main>${images.map((name) => `<figure><a href="${name}"><img src="${name}" loading="lazy" alt="${name}"></a><figcaption>${name}</figcaption></figure>`).join('')}</main>`);
-});
+test('iPhone 14 room screens paint while passing, wrapping and rotating', { concurrency: true }, (t) =>
+  Promise.all(WALKS.map((steps) => t.test(steps.map((step) => step.name).join(', then '), (t) => walk(t, steps)))));

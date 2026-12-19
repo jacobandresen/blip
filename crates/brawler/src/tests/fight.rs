@@ -572,6 +572,19 @@ pub(crate) fn the_finishing_blow_plays_in_slow_motion_and_the_bar_drains_after_i
     assert_eq!(g.ghost[1], 20.0);
 }
 
+/// Whether the playtest bot wins the next round against the CPU.
+fn bot_takes_a_round(g: &mut Game) -> bool {
+    g.state = State::Fight;
+    let mut frames = 0;
+    while g.p[0].rounds + g.p[1].rounds == 0 && frames < 8100 {
+        let p = bot::fight(g, F);
+        let cpu = cpu_turn(g, 1, F);
+        step_fight(g, F, p, cpu);
+        frames += 1;
+    }
+    g.p[0].rounds > 0
+}
+
 /// How often the playtest bot takes a round off each rung of the ladder:
 /// `cargo test --release -p brawler bot_round_wins_up_the_ladder -- --ignored --nocapture`.
 #[test]
@@ -586,16 +599,8 @@ fn bot_round_wins_up_the_ladder() {
             let mut g = Game::new();
             g.pick = pick;
             g.start_match(rung);
-            g.state = State::Fight;
-            let mut frames = 0;
-            while g.p[0].rounds + g.p[1].rounds == 0 && frames < 8100 {
-                let p = bot::fight(&g, F);
-                let cpu = cpu_turn(&mut g, 1, F);
-                step_fight(&mut g, F, p, cpu);
-                frames += 1;
-            }
             fought += 1;
-            if g.p[0].rounds > 0 { won += 1; }
+            if bot_takes_a_round(&mut g) { won += 1; }
         }
         total += won;
         eprintln!("rung {:2} {:>8}: bot won {won}/{fought} rounds", rung + 1, FIGHTERS[foe_at(pick, rung)].name);
@@ -618,16 +623,8 @@ fn foe_strength() {
                 g.start_match(0);
                 g.p[1] = Fighter::new(foe, 440.0, -1.0);
                 g.difficulty = dial;
-                g.state = State::Fight;
-                let mut frames = 0;
-                while g.p[0].rounds + g.p[1].rounds == 0 && frames < 8100 {
-                    let p = bot::fight(&g, F);
-                    let cpu = cpu_turn(&mut g, 1, F);
-                    step_fight(&mut g, F, p, cpu);
-                    frames += 1;
-                }
                 fought += 1;
-                if g.p[0].rounds > 0 { won += 1; }
+                if bot_takes_a_round(&mut g) { won += 1; }
             }
         }
         won as f32 / fought as f32
