@@ -74,18 +74,22 @@ fn ships(g: &Game) -> usize { g.foes.iter().filter(|f| !f.waiting()).count() }
 /// How full the sky is, 0 to 1: a good player keeps it under a swirl or two, so it is full at sixteen.
 pub fn crowd(g: &Game) -> f32 { (ships(g) as f32 / 16.0).min(1.0) }
 
-/// The layers' volumes for `n` ships: the kick alone in an empty sky, the hats with the first ships, the bass with half
-/// a swirl, the organ with more than one.
-pub fn levels(n: usize) -> [f32; 4] {
+/// The layers' volumes for `n` ships, `beat` beats into the set: the kick and a soft tune in an empty sky, the hats and
+/// bass with the first ships, the plucked chords with a whole swirl, the tune louder all the way. The tune and its reply
+/// take a loop each.
+pub fn levels(n: usize, beat: f32) -> [f32; 6] {
     let rise = |from: f32, to: f32| ((n as f32 - from) / (to - from)).clamp(0.0, 1.0);
-    [0.50 + 0.12 * rise(0.0, 16.0), 0.45 * rise(0.0, 5.0), 0.55 * rise(2.0, 8.0), 0.50 * rise(6.0, 16.0)]
+    let tune = 0.38 + 0.17 * rise(0.0, 12.0);
+    let reply = (beat / LOOP_BEATS as f32) as usize % 2 == 1;
+    [0.41 + 0.09 * rise(0.0, 16.0), 0.36 * rise(0.0, 5.0), 0.48 * rise(0.0, 6.0), 0.40 * rise(4.0, 14.0),
+     if reply { 0.0 } else { tune }, if reply { tune } else { 0.0 }]
 }
 
 /// Each frame: mix the flight's music, step the beat and set off what is due on it.
-pub fn music(g: &mut Game, stems: &mut Stems<4>, jukebox: &mut Jukebox, dt: f32, sfx: &Sounds) {
+pub fn music(g: &mut Game, stems: &mut Stems<6>, jukebox: &mut Jukebox, dt: f32, sfx: &Sounds) {
     let set = g.stop() / 2;
     match g.state {
-        State::Play | State::Arrive => { jukebox.stop(); stems.play(set, levels(ships(g)), dt); stems.fetch(set + 1); }
+        State::Play | State::Arrive => { jukebox.stop(); let beat = stems.beat().unwrap_or(0.0); stems.play(set, levels(ships(g), beat), dt); stems.fetch(set + 1); }
         State::Over => { jukebox.stop(); stems.stop(); }
         _ => { stems.stop(); stems.fetch(set); jukebox.play((g.state == State::Bonus) as usize); }
     }
