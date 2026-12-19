@@ -35,7 +35,10 @@ jobs:
         run: git worktree add ../base ${{ github.event.pull_request.base.sha }}
       - name: Native build dependencies
         if: steps.list.outputs.games != ''
-        run: sudo apt-get update && sudo apt-get install -y xvfb libx11-dev libxi-dev libgl1-mesa-dev libasound2-dev
+        # The runner has no sound card, and a game that cannot open one aborts: a null device stands in.
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb libx11-dev libxi-dev libgl1-mesa-dev libasound2-dev
+          printf 'pcm.!default { type null }\nctl.!default { type null }\n' > ~/.asoundrc
       - uses: Swatinem/rust-cache@v2
         if: steps.list.outputs.games != ''
         with:
