@@ -11,7 +11,8 @@ use super::*;
 const SHOT_V: f32 = 2.1;
 /// Volleys a ship may have in the air: aim beats holding the button.
 const VOLLEYS: usize = 4;
-const COOL: f32 = 0.13;
+/// Held, fire beats sixteenths with the music (0.11 to 0.125 s); a fresh press fires at once, no sooner than this.
+const COOL: f32 = 0.1;
 /// The double shot's two lie this far either side, radians.
 const TWIN: f32 = 0.05;
 
@@ -34,8 +35,9 @@ fn cannon_half(charge: f32) -> f32 { 0.10 + 0.26 * charge }
 /// Points by distance: the far ones are small and quick to miss.
 pub fn points(d: f32) -> i32 { if d < 0.3 { 150 } else if d < 0.6 { 100 } else { 50 } }
 
-pub fn trigger(g: &mut Game, i: usize, fire: bool, cannon: bool, dt: f32, sfx: &Sounds) {
+pub fn trigger(g: &mut Game, i: usize, inp: &Input, dt: f32, sfx: &Sounds) {
     let lone = g.shots.iter().filter(|s| s.by == i).count();
+    let fire = inp.tap || inp.fire && g.on(0.25);
     let s = &mut g.ships[i];
     s.cool -= dt;
     s.shot_t += dt;
@@ -44,9 +46,9 @@ pub fn trigger(g: &mut Game, i: usize, fire: bool, cannon: bool, dt: f32, sfx: &
         s.cool = COOL;
         s.shot_t = 0.0;
         g.shots.push(Shot { a: s.a, d: 0.93 * g.narrow, by: i, twin: s.twin });
-        play_sfx_volume(if s.twin { &sfx.twin } else { &sfx.fire }, 0.45);
+        play_sfx_volume(if s.twin { &sfx.twin } else { &sfx.fire }, 0.34);
     }
-    if !cannon { return; }
+    if !inp.cannon { return; }
     if s.charge < CANNON_MIN { play_sfx_volume(&sfx.empty, 0.5); return; }
     let full = s.charge >= 1.0;
     let (a, half) = (s.a, cannon_half(s.charge));
@@ -74,7 +76,8 @@ fn down(g: &mut Game, i: usize, by: usize, sfx: &Sounds) {
     let bonus = g.state == State::Bonus;
     g.fx.burst(x, y, 9, 60.0 + 90.0 * size(f.d), draw::KIND[f.kind % KINDS]);
     g.fx.ring(x, y, 26.0 * size(f.d), 0.25, BLIP_CREAM);
-    play_sfx_volume(&sfx.kill[f.slot % 3], 0.35 + 0.4 * size(f.d));
+    play_sfx_volume(&sfx.kill[f.slot % 3], 0.25 + 0.3 * size(f.d));
+    g.chain.hit();
     blip::bot::add("shot_down", 1.0);
     if bonus {
         g.bonus_hit += 1;

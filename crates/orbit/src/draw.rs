@@ -5,8 +5,8 @@ use blip::macroquad::color::Color;
 use blip::macroquad::texture::Texture2D;
 use blip::{blend, blink, blink_at, scatter, shade, smoothstep01, BLIP_LEAF, BLIP_NIGHT, BLIP_RED, BLIP_WHITE};
 
-use super::foes::TELL_SECS;
-use super::hazards::{BUOY_IN, BUOY_R, GATE_HALF, LANE_SECS, POST_R};
+use super::foes::TELL_BEATS;
+use super::hazards::{BUOY_IN, BUOY_R, GATE_HALF, LANE_BEATS, POST_R};
 use super::ring::{size, xy, RING};
 use super::shots::CANNON_MIN;
 use super::*;
@@ -72,19 +72,20 @@ fn tunnel(blip: &Blip, g: &Game, art: &Art) {
     blip.fill_sunburst(CX, CY, 18, g.flow * 0.03, 440.0, [from_rgb(low), from_rgb(high)]);
     glow(blip, art, CX, CY, 330.0, alpha(from_rgb(low), 0.9));
     let bounce = g.chain.bounce() * chain::crowd(g);
+    if matches!(g.state, State::Play | State::Arrive) { sound_rings(blip, g); }
     glow(blip, art, CX, CY, 120.0 + 60.0 * bounce, alpha(MAGENTA, 0.20 + 0.16 * bounce));
     stars(blip, g.flow, 1.0);
     chain::draw(blip, g, &|x, y, r, c| glow(blip, art, x, y, r, c));
     if g.state != State::Arrive { rim(blip, g); }
     if g.state == State::Arrive { planet_ahead(blip, g, art); }
-    for r in &g.rocks { if r.tell > 0.0 { lane(blip, r.a, 0.11, r.tell); } }
-    for q in &g.gates { if q.tell > 0.0 { lane(blip, q.a, GATE_HALF, q.tell); } }
+    for r in &g.rocks { if r.tell > 0.0 { lane(blip, r.a, 0.11, r.tell * g.bps()); } }
+    for q in &g.gates { if q.tell > 0.0 { lane(blip, q.a, GATE_HALF, q.tell * g.bps()); } }
     // Far things first, so what is near is in front.
     let mut order: Vec<usize> = (0..g.foes.len()).filter(|&i| !g.foes[i].waiting()).collect();
     order.sort_by(|&i, &j| g.foes[i].d.total_cmp(&g.foes[j].d));
     // The ships bounce on the beat, more the more of them there are.
     let hop = 1.0 + (0.06 + 0.16 * chain::crowd(g)) * g.chain.bounce();
-    for i in order { draw_foe(blip, &g.foes[i], art, hop); }
+    for i in order { draw_foe(blip, &g.foes[i], art, (hop, tell_secs(g))); }
     if STOPS[g.stop()].dust && g.state == State::Play { dust(blip, g, art); }
     for r in &g.rocks { draw_rock(blip, r, art, g.flow); }
     for q in &g.gates { draw_gate(blip, q, g.narrow, art); }
@@ -94,6 +95,35 @@ fn tunnel(blip: &Blip, g: &Game, art: &Art) {
     for b in &g.bolts { draw_bolt(blip, b, art); }
     for i in 0..2 { draw_ship(blip, g, i, art); }
     g.fx.draw(blip);
+}
+
+/// The music, seen: a ring runs out of the middle on every kick, and bars stand round the rim, each moving with a layer
+/// of the mix. Dim, and behind everything that flies.
+fn sound_rings(blip: &Blip, g: &Game) {
+    let (beat, mix) = (g.chain.beat, g.chain.mix);
+    let fall = |every: f32, off: f32| (1.0 - ((beat + off) / every).rem_euclid(1.0)).powi(2);
+    for k in 0..3 {
+        let age = (beat.rem_euclid(1.0) + k as f32) / 3.0;
+        let c = KIND[((beat as i32 - k) / 4).rem_euclid(4) as usize];
+        blip.draw_circle(CX, CY, RING * 1.3 * age.powf(1.7), 1.0 + 3.0 * age, alpha(c, 0.42 * mix[0] * (1.0 - age)));
+    }
+    let step = (beat * 4.0).floor() as usize % 64;
+    for i in 0..64usize {
+        // The same four times round, mirrored, so the rim beats as one figure.
+        let j = if i % 32 < 16 { i % 16 } else { 15 - i % 16 };
+        let (layer, hit) = match j {
+            0..=3 => (0, fall(1.0, 0.0)),
+            4..=6 => (2, fall(0.25, 0.0) * scatter(step * 3 + j, 11)),
+            7..=9 => (5, 0.35 + 0.65 * scatter(step / 2 * 5 + j, 12) * fall(0.5, 0.0)),
+            10..=12 => (4, fall(0.25, 0.0) * scatter(step * 7 + j, 13)),
+            _ => (1, fall(0.5, 0.25)),
+        };
+        let loud = if layer == 5 { mix[5].max(mix[6]) } else { mix[layer] };
+        let tall = 0.015 + 0.34 * loud * hit;
+        let a = (i as f32 + 0.5) / 64.0 * TAU;
+        let ((x0, y0), (x1, y1)) = (xy(a, g.narrow + 0.06), xy(a, g.narrow + 0.06 + tall));
+        blip.draw_line_ex(x0, y0, x1, y1, 5.0, alpha(KIND[j / 4], 0.14 + 0.5 * loud * hit));
+    }
 }
 
 /// Stars streaming out of the middle as streaks, longer and faster near the rim. They stay dim and cool: the shots are
@@ -119,10 +149,10 @@ fn rim(blip: &Blip, g: &Game) {
 
 fn glow(blip: &Blip, art: &Art, x: f32, y: f32, r: f32, c: Color) { blip.draw_texture_tinted(&art.glow, x - r, y - r, r * 2.0, r * 2.0, c); }
 
-/// The lane something is about to come up: a wedge that blinks faster as it nears.
+/// The lane something is about to come up, `left` beats from now: a wedge that blinks in eighths, then in sixteenths.
 fn lane(blip: &Blip, a: f32, half: f32, left: f32) {
-    let k = 1.0 - left / LANE_SECS;
-    if !blink_at(left, 5.0 + 5.0 * k) { return; }
+    let k = 1.0 - left / LANE_BEATS;
+    if (left * if k < 0.5 { 4.0 } else { 8.0 }) as i32 % 2 == 0 { return; }
     let c = alpha(BLIP_HEART, 0.13 + 0.10 * k);
     let n = 6;
     for i in 0..n {
@@ -136,12 +166,15 @@ fn sprite(blip: &Blip, t: &Texture2D, (col, cols): (u32, u32), (x, y): (f32, f32
     blip.draw_texture_cell(t, col, cols, 0, 1, x - w / 2.0, y - w / 2.0, w, w, turn);
 }
 
-fn draw_foe(blip: &Blip, f: &Foe, art: &Art, hop: f32) {
+/// How long a diver glows, by its own clock.
+fn tell_secs(g: &Game) -> f32 { TELL_BEATS / g.bps() * press(g.wave).speed * g.calm() }
+
+fn draw_foe(blip: &Blip, f: &Foe, art: &Art, (hop, tell): (f32, f32)) {
     let (x, y) = xy(f.a, f.d);
     let w = 48.0 * 1.12 * size(f.d) * hop;
     if f.fly == Fly::Tell {
         // The glow before a dive: it swells, and shows through dust.
-        let k = (f.t / TELL_SECS).min(1.0);
+        let k = (f.t / tell).min(1.0);
         glow(blip, art, x, y, 16.0 + 26.0 * k, alpha(LAMP, 0.5 + 0.4 * k));
         blip.draw_circle(x, y, 10.0 + 10.0 * (1.0 - k), 1.5, alpha(BLIP_WHITE, 0.8));
     }
@@ -261,7 +294,7 @@ fn dust(blip: &Blip, g: &Game, art: &Art) {
         let (x, y) = xy(a, 0.14 + 0.05 * scatter(i, 6));
         glow(blip, art, x, y, 66.0, alpha(from_rgb([176, 124, 92]), 0.36));
     }
-    for f in g.foes.iter().filter(|f| f.fly == Fly::Tell) { draw_foe(blip, f, art, 1.0); }
+    for f in g.foes.iter().filter(|f| f.fly == Fly::Tell) { draw_foe(blip, f, art, (1.0, tell_secs(g))); }
 }
 
 fn planet(blip: &Blip, art: &Art, stop: usize, x: f32, y: f32, r: f32) {

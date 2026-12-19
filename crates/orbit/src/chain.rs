@@ -1,5 +1,6 @@
-//! The chain: a whole swirl, or a cannon's haul, goes up one ship after another on the music's sixteenths, each a note
-//! higher, and then all at once on the beat. And how the music is mixed. This is all show: it runs on this device's own
+//! The action and the music. A hit plays a note on the next sixteenth, higher the quicker they follow. A whole swirl, or a
+//! cannon's haul, goes up one ship after another on the sixteenths, each a note higher, and then all at once on the beat.
+//! And how the music is mixed: the techno's layers come in with the ships, the run and the wave's own build and drop. This is all show: it runs on this device's own
 //! beat and draws no random numbers, so nothing here may change the rules of a match.
 
 use blip::{blend, lerp, scatter, Stems};
@@ -13,8 +14,17 @@ const BURN: f32 = 1.6;
 const FINALE_BURN: f32 = 3.0;
 /// The beat when no set is playing, in beats a second.
 const IDLE: f32 = 2.1;
-/// Beats in a set's loop: eight bars.
+/// The techno's sets, one to a stop, and their layers (tunes.rs).
+pub const SETS: [&str; 8] = ["LAMPS", "GRAVEL", "GATES", "LAKE", "NARROWS", "DUST", "ROUND", "HOMEWARD"];
+pub const LAYERS: [&str; 7] = ["KICK", "HATS", "BASS", "CHORDS", "ACID", "TUNE", "REPLY"];
+/// Beats in a tune: eight bars.
 pub const LOOP_BEATS: usize = 32;
+/// The first bar of a wave builds; the first swirl and the kick come in on this beat.
+pub const DROP: f32 = 4.0;
+/// Everything plays for this many beats after a chain's end.
+const LIFT: f32 = 8.0;
+/// Hits closer together than this many beats climb the scale.
+const CLIMB: f32 = 2.0;
 
 #[derive(Copy, Clone, Debug)]
 pub struct Link {
@@ -31,7 +41,19 @@ pub struct Link {
 }
 
 #[derive(Default)]
-pub struct Chain { pub links: Vec<Link>, pub beat: f32 }
+pub struct Chain {
+    pub links: Vec<Link>,
+    /// The beat heard.
+    pub beat: f32,
+    /// Notes waiting for their sixteenth, the last one's beat and how far up the scale it was.
+    notes: Vec<(f32, usize)>,
+    note_at: f32,
+    climb: usize,
+    /// The beat the lift after a finale ends on.
+    lift: f32,
+    /// The music's mix, for what draws it.
+    pub mix: [f32; 7],
+}
 
 impl Chain {
     /// Light a chain of `len` from where the last ship went down (`a`, `d`): it winds out round the middle as the swirl
@@ -53,13 +75,38 @@ impl Chain {
         self.links.push(Link { at, x: CX, y: CY, kind, n: 0, from, finale: size.clamp(1, 4), lit: false });
     }
 
+    /// A ship is shot down: its note waits for the next sixteenth, a step up from one just before it. Eight steps up, the
+    /// scale turns and comes back down.
+    pub fn hit(&mut self) {
+        let next = (((self.beat / LINK).floor() + 1.0) * LINK).max(self.note_at + LINK);
+        // More than a beat behind, a hit is heard in the notes already waiting.
+        if next > self.beat + 1.25 { return; }
+        self.climb = if next - self.note_at <= CLIMB { self.climb + 1 } else { 0 };
+        let k = self.climb % 14;
+        self.notes.push((next, if k < 8 { k } else { 14 - k }));
+        self.note_at = next;
+    }
+
+    /// The notes due now.
+    pub fn sing(&mut self) -> Vec<usize> {
+        let beat = self.beat;
+        let due = self.notes.iter().filter(|n| n.0 <= beat).map(|n| n.1).collect();
+        self.notes.retain(|n| n.0 > beat);
+        due
+    }
+
     /// The music is at `beat`: what is due goes off. Gives back each link that just did.
     pub fn update(&mut self, beat: f32) -> Vec<Link> {
         // A new set starts its beats again: what waits, waits as long.
-        if beat < self.beat { let by = beat - self.beat; for l in &mut self.links { l.at += by; } }
+        if beat < self.beat { 
+            let by = beat - self.beat;
+            for l in &mut self.links { l.at += by; }
+            for n in &mut self.notes { n.0 += by; }
+            (self.lift, self.note_at) = (self.lift + by, self.note_at + by);
+        }
         self.beat = beat;
         let mut now = Vec::new();
-        for l in &mut self.links { if !l.lit && l.at <= beat { l.lit = true; now.push(*l); } }
+        for l in &mut self.links { if !l.lit && l.at <= beat { l.lit = true; now.push(*l); if l.finale > 0 { self.lift = beat + LIFT; } } }
         self.links.retain(|l| beat - l.at < if l.finale > 0 { FINALE_BURN } else { BURN });
         now
     }
@@ -74,29 +121,65 @@ fn ships(g: &Game) -> usize { g.foes.iter().filter(|f| !f.waiting()).count() }
 /// How full the sky is, 0 to 1: a good player keeps it under a swirl or two, so it is full at sixteen.
 pub fn crowd(g: &Game) -> f32 { (ships(g) as f32 / 16.0).min(1.0) }
 
-/// The layers' volumes for `n` ships, `beat` beats into the set: the kick and a soft tune in an empty sky, the hats and
-/// bass with the first ships, the plucked chords with a whole swirl, the tune louder all the way. The tune and its reply
-/// take a loop each.
-pub fn levels(n: usize, beat: f32) -> [f32; 6] {
-    let rise = |from: f32, to: f32| ((n as f32 - from) / (to - from)).clamp(0.0, 1.0);
-    let tune = 0.38 + 0.17 * rise(0.0, 12.0);
-    let reply = (beat / LOOP_BEATS as f32) as usize % 2 == 1;
-    [0.41 + 0.09 * rise(0.0, 16.0), 0.36 * rise(0.0, 5.0), 0.48 * rise(0.0, 6.0), 0.40 * rise(4.0, 14.0),
-     if reply { 0.0 } else { tune }, if reply { tune } else { 0.0 }]
+/// What the mix goes by.
+#[derive(Copy, Clone, Debug)]
+pub enum Part {
+    /// A wave's first bar, before the drop: the tune over the chords.
+    Build,
+    /// In play: the ships in the air, and the run of whole swirls (its multiple, 1 to 4).
+    Drive { ships: usize, run: i32 },
+    /// After a chain's end: everything.
+    Lift,
+    /// The last ship is down, or the sky is clear: the floor drops out.
+    Break,
+}
+
+/// The layers' volumes, in `LAYERS`' order. Of the tune and its `reply`, one plays.
+pub fn levels(part: Part, reply: bool) -> [f32; 7] {
+    let (drums, bass, chords, acid, tune) = match part {
+        Part::Build => ([0.0, 0.10], 0.0, 0.34, 0.0, 0.40),
+        Part::Break => ([0.0, 0.0], 0.0, 0.40, 0.0, 0.30),
+        Part::Lift => ([0.50, 0.40], 0.48, 0.40, 0.34, 0.54),
+        Part::Drive { ships, run } => {
+            // A swirl or two in the air is a full sky.
+            let rise = |from: f32, to: f32| ((ships as f32 - from) / (to - from)).clamp(0.0, 1.0);
+            ([0.42 + 0.08 * rise(0.0, 12.0), 0.12 + 0.28 * rise(0.0, 6.0)], 0.20 + 0.28 * rise(0.0, 5.0), 0.40 * rise(2.0, 10.0),
+                0.34 * ((run - 1) as f32 / 3.0).clamp(0.0, 1.0), 0.38 + 0.16 * rise(0.0, 12.0))
+        }
+    };
+    [drums[0], drums[1], bass, chords, acid, if reply { 0.0 } else { tune }, if reply { tune } else { 0.0 }]
+}
+
+fn part(g: &Game) -> Part {
+    if g.state != State::Play || g.clear_t > 0.0 || !g.ships.iter().any(|s| s.alive) { return Part::Break; }
+    if g.wave_t < JUMP_SECS && g.sent == 0 { return Part::Build; }
+    if g.chain.beat < g.chain.lift { return Part::Lift; }
+    // Each wave of a stop begins a step hotter than the last.
+    Part::Drive { ships: ships(g), run: g.streak.multiple().max(g.wave_in_stop() as i32 + 1) }
 }
 
 /// Each frame: mix the flight's music, step the beat and set off what is due on it.
-pub fn music(g: &mut Game, stems: &mut Stems<6>, jukebox: &mut Jukebox, dt: f32, sfx: &Sounds) {
-    let set = g.stop() / 2;
+pub fn music(g: &mut Game, stems: &mut Stems<7>, jukebox: &mut Jukebox, dt: f32, sfx: &Sounds) {
+    let set = g.stop();
     match g.state {
-        State::Play | State::Arrive => { jukebox.stop(); let beat = stems.beat().unwrap_or(0.0); stems.play(set, levels(ships(g), beat), dt); stems.fetch(set + 1); }
+        State::Play | State::Arrive => {
+            jukebox.stop();
+            // The tune and its reply by turns, the other one first every other wave.
+            let reply = ((g.beat / LOOP_BEATS as f32) as usize + g.wave_in_stop()) % 2 == 1;
+            g.chain.mix = levels(part(g), reply);
+            stems.play(set, g.beat, g.chain.mix, dt);
+            stems.fetch(set + 1);
+            if g.state == State::Play && g.beat >= DROP && g.was < DROP { play_sfx_volume(&sfx.drop, 0.6); }
+        }
         State::Over => { jukebox.stop(); stems.stop(); }
         _ => { stems.stop(); stems.fetch(set); jukebox.play((g.state == State::Bonus) as usize); }
     }
-    let beat = stems.beat().unwrap_or(g.chain.beat + dt * IDLE);
+    // With no set to hear, the game's own beat.
+    let beat = stems.beat().unwrap_or(if matches!(g.state, State::Play | State::Arrive | State::Bonus) { g.beat } else { g.chain.beat + dt * IDLE });
     for l in g.chain.update(beat) {
         if l.finale > 0 { play_sfx_volume(&sfx.finale, 0.55 + 0.1 * l.finale as f32); g.shake.start(); } else { play_sfx_volume(&sfx.link[l.n % 8], 0.6); }
     }
+    for n in g.chain.sing() { play_sfx_volume(&sfx.note[n], 0.42); }
 }
 
 fn faded(c: BlipColor, a: f32) -> BlipColor { BlipColor { a: a.clamp(0.0, 1.0), ..c } }

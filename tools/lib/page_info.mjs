@@ -35,7 +35,7 @@ const DESCRIPTION = {
   rounds: 'Rounds, a free paper round game set in Copenhagen and a tribute to Paperboy: ride a cargo bike at dawn and throw papers into letterboxes.',
   kubo: 'Kubo, a free cube-hopping game and a tribute to Q*bert: hop the pyramid, light every cube, dodge dice and shadows, ride springs and balloons.',
   coast: 'Coast, a free road-trip racing game and a tribute to OutRun: race the clock along a sunny coast in an open-top roadster, left or right at every fork.',
-  orbit: 'Orbit, a free tube shooter and a tribute to Gyruss: fly the rim of a tunnel of stars, chain whole swirls to the beat and get home on one coin.',
+  orbit: 'Orbit, a free tube shooter and a tribute to Gyruss: fly the rim of a tunnel of stars, chain swirls to a live techno beat and get home on one coin.',
 };
 /** Games played with a friend together rather than against each other. */
 const COOP = new Set(['bubbler', 'warlock', 'rounds', 'kubo', 'orbit']);

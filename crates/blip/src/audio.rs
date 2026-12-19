@@ -244,25 +244,34 @@ impl Jukebox {
     }
 }
 
-/// Music in layers: sets of `L` loops of one length, started together, whose volumes the game moves as it plays; and
-/// the beat they are on, for what should move with them. The beat is this device's own: no rule of a match may read it.
+/// Music in layers: sets of `L` loops, started together, whose volumes the game moves as it plays. The loops may differ in
+/// length by whole multiples. The game keeps its own beat and passes it in, so what it does on the beat is heard on the
+/// beat: a set starts as a bar of the game's does, and starts again should the two drift apart. The beat heard
+/// (`beat`) is this device's own: no rule of a match may read it.
 pub struct Stems<const L: usize> {
     files: Vec<[String; L]>,
     tracks: Vec<[Track; L]>,
-    beats: f32,
+    bps: Vec<f32>,
     playing: Option<usize>,
     volumes: [f32; L],
-    /// Seconds the set has played, and the clock when last looked at.
+    /// The game's beat when the set began and when last looked at; seconds since, by the sound card; and the clock.
+    began: f32,
+    last: f32,
     at: f64,
     clock: f64,
 }
 
+/// Beats to a bar, and how far the music may be off the game's beat.
+const BAR: f32 = 4.0;
+const DRIFT: f32 = 0.12;
+
 impl<const L: usize> Stems<L> {
-    /// `game`'s `sets` of `layers`, as `web/<game>/music/<SET>_<LAYER>.wav`, each `beats` beats long.
-    pub fn new(game: &str, sets: &[&str], layers: [&str; L], beats: usize) -> Self {
-        let files: Vec<_> = sets.iter().map(|set| layers.map(|layer| music_file(game, &format!("{set}_{layer}")))).collect();
+    /// `game`'s `sets` (a name and its tempo) of `layers`, as `web/<game>/music/<SET>_<LAYER>.wav`.
+    pub fn new(game: &str, sets: &[(&str, f32)], layers: [&str; L]) -> Self {
+        let files: Vec<_> = sets.iter().map(|(set, _)| layers.map(|layer| music_file(game, &format!("{set}_{layer}")))).collect();
         let tracks = sets.iter().map(|_| std::array::from_fn(|_| Track::Idle)).collect();
-        Self { files, tracks, beats: beats as f32, playing: None, volumes: [0.0; L], at: 0.0, clock: 0.0 }
+        let bps = sets.iter().map(|s| s.1 / 60.0).collect();
+        Self { files, tracks, bps, playing: None, volumes: [0.0; L], began: 0.0, last: 0.0, at: 0.0, clock: 0.0 }
     }
 
     /// Load set `i` before it is wanted.
@@ -274,24 +283,31 @@ impl<const L: usize> Stems<L> {
         }
     }
 
-    /// Each frame: play set `i`, once all of it has loaded, with its layers moving toward `volumes`.
-    pub fn play(&mut self, i: usize, volumes: [f32; L], dt: f32) {
+    /// Each frame: play set `i`, the game being `beat` beats in, with its layers moving toward `volumes`. A beat that
+    /// falls back (a new level) starts the set afresh.
+    pub fn play(&mut self, i: usize, beat: f32, volumes: [f32; L], dt: f32) {
         self.fetch(i);
-        if self.playing != Some(i) {
+        let afresh = beat < self.last - 0.5;
+        let bar = afresh || beat < 0.25 || (beat / BAR).floor() > (self.last / BAR).floor();
+        self.last = beat;
+        let now = stems_clock();
+        // A paused page holds its sound too, so a long gap did not play.
+        if now - self.clock < 0.5 { self.at += now - self.clock; }
+        self.clock = now;
+        let on = self.playing == Some(i) && !afresh;
+        if bar && (!on || (self.beat().unwrap_or(beat) - beat).abs() > DRIFT) {
             if self.tracks[i].iter().any(|t| matches!(t, Track::Idle | Track::Loading(_))) { return; }
             self.stop();
             for (track, &volume) in self.tracks[i].iter().zip(&volumes) {
                 if let (Track::Ready(s, ..), false) = (track, silent()) { play_sound(s, PlaySoundParams { looped: true, volume }); }
             }
-            (self.playing, self.volumes, self.at, self.clock) = (Some(i), volumes, 0.0, stems_clock());
+            (self.playing, self.volumes, self.began, self.at) = (Some(i), volumes, beat, 0.0);
             return;
         }
-        let now = stems_clock();
-        // A paused page holds its sound too, so a long gap did not play.
-        if now - self.clock < 0.5 { self.at += now - self.clock; }
-        self.clock = now;
+        if !on { return; }
         for (k, track) in self.tracks[i].iter().enumerate() {
-            let step = (volumes[k] - self.volumes[k]).clamp(-1.5 * dt, 3.0 * dt);
+            // In quickly enough to land on a beat, out over half a second.
+            let step = (volumes[k] - self.volumes[k]).clamp(-1.5 * dt, 8.0 * dt);
             if step == 0.0 { continue; }
             self.volumes[k] += step;
             if let (Track::Ready(s, ..), false) = (track, silent()) { set_sound_volume(s, self.volumes[k]); }
@@ -303,13 +319,8 @@ impl<const L: usize> Stems<L> {
         for track in &self.tracks[i] { if let Track::Ready(s, ..) = track { stop_sound(s); } }
     }
 
-    /// Beats since the set began, if one is playing.
-    pub fn beat(&self) -> Option<f32> {
-        match &self.tracks[self.playing?][0] {
-            Track::Ready(_, secs, _) if *secs > 0.0 => Some((self.at / *secs as f64) as f32 * self.beats),
-            _ => None,
-        }
-    }
+    /// The beat heard now, counted as the game's, if a set is playing.
+    pub fn beat(&self) -> Option<f32> { self.playing.map(|i| self.began + self.at as f32 * self.bps[i]) }
 }
 
 /// Real seconds, which the sound card keeps (a match's clock waits for the other device); a bot run's own in a bot run.

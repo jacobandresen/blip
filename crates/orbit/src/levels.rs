@@ -12,6 +12,8 @@ pub enum Path { Spiral, Loop, Eight, Edge }
 /// What a stop adds to the swirls.
 pub struct Stop {
     pub name: &'static str,
+    /// The tempo of its music (tunes.rs), which the swirls, dives and shots keep.
+    pub bpm: f32,
     /// What is new here, said as the first wave begins.
     pub hint: &'static str,
     pub aim: Aim,
@@ -29,24 +31,24 @@ pub struct Stop {
     pub paths: [Path; 4],
 }
 
-const PLAIN: Stop = Stop { name: "", hint: "", aim: Aim::Swirls(1), rocks: 0.0, gates: 0.0, mirror: false, pairs: false,
+const PLAIN: Stop = Stop { name: "", bpm: 120.0, hint: "", aim: Aim::Swirls(1), rocks: 0.0, gates: 0.0, mirror: false, pairs: false,
     narrow: false, dust: false, paths: [Path::Spiral, Path::Loop, Path::Spiral, Path::Eight] };
 
 pub const STOPS: [Stop; 8] = [
-    Stop { name: "THE LAST LAMP", hint: "SHOOT DOWN THE SWIRLS", aim: Aim::Swirls(1), ..PLAIN },
-    Stop { name: "GRAVEL PIT", hint: "ROCKS: GO ROUND THEM", aim: Aim::SpareRocks(6), rocks: 4.2,
+    Stop { name: "THE LAST LAMP", bpm: 124.0, hint: "SHOOT DOWN THE SWIRLS", aim: Aim::Swirls(1), ..PLAIN },
+    Stop { name: "GRAVEL PIT", bpm: 126.0, hint: "ROCKS: GO ROUND THEM", aim: Aim::SpareRocks(6), rocks: 4.2,
         paths: [Path::Loop, Path::Edge, Path::Spiral, Path::Eight], ..PLAIN },
-    Stop { name: "TOLL GATE", hint: "SHOOT A POST, OPEN THE GATE", aim: Aim::Gates(3), gates: 5.0,
+    Stop { name: "TOLL GATE", bpm: 128.0, hint: "SHOOT A POST, OPEN THE GATE", aim: Aim::Gates(3), gates: 5.0,
         paths: [Path::Spiral, Path::Eight, Path::Edge, Path::Loop], ..PLAIN },
-    Stop { name: "MIRROR LAKE", hint: "EVERY SWIRL HAS A TWIN", aim: Aim::KeepShip, mirror: true, rocks: 7.0,
+    Stop { name: "MIRROR LAKE", bpm: 122.0, hint: "EVERY SWIRL HAS A TWIN", aim: Aim::KeepShip, mirror: true, rocks: 7.0,
         paths: [Path::Eight, Path::Spiral, Path::Edge, Path::Loop], ..PLAIN },
-    Stop { name: "THE NARROWS", hint: "THE RING DRAWS IN", aim: Aim::FullCannon, narrow: true, gates: 8.0,
+    Stop { name: "THE NARROWS", bpm: 130.0, hint: "THE RING DRAWS IN", aim: Aim::FullCannon, narrow: true, gates: 8.0,
         paths: [Path::Spiral, Path::Loop, Path::Eight, Path::Spiral], ..PLAIN },
-    Stop { name: "DUST ROAD", hint: "WATCH THE DUST GLOW", aim: Aim::Swirls(3), dust: true, rocks: 6.0,
+    Stop { name: "DUST ROAD", bpm: 120.0, hint: "WATCH THE DUST GLOW", aim: Aim::Swirls(3), dust: true, rocks: 6.0,
         paths: [Path::Loop, Path::Spiral, Path::Edge, Path::Eight], ..PLAIN },
-    Stop { name: "ROUNDABOUT", hint: "TWO SWIRLS AT ONCE", aim: Aim::KeepShip, pairs: true, gates: 7.0,
+    Stop { name: "ROUNDABOUT", bpm: 132.0, hint: "TWO SWIRLS AT ONCE", aim: Aim::KeepShip, pairs: true, gates: 7.0,
         paths: [Path::Spiral, Path::Eight, Path::Loop, Path::Edge], ..PLAIN },
-    Stop { name: "HOME", hint: "THE LIGHT IS ON IN THE SHED", aim: Aim::Gates(3), pairs: true, mirror: true, rocks: 7.0,
+    Stop { name: "HOME", bpm: 136.0, hint: "THE LIGHT IS ON IN THE SHED", aim: Aim::Gates(3), pairs: true, mirror: true, rocks: 7.0,
         gates: 6.0, paths: [Path::Edge, Path::Spiral, Path::Eight, Path::Loop], ..PLAIN },
 ];
 
