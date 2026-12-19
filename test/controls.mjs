@@ -153,6 +153,19 @@ test('the deck\'s dial steers the bat', async (t) => {
     await r.run(() => { rig.speed = 0.01; });
   });
 
+  await t.test('turned on against a bat that will not move (the end screen), the key is pressed afresh', async () => {
+    await r.run(() => { rig.speed = 0; rig.bat = 0.1; rig.grab(); rig.turn(Math.PI, 5); });
+    await r.page.waitForFunction(() => rig.held === 1);
+    await r.run(() => rig.turn(0.1));
+    await r.page.waitForTimeout(700);
+    assert.equal(await r.keys(), '+KeyK -KeyK +KeyK', 'once for the turn, not over and over while the knob is still');
+    await r.run(() => { rig.speed = 0.01; });
+    await r.settle();
+    assert.equal(await r.keys(), '-KeyK');
+    assert.ok(near(await r.bat(), 0.1 + 1 / 3, 0.03), String(await r.bat()));
+    await r.run(() => rig.lift());
+  });
+
   await t.test('station two\'s dial and turns with no grab are not this bat\'s', async () => {
     await r.run(() => { rig.grab('p2dial'); rig.turn(Math.PI, 5, 'p2dial'); rig.lift('p2dial'); rig.turn(Math.PI, 5); });
     await r.page.waitForTimeout(300);

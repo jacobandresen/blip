@@ -271,7 +271,8 @@ fn update_point(g: &mut Game, dt: f32) {
 
 fn update_over(g: &mut Game, dt: f32) {
     g.point_t.tick(dt);
-    let again = p1_dial_spun() || p2_dial_spun() || touch_began(g, 0) || touch_began(g, 1);
+    let again = p1_dial_spun() || p2_dial_spun() || btn1_pressed() || key_pressed(KeyCode::Key2)
+        || touch_began(g, 0) || touch_began(g, 1);
     if g.point_t.active() || !again { return; }
     web::spend_coin();
     g.start_game();
