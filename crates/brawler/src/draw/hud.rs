@@ -181,12 +181,14 @@ pub(crate) fn draw_banner(blip: &Blip, g: &Game) {
             }
         }
         State::Over => {
+            blip.draw_medals(g.sess.run_best(), cy - 62.0);
             stamp(blip, "GAME OVER", cy, 5.0, BlipColor { r: 0.95, g: 0.3, b: 0.3, a: 1.0 });
             let s = format!("SCORE {}", g.sess.score);
             stamp(blip, &s, cy + 50.0, 2.0, BLIP_WHITE);
             if !g.phase.active() { blip.draw_centered(web::controls().pick("PRESS START", "PRESS START", "PRESS PUNCH"), cy + 86.0, 2.0, blip::BLIP_GOLD); }
         }
         State::Won => {
+            blip.draw_medals(g.sess.run_best(), cy - 62.0);
             stamp(blip, "CHAMPION", cy, 5.0, blip::BLIP_GOLD);
             let s = format!("SCORE {}", g.sess.score);
             stamp(blip, &s, cy + 50.0, 2.0, BLIP_WHITE);

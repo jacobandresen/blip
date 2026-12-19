@@ -138,6 +138,8 @@ pub struct Player {
     /// The gear (0 first), the engine's revs, seconds left of a shift.
     pub gear: usize,
     pub rpm: f32,
+    /// The throttle open at the start lights, for the engine's sound.
+    pub revving: bool,
     pub shift: f32,
     /// The gear shifted from, seconds since the shift began (the driver's hand on the lever), and the brake held.
     pub from_gear: usize,
@@ -176,7 +178,7 @@ impl Spring {
 impl Player {
     pub fn new(z: f32) -> Player {
         Player { z, x: 0.0, speed: 0.0, mode: Mode::Drive, t: 0.0, safe: 0.0, lean: 0.0, scrub: 0.0, off: 0.0, back_x: 0.0,
-            vx: 0.0, heading: Spring::default(), cam: 0.0, wheel: 0.0, gear: 0, rpm: IDLE_RPM, shift: 0.0, from_gear: 0, since_shift: 9.0, braking: false, roll: Spring::default(), pitch: Spring::default(),
+            vx: 0.0, heading: Spring::default(), cam: 0.0, wheel: 0.0, gear: 0, rpm: IDLE_RPM, revving: false, shift: 0.0, from_gear: 0, since_shift: 9.0, braking: false, roll: Spring::default(), pitch: Spring::default(),
             bounce: Spring::default(), felt: 0.0, damage: 0.0, pull: 1.0, nitro: NITRO_START, boost: 0.0 }
     }
 
@@ -193,10 +195,13 @@ impl Player {
     /// The course against the road's direction: the sideways speed over the forward speed.
     fn course(&self) -> f32 { (self.vx * ROAD_W).atan2(self.speed.max(MAX_SPEED * 0.08)) }
 
-    /// The engine standing with the car stopped: revving freely with the gas held (the start lights).
-    pub fn rev(&mut self, gas: bool, dt: f32) {
-        let want = if gas { 5200.0 } else { IDLE_RPM };
-        self.rpm += (want - self.rpm) * (dt * if gas { 4.0 } else { 2.5 }).min(1.0);
+    /// The car stopped at the start lights, `t` seconds in: the driver blips the throttle at each light, higher every
+    /// time (wroom, wroom, WROOM), whatever the pedal does: touch play holds the gas down all the while, which was
+    /// one flat note.
+    pub fn rev(&mut self, t: f32, dt: f32) {
+        self.revving = t.fract() < 0.36;
+        let want = if self.revving { 5000.0 + 1000.0 * t.floor().min(2.0) } else { IDLE_RPM };
+        self.rpm += (want - self.rpm) * (dt * if self.revving { 8.0 } else { 4.5 }).min(1.0);
     }
 
     /// The gearbox: revs from the speed in the gear held (a slipping clutch from rest), shifting up near the red line

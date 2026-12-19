@@ -13,9 +13,6 @@ use blip::{
     BLIP_GRAY, BLIP_WHITE,
 };
 
-// The effects and music are made by build.rs; the tests check them here.
-#[cfg(test)]
-mod tunes;
 mod bot;
 
 // ---- layout -----------------------------------------------------------

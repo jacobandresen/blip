@@ -1,5 +1,4 @@
-// Compiled by build.rs, and by the game for its tests: each uses part of this file.
-#![allow(dead_code)]
+// Compiled by build.rs.
 
 //! WARLOCK's score and effects, synthesised here: bowed cellos and strings,
 //! a choir pad, a plucked harp, war drums, bells, and a stone-cellar reverb

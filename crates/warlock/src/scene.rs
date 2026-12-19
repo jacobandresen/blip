@@ -66,12 +66,10 @@ pub fn tick(g: &mut Game, frame: u32) {
                 g.reveal(0);
             }
         }
-        "kill" => {
-            if !g.enemies.is_empty() {
-                g.enemies[0].tile = Cell { c: w.c + 3, r: w.r };
-                g.enemies[0].from = g.enemies[0].tile;
-                g.kill_enemy(0);
-            }
+        "kill" if !g.enemies.is_empty() => {
+            g.enemies[0].tile = Cell { c: w.c + 3, r: w.r };
+            g.enemies[0].from = g.enemies[0].tile;
+            g.kill_enemy(0);
         }
         "ward" => g.hit_warlock(),
         "death" => g.hit_wizard(0),

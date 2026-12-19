@@ -2,9 +2,6 @@
 //! that pay to pass through, and up to six vipers in one pit — two of them
 //! people, the rest CPU. The rules are in `arena`, the brains in `cpu`.
 
-// The effects and music are made by build.rs; the tests check them here.
-#[cfg(test)]
-mod tunes;
 mod arena;
 mod cpu;
 mod levels;

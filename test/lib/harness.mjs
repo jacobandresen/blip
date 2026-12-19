@@ -1,22 +1,10 @@
-// Shared plumbing for the browser-driven suites: a static server over web/,
-// headless browsers, and a CDP-shaped adapter to drive them.
+// Shared plumbing for the browser suites: a static server over web/, headless browsers, and the waits they need.
 
-import { evaluate, waitFor, sleep } from './playwright-utils.mjs';
-import { launchEngine } from './engine.mjs';
+import { openContext } from './engine.mjs';
 export { playAnimationsAt } from './engine.mjs';
 import { createFileServer, listenOn, WEB_DIR } from './server.mjs';
 
-export { evaluate, waitFor, sleep, createFileServer, listenOn, WEB_DIR };
-export let HTTP_PORT = 8098; // Updated to the isolated port for each browser suite.
-
-/** Open Rally with a credit inserted, so its controls answer. */
-export async function loadRally(cdp) {
-  await evaluate(cdp, 'true'); // ensure Runtime is ready before navigating
-  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${HTTP_PORT}/rally/index.html` });
-  await waitFor(cdp, "document.readyState === 'complete'", 15000);
-  await waitFor(cdp, "typeof window.BlipController === 'object'", 15000);
-  await creditIfNeeded(cdp);
-}
+export { createFileServer, listenOn, WEB_DIR };
 
 /** Wait for the game's first frame. A minute: a game boots slowly while the other test lane loads the machine. */
 export function gameReady(page, timeout = 60000) {
@@ -26,14 +14,6 @@ export function gameReady(page, timeout = 60000) {
 /** Wait for a navigation (from a click, say) to reach `url`. */
 export function arrivedAt(page, url, opts) {
   return page.waitForURL(url, opts);
-}
-
-/** Game controls stay gated until a credit enters through the coin button: drop one if the page asks. */
-export async function creditIfNeeded(cdp) {
-  if (await evaluate(cdp, "document.getElementById('need-coin-overlay').classList.contains('visible')")) {
-    await insertCoins(cdp.page);
-    await waitFor(cdp, "!document.getElementById('need-coin-overlay').classList.contains('visible')");
-  }
 }
 
 /** Drop `n` coins through the page's coin button. */
@@ -67,13 +47,13 @@ export async function emulatePhone(page, { width = PHONE.width, height = PHONE.h
 /** A browser page that is a phone of the given size (see emulatePhone), with its CDP session. */
 export async function openPhone(t, { width = PHONE.width, height = PHONE.height } = {}, emulation = {}) {
   const touch = emulation.touch ?? true;
-  const handle = await openPage(t, 'chromium', { hasTouch: touch, viewport: { width, height } });
+  const handle = await openPage(t, { hasTouch: touch, viewport: { width, height } });
   return { ...handle, cdp: await emulatePhone(handle.page, { width, height, ...emulation }) };
 }
 
 /** The arcade with a machine ready to start; touch below 700px wide. */
 export async function openArcade(t, { width = DESKTOP.width, height = DESKTOP.height, touch = width < 700, fullscreen = false, query = '', reduce = false, capabilities = null } = {}) {
-  const { page, origin } = await openPage(t, 'chromium', { hasTouch: touch, viewport: { width, height } });
+  const { page, origin } = await openPage(t, { hasTouch: touch, viewport: { width, height } });
   if (reduce) await page.emulateMedia({ reducedMotion: 'reduce' });
   if (fullscreen) await page.addInitScript(() => localStorage.setItem('blip-fullscreen', '1'));
   if (capabilities) await page.addInitScript((values) => {
@@ -84,29 +64,22 @@ export async function openArcade(t, { width = DESKTOP.width, height = DESKTOP.he
   return { page, origin };
 }
 
-export async function openPage(t, engine = 'chromium', opts = {}) {
-  const handle = await startPage(engine, opts);
+export async function openPage(t, opts = {}) {
+  const handle = await startPage(opts);
   t.after(async () => {
     await handle.close();
   });
   return handle;
 }
 
-export async function openBrowser(t, engine = 'chromium', opts = {}) {
-  const handle = await launchEngine(engine, opts);
-  t.after(() => handle.close());
-  return handle;
-}
-
-export async function startPage(engine = 'chromium', opts = {}) {
+export async function startPage(opts = {}) {
   const server = createFileServer();
   await listenOn(server, 0);
-  HTTP_PORT = server.address().port;
   let handle;
-  try { handle = await launchEngine(engine, opts); }
+  try { handle = await openContext(opts); }
   catch (error) { await new Promise((r) => server.close(r)); throw error; }
   return {
-    ...handle, server, origin: `http://127.0.0.1:${HTTP_PORT}`,
+    ...handle, server, origin: `http://127.0.0.1:${server.address().port}`,
     async close() {
       await handle.close();
       await new Promise((r) => server.close(r));

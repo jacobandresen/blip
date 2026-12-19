@@ -17,7 +17,11 @@ pub struct Art {
     pub oncoming: [[Texture2D; 4]; 3],
     /// The traffic's pictures as pixels, for the paint of their sides and roofs: the backs, then the fronts.
     pub traffic_px: Vec<Image>,
+    /// The street racers' cars: three backs, then their fronts (at 24 on in traffic_px).
+    pub street: [Texture2D; 6],
     pub postcard: Texture2D,
+    /// Mama Torque: her mouth opening over three, and her wink.
+    pub mama: [Texture2D; 4],
 }
 
 impl Art {
@@ -41,19 +45,24 @@ impl Art {
                 "TRUCK0" => blip::png!("TRUCK0"), "TRUCK1" => blip::png!("TRUCK1"), "TRUCK2" => blip::png!("TRUCK2"), "TRUCK3" => blip::png!("TRUCK3"),
                 "HATCHF0" => blip::png!("HATCHF0"), "HATCHF1" => blip::png!("HATCHF1"), "HATCHF2" => blip::png!("HATCHF2"), "HATCHF3" => blip::png!("HATCHF3"),
                 "VANF0" => blip::png!("VANF0"), "VANF1" => blip::png!("VANF1"), "VANF2" => blip::png!("VANF2"), "VANF3" => blip::png!("VANF3"),
-                "TRUCKF0" => blip::png!("TRUCKF0"), "TRUCKF1" => blip::png!("TRUCKF1"), "TRUCKF2" => blip::png!("TRUCKF2"), _ => blip::png!("TRUCKF3"),
+                "TRUCKF0" => blip::png!("TRUCKF0"), "TRUCKF1" => blip::png!("TRUCKF1"), "TRUCKF2" => blip::png!("TRUCKF2"), "TRUCKF3" => blip::png!("TRUCKF3"),
+                "STREET0" => blip::png!("STREET0"), "STREET1" => blip::png!("STREET1"), "STREET2" => blip::png!("STREET2"),
+                "STREETF0" => blip::png!("STREETF0"), "STREETF1" => blip::png!("STREETF1"), _ => blip::png!("STREETF2"),
             }
         };
         let names = ["HATCH0", "HATCH1", "HATCH2", "HATCH3", "VAN0", "VAN1", "VAN2", "VAN3", "TRUCK0", "TRUCK1", "TRUCK2", "TRUCK3",
-            "HATCHF0", "HATCHF1", "HATCHF2", "HATCHF3", "VANF0", "VANF1", "VANF2", "VANF3", "TRUCKF0", "TRUCKF1", "TRUCKF2", "TRUCKF3"];
+            "HATCHF0", "HATCHF1", "HATCHF2", "HATCHF3", "VANF0", "VANF1", "VANF2", "VANF3", "TRUCKF0", "TRUCKF1", "TRUCKF2", "TRUCKF3",
+            "STREET0", "STREET1", "STREET2", "STREETF0", "STREETF1", "STREETF2"];
         let traffic: Vec<Texture2D> = names.iter().map(|n| s(png(n))).collect();
         let traffic_px = names.iter().map(|n| Image::from_file_with_format(png(n), Some(ImageFormat::Png)).expect("built-in picture")).collect();
         Art {
             props,
             traffic: std::array::from_fn(|m| std::array::from_fn(|c| traffic[m * 4 + c].clone())),
             oncoming: std::array::from_fn(|m| std::array::from_fn(|c| traffic[12 + m * 4 + c].clone())),
+            street: std::array::from_fn(|k| traffic[24 + k].clone()),
             traffic_px,
             postcard: s(blip::png!("POSTCARD")),
+            mama: [s(blip::png!("MAMA0")), s(blip::png!("MAMA1")), s(blip::png!("MAMA2")), s(blip::png!("MAMA3"))],
         }
     }
 }
@@ -98,7 +107,7 @@ pub fn draw(blip: &Blip, g: &Game, art: &Art, hair: &crate::roadster::Hair) {
         State::Title => title(blip),
         State::Radio => radio(blip, g),
         State::Results => results(blip, g),
-        _ => hud(blip, g),
+        _ => hud(blip, g, art),
     }
     g.fx.draw(blip);
 }
@@ -138,12 +147,22 @@ fn scene(blip: &Blip, g: &Game, art: &Art, hair: &crate::roadster::Hair) {
             else { from = None; Some(f) };
         slice(blip, g, art, sl, ground, haze);
     }
+    // Over the nearer road, as her flames reach back along it, unless a crest hides her.
+    if let Some(car) = &g.legend.car {
+        if let Some(k) = slices.iter().position(|sl| sl.i == car.seg()) {
+            let y = slices[k].near.y - slices[k].near.w() * car.width() * 0.5;
+            if slices[..k].iter().all(|sl| sl.near.y > y) { mama_engine(blip, g, &slices[k], car); }
+        }
+    }
     // The evening light: the land warmed by a low sun as the trip goes on toward sunset.
     let warm = warmth(g);
     if warm > 0.0 { blip.fill_rect(0.0, HORIZON - 80.0, SCREEN_W, SCREEN_H - HORIZON + 80.0, BlipColor { a: warm, ..sun }); }
     // Nitrous past the car's own top: the world smears out from the road ahead, greying at the edges, throbbing with
     // the pulse (mix.rs beats the heart at the same rate); the car and the two in it stay sharp.
-    if g.rush > 0.01 { blip.speed_blur(g.rush * (0.85 + 0.15 * crate::mix::heartbeat(g.pulse)), SCREEN_W / 2.0, HORIZON + 30.0); }
+    // Mama Torque's blast does the same for a moment, behind a flash.
+    let blast = g.legend.lit.map_or(0.0, |t| 1.0 - t / 0.9).max(0.0);
+    if g.rush.max(blast) > 0.01 { blip.speed_blur((g.rush * (0.85 + 0.15 * crate::mix::heartbeat(g.pulse))).max(blast * 0.7), SCREEN_W / 2.0, HORIZON + 30.0); }
+    if blast > 0.8 { blip.fill_rect(0.0, 0.0, SCREEN_W, SCREEN_H, BlipColor { a: (blast - 0.8) * 1.8, ..rgb([190, 225, 255]) }); }
     roadster(blip, g, hair);
     flare(blip, g, sun);
 }
@@ -491,7 +510,8 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
         let x = n.at(g.road.frame_x(i, 0, can.x));
         nitro_bottle(blip, x, n.y, 0.16 * n.w(), fog);
     }
-    for car in g.cars.iter().filter(|c| c.seg() == i) { traffic_car(blip, g, art, sl, car, fog); }
+    for f in g.legend.fire.iter().filter(|f| f.0 == i) { fire_track(blip, sl, f.1, f.2, fog); }
+    for car in g.cars.iter().chain(&g.legend.car).filter(|c| c.seg() == i) { traffic_car(blip, g, art, sl, car, fog); }
 }
 
 /// Is the road short of sight at segment `i`: a car SIGHT segments on hidden by a crest from a driver's eye? There the
@@ -890,7 +910,7 @@ const fn b3(back: [f32; 4], len: f32, paint: (u32, u32), roof: bool) -> Box3 { B
 /// and its band. From the front (FRONTS) the same, but the lorry is one box in the cream of its body. Lengths are kept short of true (2.3 widths for a hatchback) as the sprites are squat beside the
 /// camera's height, and true lengths showed roofs as tall as the cars.
 const BODIES: [&[Box3]; 3] = [
-    &[b3([6.0, 42.0, 130.0, 74.0], 0.6, (10, 60), true), b3([18.0, 10.0, 118.0, 42.0], 0.4, (68, 12), true)],
+    &[b3([6.0, 42.0, 130.0, 74.0], 0.6, (9, 66), true), b3([18.0, 10.0, 118.0, 42.0], 0.4, (40, 12), true)],
     &[b3([6.0, 60.0, 142.0, 108.0], 0.7, (10, 90), false), b3([6.0, 8.0, 142.0, 60.0], 0.7, (10, 40), true)],
     &[b3([6.0, 6.0, 158.0, 134.0], 1.0, (12, 100), true), b3([6.0, 40.0, 158.0, 70.0], 1.0, (8, 50), false)],
 ];
@@ -919,13 +939,17 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32
     let t = car.z / SEG - sl.i as f32;
     let pt = sl.along(t);
     let m = car.model as usize;
-    let tex = if car.oncoming { &art.oncoming[m][car.colour] } else { &art.traffic[m][car.colour] };
+    let street = car.street().map(|k| k + if car.oncoming { 3 } else { 0 });
+    let tex = if let Some(k) = street { &art.street[k] } else if car.oncoming { &art.oncoming[m][car.colour] } else { &art.traffic[m][car.colour] };
     let w = car.width() * pt.w();
     // Each driver holds their line a little loosely: a slow drift of a few centimetres in the lane (seen only).
     let weave = (car.z / SEG * 0.09 + car.id as f32 * 1.7).sin() * 0.012;
     let x = pt.at(car.frame_x(&g.road) + weave);
     let h = w * tex.height() / tex.width();
-    let (left, top) = (x - w / 2.0, pt.y - h);
+    let mama = car.id == u32::MAX;
+    // Her car hops at every misfire.
+    let hop = g.legend.cough().filter(|_| mama).map_or(0.0, |(_, t)| (t * 40.0).sin().abs() * (-t / 0.12).exp() * h * 0.09);
+    let (left, top) = (x - w / 2.0, pt.y - h - hop);
     let s = w / tex.width();
     let lamp = |p: (f32, f32)| (left + p.0 * s, top + p.1 * s);
     // Oncoming, dipped headlamps show through the haze as two points of light before the car itself: the first tell.
@@ -945,8 +969,13 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32
         blip.draw_shadow(vp.0 + (x - vp.0) * r, vp.1 + (pt.y - vp.1) * r, w * r * 1.05);
     }
     blip.draw_shadow(x, pt.y, w * 1.05);
+    if let Some(k) = car.street() {
+        // Neon under the sills.
+        let neon = rgb([[90, 255, 150], [255, 200, 70], [90, 190, 255]][k]);
+        for (r, a) in [(0.62, 0.3), (0.5, 0.45)] { blip.fill_ellipse(x, pt.y, w * r, w * r * 0.16, 0.0, BlipColor { a: a * alpha, ..neon }); }
+    }
     if let (Some(vp), true) = (vp, w > 6.0) {
-        let px = &art.traffic_px[if car.oncoming { 12 } else { 0 } + m * 4 + car.colour];
+        let px = &art.traffic_px[street.map_or(if car.oncoming { 12 } else { 0 } + m * 4 + car.colour, |k| 24 + k)];
         let ink = BlipColor { a: alpha, ..BLIP_INK };
         for b in bodies {
             let r = length(b);
@@ -1007,6 +1036,79 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32
             let ly = pt.y - h * 0.42;
             blip.fill_circle(lx, ly, s * 1.6, BlipColor { a: 0.35, ..rgb([255, 190, 60]) });
             blip.fill_rect(lx - s / 2.0, ly - s / 2.0, s, s, rgb([255, 200, 70]));
+        }
+    }
+}
+
+/// What comes out of Mama Torque's pipes: a puff of black smoke at every misfire, then the nitrous.
+fn mama_engine(blip: &Blip, g: &Game, sl: &Slice, car: &Car) {
+    let pt = sl.along(car.z / SEG - sl.i as f32);
+    let (x, y, w) = (pt.at(car.frame_x(&g.road)), pt.y, car.width() * pt.w());
+    let pipes = [(x - w * 0.25, y - w * 0.12), (x + w * 0.25, y - w * 0.12)];
+    let (vp, depth) = (vanishing(sl), DEPTH * XS / pt.k);
+    let word = |text: &str, t: f32, c: BlipColor| {
+        if t < 0.55 && w > 24.0 { blip.draw_text_outlined(text, x - text.len() as f32 * 6.0, y - w * 0.85 - 20.0 - t * 30.0, 2.0, c, BLIP_INK); }
+    };
+    if let Some((k, t)) = g.legend.cough() {
+        for j in 0..6 {
+            let (u, side) = ((t * 1.6 - j as f32 * 0.05).clamp(0.0, 1.0), j as f32 - 2.5);
+            if u <= 0.0 || u >= 1.0 { continue; }
+            let p = pipes[j % 2];
+            blip.fill_circle(p.0 + side * w * 0.09 * u, p.1 - w * 0.35 * u * u, w * (0.05 + 0.16 * u), BlipColor { a: 0.6 * (1.0 - u), ..rgb([52, 48, 54]) });
+        }
+        if t < 0.07 { for p in pipes { blip.fill_circle(p.0, p.1, w * 0.09, rgb([255, 190, 80])); } }
+        word(["PLUTT!", "PRRT!"][k], t, BLIP_CREAM);
+    }
+    if g.legend.nitro && g.legend.lit.is_none() { word("KA-CHUNK!", 0.1, BLIP_GOLD); }
+    let Some(lit) = g.legend.lit else { return };
+    let glow = |r: f32, a: f32, c: [u8; 3]| for k in 1..=4 { blip.fill_circle(x, y - w * 0.2, r * k as f32 / 4.0, BlipColor { a: a / 4.0, ..rgb(c) }); };
+    if lit < 0.6 {
+        // The blast: a fireball, and two rings of shocked air lying back along the road.
+        let u = lit / 0.6;
+        for j in 0..14 {
+            let (a, r) = (j as f32 * 2.4, w * (0.3 + 1.5 * u.sqrt()) * (0.6 + 0.4 * blip::math::hash(j, 3, 71)));
+            let c = [[255, 150, 60], [255, 220, 120], [150, 120, 255]][j as usize % 3];
+            blip.fill_circle(x + a.cos() * r, y - w * 0.25 + a.sin() * r * 0.6, w * 0.3 * (1.0 - u), BlipColor { a: 0.75 * (1.0 - u), ..rgb(c) });
+        }
+        for (k, c) in [[235, 248, 255], [120, 190, 255]].into_iter().enumerate() {
+            let r = w * (0.5 + (5.0 - 2.0 * k as f32) * u.sqrt());
+            blip.draw_ellipse(x, y - w * 0.2, r, r * 0.45, 0.0, (10.0 * (1.0 - u)).max(1.0), BlipColor { a: 0.9 * (1.0 - u), ..rgb(c) });
+        }
+    }
+    // Far off she is a blue star; the clutch and the brake cut the flame.
+    let on = car.brake <= 0.0 && g.legend.clutch <= 0.0;
+    glow(w * if on { 1.5 } else { 0.5 } + 5.0, 0.8, [90, 160, 255]);
+    if !on { return; }
+    let now = blip::now() as f32;
+    for (k, p) in pipes.into_iter().enumerate() {
+        // Laid back along the road, so it comes out toward the camera as perspective has it: five car lengths as the
+        // shot lights, three after.
+        let flick = 1.0 + 0.14 * (now * 61.0 + k as f32 * 2.0).sin() + 0.08 * (now * 97.0).sin();
+        let back = ((3.0 + 2.0 * (-lit / 0.4).exp()) * crate::traffic::CAR_LEN * flick).min(depth * 0.5);
+        let at = |u: f32| { let v = vp.unwrap_or((x, y - w)); let m = depth / (depth - back * u); (v.0 + (p.0 - v.0) * m, v.1 + (p.1 - v.1) * m) };
+        for (far, r, a, c) in [(1.0, 0.15, 0.35, [150, 90, 255]), (0.8, 0.11, 0.6, [70, 150, 255]), (0.55, 0.08, 0.8, [150, 220, 255]), (0.3, 0.05, 1.0, [255, 255, 255])] {
+            let tip = at(far);
+            blip.fill_capsule(p.0, p.1, tip.0, tip.1, (w * r).max(1.2), (w * r * 0.2).max(0.6), BlipColor { a, ..rgb(c) });
+        }
+        // The bright knots a fast jet stands in.
+        for j in 1..4 { let q = at(j as f32 * 0.2); blip.fill_circle(q.0, q.1, w * (0.055 - 0.011 * j as f32), BlipColor { a: 0.9, ..BLIP_WHITE }); }
+    }
+}
+
+/// The fire her tyres leave on this slice, `t` seconds old: the road glowing along two tracks, flames standing on them.
+fn fire_track(blip: &Blip, sl: &Slice, x: f32, t: f32, fog: f32) {
+    let (n, f) = (sl.near, sl.far);
+    let k = (1.0 - t / crate::legend::FIRE_SECS).max(0.0);
+    for (j, dx) in [-0.085f32, 0.085].into_iter().enumerate() {
+        let (a, b) = (x + dx - 0.022, x + dx + 0.022);
+        blip.fill_quad((n.at(a), n.y), (n.at(b), n.y), (f.at(b), f.y), (f.at(a), f.y), BlipColor { a: 0.85 * k * (1.0 - fog), ..rgb([255, 120, 40]) });
+        let now = blip::now() as f32;
+        let lick = 0.65 + 0.35 * (now * 23.0 + sl.i as f32 * 1.9 + j as f32 * 3.0).sin();
+        let (px, r, h) = (n.at(x + dx), n.w() * 0.032, n.w() * 0.17 * k * lick);
+        if h < 1.0 { continue; }
+        let lean = (now * 9.0 + sl.i as f32).sin() * r * 0.6;
+        for (m, a, c) in [(1.0, 0.75, [255, 110, 30]), (0.62, 0.9, [255, 205, 80])] {
+            blip.fill_triangle((px - r * m, n.y), (px + r * m, n.y), (px + lean * m, n.y - h * m), BlipColor { a: a * k.sqrt() * (1.0 - fog), ..rgb(c) });
         }
     }
 }
@@ -1087,7 +1189,7 @@ fn roadster(blip: &Blip, g: &Game, hair: &crate::roadster::Hair) {
 
 // ---- the HUD -------------------------------------------------------------------------------------------------------
 
-fn hud(blip: &Blip, g: &Game) {
+fn hud(blip: &Blip, g: &Game, art: &Art) {
     let w = SCREEN_W;
     blip.draw_hud_bar(28.0);
     blip.draw_coin(8.0, 4.0, 2.0);
@@ -1096,11 +1198,10 @@ fn hud(blip: &Blip, g: &Game) {
     blip.draw_hud_multiple(score, g.streak.multiple());
     let stage = format!("STAGE {}/{}", (g.leg + 1).min(COLUMNS), COLUMNS);
     blip.draw_text(&stage, w - 8.0 - blip::text_width(&stage, 2.0), 7.0, 2.0, BLIP_CREAM);
-    let hi = blip::web::high_score().max(g.sess.score);
-    if hi > 0 {
-        let line = format!("HI {hi}");
-        blip.draw_text(&line, (w / 2.0 - blip::text_width(&line, 2.0) / 2.0).round(), 7.0, 2.0, BLIP_GOLD);
-    }
+    // The best, or a friend's dare until it is beaten.
+    let (hi, dare) = (blip::web::high_score().max(g.sess.score), blip::web::dare());
+    let (line, col) = if dare > 0 && g.sess.score <= dare { (format!("VS {dare}"), BLIP_RED) } else { (format!("HI {hi}"), BLIP_GOLD) };
+    if hi > 0 || dare > 0 { blip.draw_text(&line, (w / 2.0 - blip::text_width(&line, 2.0) / 2.0).round(), 7.0, 2.0, col); }
     // The clock, big under the bar.
     let secs = g.time.ceil() as i32;
     let warn = g.time < WARN_SECS && g.state == State::Play;
@@ -1159,11 +1260,11 @@ fn hud(blip: &Blip, g: &Game) {
         let c = if warn { BLIP_WHITE } else if k >= 7 { BLIP_RED } else if k >= 4 { BLIP_GOLD } else { rgb([110, 220, 140]) };
         blip.fill_rect(dx + k as f32 * 9.0, SCREEN_H - 14.0, 7.0, 6.0, if on { c } else { BlipColor { a: 0.45, ..BLIP_INK } });
     }
-    overlays(blip, g);
+    overlays(blip, g, art);
 }
 
 /// The countdown, the stage's name, the fork's choice, the checkpoint, time up and the goal.
-fn overlays(blip: &Blip, g: &Game) {
+fn overlays(blip: &Blip, g: &Game, art: &Art) {
     let w = SCREEN_W;
     match g.state {
         State::Count => {
@@ -1184,10 +1285,13 @@ fn overlays(blip: &Blip, g: &Game) {
             blip.draw_logo("GOAL!", w / 2.0, 110.0, 8.0, BLIP_GOLD);
             blip.draw_message(&format!("WELCOME TO {}", g.stage().name), w / 2.0, 200.0, 2.0, BLIP_CREAM, 1.0);
             if g.time_bonus > 0 { blip.draw_message(&format!("TIME BONUS {}", g.time_bonus), w / 2.0, 240.0, 2.0, BLIP_GOLD, 1.0); }
+            // The crew parked past the line.
+            if g.state_t > 1.5 { blip.draw_message("RIGHT ON TIME FOR DINNER!", w / 2.0, 280.0, 2.0, BLIP_WHITE, 1.0); }
         }
         _ => {}
     }
     if g.state != State::Play { return; }
+    if let Some(t) = g.legend.said { mama_torque(blip, art, t, g.legend.lit); }
     // A checkpoint just passed: the stage's name and the time it added.
     if let Some(&t) = g.splits.last() {
         let since = g.trip_t - t;
@@ -1209,6 +1313,24 @@ fn overlays(blip: &Blip, g: &Game) {
         }
         route_map(blip, g, w - 150.0, SCREEN_H - 120.0, 26.0);
     }
+}
+
+/// Mama Torque and her words, sliding in from the left: she talks through each page, and winks at the last.
+/// Out of the way of her nitrous half a second after it lights.
+fn mama_torque(blip: &Blip, art: &Art, age: f32, lit: Option<f32>) {
+    let left = lit.map_or(f32::MAX, |t| 0.5 - t).min(crate::legend::WORDS_SECS - age);
+    if left <= 0.0 { return; }
+    let inn = blip::math::smoothstep01((age / 0.25).min(1.0)) * blip::math::smoothstep01((left / 0.25).min(1.0));
+    let (x, y) = (70.0 - (1.0 - inn) * 600.0, 96.0);
+    blip.draw_panel(x, y, 500.0, 104.0, 0.95);
+    // Eight mouths a second, as a voice has syllables.
+    let page = ((age / crate::legend::PAGE_SECS) as usize).min(crate::legend::WORDS.len() - 1);
+    let t = age - page as f32 * crate::legend::PAGE_SECS;
+    let face = if t < 1.8 { [0, 2, 1, 2, 0, 1][(age * 8.0) as usize % 6] } else if page == crate::legend::WORDS.len() - 1 && (2.2..2.8).contains(&t) { 3 } else { 0 };
+    blip.fill_rect(x + 6.0, y + 6.0, 92.0, 92.0, BLIP_GOLD);
+    blip.draw_texture(&art.mama[face], x + 8.0, y + 8.0, 88.0, 88.0);
+    blip.draw_text("MAMA TORQUE", x + 112.0, y + 20.0, 2.0, BLIP_GOLD);
+    for (k, line) in crate::legend::WORDS[page].into_iter().enumerate() { blip.draw_text(line, x + 112.0, y + 45.0 + k as f32 * 22.0, 2.0, BLIP_WHITE); }
 }
 
 /// The trip's map: five columns of stages, the way so far in gold, where the car is blinking and the next two ringed.
@@ -1305,19 +1427,21 @@ fn results(blip: &Blip, g: &Game) {
     let lines = [
         ("DISTANCE", format!("{:.1} KM", g.metres / 1000.0)),
         ("STAGES", format!("{}", g.leg + 1)),
+        ("QUARTER MILE", g.quarter.map_or("-".into(), |t| format!("{t:.1} S"))),
         ("CLOSE PASSES", format!("{}", g.closes)),
         ("POSTCARDS", format!("{}", g.cards)),
         ("TIME BONUS", format!("{}", g.time_bonus)),
     ];
     for (k, (label, value)) in lines.iter().enumerate() {
-        let y = 150.0 + k as f32 * 24.0;
+        let y = 144.0 + k as f32 * 21.0;
         blip.draw_text(label, 70.0, y, 2.0, BLIP_CREAM);
         blip.draw_text(value, 330.0 - blip::text_width(value, 2.0), y, 2.0, BLIP_WHITE);
     }
-    blip.draw_centered(&format!("SCORE {}", g.sess.score), 300.0, 3.0, BLIP_WHITE);
+    blip.draw_centered(&format!("SCORE {}", g.sess.score), 274.0, 3.0, BLIP_WHITE);
     let hi = blip::web::high_score();
-    if hi > 0 && g.sess.score >= hi { blip.draw_centered("NEW BEST!", 334.0, 2.0, if blip::blink(4.0) { BLIP_GOLD } else { BLIP_WHITE }); }
-    else if hi > 0 { blip.draw_centered(&format!("BEST {hi}"), 334.0, 2.0, blend(BLIP_CREAM, BLIP_INK, 0.35)); }
+    if hi > 0 && g.sess.score >= hi { blip.draw_centered("NEW BEST!", 304.0, 2.0, if blip::blink(4.0) { BLIP_GOLD } else { BLIP_WHITE }); }
+    else if hi > 0 { blip.draw_centered(&format!("BEST {hi}"), 304.0, 2.0, blend(BLIP_CREAM, BLIP_INK, 0.35)); }
+    blip.draw_medals(g.sess.score, 328.0);
     if !g.over_wait.active() {
         let again = blip::web::controls().pick("PRESS START", "PRESS START", "TAP TO PLAY");
         blip.draw_centered(again, h - 92.0, 3.0, BLIP_WHITE);

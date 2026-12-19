@@ -12,6 +12,8 @@ use crate::Blip;
 const HEART: [u8; 6] = [0b0110110, 0b1111111, 0b1111111, 0b0111110, 0b0011100, 0b0001000];
 /// A 7x7 coin.
 const COIN: [u8; 7] = [0b0011100, 0b0111110, 0b1111111, 0b1111111, 0b1111111, 0b0111110, 0b0011100];
+/// A 7x9 medal: two ribbon tails over a disc.
+const MEDAL: [u8; 9] = [0b1100011, 0b1110111, 0b0111110, 0b0011100, 0b0111110, 0b1111111, 0b1111111, 0b0111110, 0b0011100];
 
 impl Blip {
     /// Rows of 7-bit pixel art at scale `s`, filled with `fill` and ringed one pixel round in ink.
@@ -41,6 +43,17 @@ impl Blip {
         self.draw_bits(&COIN, x, y, s, BLIP_GOLD);
         draw_rectangle(x + 5.0 * s, y + 3.0 * s, s, 3.0 * s, Color::new(0.80, 0.52, 0.12, 1.0));
         draw_rectangle(x + 3.0 * s, y + 3.0 * s, s, s, BLIP_CREAM);
+    }
+
+    /// A medal, 9x11 pixels at scale `s`, in `metal`; one not yet won (None) is dark.
+    pub fn draw_medal(&self, x: f32, y: f32, s: f32, metal: Option<Color>) {
+        self.draw_bits(&MEDAL, x, y, s, metal.unwrap_or(Color::new(0.24, 0.20, 0.32, 1.0)));
+        if metal.is_none() { return; }
+        // The ribbon, over the tails, and a glint on the disc.
+        for (c, r, w) in [(0, 0, 2), (5, 0, 2), (0, 1, 3), (4, 1, 3), (1, 2, 5)] {
+            draw_rectangle(x + (c + 1) as f32 * s, y + (r + 1) as f32 * s, w as f32 * s, s, BLIP_HEART);
+        }
+        draw_rectangle(x + 3.0 * s, y + 6.0 * s, s, s, BLIP_CREAM);
     }
 
     /// The blip message box, after the adventure games' dialogue boxes: ink with rounded corners and a cream rim

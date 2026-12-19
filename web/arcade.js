@@ -964,8 +964,8 @@ function gameMachine() {
     return {monitor:{x:saved.monitor[0],y:saved.monitor[1],w:saved.monitor[2],h:saved.monitor[3]},panel:{x:saved.panel[0],y:saved.panel[1],w:saved.panel[2],h:saved.panel[3]},
       box:saved.box&&{x:saved.box[0],y:saved.box[1],w:saved.box[2],h:saved.box[3]}};
   // A deck depth that could not be the page's (a stale record) is not taken.
-  var wide=innerWidth>=1017,deck=saved&&saved.deck>=100&&saved.deck<=innerHeight*.4?saved.deck:(wide?180:150);
-  var top=78,h=innerHeight-top-deck,w=wide?blipCabinetWidth(h):innerWidth-32,x=(innerWidth-w)/2;
+  var wide=innerWidth>=1017,phone=blipPhone(),deck=saved&&saved.deck>=100&&saved.deck<=innerHeight*.4?saved.deck:(wide?180:150);
+  var top=phone?60:78,h=innerHeight-top-deck,w=wide?blipCabinetWidth(h):innerWidth-(phone?0:32),x=(innerWidth-w)/2;
   return {monitor:{x:x,y:top,w:w,h:h},panel:{x:x,y:top+h,w:w,h:deck}};
 }
 // A cabinet's monitor where it is drawn now: what the walks in and back measure.

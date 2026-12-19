@@ -277,7 +277,7 @@ for (const [index, [slug, title]] of GAMES.entries()) {
 }
 
 test('a game opened in the arcade after a visit to the home screen returns to the arcade from the BLIP badge', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: { width: 1280, height: 900 } });
+  const { page, origin } = await openPage(t, { viewport: { width: 1280, height: 900 } });
   await page.route('**/*.wasm', () => {});
   await page.goto(`${origin}/home.html`);
   await page.goto(`${origin}/index.html?cabinet`);
@@ -291,7 +291,7 @@ test('a game opened in the arcade after a visit to the home screen returns to th
 });
 
 test('every visit starts in the arcade, whichever front end was open last', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: { width: 1280, height: 900 } });
+  const { page, origin } = await openPage(t, { viewport: { width: 1280, height: 900 } });
   await page.route('**/*.wasm', () => {});
   await page.goto(`${origin}/home.html`);
   await page.goto(`${origin}/index.html`);
@@ -372,7 +372,7 @@ test('a portrait touch swipe advances one machine without skipping', async (t) =
 test('a gamepad stick walks at the pace it is pushed', async (t) => {
   atOwnPace(t);
   const walk = async (push) => {
-    const { page, origin } = await openPage(t, 'chromium', { viewport: DESK });
+    const { page, origin } = await openPage(t, { viewport: DESK });
     await page.addInitScript((x) => {
       const pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
       window.__pad = pad;
@@ -483,7 +483,7 @@ test('a machine started from the arcade opens its game on the same screen pictur
 });
 
 test('a game page opened later, or another game, starts on its plain loader', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: DESK });
+  const { page, origin } = await openPage(t, { viewport: DESK });
   await page.route('**/*.wasm', () => {});
   await page.goto(`${origin}/index.html`);
   // Twenty seconds old; and fresh, but for another machine.
@@ -498,7 +498,7 @@ test('a game page opened later, or another game, starts on its plain loader', as
 
 // ---- Living screens: a machine within two plays its strip; farther ones keep their still. ----
 test('only the machines near you fetch and play their attract loops', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: DESK });
+  const { page, origin } = await openPage(t, { viewport: DESK });
   const fetched = [];
   page.on('request', (r) => { const m = r.url().match(/\/(\w+)\/attract\.webp$/); if (m) fetched.push(m[1]); });
   await page.goto(`${origin}/index.html`);
@@ -541,7 +541,7 @@ test('only the machines near you fetch and play their attract loops', async (t) 
 });
 
 test('Escape leaves a game for the arcade, once the controls card it may have open is put away', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: DESK });
+  const { page, origin } = await openPage(t, { viewport: DESK });
   await page.route('**/*.wasm', () => {});
   await page.goto(`${origin}/meteors/index.html`);
   await page.waitForFunction(() => typeof BlipController === 'object');
@@ -570,7 +570,7 @@ test('with reduced motion Up steps up at once, and Escape steps back', async (t)
 });
 
 test('the step into a machine ends on the screen of its game page, which is that machine up close', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: DESK });
+  const { page, origin } = await openPage(t, { viewport: DESK });
   await page.route('**/*.wasm', () => {});
   await page.goto(`${origin}/bouncer/index.html`);
   await page.waitForFunction(() => typeof BlipController === 'object');

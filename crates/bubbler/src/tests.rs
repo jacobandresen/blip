@@ -55,7 +55,7 @@ fn traps_waterfalls_slopes_and_clever_plushies_are_well_placed() {
             }
         }
     }
-    assert!(ROUNDS >= 12, "expected expanded level count");
+    const { assert!(ROUNDS >= 12, "expected expanded level count") };
     assert!(has_slopes && has_water && has_pins && has_doors && has_clever);
 }
 
@@ -143,8 +143,8 @@ fn every_music_variant_plays_without_back_to_back_repeats() {
     for pair in ROUND_TRACK.windows(2) {
         assert_ne!(pair[0], pair[1], "consecutive rounds should vary music");
     }
-    for variant in 0..HURRY_TRACK {
-        assert!(ROUND_TRACK.contains(&variant), "variant {} ({}) is never played", variant, TRACKS[variant]);
+    for (variant, name) in TRACKS.iter().enumerate().take(HURRY_TRACK) {
+        assert!(ROUND_TRACK.contains(&variant), "variant {variant} ({name}) is never played");
     }
     let mut g = Game::new();
     g.state = State::Play;
@@ -152,4 +152,101 @@ fn every_music_variant_plays_without_back_to_back_repeats() {
     assert_eq!(TRACKS[track_for(&g)], "TECHNO");
     g.hurry = true;
     assert_eq!(TRACKS[track_for(&g)], "HURRY");
+}
+
+/// Round 1's floor (it has a hole from x 264 to 360) with these plushies standing on it, calm and past their first rest.
+fn on_the_floor(xs: &[f32]) -> Game {
+    let mut g = Game::new();
+    g.load_round(0);
+    g.state = State::Play;
+    g.enemies = xs.iter().map(|&x| {
+        let mut e = Enemy::spawn(Kind::Walker, x, HUD + (ROWS as f32 - 1.0) * TILE - E_H, false, 1.0);
+        e.on_ground = true;
+        e.social_cd = 0.0;
+        e
+    }).collect();
+    g
+}
+
+/// Plays `secs` of the plushies alone, without sound, calling `see` after every step.
+fn watch(g: &mut Game, secs: f32, mut see: impl FnMut(&Game)) {
+    for _ in 0..(secs * 60.0) as usize {
+        moods::party(g, 1.0 / 60.0, None);
+        for i in 0..g.enemies.len() {
+            let mut e = g.enemies[i];
+            e.t += 1.0 / 60.0;
+            let target = toys::nearest_player(g, e.x + E_W / 2.0, e.y + E_H / 2.0);
+            moods::act(g, &mut e, 1.0 / 60.0, target, None);
+            g.enemies[i] = e;
+        }
+        see(g);
+    }
+}
+
+#[test]
+fn a_cheeky_plushie_teases_then_scampers_off_but_never_far() {
+    let _rng = blip::testing::seeded(3);
+    let mut seen = [false; 2];
+    for x in (130..230).step_by(2) {
+        let mut g = on_the_floor(&[x as f32]);
+        g.p[0].joined = true;
+        g.p[0].place();
+        (g.p[0].x, g.p[0].y) = (x as f32 - 100.0, g.enemies[0].y);
+        let home = g.enemies[0].x;
+        watch(&mut g, 9.0, |g| {
+            let e = &g.enemies[0];
+            seen[0] |= e.social == Social::Tease;
+            seen[1] |= e.social == Social::Scamper;
+            assert!((e.x - home).abs() <= 3.0 * 110.0 + 6.0, "it ran {} px", (e.x - home).abs());
+        });
+    }
+    assert_eq!(seen, [true; 2]);
+}
+
+#[test]
+fn a_flock_meets_and_jumps_together_then_goes_home() {
+    let _rng = blip::testing::seeded(5);
+    let mut g = on_the_floor(&[40.0, 90.0, 150.0, 210.0]);
+    let (mut dancers, mut top, mut after) = (0, f32::MAX, false);
+    let floor = g.enemies[0].y;
+    watch(&mut g, 18.0, |g| {
+        let n = g.enemies.iter().filter(|e| e.social == Social::Dance).count();
+        if dancers > 0 && n == 0 { after = true; }
+        dancers = dancers.max(n);
+        if n > 0 { top = g.enemies.iter().map(|e| e.y).fold(top, f32::min); }
+    });
+    assert!(dancers >= 3 && after, "{dancers} danced");
+    assert!(floor - top > 10.0 && floor - top < TILE, "they jumped {} px", floor - top);
+}
+
+#[test]
+fn catching_one_at_the_party_sends_the_rest_running() {
+    let _rng = blip::testing::seeded(5);
+    let mut g = on_the_floor(&[40.0, 90.0, 150.0, 210.0]);
+    for _ in 0..200 { if !g.party.dancing { watch(&mut g, 0.1, |_| {}); } }
+    assert!(g.party.dancing);
+    let caught = g.enemies.iter().position(|e| e.social == Social::Dance).unwrap();
+    g.enemies.remove(caught);
+    let (mut gasped, mut ran) = (false, false);
+    watch(&mut g, 2.0, |g| {
+        gasped |= g.enemies.iter().filter(|e| e.social == Social::Gasp).count() >= 2;
+        ran |= g.enemies.iter().any(|e| e.social == Social::Scamper);
+    });
+    assert!(gasped && ran, "gasped {gasped}, ran {ran}");
+    assert!(!g.party.on);
+}
+
+#[test]
+fn a_napper_wakes_with_a_start_when_a_dragon_comes_near() {
+    let mut g = on_the_floor(&[150.0]);
+    g.enemies[0].social = Social::Nap;
+    g.enemies[0].social_t = 6.0;
+    g.p[0].joined = true;
+    g.p[0].place();
+    (g.p[0].x, g.p[0].y) = (500.0, g.enemies[0].y);
+    watch(&mut g, 1.0, |g| assert_eq!(g.enemies[0].social, Social::Nap, "a dragon far off lets it sleep"));
+    g.p[0].x = 210.0;
+    let mut gasped = false;
+    watch(&mut g, 0.5, |g| gasped |= g.enemies[0].social == Social::Gasp);
+    assert!(gasped);
 }

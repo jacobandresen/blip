@@ -1,5 +1,4 @@
-// Compiled by build.rs, and by the game for its tests: each uses part of this file.
-#![allow(dead_code)]
+// Compiled by build.rs.
 
 // ---- music: Copenhagen morning, rush hour, sunny Nyhavn, and rainy-day grunge
 // Four distinct tunes: a breezy accordion morning ride in G, a driving E-minor

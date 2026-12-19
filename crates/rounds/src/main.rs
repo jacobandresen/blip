@@ -14,9 +14,6 @@ mod bot;
 mod draw;
 mod game;
 mod levels;
-// The effects and music are made by build.rs; the tests check them here.
-#[cfg(test)]
-mod tunes;
 
 use game::*;
 use levels::*;

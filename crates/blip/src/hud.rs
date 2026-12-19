@@ -14,6 +14,19 @@ const HUD_SCORE_DX: f32 = 24.0;
 const HUD_HEART_STEP: f32 = 18.0;
 const HUD_HEARTS: i32 = 5;
 const HUD_SLOTS: i32 = 3;
+/// Bronze, silver and gold, and their names on the end screens.
+const METALS: [(&str, Color); 3] = [("BRONZE", Color::new(0.85, 0.52, 0.28, 1.0)), ("SILVER", Color::new(0.80, 0.84, 0.92, 1.0)), ("GOLD", BLIP_GOLD)];
+
+/// The next goal, for the end screen: a friend's dare first, else the next medal.
+fn goal_line(score: i32, best: i32, medals: [i32; 3], dare: i32) -> String {
+    if dare > 0 && score > dare { return format!("YOU BEAT YOUR FRIEND'S {dare}!"); }
+    if dare > 0 { return format!("{} MORE BEATS YOUR FRIEND", dare - score + 1); }
+    match medals.iter().position(|&m| best < m) {
+        Some(i) => format!("{} AT {}", METALS[i].0, medals[i]),
+        None => "ALL THREE MEDALS!".to_string(),
+    }
+}
+
 /// The digits `n` takes (anything below 1 counts as one).
 fn digits(n: i32) -> usize { n.max(0).checked_ilog10().map_or(1, |d| d as usize + 1) }
 /// The width of the best-score line "HI <n>" at size 2.
@@ -63,6 +76,8 @@ impl Blip {
 
     fn draw_attract_bar_with(&self, hi: i32) {
         self.draw_hud_bar(HUD_BAR);
+        let dare = crate::web::dare();
+        if dare > 0 { return self.draw_dare(((self.width as f32 - hi_width(dare)) / 2.0).round(), HUD_TEXT_Y, dare); }
         if hi <= 0 { return; }
         self.draw_hi(((self.width as f32 - hi_width(hi)) / 2.0).round(), HUD_TEXT_Y, hi);
     }
@@ -71,6 +86,12 @@ impl Blip {
     fn draw_hi(&self, x: f32, y: f32, hi: i32) {
         self.draw_text("HI", x, y, 2.0, BLIP_GOLD);
         self.draw_text(&hi.to_string(), x + 36.0, y, 2.0, BLIP_CREAM);
+    }
+
+    /// A friend's score to beat, in the best's place.
+    fn draw_dare(&self, x: f32, y: f32, dare: i32) {
+        self.draw_text("VS", x, y, 2.0, BLIP_HEART);
+        self.draw_text(&dare.to_string(), x + 36.0, y, 2.0, BLIP_CREAM);
     }
 
     /// The best while this run holds it, as an arcade shows it: the HI climbs with the score, in gold, its label
@@ -121,8 +142,11 @@ impl Blip {
             (true, _) => 0.0,
         };
         self.past_best.set(since);
-        let hi = best.max(run_best);
-        if best <= 0 {
+        // A friend's dare stands in the best's place until it is beaten.
+        let dare = crate::web::dare();
+        let dared = dare > 0 && run_best <= dare;
+        let hi = if dared { dare } else { best.max(run_best) };
+        if best <= 0 && !dared {
             return;
         }
         let lo = score_right + 16.0;
@@ -132,7 +156,8 @@ impl Blip {
         if head_w > avail {
             return;
         }
-        if since.is_finite() { self.draw_hi_held(lo + (avail - head_w) / 2.0, ty, hi, since); }
+        if dared { self.draw_dare(lo + (avail - head_w) / 2.0, ty, dare); }
+        else if since.is_finite() { self.draw_hi_held(lo + (avail - head_w) / 2.0, ty, hi, since); }
         else { self.draw_hi(lo + (avail - head_w) / 2.0, ty, hi); }
     }
 
@@ -175,12 +200,27 @@ impl Blip {
         self.draw_attract_bar();
         self.draw_end_panel();
         self.draw_logo(title, self.width as f32 / 2.0, h / 4.0, 5.0, headline);
+        self.draw_medals(score, h / 2.0 - 58.0);
         self.draw_centered(&format!("SCORE {score}"), h / 2.0, 3.0, BLIP_WHITE);
         self.draw_best(score, hi, h / 2.0 + 28.0, best);
         if ready {
             let again = crate::web::controls().pick("PRESS START", "PRESS START", "TAP TO PLAY");
             self.draw_centered(again, Self::game_over_prompt_y(h), 3.0, prompt);
         }
+    }
+
+    /// The medals won so far, this run's bouncing, over the next goal: 46 px tall from `y`. Nothing in a game without
+    /// medals. Every end screen has them, so a lost game always shows something near enough to try again for.
+    pub fn draw_medals(&self, score: i32, y: f32) {
+        const STEP: f32 = 30.0;
+        let (medals, best) = (crate::web::medals(), score.max(crate::web::high_score()));
+        if medals[0] <= 0 { return; }
+        let x = self.width as f32 / 2.0 - STEP * 1.5 + 6.0;
+        for (i, &at) in medals.iter().enumerate() {
+            let hop = if score >= at { ((crate::now() * 5.0 - i as f32 * 0.7).sin().max(0.0) * 4.0).round() } else { 0.0 };
+            self.draw_medal(x + i as f32 * STEP, y - hop, 2.0, (best >= at).then_some(METALS[i].1));
+        }
+        self.draw_centered(&goal_line(score, best, medals, crate::web::dare()), y + 30.0, 2.0, BLIP_CREAM);
     }
 
     /// A game's own line on its game-over screen (the round reached, the
@@ -227,5 +267,20 @@ impl Blip {
         } else if hi > 0 {
             self.draw_centered(&format!("BEST {hi}"), y, 2.0, blend(BLIP_CREAM, BLIP_INK, 0.35));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::goal_line;
+
+    #[test]
+    fn the_next_goal_is_a_friends_dare_then_the_next_medal() {
+        let medals = [100, 500, 2000];
+        assert_eq!(goal_line(40, 40, medals, 0), "BRONZE AT 100");
+        assert_eq!(goal_line(40, 500, medals, 0), "GOLD AT 2000", "medals won before still count");
+        assert_eq!(goal_line(2000, 2000, medals, 0), "ALL THREE MEDALS!");
+        assert_eq!(goal_line(300, 900, medals, 300), "1 MORE BEATS YOUR FRIEND", "a tie does not beat it");
+        assert_eq!(goal_line(301, 900, medals, 300), "YOU BEAT YOUR FRIEND'S 300!");
     }
 }

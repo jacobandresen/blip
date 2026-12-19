@@ -16,6 +16,7 @@ mod tunes;
 mod bot;
 mod car;
 mod draw;
+mod legend;
 mod levels;
 mod mix;
 mod props;
@@ -45,6 +46,13 @@ pub const PANIC_SECS: f32 = 1.3;
 pub const TRACKS: usize = 400;
 pub const DIRT_FADE: f32 = 0.04;
 pub const NITRO_POINTS: i32 = 500;
+/// The standing quarter mile from GO is timed, in metres. Under QUICK_SECS it pays: 7.8 s on the engine alone, 6.7 s
+/// with nitrous fired early (measured), so it takes the bottle.
+pub const QUARTER_MILE: f32 = 402.3;
+pub const QUICK_SECS: f32 = 7.5;
+pub const QUICK_POINTS: i32 = 1_000;
+/// The nitrous fired under this share of top speed is fired too soon.
+const TOO_SOON: f32 = 0.35;
 /// Seconds left when the clock starts to tick aloud.
 pub const WARN_SECS: f32 = 10.0;
 
@@ -79,7 +87,7 @@ pub enum State { Title, Radio, Count, Play, Goal, TimeUp, Results }
 
 /// Something the player hears (main loop) and the bot counts.
 #[derive(Copy, Clone, PartialEq, Debug)]
-pub enum Cue { Beep, Go, Checkpoint, Fork, Bump, Crash, Scrape, Close, Card, Goal, TimeUp, Tick, Nitro, Horn }
+pub enum Cue { Beep, Go, Checkpoint, Fork, Bump, Crash, Scrape, Close, Card, Goal, TimeUp, Tick, Nitro, Horn, Plutt, Prrt, Clutch, Blast }
 
 /// This frame's controls: the driving ones, and the presses that work the menus.
 #[derive(Copy, Clone, Default, Debug)]
@@ -115,6 +123,8 @@ pub struct Game {
     /// Seconds left of the passenger's fright (seen only).
     pub panic: f32,
     pub nitros: i32,
+    /// Seconds over the standing quarter mile, once driven.
+    pub quarter: Option<f32>,
     /// Seen only: the tracks the wheels have left in the verge (z, x across), and the dust caked on the car (0 to 1)
     /// in the verge's colour, washed off slowly by the wind.
     pub tracks: std::collections::VecDeque<(f32, f32)>,
@@ -136,6 +146,7 @@ pub struct Game {
     /// The forks the autopilot takes, when set (tests).
     pub plan: Option<[i8; 4]>,
     rumble_t: f32,
+    pub legend: legend::Legend,
 }
 
 impl Default for Game {
@@ -148,8 +159,8 @@ impl Game {
         let mut g = Game { state: State::Title, state_t: 0.0, car: Player::new(DEMO_Z), road, cars: Vec::new(), next_id: 0,
             time: START_TIME, sess: Session::new(1), cues: Vec::new(), fx: Fx::new(), shake: Shake::new(0.4, 5.0), radio: 0,
             leg: 0, sky_x: 0.0, streak: Streak::new(CLOSE_PER, CLOSE_MAX), acc: 0.0, metres: 0.0, points: 0.0, cards: 0,
-            closes: 0, bumps: 0, crashes: 0, panic: 0.0, nitros: 0, tracks: Default::default(), push: 0.0, rush: 0.0, pulse: 0.0, dirt: 0.0, dirt_col: [180, 160, 120], time_bonus: 0, splits: Vec::new(), trip_t: 0.0, over_wait: Timer::default(),
-            demo: true, plan: None, rumble_t: 0.0 };
+            closes: 0, bumps: 0, crashes: 0, panic: 0.0, nitros: 0, quarter: None, tracks: Default::default(), push: 0.0, rush: 0.0, pulse: 0.0, dirt: 0.0, dirt_col: [180, 160, 120], time_bonus: 0, splits: Vec::new(), trip_t: 0.0, over_wait: Timer::default(),
+            demo: true, plan: None, rumble_t: 0.0, legend: legend::Legend::new() };
         traffic::spawn(&mut g.cars, &g.road, 0, g.car.z, &mut g.next_id);
         g
     }
@@ -232,7 +243,7 @@ impl Game {
                 // A beep as each light comes on, then GO.
                 let before = self.state_t - dt;
                 if before <= 0.0 || (before.floor() != self.state_t.floor() && self.state_t < COUNT_SECS) { self.cues.push(Cue::Beep); }
-                self.car.rev(inp.ctl.gas, dt);
+                self.car.rev(self.state_t, dt);
                 if self.state_t >= COUNT_SECS { self.set(State::Play); self.cues.push(Cue::Go); }
             }
             State::Play => {
@@ -244,6 +255,8 @@ impl Game {
                 if inp.nitro && self.car.fire_nitro() {
                     self.cues.push(Cue::Nitro);
                     self.nitros += 1;
+                    let call = if self.car.pct() < TOO_SOON { "TOO SOON!" } else { "HANG ON!" };
+                    self.fx.popup(SCREEN_W / 2.0, 300.0, call, rgb_nitro());
                     self.shake.start();
                     blip::bot::add("nitro", 1.0);
                 }
@@ -310,17 +323,31 @@ impl Game {
             blip::bot::add("hit_crash", 1.0);
         }
         traffic::oncoming(&mut self.cars, &self.road, Road::index(was_z), self.car.seg(), &mut self.next_id);
-        if traffic::step(&mut self.cars, &self.road, &self.car, dt) { self.cues.push(Cue::Horn); }
+        if traffic::step(&mut self.cars, &self.road, &self.car, self.legend.car.as_ref().filter(|_| self.legend.nitro).map(|c| c.z), dt) { self.cues.push(Cue::Horn); }
+        legend::step(self, dt);
         if self.state == State::Play || self.state == State::Title { self.meet_traffic(); }
         let travelled = (self.car.z - was_z) * METRES;
         self.metres += travelled;
         if self.state == State::Play {
+            if self.quarter.is_none() && self.metres >= QUARTER_MILE { self.quarter_mile(); }
             self.points += travelled * POINTS_PER_METRE;
             let whole = self.points.floor();
             if whole >= 1.0 { self.sess.add_score(whole as i32); self.points -= whole; }
         }
         self.sky_x += self.road.curve(self.car.seg()) * self.car.pct() * dt * 26.0;
         self.gates(was_z);
+    }
+
+    /// A quarter mile from the start: the time called, and points for a quick car.
+    fn quarter_mile(&mut self) {
+        let t = self.trip_t;
+        self.quarter = Some(t);
+        blip::bot::set("quarter", t as f64);
+        self.fx.popup(SCREEN_W / 2.0, 250.0, &format!("QUARTER MILE {t:.1} S"), BLIP_CREAM);
+        if t < QUICK_SECS {
+            self.sess.add_score(QUICK_POINTS);
+            self.fx.popup(SCREEN_W / 2.0, 275.0, &format!("A {}-SECOND CAR! +{QUICK_POINTS}", t as i32), BLIP_GOLD);
+        }
     }
 
     /// Nitrous felt: pressed back at once as the bottle fires; the sight greying as the speed climbs past the car's own
@@ -376,7 +403,7 @@ impl Game {
                     let pts = CLOSE_POINTS * times;
                     self.sess.add_score(pts);
                     self.closes += 1;
-                    self.fx.popup(SCREEN_W / 2.0, 300.0, &format!("CLOSE +{pts}"), BLIP_GOLD);
+                    self.fx.popup(SCREEN_W / 2.0, 300.0, &format!("{} +{pts}", if c.street().is_some() { "BY AN INCH!" } else { "CLOSE" }), BLIP_GOLD);
                     self.cues.push(Cue::Close);
                     // Now and then a close pass is too close for the passenger: about one in three.
                     if blip::math::hash(self.closes, 7, 389) < 0.35 {
@@ -415,17 +442,31 @@ impl Game {
             if s.gate == Gate::Checkpoint && s.leg == self.leg + 1 && self.state == State::Play { self.checkpoint(); }
             if s.gate == Gate::Goal && self.state == State::Play { self.goal(); }
         }
+        // A street racer joins the road far ahead, to be caught up with at the last fork.
+        if let Some(Some(split)) = self.road.split.get(COLUMNS - 2) {
+            let at = split - traffic::RACER_BEFORE;
+            if from < at && at <= to { traffic::racer(&mut self.cars, &self.road, at, &mut self.next_id); }
+        }
         let s = self.road.seg(to);
         if s.fork.is_some() && self.road.taken[s.leg] == 0 {
             let side = if self.car.x < 0.0 { -1 } else { 1 };
             let split = self.road.split[s.leg].unwrap_or(to);
+            // A street racer just ahead: the same way, or goodbye.
+            let racer = self.cars.iter().find(|c| c.street().is_some() && !c.oncoming && c.z > self.car.z && c.z - self.car.z < PARTING).map(|c| c.branch);
             if self.road.take(s.leg, side).is_some() {
+                if let Some(way) = racer.filter(|_| self.state == State::Play) {
+                    let (call, stat) = if way == side { ("RIDE TOGETHER!", "together") } else { ("SEE YOU DOWN THE ROAD!", "partings") };
+                    self.fx.popup(SCREEN_W / 2.0, 280.0, call, BLIP_CREAM);
+                    self.cues.push(Cue::Horn);
+                    blip::bot::add(stat, 1.0);
+                }
                 self.car.rebase(side);
                 // Cars already past the fork on the other branch went that way.
                 let zone_end = (split + FORK) as f32 * SEG;
                 let road = &self.road;
                 self.cars.retain(|c| !(c.z >= zone_end && c.branch != side));
                 traffic::spawn(&mut self.cars, road, road.route.len() - 1, self.car.z, &mut self.next_id);
+                if let Some(goal) = self.road.goal { traffic::crew(&mut self.cars, goal, &mut self.next_id); }
                 self.cues.push(Cue::Fork);
                 blip::bot::add(if side < 0 { "went_left" } else { "went_right" }, 1.0);
             }
@@ -511,6 +552,9 @@ impl Game {
     pub fn arrived(&self) -> Option<&'static str> { (self.time_bonus > 0 || self.state == State::Goal).then(|| self.stage().name) }
 }
 
+/// How far ahead a street racer may be at the split to part with the roadster.
+const PARTING: f32 = SEG * 80.0;
+
 /// Nitrous blue.
 pub fn rgb_nitro() -> blip::BlipColor { blip::color::from_rgb([90, 190, 255]) }
 
@@ -543,7 +587,7 @@ fn read() -> Input {
 
 blip::sounds!(pub Sounds {
     beep, go, checkpoint, fork, bump, crash, scrape, close, card, nitro, shift, goal, time_up, tick, gull, gull2, gull3, radio_static = "static",
-    squeal, brake, squeak, gravel, wind_low, wind_high, wind_whistle, surf, traffic_far, pass, horn, rush, heart,
+    squeal, brake, squeak, gravel, wind_low, wind_high, wind_whistle, surf, traffic_far, pass, horn, rush, heart, plutt, prrt, clutch, blast,
     traffic: [blip::BlipSound; mix::TRAFFIC_PITCHES] = [sound!("traffic0"), sound!("traffic1"), sound!("traffic2"), sound!("traffic3"), sound!("traffic4")],
     engine: [blip::BlipSound; mix::ENGINE_BANDS] = [
         sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"), sound!("engine4"), sound!("engine5"),
@@ -567,6 +611,9 @@ fn play_cues(g: &mut Game, sfx: &Sounds) {
             Cue::Scrape => (&sfx.scrape, 0.5), Cue::Close => (&sfx.close, 0.6), Cue::Card => (&sfx.card, 0.7), Cue::Nitro => (&sfx.nitro, 0.8),
             Cue::Goal => (&sfx.goal, 0.9), Cue::TimeUp => (&sfx.time_up, 0.9), Cue::Tick => (&sfx.tick, 0.6),
             Cue::Horn => (&sfx.horn, 0.45),
+            // Mama Torque's car, over everything; her gears fainter as she goes.
+            Cue::Plutt => (&sfx.plutt, 0.9), Cue::Prrt => (&sfx.prrt, 0.9), Cue::Blast => (&sfx.blast, 1.0),
+            Cue::Clutch => (&sfx.clutch, 1.0 - 0.15 * g.legend.gears as f32),
         };
         play_sfx_volume(s, v);
     }

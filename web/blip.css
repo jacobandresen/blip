@@ -239,7 +239,6 @@ body.cabinet-page .deck-housing {
 :root[data-touch="platform"] .ts-demo { animation: ts-demo-run 3s ease-in-out infinite; }
 /* 2P JOIN has its own target; the rest of the strip stays with P1 until P2 joins. */
 /* On the screen, never on the trackpad: upright at the picture's top-right (game.js places it), sideways in the corner. */
-.tj-plus { font-size: 14px; line-height: 1; font-weight: 500; }
 #touch-strip.used .ts-demo,
 #touch-strip.held .ts-demo { animation: none; opacity: 0; }
 @keyframes ts-demo-drag {
@@ -449,31 +448,6 @@ html {
 
 @property --on { syntax: '<number>'; inherits: true; initial-value: 1; }
 
-/* Upright: the boot's centre is the bar's vertical centre. The base fills
-   the bar's height instead of towering over it; the ball and shaft rise
-   from the pivot and may overlap the game. */
-
-/* ---- One set of equipment everywhere ---- Caps, cross and stick are the
-   same size on the landing page and in one- and two-player games. Sized as a
-   share of half the bar, so two stations fit the narrowest deck; --cap,
-   --dpad and the boot derive from it. */
-
-/* a second action (Meteors' hyperspace) has a cool-blue cap on both */
-
-/* ---- Thumb-sized on a phone ---- One player upright on a touch phone:
-   equipment sized off the whole width, and the bar grows to seat the bigger
-   cross. */
-
-/* Two players upright on a touch phone: each station stacks cross over caps
-   on a diagonal (the picture is width-bound, so there is height). At 375px:
-   cross 77px, caps 42px. */
-
-/* One player sideways on the stick deck, laid out like the pad: stick in
-   the left gutter, the live caps stacked in the right, no dead station;
-   sizes match the pad's cross (84) and caps (52). */
-
-/* Except a one-player game's second station: its two caps are unlit blanks, as on a two-player cabinet. */
-
 /* In fullscreen an idle mouse pointer is hidden (cabinet.js sets the attribute). */
 :root[data-fullscreen][data-cursor-idle],
 :root[data-fullscreen][data-cursor-idle] * { cursor: none !important; }
@@ -647,12 +621,6 @@ body.cabinet-page::after {
 
 .manual-open-book { touch-action: pan-y; }
 
-/* Two players on a phone: bigger caps and cross. */
-
-/* The credit lamps sit under the touch strip's glass, where nobody sees them. */
-
-/* A small phone on its side with two players: the lamps go under the caps, not behind them. */
-
 /* The controls card: printed paper that slides out from under the top bar when asked for. */
 #card-button {
   position:fixed;z-index:521;width:22px;height:22px;padding:0;display:grid;place-items:center;
@@ -734,17 +702,26 @@ body:has(#glcanvas) #card-button {
 }
 .home-switch:focus-visible, .mute-switch:focus-visible {outline:2px solid #fff3ca;outline-offset:3px}
 /* A thumb needs more than the 22px disc. */
-.home-switch::after, .mute-switch::after {content:'';position:absolute;inset:-10px}
-
-/* Two players upright: each station's steering sits at its left and its caps
-   at its right, so without a wider channel the gap between the players equals
-   the gap inside a station and nobody can tell whose caps are whose. */
+.home-switch::after, .mute-switch::after, #github-link::after {content:'';position:absolute;inset:-10px}
+/* The link to the source, in the bar's right corner, with an invitation in a bubble under it. */
+#github-link {
+  position:fixed;z-index:521;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;text-decoration:none;
+  top:calc((var(--cabinet-fascia-height) - 22px) / 2 + env(safe-area-inset-top,0px));right:calc(env(safe-area-inset-right,0px) + 35px);
+}
+#github-link svg {width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
+#github-link:focus-visible {outline:2px solid #fff3ca;outline-offset:3px}
+#github-link span {
+  position:absolute;top:calc(100% + 14px);right:-6px;width:230px;padding:12px 14px;border:3px solid var(--blip-ink);border-radius:12px;
+  background:var(--blip-cream);color:var(--blip-ink);font:12px/1.5 'Courier New',monospace;box-shadow:0 4px 0 var(--blip-ink);
+  opacity:0;visibility:hidden;translate:0 -4px;transition:opacity .15s,translate .15s,visibility .15s;pointer-events:none;
+}
+#github-link b {display:block;margin-bottom:6px;font:10px/1.5 var(--blip-pixel)}
+#github-link:is(:hover,:focus-visible) span {opacity:1;visibility:visible;translate:0 0}
+:is(:root[data-appstyle],:root[data-bare],:root[data-fullscreen]:not([data-has-touch])) #github-link {display:none}
+@media (max-width:480px) {#github-link {right:calc(env(safe-area-inset-right,0px) + 10px)}}
 
 /* ==== The game page ==== Game pages (game.html) and the deck preview: <html class="game-page">. */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-/* @font-face for Press Start 2P (the games' pixel-font look) lives in
-   blip.css now — loaded first on every page. */
 
 /* Cabinet accent — "r, g, b" so rgba(var(--cab), a) works. game.js overrides
    this per game (see BLIP_GAMES in cabinet.js); this green is just the default
@@ -1186,6 +1163,14 @@ canvas {
   background:var(--net-send);color:var(--blip-ink);font:10px/1 var(--blip-pixel);text-decoration:none;white-space:nowrap;
   box-shadow:0 3px 0 var(--blip-ink),0 0 16px #ff3d9a99;animation:friend-glow 2.4s ease-in-out infinite;
 }
+/* Dare a friend: the same sticker in gold, on the picture below the end screen's box. */
+.dare-tab {
+  position:fixed;z-index:520;translate:-50% -50%;padding:9px 16px;border:3px solid var(--blip-ink);border-radius:999px;
+  background:var(--blip-gold);color:var(--blip-ink);font:10px/1 var(--blip-pixel);white-space:nowrap;cursor:pointer;
+  box-shadow:0 3px 0 var(--blip-ink);touch-action:manipulation;
+}
+.dare-tab:is(:hover,:focus-visible) {background:var(--blip-cream);outline:none}
+:is(.dare-tab[hidden],:root:is([data-net],[data-card]) .dare-tab,:root[data-fullscreen]:not([data-has-touch]) .dare-tab) {display:none}
 :is(.friend-tab,.nco-net) svg {width:20px;height:12px;flex:none}
 .friend-tab:is(:hover,:focus-visible) {background:var(--blip-gold);outline:none}
 @keyframes friend-glow {50% {box-shadow:0 3px 0 var(--blip-ink),0 0 26px #2de1ffcc}}
@@ -1254,8 +1239,6 @@ canvas {
 @media (max-width: 480px) {
   :root { --marquee-h: var(--cabinet-fascia-height); }
 }
-
-/* ---- Two players on a phone: turn it sideways (game.js rotateHint) ---- */
 
 /* "Add to Home Screen": the game's icon and how to save it. */
 #install-sheet {
@@ -1440,7 +1423,6 @@ canvas {
   font: 400 12px/1 var(--app-font); color: rgba(235, 235, 245, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* "Turn sideways" in app style: a frosted card in system type. */
 /* The first time: the card says how to begin. */
 :root[data-appstyle][data-intro] .cc-paper::after {
   content: 'Press any key to play'; display: block; margin-top: 12px;
@@ -1490,8 +1472,6 @@ canvas {
 @media (prefers-reduced-motion: reduce) { #launch-frame { transition: none; } }
 /* While the picture waits for the game, no loading words over it. */
 body:has(#launch-frame:not(.launch-frame-out)) #loader { visibility: hidden; }
-
-/* In the arcade the game page is its machine up close (data-machine, from game.js); its surfaces are the machine's (below). */
 
 /* ==== The blip look ==== The games' palette (crates/blip/src/look.rs) and their message box (blip::frame's
    draw_panel: ink, a cream rim two pixels in, cut corners), for the words the pages print over and around them. */
@@ -1564,6 +1544,28 @@ body > .machine-speaker {
 :is(:root[data-bare],:root[data-fullscreen]:not([data-has-touch])) body {box-shadow:none}
 :is(:root[data-bare],:root[data-fullscreen]:not([data-has-touch])) canvas {clip-path:none}
 
+/* ---- On a phone ---- The picture runs to the screen's edges (data-phone, game.js fillCanvas): no frame, speaker or
+   trim beside it, and the touch strip as wide as the screen. */
+:root[data-phone] {--machine-speaker-band:0px}
+:root[data-phone] body > .machine-speaker {display:none}
+:root[data-phone]:not([data-appstyle],[data-deck-preview]) body {box-shadow:none}
+:root[data-phone] #arcade-bezel#arcade-bezel {width:100%;max-width:none;border-radius:0}
+:root[data-phone] canvas#glcanvas {clip-path:none}
+:root[data-phone][data-machine] .cabinet-glass {border-radius:0;box-shadow:none}
+:root[data-phone][data-touch][data-layout="upright"] body.cabinet-page #topbar {left:0;right:0}
+:root[data-phone][data-layout="upright"] blip-deck {--blip-deck-cap:42px} /* a thumb's 34px once tilted; 40 gave 33 */
+/* Sideways: the action buttons stand one over the other at the right, and a finger anywhere on the picture steers.
+   !important: game.js fitStrip sets the glass's place for the strip. */
+:root[data-phone][data-layout="landscape"] #arcade-bezel {visibility:hidden}
+:root[data-phone][data-touch="action"][data-layout="landscape"] #touch-strip {height:192px}
+:root[data-phone][data-touch="action"][data-layout="landscape"] .ts-glass {
+  left:auto!important;right:8px;top:8px;bottom:12px;width:76px!important;padding:0;background:none;border:0;box-shadow:none;
+}
+:root[data-phone][data-touch="action"][data-layout="landscape"] :is(.ts-hint,.ts-half) {display:none}
+:root[data-phone][data-touch="action"][data-layout="landscape"] .ts-actions {flex-flow:column;inset:0;width:auto}
+:root[data-phone][data-layout="landscape"][data-in-play] :is(#marquee-bar,.manual-pocket,#card-button,#home-switch-btn,#github-link) {display:none}
+:root[data-phone][data-layout="landscape"][data-in-play] .blip-logo {width:60px;height:24px;opacity:.75}
+
 /* Between the arcade and a game page the player walks up to the machine (arcade.js arcadeWalk) until it stands as
    the game page shows it, so the pages simply cross-fade; only the fascia's fittings, at the same pixels on both,
    are named, to hold still. */
@@ -1593,13 +1595,13 @@ body > .machine-speaker {
   border-bottom:1px solid #050506;
   box-shadow:0 1px 0 #ffffff12,0 6px 16px #000b,inset 0 1px #ffffff1f;
 }
-:root:not([data-appstyle]) :is(.home-switch,.mute-switch,#card-button) {
+:root:not([data-appstyle]) :is(.home-switch,.mute-switch,#card-button,#github-link) {
   border:0;color:#d7dbe0;
   background:radial-gradient(circle at 50% 30%,#3a3b40,#16171a 70%,#0b0b0d);
   box-shadow:0 0 0 1px #000,0 1px 0 1px #ffffff1a,0 2px 4px #000a,inset 0 1px #ffffff40;
 }
 :root:not([data-appstyle])[data-muted] .mute-switch {color:#7b7f88}
-:root:not([data-appstyle]) :is(.home-switch,.mute-switch,#card-button):is(:hover,:focus-visible),
+:root:not([data-appstyle]) :is(.home-switch,.mute-switch,#card-button,#github-link):is(:hover,:focus-visible),
 :root:not([data-appstyle])[data-card] #card-button,
 :root:not([data-appstyle]) body:has(#glcanvas) #card-button {
   color:#fff;background:radial-gradient(circle at 50% 30%,#4b4d53,#1d1e22 70%,#0b0b0d);

@@ -10,7 +10,7 @@ async function metrics(cdp) {
 }
 
 test('walking the aisle on a phone lays nothing out once its screens have loaded, nor does the arcade at rest', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: PHONE, hasTouch: true });
+  const { page, origin } = await openPage(t, { viewport: PHONE, hasTouch: true });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
   await page.goto(`${origin}/index.html`);

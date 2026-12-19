@@ -77,6 +77,7 @@ fn socialize_toys(g: &mut Game, dt: f32, sfx: &Sounds) {
 /// Returns whether a toy crouched to hop this frame (its squeak is the jump's tell).
 pub(super) fn move_toys(g: &mut Game, dt: f32, sfx: &Sounds) -> bool {
     socialize_toys(g, dt, sfx);
+    moods::party(g, dt, Some(sfx));
     let mut hopped = false;
     for i in 0..g.enemies.len() {
         let mut e = g.enemies[i];
@@ -87,6 +88,10 @@ pub(super) fn move_toys(g: &mut Game, dt: f32, sfx: &Sounds) -> bool {
         e.glint = (e.glint - dt * 1.8).max(0.0);
         let fast = if e.angry { 1.35 } else { 1.0 } * monster_pace(g.round);
         let target = nearest_player(g, e.x + E_W / 2.0, e.y + E_H / 2.0);
+        if moods::act(g, &mut e, dt, target, Some(sfx)) {
+            g.enemies[i] = e;
+            continue;
+        }
         // Active social moment (playing or squabbling with another plushie): pause patrol and emote!
         if e.social != Social::None {
             let partner_still_near = g.enemies.iter().enumerate().any(|(j, o)| {

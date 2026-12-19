@@ -4,6 +4,9 @@ use blip::image::Image;
 use blip::look::INK;
 use blip::Asset;
 
+#[path = "portrait.rs"]
+mod portrait;
+
 type Rgb = [u8; 3];
 
 /// A shape in sprite pixels.
@@ -96,6 +99,10 @@ const WHITE: Rgb = [248, 246, 240];
 pub const HATCH_COLOURS: [Rgb; 4] = [[240, 120, 100], [250, 206, 80], [150, 210, 140], [180, 150, 220]];
 pub const VAN_COLOURS: [Rgb; 4] = [[90, 180, 170], [240, 150, 70], [220, 100, 120], [120, 150, 220]];
 pub const TRUCK_COLOURS: [Rgb; 4] = [[80, 130, 200], [210, 80, 80], [100, 170, 100], [230, 170, 60]];
+/// The street racers' cars: paint and stripes. Raspberry and mint, both with a wing, and between them Mama Torque's
+/// plum and gold one (legend.rs).
+pub const STREET_COLOURS: [(Rgb, Rgb); 3] = [([226, 70, 120], [250, 240, 212]), ([176, 96, 214], [250, 200, 70]), ([130, 220, 190], [50, 70, 120])];
+const MAMA: usize = 1;
 
 /// The plate: the EU band at its left, the registration in dark marks.
 fn plate(p: &mut Paint, x: f32, y: f32, w: f32, h: f32) {
@@ -118,7 +125,7 @@ fn wiper(p: &mut Paint, a: (f32, f32), b: (f32, f32)) { p.bar(a, b, 0.9, [36, 36
 
 /// A small hatchback from behind, 136 by 88: the rear window with its wiper, the spoiler's third brake light, the
 /// lamps (tail and a reversing light), the plate, the bumper's reflectors and the exhaust.
-fn hatch(c: Rgb) -> Vec<u8> {
+fn hatch(c: Rgb) -> Paint {
     let mut p = Paint::new(136, 88);
     p.rect(12.0, 66.0, 22.0, 20.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(102.0, 66.0, 22.0, 20.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
     mirrors(&mut p, 9.0, 127.0, 30.0, c);
@@ -137,12 +144,40 @@ fn hatch(c: Rgb) -> Vec<u8> {
     p.rect(4.0, 70.0, 128.0, 8.0, [70, 70, 80]).down([120, 120, 130], [50, 50, 60]);
     p.rect(10.0, 72.0, 8.0, 3.0, [190, 60, 60]).rect(118.0, 72.0, 8.0, 3.0, [190, 60, 60]);
     p.oval(92.0, 79.0, 4.5, 2.5, [64, 64, 70]).oval(92.0, 79.0, 2.5, 1.5, [24, 24, 30]);
-    p.png()
+    p
+}
+
+/// A street racer's car from behind, on the hatchback's body: stripes over roof and boot; a wing on posts and four
+/// round lamps, or (Mama Torque's) a lamp bar the width of the boot; two fat exhausts.
+fn street(k: usize) -> Paint {
+    let (c, stripe) = STREET_COLOURS[k];
+    let mut p = hatch(c);
+    for x in [52.0, 72.0] { p.rect(x, 8.0, 12.0, 7.0, stripe).rect(x, 41.0, 12.0, 8.0, stripe); }
+    p.rect(10.0, 48.0, 116.0, 14.0, shade(c, 0.6));
+    if k == MAMA {
+        p.rect(12.0, 50.0, 112.0, 8.0, TAIL).down(lift(TAIL, 0.3), shade(TAIL, 0.7));
+    } else {
+        for x in [18.0, 33.0, 103.0, 118.0] { p.oval(x, 55.0, 6.0, 6.0, TAIL).oval(x, 55.0, 2.5, 2.5, lift(TAIL, 0.5)); }
+        for x in [30.0, 100.0] { p.rect(x, 32.0, 6.0, 12.0, shade(c, 0.6)); }
+        p.rect(4.0, 26.0, 128.0, 7.0, c).down(lift(c, 0.4), shade(c, 0.7)).rect(4.0, 22.0, 5.0, 15.0, stripe).rect(127.0, 22.0, 5.0, 15.0, stripe);
+    }
+    plate(&mut p, 54.0, 62.0, 28.0, 8.0);
+    for x in [34.0, 102.0] { p.oval(x, 78.0, 8.0, 4.5, CHROME).oval(x, 78.0, 5.0, 2.5, [24, 24, 30]); }
+    p
+}
+
+/// The same from the front: the stripes down the bonnet, and the blower of Mama Torque's standing out of it.
+fn street_front(k: usize) -> Paint {
+    let (c, stripe) = STREET_COLOURS[k];
+    let mut p = hatch_front(c);
+    for x in [52.0, 72.0] { p.rect(x, 8.0, 12.0, 7.0, stripe).rect(x, 41.0, 12.0, 7.0, stripe); }
+    if k == MAMA { p.rect(54.0, 30.0, 28.0, 14.0, CHROME).down(WHITE, shade(CHROME, 0.6)).rect(57.0, 33.0, 22.0, 5.0, [40, 40, 48]); }
+    p
 }
 
 /// A small hatchback from the front, 136 by 88 as from behind: the raked windscreen and its wipers, the headlamps
 /// with their indicators, the grille and badge, the bumper with fog lamps and the plate.
-fn hatch_front(c: Rgb) -> Vec<u8> {
+fn hatch_front(c: Rgb) -> Paint {
     let mut p = Paint::new(136, 88);
     p.rect(12.0, 66.0, 22.0, 20.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(102.0, 66.0, 22.0, 20.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
     mirrors(&mut p, 9.0, 127.0, 30.0, c);
@@ -164,7 +199,7 @@ fn hatch_front(c: Rgb) -> Vec<u8> {
     p.rect(4.0, 63.0, 128.0, 11.0, [70, 70, 80]).down([120, 120, 130], [50, 50, 60]);
     p.oval(16.0, 69.0, 4.0, 3.0, [236, 236, 220]).oval(120.0, 69.0, 4.0, 3.0, [236, 236, 220]);
     plate(&mut p, 52.0, 65.0, 32.0, 8.0);
-    p.png()
+    p
 }
 
 /// A camper van from behind, 148 by 124: two-tone, a ladder up the back, a spare wheel, chrome bumper.
@@ -761,12 +796,21 @@ pub fn generate() -> Vec<Asset> {
         "images/VANF0.png", "images/VANF1.png", "images/VANF2.png", "images/VANF3.png",
         "images/TRUCKF0.png", "images/TRUCKF1.png", "images/TRUCKF2.png", "images/TRUCKF3.png"];
     for k in 0..4 {
-        out.push((HATCHES[k], hatch(HATCH_COLOURS[k])));
+        out.push((HATCHES[k], hatch(HATCH_COLOURS[k]).png()));
         out.push((VANS[k], van(VAN_COLOURS[k])));
         out.push((TRUCKS[k], truck(TRUCK_COLOURS[k])));
-        out.push((FRONTS[k], hatch_front(HATCH_COLOURS[k])));
+        out.push((FRONTS[k], hatch_front(HATCH_COLOURS[k]).png()));
         out.push((FRONTS[4 + k], van_front(VAN_COLOURS[k])));
         out.push((FRONTS[8 + k], truck_front(TRUCK_COLOURS[k])));
     }
+    const STREETS: [(&str, &str); 3] = [("images/STREET0.png", "images/STREETF0.png"), ("images/STREET1.png", "images/STREETF1.png"),
+        ("images/STREET2.png", "images/STREETF2.png")];
+    for (k, (back, front)) in STREETS.into_iter().enumerate() {
+        out.push((back, street(k).png()));
+        out.push((front, street_front(k).png()));
+    }
+    const MAMAS: [(&str, f32, bool); 4] = [("images/MAMA0.png", 0.030, false), ("images/MAMA1.png", 0.070, false),
+        ("images/MAMA2.png", 0.110, false), ("images/MAMA3.png", 0.045, true)];
+    out.extend(MAMAS.map(|(name, open, wink)| (name, portrait::portrait(open, wink))));
     out
 }

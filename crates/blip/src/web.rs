@@ -8,6 +8,7 @@ extern "C" {
     fn blip_paddles(left: f32, right: f32);
     fn blip_game_over(score: i32);
     fn blip_high_score() -> i32;
+    fn blip_goal(which: i32) -> i32;
     fn blip_touch_down(slot: i32) -> i32;
     fn blip_touch_pos(slot: i32, axis: i32) -> f32;
     fn blip_haptic();
@@ -154,6 +155,26 @@ pub fn beats_best(score: i32) -> bool {
     let hi = high_score();
     hi > 0 && score > hi
 }
+
+/// A score to aim for, 0 when there is none: the game's bronze, silver and gold medals (0 to 2, `medals` in
+/// `BLIP_GAMES`) and the score a friend's dare link carries (3). None in a match. Only for drawing: it differs between
+/// devices. Natively `BLIP_GOALS=500,2000,6000,3100` sets them.
+fn goal(which: usize) -> i32 {
+    #[cfg(target_arch = "wasm32")]
+    unsafe { blip_goal(which as i32) }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        static GOALS: std::sync::OnceLock<Vec<i32>> = std::sync::OnceLock::new();
+        GOALS.get_or_init(|| std::env::var("BLIP_GOALS").unwrap_or_default().split(',').filter_map(|v| v.trim().parse().ok()).collect())
+            .get(which).copied().unwrap_or(0)
+    }
+}
+
+/// The scores that win bronze, silver and gold in this game.
+pub(crate) fn medals() -> [i32; 3] { [goal(0), goal(1), goal(2)] }
+
+/// The score a friend dared this player to beat, 0 without a dare.
+pub fn dare() -> i32 { goal(3) }
 
 /// This browser's best score for the current game, kept by the shell. 0 when
 /// none is known, which is always the case natively unless `BLIP_HI=180940`

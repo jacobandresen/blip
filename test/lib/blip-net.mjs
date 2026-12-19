@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 
 const page = readFileSync(new URL('../../web/game.html', import.meta.url), 'utf8');
 /** The jsDelivr URL the game page loads. */
-export const NET_URL = page.match(/https:\/\/cdn\.jsdelivr\.net\/gh\/jacobandresen\/blip-net@[^/"]+\/dist\/blip-net\.js/)[0];
+const NET_URL = page.match(/https:\/\/cdn\.jsdelivr\.net\/gh\/jacobandresen\/blip-net@[^/"]+\/dist\/blip-net\.js/)[0];
 
 /** The source of blip-net's dist/blip-net.js. */
 export async function blipNetSource() {

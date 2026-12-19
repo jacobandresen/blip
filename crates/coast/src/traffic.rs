@@ -34,6 +34,8 @@ const ONCOMING_SHARE: f32 = 1.0;
 pub const HOOT_SECS: f32 = 2.6;
 const HOOT_PACE: f32 = 0.4;
 pub const DODGE: f32 = 0.2;
+/// How far back a car coming up at great speed is seen in the mirror.
+const FAST_BEHIND: f32 = SEG * 160.0;
 /// Seconds the brake lights stay lit after a car slows, so a moment's easing shows.
 const BRAKE_HOLD: f32 = 0.4;
 
@@ -84,10 +86,44 @@ impl Car {
     }
     pub fn width(&self) -> f32 { WIDTHS[self.model as usize] }
     pub fn seg(&self) -> usize { Road::index(self.z) }
+    /// Which street racer's car it is, if one (their paints follow the hatchbacks' four).
+    pub fn street(&self) -> Option<usize> { self.colour.checked_sub(STREET) }
     /// The side its indicator shows, while it does.
     pub fn signalling(&self) -> Option<i8> { (self.to != self.lane).then_some(if self.to > self.lane { 1 } else { -1 }) }
     /// Across in the roadster's frame.
     pub fn frame_x(&self, road: &Road) -> f32 { road.frame_x(self.seg(), self.branch, self.x()) }
+}
+
+/// A car's paint: one hatchback in STREET_EVERY is a street racer's, in one of their three.
+const STREET: usize = 4;
+/// Mama Torque's own (legend.rs): never an ordinary driver's.
+pub const MAMA: usize = STREET + 1;
+const STREET_EVERY: f32 = 5.0;
+fn paint(model: Model, r: &dyn Fn(u32) -> f32) -> usize {
+    if model == Model::Hatch && r(7) * STREET_EVERY < 1.0 { STREET + if r(5) < 0.5 { 0 } else { 2 } } else { (r(5) * 4.0) as usize % 4 }
+}
+
+/// A street racer's car put on the road, ONCOMING_AHEAD of the roadster when it is RACER_BEFORE segments short of the
+/// split: at 0.7 of top speed the roadster has it 10 to 50 segments ahead there. (At 0.55 it held the roadster up, and
+/// one route in sixteen ran out of time.)
+pub const RACER_BEFORE: usize = 500;
+pub fn racer(cars: &mut Vec<Car>, road: &Road, from: usize, next_id: &mut u32) {
+    let z = (from + ONCOMING_AHEAD) as f32 * SEG;
+    let free = |lane: usize| !cars.iter().any(|c| c.lane == lane && (c.z - z).abs() < SEG * 8.0);
+    let Some(lane) = OWN_LANES.into_iter().find(|&l| free(l)) else { return };
+    let paint = STREET + road.route.iter().sum::<usize>() % 2 * 2;
+    *next_id += 1;
+    cars.push(Car::new(z, lane, MAX_SPEED * 0.7, Model::Hatch, paint, *next_id));
+}
+
+/// The street racers' three cars parked on the shoulder past the goal, just beyond where the roadster draws up.
+pub fn crew(cars: &mut Vec<Car>, goal: usize, next_id: &mut u32) {
+    for k in 0..3 {
+        *next_id += 1;
+        // The shoulder is 0.55 beyond the right lane's middle: dodge is that much of an edge, the other way.
+        cars.push(Car { dodge: -0.65 / DODGE, think: f32::MAX, passed: true,
+            ..Car::new((goal + 92 + k * 6) as f32 * SEG, 2, 0.0, Model::Hatch, STREET + k, *next_id) });
+    }
 }
 
 /// Place the cars of the stage that begins at segment `start` (leg `leg`), none within CLEAR_AHEAD of the roadster.
@@ -109,7 +145,7 @@ pub fn spawn(cars: &mut Vec<Car>, road: &Road, leg: usize, player_z: f32, next_i
         if cars.iter().any(|c| c.lane == lane && (c.z - z).abs() < SEG * 6.0) { continue; }
         let (model, cruise) = pick(st, &r);
         *next_id += 1;
-        cars.push(Car { think: 2.0 + r(6) * 6.0, ..Car::new(z, lane, cruise, model, (r(5) * 4.0) as usize % 4, *next_id) });
+        cars.push(Car { think: 2.0 + r(6) * 6.0, ..Car::new(z, lane, cruise, model, paint(model, &r), *next_id) });
     }
 }
 
@@ -136,13 +172,14 @@ pub fn oncoming(cars: &mut Vec<Car>, road: &Road, from: usize, to: usize, next_i
         if cars.iter().any(|c| c.oncoming && (c.z - z).abs() < SEG * 8.0) { continue; }
         let (model, cruise) = pick(st, &r);
         *next_id += 1;
-        cars.push(Car::new(z, ONCOMING_LANE, cruise, model, (r(5) * 4.0) as usize % 4, *next_id));
+        cars.push(Car::new(z, ONCOMING_LANE, cruise, model, paint(model, &r), *next_id));
     }
 }
 
 /// Move the traffic `dt` seconds on: pace, lane changes, forks. Cars far behind the roadster, or gone down a branch
-/// it did not take, leave. Returns whether an oncoming driver began to hoot.
-pub fn step(cars: &mut Vec<Car>, road: &Road, p: &Player, dt: f32) -> bool {
+/// it did not take, leave. Nobody changes lanes while `fast`, a car coming up at great speed, goes by. Returns whether
+/// an oncoming driver began to hoot.
+pub fn step(cars: &mut Vec<Car>, road: &Road, p: &Player, fast: Option<f32>, dt: f32) -> bool {
     let pz = p.z;
     let mut hoot = false;
     for k in 0..cars.len() {
@@ -191,7 +228,7 @@ pub fn step(cars: &mut Vec<Car>, road: &Road, p: &Player, dt: f32) -> bool {
         if c.shift > 0.0 || c.signal > 0.0 { continue; }
         c.think -= dt;
     }
-    lane_changes(cars, road, p, dt);
+    lane_changes(cars, road, p, fast, dt);
     cars.retain(|c| {
         let s = road.seg(c.seg());
         let behind = c.z < pz - SEG * 12.0;
@@ -214,7 +251,7 @@ fn clear(cars: &[Car], me: usize, lane: usize, road: &Road, p: &Player) -> bool 
     car_free && player_free
 }
 
-fn lane_changes(cars: &mut [Car], road: &Road, p: &Player, dt: f32) {
+fn lane_changes(cars: &mut [Car], road: &Road, p: &Player, fast: Option<f32>, dt: f32) {
     for k in 0..cars.len() {
         if cars[k].oncoming { continue; }
         let s = road.seg(cars[k].seg());
@@ -224,7 +261,8 @@ fn lane_changes(cars: &mut [Car], road: &Road, p: &Player, dt: f32) {
                 continue;
             }
             // The indicator has shown: move once the lane is clear, or keep waiting, still blinking.
-            if cars[k].shift == 0.0 && !clear(cars, k, cars[k].to, road, p) { continue; }
+            let passing = fast.is_some_and(|z| (-FAST_BEHIND..CAR_LEN * 2.0).contains(&(z - cars[k].z)));
+            if cars[k].shift == 0.0 && (passing || !clear(cars, k, cars[k].to, road, p)) { continue; }
             let c = &mut cars[k];
             c.shift += dt / MOVE_SECS;
             if c.shift >= 1.0 { c.lane = c.to; c.shift = 0.0; c.signal = 0.0; c.think = 3.0 + (c.id % 5) as f32; }

@@ -232,7 +232,7 @@ fn a_car_signals_before_it_moves_and_never_overlaps_another() {
     g.car.z = 0.0;
     let mut signalled: std::collections::HashMap<u32, f32> = Default::default();
     for _ in 0..(40.0 / STEP) as usize {
-        traffic::step(&mut g.cars, &g.road, &g.car, STEP);
+        traffic::step(&mut g.cars, &g.road, &g.car, None, STEP);
         for c in &g.cars {
             if c.to != c.lane && c.shift == 0.0 { *signalled.entry(c.id).or_insert(0.0) += STEP; }
             if c.shift > 0.0 { assert!(signalled.get(&c.id).copied().unwrap_or(0.0) >= SIGNAL_SECS - 0.02, "car {} moved without its signal", c.id); }
@@ -450,41 +450,65 @@ fn yaw_trace() {
     }
 }
 
-/// A run up through the gears and a lift and brake, heard as the game mixes the engine: `cargo test --release -p coast
-/// engine_drive -- --ignored` writes it to COAST_WAV (default engine_drive.wav) to listen to.
+/// The start lights, a run up through the gears and a lift and brake, heard as the game mixes the engine (mix.rs):
+/// `cargo test --release -p coast engine_drive -- --ignored` writes it to COAST_WAV (default engine_drive.wav).
 #[test]
 #[ignore]
 fn engine_drive() {
     use crate::tunes::{ENGINE_BANDS, ENGINE_HIGH, ENGINE_LOW};
-    let sr = 22_050.0f32;
-    let bands: Vec<Vec<i16>> = crate::tunes::sounds().into_iter().filter(|(n, _)| n.starts_with("sounds/engine"))
-        .map(|(n, w)| (n[13..n.len() - 4].parse::<usize>().unwrap(), w)).collect::<std::collections::BTreeMap<_, _>>()
-        .into_values().map(|w| blip::wav::pcm_samples(&w).collect()).collect();
+    use std::f32::consts::FRAC_PI_2;
+    let sounds = crate::tunes::sounds();
+    let bands = |kind: &str| -> Vec<Vec<i16>> {
+        (0..ENGINE_BANDS).map(|k| {
+            let (_, wav) = sounds.iter().find(|(n, _)| *n == format!("sounds/{kind}{k}.wav")).unwrap();
+            blip::wav::pcm_samples(wav).collect()
+        }).collect()
+    };
+    let (on, off) = (bands("engine"), bands("overrun"));
     let road = Road::new(0);
     let mut p = Player::new(start_z());
-    let mut out = Vec::new();
-    let mut pos = [0usize; ENGINE_BANDS];
-    let secs = 12.0;
-    let per = (sr * STEP) as usize;
-    for k in 0..(secs / STEP) as usize {
+    let (mut out, mut at, mut load, mut settled) = (Vec::new(), 0usize, 0.0f32, 0.0f32);
+    for k in 0..(16.0 / STEP) as usize {
         let t = k as f32 * STEP;
-        let c = Controls { gas: t < 8.0, brake: t > 9.5, steer: 0.0 };
-        p.step(&road, c, STEP);
+        let lights = t < COUNT_SECS;
+        let c = Controls { gas: t < 11.0, brake: t > 12.0, steer: 0.0 };
+        if lights { p.rev(t, STEP); } else { p.step(&road, c, STEP); }
+        let open = if lights { p.revving } else if p.shift > 0.0 { p.gear < p.from_gear } else { c.gas && !c.brake };
+        load += (open as i32 as f32 - load) * (STEP * 16.0).min(1.0);
+        settled += (load - settled) * (STEP * 2.5).min(1.0);
+        let level = (0.22 + 0.18 * (p.rpm / RED_RPM).min(1.0)) * (1.0 + 0.5 * (load - settled).max(0.0));
         let f = ((p.rpm / ENGINE_LOW).ln() / (ENGINE_HIGH / ENGINE_LOW).ln() * (ENGINE_BANDS - 1) as f32).clamp(0.0, ENGINE_BANDS as f32 - 1.001);
         let (lo, fr) = (f.floor() as usize, f.fract());
-        for _ in 0..per {
+        for _ in 0..(22_050.0 * STEP) as usize {
             let mut v = 0.0;
-            for (b, w) in [(lo, (fr * std::f32::consts::FRAC_PI_2).cos()), (lo + 1, (fr * std::f32::consts::FRAC_PI_2).sin())] {
-                let s = &bands[b];
-                v += s[pos[b] % s.len()] as f32 * w;
+            for (b, w) in [(lo, (fr * FRAC_PI_2).cos()), (lo + 1, (fr * FRAC_PI_2).sin())] {
+                v += w * level * (on[b][at % on[b].len()] as f32 * (0.35 + 0.65 * load) + off[b][at % off[b].len()] as f32 * 0.75 * (1.0 - load));
             }
-            for q in pos.iter_mut() { *q += 1; }
-            out.push((v * 0.8) as i16);
-            out.push((v * 0.8) as i16);
+            at += 1;
+            let v = (v * 1.5).clamp(-32_000.0, 32_000.0) as i16;
+            out.extend([v, v]);
         }
     }
     let path = std::env::var("COAST_WAV").unwrap_or("engine_drive.wav".into());
     std::fs::write(path, blip::wav::encode_pcm16_mono(&out)).unwrap();
+}
+
+/// Three lights, three blips of the throttle: each higher than the last, the revs falling well back between them.
+#[test]
+fn the_engine_revs_at_every_start_light_higher_each_time() {
+    let mut p = Player::new(start_z());
+    let mut peaks = Vec::new();
+    for light in 0..3 {
+        let (mut top, mut low) = (0.0f32, f32::MAX);
+        for k in 0..(1.0 / STEP) as usize {
+            p.rev(light as f32 + k as f32 * STEP, STEP);
+            top = top.max(p.rpm);
+            if !p.revving { low = low.min(p.rpm); }
+        }
+        assert!(low < top * 0.4, "light {light}: {low} to {top}");
+        peaks.push(top);
+    }
+    assert!(peaks.windows(2).all(|w| w[1] > w[0] + 500.0) && peaks[2] < RED_RPM, "{peaks:?}");
 }
 
 #[test]
@@ -500,4 +524,82 @@ fn a_wrecked_car_stops_dead() {
     for _ in 0..60 { g.update(Input { ctl: GAS, ..Input::default() }, STEP); }
     assert_eq!(g.car.speed, 0.0);
     assert!(g.car.z - z < SEG * 0.5, "it rolled {} on", g.car.z - z);
+}
+
+#[test]
+fn the_standing_quarter_mile_is_timed_once_and_nitrous_makes_it_quick() {
+    let run = |nitro: bool| {
+        let mut g = trip();
+        g.cars.clear();
+        while g.quarter.is_none() && g.trip_t < 30.0 {
+            g.cars.clear();
+            g.update(Input { ctl: Controls { gas: true, ..bot::autopilot(&g) }, nitro: nitro && g.car.pct() > TOO_SOON, ..Default::default() }, STEP);
+        }
+        g.quarter.expect("a quarter mile in half a minute")
+    };
+    let (plain, boosted) = (run(false), run(true));
+    assert!(plain > QUICK_SECS && boosted < QUICK_SECS, "{plain} s on the engine, {boosted} s on nitrous");
+}
+
+#[test]
+fn the_crew_waits_parked_clear_of_the_lanes_past_the_goal() {
+    let mut g = trip();
+    g.plan = Some([-1, 1, 1, -1]);
+    while g.road.goal.is_none() && g.trip_t < 400.0 { g.update(Input { ctl: bot::autopilot(&g), ..Default::default() }, STEP); }
+    let crew: Vec<&Car> = g.cars.iter().filter(|c| c.street().is_some() && c.cruise == 0.0).collect();
+    assert_eq!(crew.len(), 3);
+    for c in crew {
+        assert!(c.seg() > g.road.goal.unwrap() && c.speed == 0.0);
+        assert!(c.x() - c.width() / 2.0 > 1.0, "on the shoulder, not at {}", c.x());
+    }
+}
+
+#[test]
+fn mama_torque_passes_every_trip_on_nitrous_and_touches_nobody() {
+    let mut gone_over = 0;
+    for k in 0..16u32 {
+        // Every route, met at a different moment each.
+        let side = |b: u32| if k >> b & 1 == 0 { -1 } else { 1 };
+        let mut g = trip();
+        g.plan = Some([side(0), side(1), side(2), side(3)]);
+        for _ in 0..k * 7 { g.update(Input::default(), STEP); }
+        let mut heard = Vec::new();
+        let (mut spoke, mut passed_at, mut top, mut far) = (false, 0.0f32, 0.0f32, 0.0f32);
+        let mut last: Option<(f32, f32, f32)> = None;
+        let mut sides: std::collections::HashMap<u32, f32> = Default::default();
+        while g.leg < 3 && g.trip_t < 170.0 && g.state == State::Play && !(g.legend.came && g.legend.car.is_none()) {
+            g.update(Input { ctl: bot::autopilot(&g), ..Default::default() }, STEP);
+            heard.extend(g.cues.drain(..).filter(|c| matches!(c, Cue::Plutt | Cue::Prrt | Cue::Clutch | Cue::Blast)));
+            spoke |= g.legend.said.is_some();
+            let Some(c) = &g.legend.car else { continue };
+            let (x, at) = (c.frame_x(&g.road), format!("route {k} at {:.2} s", g.trip_t));
+            if !g.legend.nitro { passed_at = passed_at.max(c.speed - g.car.speed); }
+            top = top.max(c.speed);
+            far = far.max(c.z - g.car.z);
+            // She steers and brakes as a car can: no jumps across, no stopping dead.
+            if let Some((was_x, was_vx, was_speed)) = last {
+                let vx = (x - was_x) / STEP;
+                assert!(vx.abs() < 1.5 && (vx - was_vx).abs() / STEP < 7.0, "{at}: jumped across, {was_vx} to {vx}");
+                assert!((was_speed - c.speed) / STEP <= MAX_SPEED * 1.21, "{at}: braked too hard");
+            }
+            last = Some((x, last.map_or(0.0, |(w, ..)| (x - w) / STEP), c.speed));
+            // Beside someone, or past them since the last frame: there must be air between.
+            let mut others: Vec<(u32, f32, f32, f32)> = g.cars.iter().map(|o| (o.id, o.z, o.frame_x(&g.road), o.width())).collect();
+            others.push((0, g.car.z, g.car.x, CAR_W));
+            for (id, z, ox, w) in others {
+                let dz = z - c.z;
+                let was = sides.insert(id, dz).unwrap_or(dz);
+                if dz.abs() < CAR_LEN || dz * was < 0.0 {
+                    assert!((x - ox).abs() > (c.width() + w) / 2.0, "{at}: touched {id} ({dz:.0} ahead, {:.2} across)", x - ox);
+                }
+            }
+        }
+        // Her engine coughs by turns, then the clutch, the blast and the gears.
+        assert!(heard.starts_with(&[Cue::Plutt, Cue::Prrt, Cue::Plutt]), "route {k}: {heard:?}");
+        assert!(heard.windows(2).any(|w| w == [Cue::Clutch, Cue::Blast]) && heard.last() == Some(&Cue::Clutch), "route {k}: {heard:?}");
+        assert!(g.legend.came && spoke && g.legend.nitro, "route {k}: came {} spoke {spoke}", g.legend.came);
+        assert!(passed_at < MAX_SPEED * 0.2 && top > MAX_SPEED * 1.4, "route {k}: passed {passed_at} faster, then {top}");
+        gone_over += u32::from(top > MAX_SPEED * 1.8 && far > SEG * 150.0);
+    }
+    assert!(gone_over >= 12, "over the horizon on nitrous on {gone_over} routes of 16");
 }

@@ -1,5 +1,4 @@
-// Compiled by build.rs, and by the game for its tests: each uses part of this file.
-#![allow(dead_code)]
+// Compiled by build.rs.
 
 use blip::cosy::{self, Voice, H};
 use blip::techno::{
@@ -41,6 +40,13 @@ fn mix(mut buf: Vec<f32>, kicks: &[usize], step_ms: f32, duck: f32, release: f32
     encode_pcm16_mono(&soft_limit_to_pcm16(&buf, MIX_KNEE))
 }
 
+/// Step `pos` of a driving bar: the kick on every beat, claps on two and four, hats between.
+fn beat(buf: &mut [f32], rng: &mut Rng, kicks: &mut Vec<usize>, off: usize, pos: usize, clap_vol: f32, hat_vol: f32) {
+    if pos.is_multiple_of(4) { kicks.push(off); }
+    if pos == 4 || pos == 12 { clap(buf, off, rng, clap_vol); }
+    if pos % 2 == 1 { hat(buf, off, rng, hat_vol); }
+}
+
 /// Four-on-the-floor rally loop with Em–Am hook, octave harmony and a final hat roll.
 pub fn loop1_wav() -> Vec<u8> {
     let Loop { mut buf, mut rng, step_ms, step_samples, mut kick_offsets } = Loop::new(BPM, TOTAL_STEPS, Rng(0xFA57_CA12));
@@ -59,15 +65,7 @@ pub fn loop1_wav() -> Vec<u8> {
         let off = step * step_samples;
         let lifted = bar >= LIFT_BAR;
 
-        if pos.is_multiple_of(4) {
-            kick_offsets.push(off);
-        }
-        if pos == 4 || pos == 12 {
-            clap(&mut buf, off, &mut rng, 0.45);
-        }
-        if pos % 2 == 1 {
-            hat(&mut buf, off, &mut rng, 0.22);
-        }
+        beat(&mut buf, &mut rng, &mut kick_offsets, off, pos, 0.45, 0.22);
         if lifted && pos == 6 {
             hat(&mut buf, off, &mut rng, 0.16);
         }
@@ -92,8 +90,6 @@ pub fn loop1_wav() -> Vec<u8> {
 
 /// Turbo Boost: syncopated bass and bright `lead_stab` hook in a new key.
 pub fn loop2_wav() -> Vec<u8> {
-    const BARS: usize = 16;
-    const TOTAL_STEPS: usize = BARS * STEPS_PER_BAR;
     let Loop { mut buf, mut rng, step_ms, step_samples, mut kick_offsets } = Loop::new(146.0, TOTAL_STEPS, Rng(0x7080_0002));
 
     // C - Am, a two-chord vamp, one root every 2 bars.
@@ -107,15 +103,7 @@ pub fn loop2_wav() -> Vec<u8> {
         let pos = step % STEPS_PER_BAR;
         let off = step * step_samples;
 
-        if pos.is_multiple_of(4) {
-            kick_offsets.push(off);
-        }
-        if pos == 4 || pos == 12 {
-            clap(&mut buf, off, &mut rng, 0.5);
-        }
-        if pos % 2 == 1 {
-            hat(&mut buf, off, &mut rng, 0.24);
-        }
+        beat(&mut buf, &mut rng, &mut kick_offsets, off, pos, 0.5, 0.24);
         if BASS_HIT[pos] {
             let root = bass_roots[(bar / 2) % 2];
             bass_note(&mut buf, off, root, step_ms * 0.55, 0.58);
@@ -205,8 +193,6 @@ pub fn loop4_wav() -> Vec<u8> {
 
 /// Pit Stop Groove: syncopated bass and a call-and-response `lead_stab` hook.
 pub fn loop5_wav() -> Vec<u8> {
-    const BARS: usize = 16;
-    const TOTAL_STEPS: usize = BARS * STEPS_PER_BAR;
     let Loop { mut buf, mut rng, step_ms, step_samples, mut kick_offsets } = Loop::new(122.0, TOTAL_STEPS, Rng(0x7080_0005));
 
     // G mixolydian vamp: root off the beat, not on it.
@@ -221,15 +207,7 @@ pub fn loop5_wav() -> Vec<u8> {
         let pos = step % STEPS_PER_BAR;
         let off = step * step_samples;
 
-        if pos.is_multiple_of(4) {
-            kick_offsets.push(off);
-        }
-        if pos == 4 || pos == 12 {
-            clap(&mut buf, off, &mut rng, 0.5);
-        }
-        if pos % 2 == 1 {
-            hat(&mut buf, off, &mut rng, 0.19);
-        }
+        beat(&mut buf, &mut rng, &mut kick_offsets, off, pos, 0.5, 0.19);
         if bar % 4 == 3 && pos == 10 {
             open_hat(&mut buf, off, &mut rng, 0.2);
         }

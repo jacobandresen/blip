@@ -6,42 +6,40 @@ import { openPage, gameReady, arrivedAt, DESKTOP, playAnimationsAt } from './lib
 // The shell's transitions four times as fast: these tests check where things go, not how long it takes.
 playAnimationsAt(4);
 
-for (const engine of ['chromium']) {
-  test(`fullscreen kiosk cabinets retain every physical control deck in ${engine}`, async (t) => {
-    const { page, origin } = await openPage(t, engine, { viewport: { width: 1080, height: 1920 } });
-    await page.addInitScript(() => localStorage.setItem('blip-fullscreen', '1'));
-    // Not the whole load: ten deck previews and their pictures can outlast a busy machine's 30 s; the machine is enough.
-    await page.goto(`${origin}/index.html`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.card-focused[data-loop-ready]');
-    assert.equal(await page.locator('html').getAttribute('data-fullscreen'), '');
-    const cards = page.locator('#game-grid .card');
-    const games = await cards.evaluateAll((cards) => cards.map((card) => card.dataset.machine));
-    for (const game of games) {
-      await page.waitForFunction((game) => document.querySelector('.card-focused')?.dataset.machine === game &&
-        !document.getElementById('game-grid').hasAttribute('data-aisle-moving'), game);
-      const deck = page.locator('.card-focused iframe').contentFrame();
-      const control = deck.locator(game === 'rally' ? 'blip-deck [part~="dial"]' : 'blip-deck [part~="stick"]').first();
-      await control.waitFor({ state: 'visible' });
-      assert.equal(await deck.locator('html').getAttribute('data-fullscreen'), null, `${game}: preview retains its deck`);
-      // Painted and on top: the control is what its frame finds at its own centre (an element screenshot is no
-      // proof here: the card scales its frame, and the screenshot's box lands beside the control).
-      const onTop = await control.evaluate((el) => {
-        const r = el.getBoundingClientRect(), root = el.getRootNode(), at = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return r.width > 20 && (at === el || el.contains(at));
-      });
-      assert.ok(onTop, `${game}: the physical control is not painted on top`);
-      const picture = await control.screenshot();
-      const dir = new URL('artifacts/kiosk-room/', import.meta.url);
-      await mkdir(dir, { recursive: true });
-      await writeFile(new URL(`${engine}-${game}.png`, dir), picture);
-      await page.keyboard.press('ArrowRight');
-    }
-    assert.equal(await page.evaluate(() => localStorage.getItem('blip-fullscreen')), '1', 'previews preserve the kiosk preference');
-  });
-}
+test(`fullscreen kiosk cabinets retain every physical control deck`, async (t) => {
+  const { page, origin } = await openPage(t, { viewport: { width: 1080, height: 1920 } });
+  await page.addInitScript(() => localStorage.setItem('blip-fullscreen', '1'));
+  // Not the whole load: ten deck previews and their pictures can outlast a busy machine's 30 s; the machine is enough.
+  await page.goto(`${origin}/index.html`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.card-focused[data-loop-ready]');
+  assert.equal(await page.locator('html').getAttribute('data-fullscreen'), '');
+  const cards = page.locator('#game-grid .card');
+  const games = await cards.evaluateAll((cards) => cards.map((card) => card.dataset.machine));
+  for (const game of games) {
+    await page.waitForFunction((game) => document.querySelector('.card-focused')?.dataset.machine === game &&
+      !document.getElementById('game-grid').hasAttribute('data-aisle-moving'), game);
+    const deck = page.locator('.card-focused iframe').contentFrame();
+    const control = deck.locator(game === 'rally' ? 'blip-deck [part~="dial"]' : 'blip-deck [part~="stick"]').first();
+    await control.waitFor({ state: 'visible' });
+    assert.equal(await deck.locator('html').getAttribute('data-fullscreen'), null, `${game}: preview retains its deck`);
+    // Painted and on top: the control is what its frame finds at its own centre (an element screenshot is no
+    // proof here: the card scales its frame, and the screenshot's box lands beside the control).
+    const onTop = await control.evaluate((el) => {
+      const r = el.getBoundingClientRect(), root = el.getRootNode(), at = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return r.width > 20 && (at === el || el.contains(at));
+    });
+    assert.ok(onTop, `${game}: the physical control is not painted on top`);
+    const picture = await control.screenshot();
+    const dir = new URL('artifacts/kiosk-room/', import.meta.url);
+    await mkdir(dir, { recursive: true });
+    await writeFile(new URL(`${game}.png`, dir), picture);
+    await page.keyboard.press('ArrowRight');
+  }
+  assert.equal(await page.evaluate(() => localStorage.getItem('blip-fullscreen')), '1', 'previews preserve the kiosk preference');
+});
 
 test('a kiosk keeps fullscreen through a real Start and a simulated two-minute idle return', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: DESKTOP });
+  const { page, origin } = await openPage(t, { viewport: DESKTOP });
   await page.goto(`${origin}/home.html`);
   await page.locator('#dock-settings').click();
   await page.locator('#set-fullscreen').check();
@@ -69,7 +67,7 @@ test('a kiosk keeps fullscreen through a real Start and a simulated two-minute i
 });
 
 test('on a PC the corner toggle takes a game fullscreen, alone on the screen, and back', async (t) => {
-  const { page, origin } = await openPage(t, 'chromium', { viewport: DESKTOP });
+  const { page, origin } = await openPage(t, { viewport: DESKTOP });
   await page.goto(`${origin}/serpent/index.html`);
   await gameReady(page);
   const toggle = page.locator('#fs-toggle');

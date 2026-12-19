@@ -271,7 +271,90 @@ fn draw_social_emote(e: &Enemy, ox: f32, oy: f32, t: f32) {
                 draw_line(mx - 2.0, my + 3.0, mx + 4.0, my + 6.0, 1.8, col((255, 225, 110), 0.95));
             }
         }
+        Social::Tease => {
+            // Bleh! The tongue out at the dragon, and cheeky little lines either side.
+            let wag = (t * 14.0).sin() * 1.2;
+            draw_ellipse(ex + e.dir * 3.0 + wag * 0.4, e.y + oy + E_H * 0.62, 3.2, 4.6, wag * 6.0, col((255, 105, 140), 1.0));
+            draw_line(ex + e.dir * 3.0, e.y + oy + E_H * 0.5, ex + e.dir * 3.0 + wag * 0.5, e.y + oy + E_H * 0.7, 1.0, col((215, 70, 110), 1.0));
+            for s in [-1.0f32, 1.0] {
+                for k in [-1.0f32, 1.0] {
+                    let (x, y) = (ex + s * (17.0 + wag), ey + 8.0 + k * 4.0);
+                    draw_line(x, y, x + s * 5.0, y + k * 2.5, 2.0, col((255, 236, 130), 0.95));
+                }
+            }
+        }
+        Social::Scamper => {
+            // Puffs of dust kicked up behind.
+            for k in 0..3 {
+                let u = (t * 3.0 + k as f32 * 0.33).fract();
+                draw_circle(ex - e.dir * (12.0 + u * 14.0), e.y + E_H + oy - 2.0 - u * 5.0, 3.5 - u * 2.0, rgba(1.0, 1.0, 1.0, 0.55 * (1.0 - u)));
+            }
+        }
+        Social::Nap => {
+            // Zzz, each one larger and fainter as it floats off.
+            for k in 0..3 {
+                let u = (t * 0.45 + k as f32 / 3.0).fract();
+                let (x, y, s) = (ex + 9.0 + u * 12.0, ey - 2.0 - u * 20.0, 2.0 + u * 3.0);
+                let c = rgba(0.85, 0.92, 1.0, (1.0 - u).min(u * 5.0));
+                draw_line(x - s, y - s, x + s, y - s, 1.6, c);
+                draw_line(x + s, y - s, x - s, y + s, 1.6, c);
+                draw_line(x - s, y + s, x + s, y + s, 1.6, c);
+            }
+        }
+        Social::Worry => {
+            // A drop of sweat running down beside its head.
+            let u = (t * 1.6 + e.seed).fract();
+            draw_ellipse(ex + 13.0, ey + 2.0 + u * 8.0, 2.2, 3.4, 0.0, rgba(0.6, 0.85, 1.0, 1.0 - u * 0.7));
+        }
+        Social::Gasp => {
+            let c = col((255, 226, 90), 1.0);
+            draw_line(ex, ey - 9.0, ex, ey - 1.0, 3.4, c);
+            draw_circle(ex, ey + 3.5, 1.9, c);
+        }
+        Social::Meet | Social::Dance => {
+            if e.social == Social::Dance {
+                // A party hat, striped, with a pompom.
+                let (hx, hy) = (ex, e.y + oy - 19.0);
+                let pick = (e.seed as i32).rem_euclid(CANDY.len() as i32) as usize;
+                let (a, b) = (CANDY[(pick + 1) % CANDY.len()], CANDY[(pick + 3) % CANDY.len()]);
+                draw_triangle(vec2(hx - 7.0, hy + 4.0), vec2(hx + 7.0, hy + 4.0), vec2(hx + e.dir, hy - 12.0), col(a, 1.0));
+                draw_line(hx - 4.6, hy - 0.6, hx + 5.2, hy - 0.6, 2.4, col(b, 1.0));
+                draw_line(hx - 2.2, hy - 5.8, hx + 3.2, hy - 5.8, 2.0, col(b, 1.0));
+                draw_circle(hx + e.dir, hy - 13.0, 2.8, col((255, 255, 255), 1.0));
+                return;
+            }
+            // A note over every guest, rising and falling with the beat.
+            let ny = ey - 3.0 - (t * 7.0 + e.seed).sin().abs() * 4.0;
+            let nc = col(CANDY[(e.seed as i32).rem_euclid(CANDY.len() as i32) as usize], 0.95);
+            draw_circle(ex, ny + 4.0, 2.6, nc);
+            draw_line(ex + 2.0, ny + 4.0, ex + 2.0, ny - 4.0, 1.6, nc);
+            draw_line(ex + 2.0, ny - 4.0, ex + 6.5, ny - 2.0, 1.8, nc);
+        }
         Social::None => {}
+    }
+}
+
+/// The party: coloured lights sweeping over the dance floor, and bunting strung above it.
+fn draw_party(g: &Game, ox: f32, oy: f32, t: f32) {
+    use blip::macroquad::shapes::draw_line;
+    if !g.party.dancing { return; }
+    let (x, foot) = (g.party.spot.0 + E_W * 0.5 + ox, g.party.spot.1 + E_H + oy);
+    let top = foot - 90.0;
+    for (k, &candy) in CANDY.iter().enumerate().take(4) {
+        let sway = (t * 1.8 + k as f32 * 1.6).sin() * 24.0;
+        let from = x - 48.0 + k as f32 * 32.0;
+        draw_triangle(vec2(from, top), vec2(from + sway - 15.0, foot), vec2(from + sway + 15.0, foot), col(candy, 0.20));
+    }
+    const FLAGS: i32 = 10;
+    let at = |k: i32| {
+        let u = k as f32 / FLAGS as f32 * 2.0 - 1.0;
+        (x + u * 78.0, top + (1.0 - u * u) * 9.0 + (t * 3.0 + k as f32).sin())
+    };
+    for k in 0..FLAGS {
+        let ((x0, y0), (x1, y1)) = (at(k), at(k + 1));
+        draw_line(x0, y0, x1, y1, 1.5, rgba(1.0, 1.0, 1.0, 0.8));
+        let (mx, my) = ((x0 + x1) * 0.5, (y0 + y1) * 0.5);
+        draw_triangle(vec2(mx - 5.5, my), vec2(mx + 5.5, my), vec2(mx, my + 11.0), col(CANDY[k as usize % CANDY.len()], 1.0));
     }
 }
 
@@ -538,6 +621,7 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
     draw_background(blip, g);
     draw_waterfalls(blip, g, ox, oy, t);
     draw_tiles(blip, art, g, ox, oy, t);
+    draw_party(g, ox, oy, t);
     for f in &g.fruits {
         draw_fruit(f, ox, oy);
     }
@@ -675,6 +759,25 @@ pub(super) fn plush_pose(e: &Enemy) -> (f32, f32, f32, f32) {
         let (sx, sy) = squash(0.86 + stomp * 0.14);
         return (sx, sy, e.dir * 0.12 + (e.t * 26.0).sin() * 0.06, -stomp * 3.0);
     }
+    if e.social == Social::Tease {
+        // a bottom wiggle, bobbing on the spot
+        let (sx, sy) = squash(0.96 + (e.t * 16.0).sin().abs() * 0.1);
+        return (sx, sy, (e.t * 16.0).sin() * 0.2, -(e.t * 16.0).sin().abs() * 2.0);
+    }
+    if e.social == Social::Nap {
+        let (sx, sy) = squash(0.88 + (e.t * 1.8).sin() * 0.05);
+        return (sx, sy, e.dir * 0.1, 0.0);
+    }
+    if e.social == Social::Worry {
+        // up on its toes, and up again
+        let hop = (e.t * 9.0).sin().abs();
+        let (sx, sy) = squash(1.0 + hop * 0.12);
+        return (sx, sy, 0.0, -hop * 3.0);
+    }
+    if e.social == Social::Gasp {
+        let (sx, sy) = squash(1.2);
+        return (sx, sy, 0.0, -2.0);
+    }
     if e.crouch > 0.0 {
         // a squat before the spring: wide and low
         let (sx, sy) = squash(0.8);
@@ -708,7 +811,7 @@ pub(super) fn plush_live(e: &Enemy) -> art::Live {
     let calm = (e.t * 2.0 + e.seed).sin() * 0.08;
     // its own clock: a wave about one beat in six, a blink every 3 s or so
     let beat = (e.t * 0.23 + e.seed * 0.071).fract();
-    let blink = (e.t * 0.31 + e.seed * 0.13).fract() < 0.045 || (e.social == Social::Play && (e.t * 2.4 + e.seed).sin() > 0.65);
+    let blink = e.social == Social::Nap || (e.t * 0.31 + e.seed * 0.13).fract() < 0.045 || (e.social == Social::Play && (e.t * 2.4 + e.seed).sin() > 0.65);
     let waving = |rest: f32| {
         let w = 2.6 + (e.t * 13.0).sin() * 0.4;
         if (e.seed as i32) % 2 == 0 { [w, rest] } else { [rest, w] }
@@ -719,6 +822,21 @@ pub(super) fn plush_live(e: &Enemy) -> art::Live {
     } else if e.social == Social::Squabble {
         let w = (e.t * 24.0 + e.seed).sin() * 0.7;
         [1.8 + w, 1.8 - w]
+    } else if e.social == Social::Tease {
+        // thumbs at its ears, waggling
+        let w = (e.t * 20.0).sin() * 0.35;
+        [2.4 + w, 2.4 + w]
+    } else if matches!(e.social, Social::Dance | Social::Scamper) {
+        let w = (e.t * 16.0 + e.seed).sin() * 0.4;
+        [2.6 + w, 2.6 - w]
+    } else if e.social == Social::Nap {
+        [0.2, 0.2]
+    } else if e.social == Social::Worry {
+        // reaching up for its friend
+        let w = (e.t * 18.0).sin() * 0.2;
+        [2.9 + w, 2.9 - w]
+    } else if e.social == Social::Gasp {
+        [1.6, 1.6]
     } else if e.crouch > 0.0 {
         [0.15, 0.15]
     } else if !e.on_ground && e.kind != Kind::Ghost {
@@ -963,6 +1081,7 @@ pub(super) fn draw(blip: &Blip, art: &art::Art, g: &Game, hi: i32) {
                             (st - 1.0).clamp(0.0, 1.0),
                         );
                     }
+                    if st > 1.0 { blip.draw_medals(g.p[0].score.max(g.run_best), 310.0 + DY); }
                     if g.cont.showing() {
                         cosy(
                             blip,
@@ -987,6 +1106,7 @@ pub(super) fn draw(blip: &Blip, art: &art::Art, g: &Game, hi: i32) {
                         ((st - 0.5) * 3.0).clamp(0.0, 1.0),
                     );
                     if st > 2.5 {
+                        blip.draw_medals(g.p[0].score.max(g.run_best), 310.0 + DY);
                         cosy(
                             blip,
                             "PRESS BUBBLE",

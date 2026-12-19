@@ -48,7 +48,7 @@ async function walk(repo, views, onlyPage, visit, reduceMotion = true) {
   const { startPage } = await import(path.join(repo, 'test/lib/harness.mjs'));
   const { GAME_SLUGS } = await import(path.join(repo, 'test/lib/games.mjs'));
   for (const v of VIEWS.filter((v) => !views || views.split(',').includes(v.name))) {
-    const h = await startPage('chromium', { viewport: v.viewport, hasTouch: v.hasTouch, isMobile: v.isMobile });
+    const h = await startPage({ viewport: v.viewport, hasTouch: v.hasTouch, isMobile: v.isMobile });
     try {
       await h.page.route('**/*.wasm', (r) => r.abort());
       // A snapshot holds still; a search for dead CSS must see the motion rules that reduced motion turns off.

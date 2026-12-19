@@ -102,7 +102,7 @@ const pageInit = ({ times }) => {
 /** A room: pages opened in it hear each other's beeps. `air.pass(beep, from, to)` may drop one; `air.log` keeps
  * every beep played, for playing back later. */
 async function room(t, { noise = 0.02, times = TIMES, shape = null } = {}) {
-  const handle = await startPage('chromium', { viewport: { width: 1000, height: 760 } });
+  const handle = await startPage({ viewport: { width: 1000, height: 760 } });
   const pages = [], contexts = [];
   const air = { noise, shape, stop: false, log: [], carried: 0, dropped: 0, pass: () => true, sockets: 0 };
   t.after(async () => {
