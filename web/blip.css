@@ -1163,14 +1163,15 @@ canvas {
   background:var(--net-send);color:var(--blip-ink);font:10px/1 var(--blip-pixel);text-decoration:none;white-space:nowrap;
   box-shadow:0 3px 0 var(--blip-ink),0 0 16px #ff3d9a99;animation:friend-glow 2.4s ease-in-out infinite;
 }
-/* Dare a friend: the same sticker in gold, on the picture below the end screen's box. */
-.dare-tab {
+/* Dare a friend: the same sticker in gold, on the picture below the end screen's box; today's game won, above it. */
+:is(.dare-tab,.today-note) {
   position:fixed;z-index:520;translate:-50% -50%;padding:9px 16px;border:3px solid var(--blip-ink);border-radius:999px;
   background:var(--blip-gold);color:var(--blip-ink);font:10px/1 var(--blip-pixel);white-space:nowrap;cursor:pointer;
   box-shadow:0 3px 0 var(--blip-ink);touch-action:manipulation;
 }
 .dare-tab:is(:hover,:focus-visible) {background:var(--blip-cream);outline:none}
-:is(.dare-tab[hidden],:root:is([data-net],[data-card]) .dare-tab,:root[data-fullscreen]:not([data-has-touch]) .dare-tab) {display:none}
+:is(.dare-tab[hidden],:root:is([data-net],[data-card]) .dare-tab,:root[data-fullscreen]:not([data-has-touch]) :is(.dare-tab,.today-note)) {display:none}
+.today-note {background:var(--blip-cream);pointer-events:none}
 :is(.friend-tab,.nco-net) svg {width:20px;height:12px;flex:none}
 .friend-tab:is(:hover,:focus-visible) {background:var(--blip-gold);outline:none}
 @keyframes friend-glow {50% {box-shadow:0 3px 0 var(--blip-ink),0 0 26px #2de1ffcc}}

@@ -185,6 +185,23 @@ var BLIP_GAMES = {
 };
 
 // Two can play: with a friend, on two devices (Play with a friend).
+/* ---- Today's game ---- One game a day, the same for everyone (the local date picks it), won by taking its bronze medal.
+ * The days won in a row are kept on this device. */
+function blipToday() {
+  var now = new Date(), day = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5;
+  var slugs = Object.keys(BLIP_GAMES).filter(function (s) { return BLIP_GAMES[s].medals; });
+  var slug = slugs[day % slugs.length], kept = {};
+  try { kept = JSON.parse(localStorage.getItem('blip-today') || '{}') || {}; } catch (e) {}
+  var row = kept.day >= day - 1 && kept.day <= day ? kept.row | 0 : 0;
+  return { slug: slug, day: day, goal: BLIP_GAMES[slug].medals[0], won: kept.day === day, row: row };
+}
+/** A finished game's score: wins the day if it is today's and good enough. Returns the days in a row, 0 if not won now. */
+function blipWinToday(slug, score) {
+  var today = blipToday();
+  if (today.won || slug !== today.slug || score < today.goal) return 0;
+  try { localStorage.setItem('blip-today', JSON.stringify({ day: today.day, row: today.row + 1 })); } catch (e) {}
+  return today.row + 1;
+}
 function blipTwoPlayer(slug) {
   return !!BLIP_GAMES[slug].net;
 }

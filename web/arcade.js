@@ -439,6 +439,12 @@ document.querySelectorAll('#game-grid .card').forEach(function(card){
   // A sticker a small fan slapped on the cabinet, just over Start where she could reach.
   var sticker=(BLIP_GAMES[slug]||{}).sticker;
   if(sticker){var tag=document.createElement('span');tag.className='machine-sticker';tag.setAttribute('aria-hidden','true');tag.innerHTML='<b></b>';tag.firstChild.textContent=sticker;card.appendChild(tag);}
+  // Today's game wears a gold sign on its marquee; won, the days in a row.
+  var today=blipToday();
+  if(today.slug===slug){
+    var sign=document.createElement('span');sign.className='machine-today';
+    sign.textContent=today.won?'\u2605 WON'+(today.row>1?' \u00d7'+today.row:''):'TODAY';card.appendChild(sign);
+  }
   card.querySelector('.machine-start').addEventListener('click',function(event){
     event.preventDefault();event.stopPropagation();
     if(!card.classList.contains('card-focused')){if(focusArcadeCard)focusArcadeCard(card);return;}
@@ -1034,9 +1040,10 @@ document.getElementById('manual-book').addEventListener('click',function(event){
   var cards = Array.prototype.slice.call(document.querySelectorAll('#game-grid .card'));
   if (!cards.length) return;
   // Start the selection on the game you're currently in (last started),
-  // so the first arrow press steps away from there.
+  // so the first arrow press steps away from there; else at today's game, until it is won.
   var lastGame = null;
   try { lastGame = sessionStorage.getItem('blip-last-game'); } catch (e) {}
+  if (!lastGame && !blipToday().won) lastGame = blipToday().slug;
   var activeIdx = lastGame ? cards.findIndex(function (c) {
     return (gameCardUrl(c) || '').indexOf(lastGame + '/') === 0;
   }) : -1;

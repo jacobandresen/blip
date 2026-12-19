@@ -41,7 +41,8 @@ test('the home screen shows every game as an app with its own icon, and nothing 
   await page.waitForFunction(() => [...document.querySelectorAll('#app-grid img')].every((i) => i.complete && i.naturalWidth > 0));
   const apps = await page.evaluate(() => [...document.querySelectorAll('#app-grid .app-button')].map((b) => ({
     slug: b.dataset.slug, label: b.querySelector('.app-label').textContent, src: b.querySelector('img').getAttribute('src'),
-    badge: !!b.parentElement.querySelector('.app-badge'),
+    // Today's game wears its own badge instead.
+    badge: b.dataset.slug === blipToday().slug ? !!BLIP_GAMES[b.dataset.slug].net : !!b.parentElement.querySelector('.app-badge'),
   })));
   assert.deepEqual(apps.map((a) => a.slug).sort(), [...GAME_SLUGS].sort());
   for (const a of apps) assert.match(a.src, new RegExp(`^${a.slug}/icon-192\\.png`));

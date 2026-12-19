@@ -37,13 +37,14 @@ function gameApp(slug, inDock) {
   button.type = 'button';
   button.className = 'app-button';
   button.dataset.slug = slug;
-  button.setAttribute('aria-label', name + (blipTwoPlayer(slug) ? ', 1 or 2 players' : ''));
+  var today = blipToday(), isToday = today.slug === slug;
+  button.setAttribute('aria-label', name + (blipTwoPlayer(slug) ? ', 1 or 2 players' : '') + (isToday ? ", today's game" : ''));
   button.innerHTML = '<span class="app-icon"><img src="' + slug + '/icon-192.png?v=30" alt="" draggable="false" decoding="sync"></span>' +
     '<span class="app-label">' + name + '</span>';
-  if (blipTwoPlayer(slug) && !inDock) {
+  if ((isToday || blipTwoPlayer(slug)) && !inDock) {
     var badge = document.createElement('span');
-    badge.className = 'app-badge';
-    badge.textContent = '2P';
+    badge.className = 'app-badge' + (isToday ? ' today' : '');
+    badge.textContent = !isToday ? '2P' : today.won ? '\u2605 ' + today.row : 'TODAY';
     badge.setAttribute('aria-hidden', 'true');
     li.appendChild(badge);
   }

@@ -45,7 +45,7 @@ async function launchBrowser(headless, args) {
 }
 
 /** A fresh context and page on the shared browser. `close()` closes the context; `browser` is the shared one. */
-export async function openContext({ headless = true, hasTouch = false, viewport, deviceScaleFactor, userAgent, isMobile } = {}) {
+export async function openContext({ headless = true, hasTouch = false, viewport, deviceScaleFactor, userAgent, isMobile, newDay = false } = {}) {
   // Background throttling off, so a headless page that is never "visible" keeps running the game loop.
   const args = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
     '--disable-background-timer-throttling', '--mute-audio'];
@@ -63,6 +63,11 @@ export async function openContext({ headless = true, hasTouch = false, viewport,
     ...(deviceScaleFactor === undefined ? {} : { deviceScaleFactor }), ...(userAgent ? { userAgent } : {}),
     ...(isMobile === undefined ? {} : { isMobile }) });
   const page = await context.newPage();
+  // Today's game already won, so the arcade opens at its first machine whatever the date; `newDay` leaves it to play.
+  if (!newDay) await page.addInitScript(() => {
+    const d = new Date();
+    try { localStorage.setItem('blip-today', JSON.stringify({ day: Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5, row: 1 })); } catch (e) {}
+  });
   if (animationRate !== 1) {
     const session = await context.newCDPSession(page);
     await session.send('Animation.enable');
