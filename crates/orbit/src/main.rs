@@ -479,7 +479,7 @@ async fn main() {
     let art = draw::Art::load();
     let sfx = Sounds::load().await;
     let mut music = Jukebox::new("orbit", &["SHED", "PLAYTIME"]);
-    let mut stems = Stems::new("orbit", &["LAMPS", "GATES", "DUST", "HOMEWARD"], ["KICK", "HATS", "BASS", "ORGAN"], chain::LOOP_BEATS);
+    let mut stems = Stems::new("orbit", &["LAMPS", "GATES", "DUST", "HOMEWARD"], ["KICK", "HATS", "BASS", "PLUCK", "TUNE", "REPLY"], chain::LOOP_BEATS);
     let mut g = Game::new();
     web::set_players(2);
     if blip.screenshot_mode { stage_card(&mut g); }
