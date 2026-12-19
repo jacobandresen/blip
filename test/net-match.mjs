@@ -791,7 +791,7 @@ test('the lobby (Blip-Beep mode): Play with a friend, every two-device game to s
   assert.equal(await lobby.locator('h1').textContent(), 'Play with a friend');
   assert.equal(await lobby.locator('.lobby-wifi').getAttribute('href'), 'wifi.html');
   const games = await lobby.locator('.lobby-beep-host .lobby-game').evaluateAll((bs) => bs.map((b) => b.dataset.game));
-  assert.deepEqual(games.sort(), ['adder', 'brawler', 'bubbler', 'kubo', 'rally', 'rounds', 'warlock']);
+  assert.deepEqual(games.sort(), ['adder', 'brawler', 'bubbler', 'kubo', 'raider', 'rally', 'rounds', 'warlock']);
   await lobby.locator('.lobby-listen').click();
   await lobby.waitForFunction(() => document.querySelector('.lobby').getAttribute('data-beep') === 'listening');
   assert.match(await lobby.locator('.lobby-beep-note').textContent(), /Catching/);

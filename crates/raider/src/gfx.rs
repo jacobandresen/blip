@@ -1150,146 +1150,392 @@ fn carrier_ship() -> Vec<u8> {
 /// An enemy boat, viewed from above: a pointed-bow hull (bow to the right;
 /// the game flips the sprite horizontally when it's sailing the other way),
 /// a small deckhouse amidships, and a wake ripple trailing the stern.
+/// A patrol boat from above, bow to the right, baked at twice its size: a grey hull with a pointed bow and a
+/// shaded side, the deck planked, a bridge with a dark window band, a gun forward and depth charges aft.
 fn boat() -> Vec<u8> {
-    let (w, h) = (BOAT_W, BOAT_H);
+    let s = 2;
+    let (w, h) = (BOAT_W * s, BOAT_H * s);
     let mut img = Image::new(w as u32, h as u32);
-    let cy = h / 2;
-    let bow_start = w as f32 * 0.72;
+    let cy = h as f32 / 2.0 - 0.5;
+    let half = |x: f32| {
+        let u = x / w as f32;
+        let beam = h as f32 * 0.4;
+        if u > 0.66 { beam * (1.0 - ((u - 0.66) / 0.34).powf(1.6)) } else if u < 0.06 { beam * (0.8 + u * 3.3) } else { beam }
+    };
     for x in 0..w {
-        let half_h = if x as f32 > bow_start {
-            let t = (x as f32 - bow_start) / (w as f32 - bow_start);
-            (h as f32 * 0.42) * (1.0 - t)
-        } else {
-            h as f32 * 0.42
-        };
+        let hh = half(x as f32);
         for y in 0..h {
-            if (y - cy).abs() as f32 <= half_h {
-                img.set(x, y, 92, 86, 78); // drab hull
-            }
+            let d = y as f32 - cy;
+            if d.abs() > hh { continue; }
+            // the hull's sunlit upper side and shadowed lower side, a pale deck between
+            let edge = hh - d.abs();
+            let (r, g, b) = if edge < 1.5 { if d < 0.0 { (150, 152, 150) } else { (62, 64, 66) } }
+                else { let plank = if (y % 3) == 0 { 8 } else { 0 }; (128 - plank, 122 - plank, 108 - plank) };
+            img.set(x, y, r, g, b);
         }
     }
-    // deckhouse, amidships toward the stern
-    let dh_x0 = (w as f32 * 0.30) as i32;
-    let dh_x1 = (w as f32 * 0.50) as i32;
-    for x in dh_x0..dh_x1 {
-        for y in (cy - 3)..(cy + 3) {
-            img.set(x, y, 58, 56, 53);
+    // the bridge: a block with its shadow side and window band
+    let (bx0, bx1) = ((w as f32 * 0.38) as i32, (w as f32 * 0.56) as i32);
+    for x in bx0..bx1 {
+        for y in (cy - 5.0) as i32..=(cy + 5.0) as i32 {
+            let c = if y as f32 > cy + 3.0 { (58, 60, 62) } else if x > bx1 - 3 { (44, 52, 62) } else { (104, 106, 108) };
+            img.set(x, y, c.0, c.1, c.2);
         }
     }
-    // a couple of wake ripples trailing the stern
-    img.set(2, cy, 190, 210, 230);
-    img.set(4, cy - 2, 190, 210, 230);
-    img.set(4, cy + 2, 190, 210, 230);
+    // gun forward, depth-charge racks aft
+    let gx = (w as f32 * 0.72) as i32;
+    for y in (cy - 2.0) as i32..=(cy + 2.0) as i32 { for x in gx - 2..=gx + 2 { img.set(x, y, 70, 72, 74); } }
+    for x in gx + 2..gx + 8 { img.set(x, cy as i32, 40, 42, 44); }
+    for k in 0..3 { img.set(6 + k * 3, (cy - 4.0) as i32, 40, 40, 40); img.set(6 + k * 3, (cy + 4.0) as i32, 40, 40, 40); }
     img.encode_png()
 }
 
 // Clouds use masked value-noise fBm for billowing edges and lighting; variants are baked at build time.
 
-const CLOUD_TEX_W: i32 = 40;
-const CLOUD_TEX_H: i32 = 26;
+const CLOUD_TEX_W: i32 = 168;
+const CLOUD_TEX_H: i32 = 80;
 
-/// One cloud sprite variant. `seed` picks the noise field (so each variant
-/// is a different cloud, not a recolour of the same one).
+/// A cumulus seen from above, as from a plane over it: a cluster of rounded towers (a height field of lobes and
+/// fBm), sunlit on the upper-left faces, shaded grey-blue in the folds and on the far side, its edges soft and torn.
 fn cloud_sprite(seed: u32) -> Vec<u8> {
     let (w, h) = (CLOUD_TEX_W, CLOUD_TEX_H);
     let mut img = Image::new(w as u32, h as u32);
-    let cx = w as f32 * 0.5;
-    let cy = h as f32 * 0.58; // envelope centred a little low: flatter base, more room to billow up top
-
+    // lobes: (centre x, centre y as fractions, radius as a fraction of the height), placed by the seed
+    let mut lobes = Vec::new();
+    for k in 0..7 {
+        let r = |n: u32| blip::math::hash(k, n as i32, seed);
+        let along = 0.18 + 0.64 * (k as f32 / 6.0) + (r(1) - 0.5) * 0.08;
+        lobes.push((along, 0.5 + (r(2) - 0.5) * 0.3, 0.28 + 0.2 * r(3) * (1.0 - (along - 0.5).abs() * 1.2)));
+    }
+    let height = |x: f32, y: f32| -> f32 {
+        let (u, v) = (x / w as f32, y / h as f32);
+        let mut m = 0.0f32;
+        for &(lx, ly, lr) in &lobes {
+            let dx = (u - lx) * w as f32 / h as f32;
+            let d2 = (dx * dx + (v - ly) * (v - ly)) / (lr * lr);
+            m = m.max((1.0 - d2).max(0.0).sqrt());
+        }
+        m + (fbm(x * 0.09, y * 0.09, seed, 5) - 0.5) * 0.55
+    };
+    let light = (-0.55f32, -0.55f32, 0.63f32); // from the upper left and above
     for y in 0..h {
-        let vshade = (y as f32 / h as f32).clamp(0.0, 1.0); // 0 at top (lit) -> 1 at base (shadowed)
         for x in 0..w {
-            let nx = (x as f32 - cx) / (w as f32 * 0.46);
-            let ny = (y as f32 - cy) / (h as f32 * 0.40);
-            // Envelope: an ellipse squashed harder below centre than above —
-            // the flat-bottomed cumulus silhouette instead of a round blob.
-            let ny_shaped = if ny > 0.0 { ny * 1.7 } else { ny * 0.9 };
-            let env = (nx * nx + ny_shaped * ny_shaped).sqrt();
-
-            let n = fbm(x as f32 * 0.22, y as f32 * 0.22, seed, 4);
-            // More broken-up/turbulent silhouette toward the top than the base.
-            let top_bias = (0.5 - y as f32 / h as f32).max(0.0) * 0.7;
-            let shape = (1.0 - env) + (n - 0.5) * (0.5 + top_bias);
-
-            if shape <= 0.05 {
-                continue;
-            }
-            let edge = ((shape - 0.05) / 0.22).clamp(0.0, 1.0); // soft, diffused edge
-
-            // Bright, near-white top; greyer, cooler base — the sunlit-top /
-            // shadowed-underside look real cumulus has — with the noise
-            // value itself brightening the "puffy" high points a little more.
-            let lift = (n - 0.5) * 18.0;
-            let r = (232.0 - vshade * 60.0 + lift).clamp(0.0, 255.0) as u8;
-            let g = (238.0 - vshade * 52.0 + lift).clamp(0.0, 255.0) as u8;
-            let b = (248.0 - vshade * 34.0 + lift).clamp(0.0, 255.0) as u8;
-            let a = (edge * 235.0) as u8;
-            img.set_rgba(x, y, r, g, b, a);
+            let (fx, fy) = (x as f32, y as f32);
+            let hgt = height(fx, fy);
+            if hgt <= 0.05 { continue; }
+            let a = ((hgt - 0.05) / 0.25).clamp(0.0, 1.0);
+            // the surface's normal from the height field's slope
+            let (gx, gy) = (height(fx + 1.0, fy) - height(fx - 1.0, fy), height(fx, fy + 1.0) - height(fx, fy - 1.0));
+            let (nx, ny, nz) = (-gx * 6.0, -gy * 6.0, 1.0f32);
+            let len = (nx * nx + ny * ny + nz * nz).sqrt();
+            let diffuse = ((nx * light.0 + ny * light.1 + nz * light.2) / len).max(0.0);
+            // thicker cloud is brighter on top; the thin edges let the blue through
+            let lum = (0.55 + 0.5 * diffuse + 0.12 * hgt).min(1.08);
+            let (r, g, b) = (lum * 236.0, lum * 240.0, lum * 248.0 + (1.0 - diffuse) * 10.0);
+            img.set_rgba(x, y, r.min(255.0) as u8, g.min(255.0) as u8, b.min(255.0) as u8, (a * a * 245.0) as u8);
         }
     }
     img.encode_png()
 }
 
-// Islands reuse cloud fBm for coast, sand and inland texture; three sizes are baked.
-fn island_sprite(w: i32, h: i32, seed: u32) -> Vec<u8> {
-    let mut img = Image::new(w as u32, h as u32);
-    let cx = w as f32 * 0.5;
-    let cy = h as f32 * 0.5;
+/// Islands are baked at this many pixels per screen pixel and drawn smoothed, for detail at their size.
+pub const ISLAND_RES: i32 = 2;
+/// The gun pits, as fractions of the island (the flak guns' mounts, `FLAK_GUNS` in main.rs).
+const ISLAND_PITS: [&[(f32, f32)]; 3] = [
+    &[(0.5, 0.42)],
+    &[(0.5, 0.42), (0.3, 0.62)],
+    &[(0.5, 0.42), (0.28, 0.6), (0.72, 0.66)],
+];
 
+/// A Pacific island from the air: turquoise shallows over the reef fading into the deep, a line of surf, a pale
+/// beach, and jungle canopy (tree crowns lit from the upper left, darker in the gullies), with concrete gun pits.
+fn island_sprite(size: usize, seed: u32) -> Vec<u8> {
+    let (w, h) = (ISLAND_SIZES[size].0 * ISLAND_RES, ISLAND_SIZES[size].1 * ISLAND_RES);
+    let mut img = Image::new(w as u32, h as u32);
+    let (cx, cy) = (w as f32 * 0.5, h as f32 * 0.5);
+    // how far inland a point is: > 0.30 land, 0.22..0.30 beach, 0..0.22 the reef shallows
+    let land = |x: f32, y: f32| -> f32 {
+        let (nx, ny) = ((x - cx) / (w as f32 * 0.5), (y - cy) / (h as f32 * 0.5));
+        let env = (nx * nx + ny * ny).sqrt();
+        (1.0 - env) + (fbm(x * 0.05, y * 0.05, seed, 5) - 0.5) * 0.55
+    };
+    let canopy = |x: f32, y: f32| fbm(x * 0.32, y * 0.32, seed ^ 0xC0FE, 3) * 0.6
+        + fbm(x * 0.07, y * 0.07, seed ^ 0xBEEF, 3) * 0.4;
     for y in 0..h {
         for x in 0..w {
-            let nx = (x as f32 - cx) / (w as f32 * 0.48);
-            let ny = (y as f32 - cy) / (h as f32 * 0.44);
-            let env = (nx * nx + ny * ny).sqrt();
-            let n = fbm(x as f32 * 0.14, y as f32 * 0.14, seed, 4);
-            // fBm-perturbed coastline: a lumpy, irregular silhouette rather
-            // than a clean ellipse — same idea as the cloud edge above.
-            let shape = (1.0 - env) + (n - 0.5) * 0.6;
-            if shape <= 0.0 {
-                continue;
-            }
-
-            let (r, g, b) = if shape < 0.16 {
-                (200.0 - n * 20.0, 186.0 - n * 20.0, 142.0 - n * 16.0) // sand shoreline
+            let (fx, fy) = (x as f32, y as f32);
+            let l = land(fx, fy);
+            if l <= 0.0 { continue; }
+            if l < 0.22 {
+                // the shallows: sand under clear water, brightest at the beach
+                let k = l / 0.22;
+                let surf = ((l - 0.2).abs() < 0.012) as i32 as f32;
+                let (r, g, b) = (40.0 + 90.0 * k + surf * 150.0, 130.0 + 80.0 * k + surf * 60.0, 150.0 + 40.0 * k + surf * 50.0);
+                img.set_rgba(x, y, r.min(255.0) as u8, g.min(255.0) as u8, b.min(255.0) as u8, (k.powf(0.8) * 200.0) as u8);
+            } else if l < 0.30 {
+                let n = fbm(fx * 0.4, fy * 0.4, seed ^ 0x5A4D, 2);
+                img.set(x, y, (214.0 - n * 22.0) as u8, (198.0 - n * 22.0) as u8, (152.0 - n * 18.0) as u8);
             } else {
-                // Mottled green/rock interior — darker in the noise's
-                // "valleys" so it doesn't read as one flat colour.
-                let dark = n * 46.0;
-                (60.0 - dark * 0.5, 98.0 - dark, 50.0 - dark * 0.5)
-            };
-            img.set(x, y, r.max(20.0) as u8, g.max(30.0) as u8, b.max(18.0) as u8);
-        }
-    }
-
-    // Turret: a round grey emplacement with a stubby barrel, mounted at the
-    // island's high point. Static art — no barrel rotation — since it fires
-    // straight at the player procedurally at runtime instead.
-    let (tx, ty) = (cx as i32, cy as i32 - 3);
-    for yy in -5..5 {
-        for xx in -5..5 {
-            if (xx * xx) as f32 * 0.7 + (yy * yy) as f32 > 17.0 {
-                continue;
+                // tree crowns: the canopy as a height field, shaded by its slope toward the light
+                let c = canopy(fx, fy);
+                let (gx, gy) = (canopy(fx + 1.0, fy) - canopy(fx - 1.0, fy), canopy(fx, fy + 1.0) - canopy(fx, fy - 1.0));
+                let lit = ((-gx - gy) * 9.0).clamp(-1.0, 1.0);
+                let inland = ((l - 0.30) * 3.0).min(1.0);
+                let (r, g, b) = (28.0 + 22.0 * c + 18.0 * lit, 66.0 + 40.0 * c + 30.0 * lit - 8.0 * inland, 26.0 + 14.0 * c + 10.0 * lit);
+                img.set(x, y, r.clamp(0.0, 255.0) as u8, g.clamp(0.0, 255.0) as u8, b.clamp(0.0, 255.0) as u8);
             }
-            let (px, py) = (tx + xx, ty + yy);
-            if px < 0 || py < 0 || px >= w || py >= h {
-                continue;
+        }
+    }
+    // gun pits: a cleared ring of earth, a sandbagged concrete pit, its dark floor
+    for &(px, py) in ISLAND_PITS[size] {
+        let (gx, gy) = (px * w as f32, py * h as f32);
+        let rr = 6.5 * ISLAND_RES as f32;
+        for y in (gy - rr - 3.0) as i32..=(gy + rr + 3.0) as i32 {
+            for x in (gx - rr - 3.0) as i32..=(gx + rr + 3.0) as i32 {
+                if x < 0 || y < 0 || x >= w || y >= h { continue; }
+                let d = ((x as f32 - gx).powi(2) + (y as f32 - gy).powi(2)).sqrt();
+                let c = if d < rr * 0.55 { (52, 52, 50) } else if d < rr * 0.8 { (150, 146, 134) }
+                    else if d < rr { (122, 104, 74) } else if d < rr + 3.0 { (96, 84, 58) } else { continue };
+                img.set(x, y, c.0, c.1, c.2);
             }
-            img.set(px, py, 96, 98, 102);
         }
     }
-    for i in 0..5 {
-        let py = ty - 4 - i;
-        if py < 0 {
-            break;
-        }
-        img.set(tx, py, 62, 64, 68);
-    }
-    if ty - 6 >= 0 {
-        img.set(tx - 1, ty - 6, 40, 42, 46);
-        img.set(tx + 1, ty - 6, 40, 42, 46);
-    }
-
     img.encode_png()
+}
+
+// ---- the open sea -------------------------------------------------------------
+// One tile of ocean seen from a few thousand feet, seamless both ways (every wave and noise repeats exactly across
+// it), drawn at twice its size and scrolled: deep water, long swells crossing, ripples, and a few whitecaps.
+
+pub const SEA_TILE_W: i32 = 240;
+pub const SEA_TILE_H: i32 = 270;
+
+/// Value noise that repeats every `pw` by `ph` lattice cells.
+fn pnoise(x: f32, y: f32, pw: i32, ph: i32, seed: u32) -> f32 {
+    let (xi, yi) = (x.floor() as i32, y.floor() as i32);
+    let (u, v) = (blip::math::smoothstep01(x - x.floor()), blip::math::smoothstep01(y - y.floor()));
+    let h = |a: i32, b: i32| blip::math::hash(a.rem_euclid(pw), b.rem_euclid(ph), seed);
+    let (a, b, c, d) = (h(xi, yi), h(xi + 1, yi), h(xi, yi + 1), h(xi + 1, yi + 1));
+    a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+}
+
+/// Seamless fBm over the tile: `cells` lattice cells across at the first octave, doubling each one.
+fn pfbm(x: f32, y: f32, cells: i32, seed: u32, octaves: u32) -> f32 {
+    let (w, h) = (SEA_TILE_W as f32, SEA_TILE_H as f32);
+    let (mut t, mut amp, mut norm, mut c) = (0.0, 0.5, 0.0, cells);
+    for o in 0..octaves {
+        let ch = (c as f32 * h / w).round().max(1.0) as i32;
+        t += pnoise(x / w * c as f32, y / h * ch as f32, c, ch, seed.wrapping_add(o * 97)) * amp;
+        norm += amp;
+        amp *= 0.5;
+        c *= 2;
+    }
+    t / norm
+}
+
+fn sea_tile() -> Vec<u8> {
+    let (w, h) = (SEA_TILE_W, SEA_TILE_H);
+    let mut img = Image::new(w as u32, h as u32);
+    let tau = std::f32::consts::TAU;
+    // Swells: (waves across, waves down, weight); whole numbers so they repeat across the tile.
+    const SWELLS: [(f32, f32, f32); 4] = [(2.0, 7.0, 1.0), (-3.0, 9.0, 0.7), (5.0, 4.0, 0.45), (-7.0, 13.0, 0.3)];
+    for y in 0..h {
+        for x in 0..w {
+            let (fx, fy) = (x as f32, y as f32);
+            // the swells, their crests bent by a slow noise so none runs ruler-straight
+            let warp = pfbm(fx, fy, 3, 0x5EA1, 3) * tau;
+            let mut swell = 0.0;
+            for (kx, ky, wt) in SWELLS {
+                swell += (tau * (kx * fx / w as f32 + ky * fy / h as f32) + warp * wt).sin() * wt;
+            }
+            let swell = swell / 2.45; // -1..1
+            let ripple = pfbm(fx, fy, 24, 0x5EA2, 3) - 0.5;
+            let deep = pfbm(fx, fy, 2, 0x5EA3, 3);
+            // light: the face of a swell toward the sun (upper left) is brighter, its back darker
+            let slope = swell + ripple * 0.6;
+            let base = (26.0 + deep * 18.0, 72.0 + deep * 26.0, 118.0 + deep * 28.0);
+            let lit = slope * 22.0;
+            let (mut r, mut g, mut b) = (base.0 + lit * 0.6, base.1 + lit, base.2 + lit * 1.2);
+            // whitecaps: only where a crest breaks and the wind noise is high
+            let wind = pfbm(fx, fy, 12, 0x5EA4, 3);
+            let foam = ((swell - 0.55) * 4.0).clamp(0.0, 1.0) * ((wind - 0.6) * 6.0).clamp(0.0, 1.0);
+            r += (205.0 - r) * foam * 0.85;
+            g += (222.0 - g) * foam * 0.85;
+            b += (230.0 - b) * foam * 0.85;
+            img.set(x, y, r.clamp(0.0, 255.0) as u8, g.clamp(0.0, 255.0) as u8, b.clamp(0.0, 255.0) as u8);
+        }
+    }
+    img.encode_png()
+}
+
+// ---- the farmland inland ----------------------------------------------------------
+// The last level's country from the air, seamless like the sea tile: a patchwork of irregular fields (cells around
+// scattered points), each ploughed, sown in rows at its own angle or left to pasture, with hedgerows and their trees
+// along the boundaries, a winding lane and a few farmsteads.
+
+fn farm_tile() -> Vec<u8> {
+    let (w, h) = (SEA_TILE_W, SEA_TILE_H);
+    let mut img = Image::new(w as u32, h as u32);
+    // field centres on a jittered 6 x 7 grid, repeating across the tile
+    let (gx, gy) = (6, 7);
+    let pts: Vec<(f32, f32)> = (0..gx * gy).map(|k| {
+        let (i, j) = (k % gx, k / gx);
+        let jx = blip::math::hash(i, j, 0xFA41) * 0.8 + 0.1;
+        let jy = blip::math::hash(i, j, 0xFA42) * 0.8 + 0.1;
+        ((i as f32 + jx) * w as f32 / gx as f32, (j as f32 + jy) * h as f32 / gy as f32)
+    }).collect();
+    let wrap = |d: f32, size: f32| { let d = d.abs() % size; d.min(size - d) };
+    // crops: base colour (r, g, b), row strength
+    const CROPS: [((f32, f32, f32), f32); 6] = [
+        ((150.0, 140.0, 72.0), 0.25), ((92.0, 118.0, 52.0), 0.15), ((112.0, 88.0, 60.0), 0.35),
+        ((78.0, 104.0, 48.0), 0.0), ((128.0, 132.0, 70.0), 0.2), ((96.0, 110.0, 58.0), 0.1),
+    ];
+    for y in 0..h {
+        for x in 0..w {
+            let (fx, fy) = (x as f32, y as f32);
+            // nearest and second-nearest centre, with wrap-around
+            let (mut d1, mut d2, mut best) = (f32::MAX, f32::MAX, 0usize);
+            for (k, &(px, py)) in pts.iter().enumerate() {
+                let (dx, dy) = (wrap(fx - px, w as f32), wrap(fy - py, h as f32));
+                // a squared-off distance: fields are mostly rectangles, as land is divided and ploughed
+                let d = dx.max(dy * 1.15) + 0.25 * dx.min(dy);
+                if d < d1 { d2 = d1; d1 = d; best = k; } else if d < d2 { d2 = d; }
+            }
+            let edge = d2 - d1; // distance to the boundary, roughly
+            let (crop, rows) = CROPS[(blip::math::hash(best as i32, 3, 0xFA43) * CROPS.len() as f32) as usize % CROPS.len()];
+            let ang = blip::math::hash(best as i32, 5, 0xFA44) * std::f32::consts::PI;
+            let stripe = ((fx * ang.cos() + fy * ang.sin()) * 1.4).sin();
+            let n = pfbm(fx, fy, 16, 0xFA45, 3) - 0.5;
+            let mut c = (crop.0 * (1.0 + stripe * rows * 0.2 + n * 0.25), crop.1 * (1.0 + stripe * rows * 0.15 + n * 0.25),
+                crop.2 * (1.0 + stripe * rows * 0.1 + n * 0.2));
+            if edge < 2.2 {
+                // a hedgerow, with trees standing in it here and there
+                let tree = pfbm(fx, fy, 40, 0xFA46, 2) > 0.55;
+                c = if tree { (36.0, 58.0, 30.0) } else { (58.0, 80.0, 40.0) };
+            } else if edge < 3.6 {
+                // the hedge's shadow on the field side away from the sun
+                c = (c.0 * 0.78, c.1 * 0.78, c.2 * 0.8);
+            }
+            img.set(x, y, c.0.clamp(0.0, 255.0) as u8, c.1.clamp(0.0, 255.0) as u8, c.2.clamp(0.0, 255.0) as u8);
+        }
+    }
+    // a lane winding down the tile (repeats, so it joins itself), and farmsteads beside it
+    for y in 0..h {
+        let t = y as f32 / h as f32 * std::f32::consts::TAU;
+        let cx = w as f32 * 0.62 + t.sin() * 26.0 + (2.0 * t).sin() * 10.0;
+        for dx in -2..=2 {
+            let x = (cx as i32 + dx).rem_euclid(w);
+            let c = if dx.abs() == 2 { (120, 112, 92) } else { (176, 166, 140) };
+            img.set(x, y, c.0, c.1, c.2);
+        }
+    }
+    for (k, &(fy, side)) in [(0.2f32, 1.0f32), (0.55, -1.0), (0.85, 1.0)].iter().enumerate() {
+        let t = fy * std::f32::consts::TAU;
+        let cx = w as f32 * 0.62 + t.sin() * 26.0 + (2.0 * t).sin() * 10.0 + side * 14.0;
+        let cy = fy * h as f32;
+        for (bx, by, bw, bh, roof) in [(0.0, 0.0, 9.0, 6.0, (150u8, 80u8, 60u8)), (-6.0, 8.0, 6.0, 4.0, (110, 104, 98))] {
+            let (x0, y0) = ((cx + bx) as i32, (cy + by + k as f32) as i32);
+            for yy in 0..bh as i32 + 2 { for xx in 0..bw as i32 + 2 { let (x, y) = ((x0 + xx + 1).rem_euclid(w), (y0 + yy + 1).rem_euclid(h)); img.set(x, y, 40, 46, 32); } }
+            for yy in 0..bh as i32 { for xx in 0..bw as i32 {
+                let (x, y) = ((x0 + xx).rem_euclid(w), (y0 + yy).rem_euclid(h));
+                let lit = if yy < bh as i32 / 2 { 1.0 } else { 0.8 };
+                img.set(x, y, (roof.0 as f32 * lit) as u8, (roof.1 as f32 * lit) as u8, (roof.2 as f32 * lit) as u8);
+            } }
+        }
+    }
+    img.encode_png()
+}
+
+// ---- the city ----------------------------------------------------------------------
+// The city the last level ends over, seamless like the sea: a street grid with pavements, each block built up with
+// gabled roofs (a sunlit and a shaded slope either side of the ridge) and flat ones, every building casting its shadow
+// down and right; courtyards between, and here and there a park with trees.
+
+fn city_tile() -> Vec<u8> {
+    let (w, h) = (SEA_TILE_W, SEA_TILE_H);
+    let (bw, bh) = (w / 6, h / 6); // a block with its street: 40 x 45
+    let mut img = Image::new(w as u32, h as u32);
+    let px = |img: &mut Image, x: i32, y: i32, c: (f32, f32, f32)| {
+        img.set(x.rem_euclid(w), y.rem_euclid(h), c.0.clamp(0.0, 255.0) as u8, c.1.clamp(0.0, 255.0) as u8, c.2.clamp(0.0, 255.0) as u8);
+    };
+    // asphalt everywhere, pavements round each block, a courtyard inside
+    for y in 0..h {
+        for x in 0..w {
+            let (lx, ly) = (x % bw, y % bh);
+            let n = pfbm(x as f32, y as f32, 30, 0xC171, 2) * 12.0;
+            let c = if lx < 4 || ly < 4 { (62.0 + n, 62.0 + n, 64.0 + n) }
+                else if lx < 5 || ly < 5 || lx == bw - 1 || ly == bh - 1 { (150.0, 146.0, 138.0) }
+                else { (92.0 + n, 86.0 + n, 76.0 + n) };
+            px(&mut img, x, y, c);
+        }
+    }
+    // the buildings: lots along each block's edges, a park now and then
+    for by in 0..6 {
+        for bx in 0..6 {
+            let r = |k: i32| blip::math::hash(bx * 13 + k, by * 7, 0xC172);
+            let (x0, y0) = (bx * bw + 5, by * bh + 5);
+            let (iw, ih) = (bw - 6, bh - 6);
+            if r(0) < 0.1 {
+                for y in y0..y0 + ih { for x in x0..x0 + iw { px(&mut img, x, y, (70.0, 104.0, 56.0)); } }
+                for k in 0..7 {
+                    let (tx, ty) = (x0 + 3 + (r(k + 10) * (iw - 6) as f32) as i32, y0 + 3 + (r(k + 20) * (ih - 6) as f32) as i32);
+                    for dy in -2i32..=2 { for dx in -2i32..=2 { if dx * dx + dy * dy <= 5 {
+                        let lit = if dx + dy < 0 { 1.15 } else { 0.85 };
+                        px(&mut img, tx + dx, ty + dy, (40.0 * lit, 72.0 * lit, 36.0 * lit));
+                    } } }
+                }
+                continue;
+            }
+            // perimeter blocks: rows of houses along the top and bottom, wings down both sides, a yard in the middle
+            let lots = 2 + (r(1) * 3.0) as i32;
+            let (dt, db) = (11 + (r(2) * 5.0) as i32, 11 + (r(3) * 5.0) as i32);
+            for side in 0..2 {
+                let ww = 8 + (r(40 + side) * 4.0) as i32;
+                let x = if side == 0 { x0 } else { x0 + iw - ww };
+                let (y, d) = (y0 + dt, ih - dt - db);
+                if d > 2 { house(&mut img, (x, y), (ww, d), blip::math::hash(bx * 7 + side, by * 3, 0xC174) + 2.0, (w, h)); }
+            }
+            for k in 0..3 {
+                let (tx, ty) = (x0 + iw / 2 + (r(k + 50) * 8.0) as i32 - 4, y0 + dt + 3 + (r(k + 60) * (ih - dt - db - 6).max(1) as f32) as i32);
+                for dy in -1i32..=1 { for dx in -1i32..=1 { px(&mut img, tx + dx, ty + dy, if dx + dy < 0 { (60.0, 92.0, 50.0) } else { (38.0, 64.0, 34.0) }); } }
+            }
+            for row in 0..2 {
+                let depth = if row == 0 { dt } else { db };
+                let y = if row == 0 { y0 } else { y0 + ih - depth };
+                let mut x = x0;
+                for k in 0..lots {
+                    let lw = if k == lots - 1 { x0 + iw - x } else { iw / lots + (r(30 + k + row * 5) * 4.0) as i32 - 2 };
+                    house(&mut img, (x, y), (lw, depth), blip::math::hash(bx * 31 + k, by * 17 + row, 0xC173), (w, h));
+                    x += lw;
+                }
+            }
+        }
+    }
+    img.encode_png()
+}
+
+/// A building at (`x`, `y`), `lw` by `d`, its kind and colour from `v`: a gabled roof ridged along its length
+/// (tile or slate), or a flat one (tar or concrete) with a parapet; and its shadow cast down and to the right.
+fn house(img: &mut Image, (x, y): (i32, i32), (lw, d): (i32, i32), v: f32, (w, h): (i32, i32)) {
+    let mut put = |x: i32, y: i32, c: (f32, f32, f32)| {
+        img.set(x.rem_euclid(w), y.rem_euclid(h), c.0.clamp(0.0, 255.0) as u8, c.1.clamp(0.0, 255.0) as u8, c.2.clamp(0.0, 255.0) as u8);
+    };
+    for yy in 0..d { for xx in 0..lw { if xx >= 2 || yy >= 2 { put(x + xx + 2, y + yy + 2, (40.0, 38.0, 36.0)); } } }
+    // v past 2: a wing, its ridge running down the screen (the lit slope to the left)
+    let (vertical, v) = if v >= 2.0 { (true, v - 2.0) } else { (false, v) };
+    let gabled = v < 0.65;
+    let roof = if v < 0.35 { (158.0, 84.0, 60.0) } else if v < 0.65 { (96.0, 100.0, 108.0) } else if v < 0.85 { (70.0, 70.0, 72.0) } else { (150.0, 148.0, 140.0) };
+    for yy in 0..d.max(1) - 1 {
+        for xx in 0..lw.max(1) - 1 {
+            let (a, span) = if vertical { (xx, lw) } else { (yy, d) };
+            let k = if gabled {
+                // the slope toward the sun (up and left) is lit, the other in shade, the ridge between
+                if a == span / 2 { 1.1 } else if a < span / 2 { 1.0 + 0.05 * (a % 2) as f32 } else { 0.68 + 0.04 * (a % 2) as f32 }
+            } else if xx == 0 || yy == 0 || xx == lw - 2 || yy == d - 2 { 1.15 } else { 0.92 };
+            let edge = xx == lw - 2;
+            put(x + xx, y + yy, (roof.0 * k * if edge { 0.8 } else { 1.0 }, roof.1 * k, roof.2 * k));
+        }
+    }
 }
 
 // Offline-rasterized katakana glyphs; the runtime font supports only A–Z and digits.
@@ -1391,50 +1637,10 @@ fn boss_name_ja(tier: usize) -> Vec<u8> {
 }
 
 // The title's sea and seeded clouds stand still until the launch begins.
-fn title_backdrop(clouds: &[Vec<u8>; 3]) -> Vec<u8> {
+fn title_backdrop(clouds: &[Vec<u8>; 3], sea: &[u8]) -> Vec<u8> {
     let mut image = Image::new(480, 540);
-    for y in 0..540 {
-        let t = (((y as f32 + 0.5) * 14.0 / 540.0).floor() / 13.0).min(1.0);
-        // The play's sea (draw_sea): far (0.30, 0.58, 0.78) to near (0.16, 0.38, 0.64).
-        let color =
-            (((0.30 - 0.14 * t) * 255.0) as u8, ((0.58 - 0.20 * t) * 255.0) as u8, ((0.78 - 0.14 * t) * 255.0) as u8);
-        for x in 0..480 {
-            image.set(x, y, color.0, color.1, color.2);
-        }
-    }
-    for row in -1..20 {
-        let y = row as f32 * 30.0;
-        let depth = (y / 540.0).clamp(0.0, 1.0);
-        let cream = blip::look::CREAM;
-        let color = [cream[0], cream[1], cream[2], ((0.35 + depth * 0.30) * 255.0) as u8];
-        // The play's chunky wavelets: a crest and its two shoulders.
-        for segment in 0..12i32 {
-            if (segment + (row + 1) * 7) % 3 == 0 { continue; }
-            let x = segment as f32 * 40.0 + if row % 2 == 0 { 0.0 } else { 20.0 };
-            let cy = (y + ((x * 0.045 + y * 0.05).sin() * 3.2).round()) as i32;
-            let cx = x as i32;
-            for (dx, dy, w) in [(-4, 0, 8), (-8, 2, 4), (4, 2, 4)] {
-                for px in cx + dx..cx + dx + w {
-                    for py in cy + dy..cy + dy + 2 { image.blend(px, py, color); }
-                }
-            }
-        }
-    }
-    for i in 0..26 {
-        let seed = i as f32 * 53.7;
-        let (x, y) = ((seed * 13.0) % 480.0, (seed * 29.0) % 580.0 - 20.0);
-        let distance = (y - x * 0.62 - 40.0).abs();
-        let twinkle = seed.sin() * 0.5 + 0.5;
-        let (radius, alpha) = if distance < 60.0 {
-            (1.9 - distance / 60.0, (0.55 + twinkle * 0.35) * (1.0 - distance / 60.0))
-        } else {
-            (1.1, 0.20 + twinkle * 0.10)
-        };
-        if radius > 0.2 {
-            let c = blip::look::CREAM;
-            image.circle(x, y, radius, [c[0], c[1], c[2], (alpha * 255.0) as u8]);
-        }
-    }
+    // The play's sea (draw_sea): the tile at twice its size.
+    image.blit(&Image::from_png(sea), 0.0, 0.0, 480.0, 540.0);
     for i in 0..8 {
         let (x, y) = ((i as f32 * 71.0) % 480.0, (i as f32 * 53.0) % 540.0);
         let radius = if i % 3 != 0 { 22.0 } else { 36.0 };
@@ -1463,7 +1669,8 @@ fn inked(png: Vec<u8>) -> Vec<u8> {
 
 pub fn generate() -> Vec<Asset> {
     let clouds = [cloud_sprite(0x1DE7_C10D), cloud_sprite(0x2ACE_C10D), cloud_sprite(0x3FAD_C10D)];
-    let title = title_backdrop(&clouds);
+    let sea = sea_tile();
+    let title = title_backdrop(&clouds, &sea);
     let [cloud1, cloud2, cloud3] = clouds;
     vec![
         ("images/title_backdrop.png", title),
@@ -1489,12 +1696,15 @@ pub fn generate() -> Vec<Asset> {
         ("images/health_pack.png", inked(health_pack())),
         ("images/carrier.png", inked(carrier_ship())),
         ("images/boat.png", inked(boat())),
+        ("images/sea.png", sea),
+        ("images/farm.png", farm_tile()),
+        ("images/city.png", city_tile()),
         ("images/cloud_1.png", cloud1),
         ("images/cloud_2.png", cloud2),
         ("images/cloud_3.png", cloud3),
-        ("images/island_small.png", island_sprite(ISLAND_SIZES[0].0, ISLAND_SIZES[0].1, 0x9A17_1DE0)),
-        ("images/island_medium.png", island_sprite(ISLAND_SIZES[1].0, ISLAND_SIZES[1].1, 0x9A17_2DE0)),
-        ("images/island_large.png", island_sprite(ISLAND_SIZES[2].0, ISLAND_SIZES[2].1, 0x9A17_3DE0)),
+        ("images/island_small.png", island_sprite(0, 0x9A17_1DE0)),
+        ("images/island_medium.png", island_sprite(1, 0x9A17_2DE0)),
+        ("images/island_large.png", island_sprite(2, 0x9A17_3DE0)),
     ]
 }
 

@@ -137,8 +137,9 @@ var BLIP_GAMES = {
                          keys: TWO_PLAYER_KEYS },
   // A bullet-weaving shooter: fine nudges. A small dead zone, a long pivot
   // leash so re-centring neutralises, and a firm notch so a dodge holds.
-  raider:         { name: 'RAIDER', legend: 'STEER · FIRE', accent: '50, 100, 220', touchControls: [['STEER AND THROTTLE',['DRAG']],['FIRE',['TOUCH FIRE']]], controls: [['STEER',['←','→'],['A','D']],['THROTTLE',['↑','↓'],['W','S']],['FIRE',['SPACE']]],
-                         touch: { kind: 'action', hint: 'Drag to steer and throttle', actions: ['FIRE'] },
+  raider:         { name: 'RAIDER', legend: 'STEER · FIRE', accent: '50, 100, 220', net: true, touchControls: [['STEER AND THROTTLE',['DRAG']],['FIRE',['TOUCH FIRE']],['BREAK',['TOUCH BREAK']]], controls: [['STEER',['←','→'],['A','D']],['THROTTLE',['↑','↓'],['W','S']],['FIRE',['SPACE']],['BREAK',['G'],['Z']]],
+                         touch: { kind: 'action', hint: 'Drag to steer and throttle', actions: ['FIRE', 'BREAK'] },
+                         buttons: [{ key: ' ', code: 'Space', label: 'FIRE' }, { key: 'g', code: 'KeyG', label: 'BREAK' }],
                          stick: { engage: 11, release: 6, maxR: 58, hyst: 12 } },
   // Viper-inspired trail arena: relative left/right turns, passable dim gaps.
   // Space only starts/restarts; J joins player two. Drag steers by horizontal position.

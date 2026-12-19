@@ -3,17 +3,27 @@
 //! plane (and the rest of each burst) 0.8 s ahead, and take the safest move that also lines the
 //! guns up (under the boss's open lane, the barrier motor or the nearest
 //! plane) or fetches a pickup. Never throttle back into a stall.
-//! `BLIP_BOT_GOD=1` counts hits without damage, to reach the late game.
+//! `BLIP_BOT_GOD=1` counts hits without damage, to reach the late game. `BLIP_BOT_WATCH_LAUNCH=1` lets the take-off
+//! play at its own pace (the bot otherwise holds fire to hurry it).
 
 use super::*;
 use blip::bot::rollout::Mover;
 use blip::bot::{best, Goal::*, Pad, Playthrough};
+use blip::input::{BLIP_KEY_A, BLIP_KEY_D, BLIP_KEY_DOWN, BLIP_KEY_G, BLIP_KEY_J, BLIP_KEY_K, BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_S, BLIP_KEY_UP,
+    BLIP_KEY_W};
 
 /// What the bot must show it can do in Raider.
 pub const PLAYTHROUGHS: &[Playthrough] = &[
     Playthrough {
         name: "the plane takes off from the carrier and shoots down a flight",
         goals: &[AtLeast("planes", 10.0), AtLeast("flights_down", 1.0)],
+        ..Playthrough::DEFAULT
+    },
+    Playthrough {
+        name: "a wingman joins, flies in formation for the bonus and breaks with the lead",
+        settings: &[("PLAYERS", "2")],
+        seconds: 120.0,
+        goals: &[AtLeast("join", 1.0), AtLeast("formation_bonus", 5.0), AtLeast("planes", 10.0), AtLeast("pair_breaks", 1.0)],
         ..Playthrough::DEFAULT
     },
     Playthrough {
@@ -36,11 +46,13 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
     },
     Playthrough {
         name: "after game over it continues on the same level",
-        level: 3,
+        // From level 3 the bot lost only three planes in 480 s once chain kills thinned the flights out (main: four
+        // by 320 s); it loses them from level 5.
+        level: 5,
         settings: &[("CONTINUES", "1")],
         seconds: 480.0,
-        // Still on level 3 or beyond after the continue: a continue does not send the plane back to level 1.
-        goals: &[AtLeast("continues", 1.0), AtLeast("deaths", 4.0), AtLeast("level", 3.0)],
+        // Still on level 5 or beyond after the continue: a continue does not send the plane back to level 1.
+        goals: &[AtLeast("continues", 1.0), AtLeast("deaths", 4.0), AtLeast("level", 5.0)],
         ..Playthrough::DEFAULT
     },
     Playthrough {
@@ -63,23 +75,67 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
 
 pub fn drive(g: &Game) {
     let mut pad = Pad::new();
+    let two = blip::bot::num("PLAYERS") == Some(2.0);
     match g.state {
+        // BLIP_BOT_PLAYERS=2: player two's J starts with a wingman, who flies the slot.
+        State::Title if two => { pad.tap(BLIP_KEY_J); }
         State::Title | State::Won => { pad.press_start(); }
         State::Over if blip::bot::may_continue() => { pad.tap_fire(); }
         // Like a player who has seen the take-off before: fire hurries it.
-        State::Launch => { pad.fire(); }
+        State::Launch if !blip::bot::flag("WATCH_LAUNCH") => { pad.fire(); }
         State::Play => {
             hit_boxes(g);
-            pad.fire();
+            // A belt runs out: fire at something in the guns' cone, not at empty sea.
+            if target_ahead(g) { pad.fire(); }
             let (dx, dy) = best_move(g);
-            pad.steer(0.0, dx as f32, 0.5);
+            // With a wingman in, the lead flies on WASD (the arrows are player two's).
+            let [l, r, u, d] = if g.wing.on { [BLIP_KEY_A, BLIP_KEY_D, BLIP_KEY_W, BLIP_KEY_S] }
+                else { [BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_UP, BLIP_KEY_DOWN] };
+            pad.steer_with(0.0, dx as f32, 0.5, l, r);
             // BLIP_BOT_GLIDE=1: ease off for a stretch every eight seconds, to watch slow flight.
             let glide = blip::bot::flag("GLIDE") && blip::bot::clock() % 8.0 > 5.0 && g.airspeed > 0.42;
-            if glide { pad.down(); } else { pad.climb(0.0, dy as f32, 0.5); }
+            if glide { pad.hold(d); } else { pad.steer_with(0.0, dy as f32, 0.5, u, d); }
+            if g.wing.flying() {
+                fly_slot(g, &mut pad);
+                // In the slot with rounds closing on the pair: break together.
+                if in_formation(g) && g.pair_rest <= 0.0 && rounds_near(g, 70.0) { pad.tap(BLIP_KEY_G); pad.tap(BLIP_KEY_K); }
+            }
         }
         _ => {}
     }
     pad.send();
+}
+
+/// Is an enemy round within `r` px of the lead's or the wingman's centre?
+fn rounds_near(g: &Game, r: f32) -> bool {
+    let (lx, ly) = plane(g);
+    let (wx, wy) = g.wing.centre();
+    g.enemy_bullets.iter().any(|b| b.active && ((b.x - lx).hypot(b.y - ly) < r || (b.x - wx).hypot(b.y - wy) < r))
+}
+
+/// Something worth a burst ahead of the guns: a plane, boat, island, battery, the boss or the barrier's motor,
+/// within the fan's reach across.
+fn target_ahead(g: &Game) -> bool {
+    let (cx, cy) = plane(g);
+    let reach = weapon_guns(g.weapon_level).1 / 2.0 + 34.0;
+    let ahead = |x: f32, y: f32| y < cy && (x - cx).abs() < reach;
+    g.boss.active || g.barrier.active
+        || g.enemies.iter().any(|e| e.active && ahead(e.x + ENEMY_W as f32 / 2.0, e.y + ENEMY_H as f32 / 2.0))
+        || g.boats.iter().any(|b| b.active && ahead(b.x + BOAT_W as f32 / 2.0, b.y))
+        || g.islands.iter().any(|i| i.active && ahead(i.x + ISLAND_SIZES[i.size as usize].0 as f32 / 2.0, i.y))
+        || !g.batteries.is_empty()
+}
+
+/// Player two: into the slot off the lead's nearer wing (the arrows), guns firing (J). The wingman slides straight, so
+/// the stick is held until the slot's middle is near.
+fn fly_slot(g: &Game, pad: &mut Pad) {
+    let side = if g.wing.x >= g.player_x { 1.0 } else { -1.0 };
+    let side = if g.player_x + side * 74.0 < 0.0 || g.player_x + side * 74.0 > (WIN_W - PLAYER_W) as f32 { -side } else { side };
+    let (tx, ty) = (g.player_x + side * (wingman::SLOT_DX.0 + wingman::SLOT_DX.1) / 2.0,
+        g.player_y + (wingman::slot_dy(g).0 + wingman::slot_dy(g).1) / 2.0);
+    pad.arrive(g.wing.x, g.wing.vx, tx, 6.0, PLAYER_SPEED, 30.0, BLIP_KEY_LEFT, BLIP_KEY_RIGHT);
+    pad.arrive(g.wing.y, g.wing.vy, ty, 6.0, PLAYER_SPEED * 0.8, 30.0, BLIP_KEY_UP, BLIP_KEY_DOWN);
+    pad.hold(BLIP_KEY_J);
 }
 
 /// The hit boxes the game tests, for the fun meter: the plane's, every enemy round (2 px each way), flak shells in
@@ -144,9 +200,22 @@ fn threats(g: &Game) -> Vec<Mover> {
 fn goal(g: &Game) -> (f32, f32) {
     let pickup = g.powerups.iter().filter(|p| p.active).map(|p| (p.x, p.y))
         .chain(g.health_pickups.iter().filter(|p| p.active && g.health < PLAYER_HEALTH_MAX).map(|p| (p.x, p.y)))
+        // a raft drifts down to it: slide under it at the usual height rather than climb into the fight (climbing to
+        // meet it: +1.5 hits a minute; ignoring rafts: fun -5.4, sliding under: -4.5 against main)
+        .chain(g.rafts.iter().filter(|r| r.active && r.y > WIN_H as f32 * 0.45).map(|r| (r.x - PLAYER_W as f32 / 2.0, WIN_H as f32 - 150.0)))
         .next();
     if let Some(at) = pickup { return at; }
+    // A crate is worth the detour once the belt is under half.
+    if g.ammo * 2 < AMMO_MAX {
+        if let Some(c) = g.crates.iter().find(|c| c.active && c.y > 40.0) { return (c.x - PLAYER_W as f32 / 2.0 + CRATE_W / 2.0, c.y); }
+    }
     let (cx, cy) = plane(g);
+    // Like a player hearing "BANDIT, SIX O'CLOCK": clear of the arrow, and of the ace while it climbs past.
+    if let Some(bx) = bandit_x(g, cy) {
+        let away = if cx < bx { bx - 150.0 } else { bx + 150.0 };
+        let away = if !(40.0..WIN_W as f32 - 40.0).contains(&away) { if cx < bx { bx + 150.0 } else { bx - 150.0 } } else { away };
+        return (away, WIN_H as f32 - 150.0);
+    }
     let aim_x = if g.boss.active { lane_x(g.boss.t) }
         else if g.barrier.active { g.barrier.motor_x }
         else {
@@ -154,6 +223,13 @@ fn goal(g: &Game) -> (f32, f32) {
                 .map_or(WIN_W as f32 / 2.0, |e| e.x + ENEMY_W as f32 / 2.0)
         };
     (aim_x, WIN_H as f32 - 150.0)
+}
+
+/// Where a bandit is coming up from behind: its arrow, or the ace itself while it is below the plane climbing.
+fn bandit_x(g: &Game, cy: f32) -> Option<f32> {
+    if g.bandit.1 > 0.0 { return Some(g.bandit.0); }
+    g.enemies.iter().find(|e| e.active && e.kind == EnemyKind::Ace && e.y + ENEMY_H as f32 > cy - 60.0 && e.heading.cos() < -0.5)
+        .map(|e| e.x + ENEMY_W as f32 / 2.0)
 }
 
 /// A stick position: -1, 0 or 1 sideways, and throttle (up is -1 on the stick, +1 throttle).

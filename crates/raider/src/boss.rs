@@ -72,9 +72,9 @@ pub(super) fn laser_radius(tier: usize) -> f32 { turret_radius(tier) * 1.35 }
 
 /// Turn, lock, charge, fire and cool every laser turret.
 pub(super) fn update_lasers(g: &mut Game, dt: f32, sfx: &Sounds) {
-    let (px, py) = (g.player_x + PLAYER_W as f32 / 2.0, g.player_y + PLAYER_H as f32 / 2.0);
     for i in 0..g.boss.n_lasers {
         let (x, y) = mount_pos(g, g.boss.lasers[i].fx, g.boss.lasers[i].fy);
+        let (px, py) = target(g, x, y);
         let l = &mut g.boss.lasers[i];
         if l.hp <= 0 { continue; }
         l.t -= dt;
@@ -174,12 +174,12 @@ fn turret_aim(pattern: BossPattern, (x, y): (f32, f32), (px, py): (f32, f32), fx
 pub(super) fn update_turrets(g: &mut Game, dt: f32) {
     let spec = &BOSS_SPECS[g.boss.tier];
     let pattern = spec.patterns[(g.boss.t / PATTERN_SECS) as usize % spec.patterns.len()];
-    let (px, py) = (g.player_x + PLAYER_W as f32 / 2.0, g.player_y + PLAYER_H as f32 / 2.0);
     let r = turret_radius(g.boss.tier);
     let gap = boss_burst_gap(g);
     let len = boss_burst_len(g.boss.tier);
     for k in 0..g.boss.n_turrets {
         let (x, y) = turret_pos(g, k);
+        let (px, py) = target(g, x, y);
         let bt = g.boss.t;
         let t = &mut g.boss.turrets[k];
         if t.hp <= 0 {

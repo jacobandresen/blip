@@ -9,10 +9,7 @@ pub(super) fn fly_plane(g: &mut Game, dt: f32, sfx: &Sounds) {
     if g.stall_fall > 0.0 {
         update_stall(g, dt, sfx);
     } else {
-        let left  = Stick::Left.active();
-        let right = Stick::Right.active();
-        let up    = Stick::Up.active();
-        let down  = Stick::Down.active();
+        let (left, right, up, down) = lead_keys(g);
         let throttle = up as i32 as f32 - down as i32 as f32;
         if g.engine_out() {
             // No thrust: the plane sheds speed whatever the throttle, but
@@ -56,7 +53,15 @@ pub(super) fn fly_plane(g: &mut Game, dt: f32, sfx: &Sounds) {
 /// The guns: a volley while fire is held and they are ready, and the brass it throws.
 pub(super) fn fire_volley(g: &mut Game, dt: f32, sfx: &Sounds) {
     g.fire_cd.tick(dt);
-    if g.stall_fall == 0.0 && key_active(BLIP_KEY_SPACE) && !g.fire_cd.active() && !g.respawn_grace.active() {
+    g.click_t = (g.click_t - dt).max(0.0);
+    let ready = g.stall_fall == 0.0 && lead_fire(g) && !g.fire_cd.active() && !g.respawn_grace.active();
+    if lead_fire(g) && g.ammo <= 0 { blip::bot::add("dry_secs", dt as f64); }
+    if ready && g.ammo <= 0 && g.click_t <= 0.0 {
+        // Winchester: the trigger clicks on an empty belt.
+        play_sfx_volume(&sfx.tick, 0.6);
+        g.click_t = 0.35;
+    }
+    if ready && spend(&mut g.ammo) {
         g.fire_cd.start(weapon_cooldown(g.weapon_level));
         let (n, fan, r) = weapon_guns(g.weapon_level);
         let cx = g.player_x + PLAYER_W as f32 / 2.0;

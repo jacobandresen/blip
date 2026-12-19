@@ -7,9 +7,6 @@ use super::*;
 /// (about 25 s at cruise).
 pub const COAST_DIST: f32 = 1800.0;
 const BEACH: f32 = 12.0;
-const FIELD: f32 = 44.0;
-const CITY_BLOCK: f32 = 64.0;
-const STREET: f32 = 9.0;
 
 /// A flak battery on land: one gun in a sandbag pit, shootable.
 #[derive(Copy, Clone)]
@@ -63,9 +60,9 @@ fn battery_pos(cy: f32, b: &Battery) -> (f32, f32) { (b.x, cy - b.d) }
 /// Batteries in the upper part of the screen, ahead of the plane, fire.
 pub fn update_batteries(g: &mut Game, dt: f32, sfx: &Sounds) {
     let Some(cy) = coast_y(g) else { return };
-    let (px, py) = (g.player_x + PLAYER_W as f32 / 2.0, g.player_y + PLAYER_H as f32 / 2.0);
     for i in 0..g.batteries.len() {
         let (x, y) = battery_pos(cy, &g.batteries[i]);
+        let (px, py) = target(g, x, y);
         let b = &mut g.batteries[i];
         if b.hp <= 0 || y < 10.0 || y > py - 60.0 { continue; }
         if aim_flak_gun(&mut b.gun, x, y, px, py, dt, LAND_RELOAD) {
@@ -93,93 +90,79 @@ pub fn hit_battery(g: &mut Game, x: f32, y: f32, sfx: &Sounds) -> bool {
     false
 }
 
-/// A cheap repeatable hash: 0..1 for a grid cell.
-fn hash(a: i32, b: i32) -> f32 {
-    let n = (a.wrapping_mul(374_761_393) ^ b.wrapping_mul(668_265_263)).wrapping_mul(1_274_126_177);
-    ((n >> 8) & 0xFFFF) as f32 / 65_535.0
-}
 
-const FIELDS: [(f32, f32, f32); 6] = [
-    (0.30, 0.44, 0.20), (0.40, 0.50, 0.24), (0.50, 0.46, 0.28),
-    (0.34, 0.40, 0.21), (0.52, 0.52, 0.30), (0.42, 0.54, 0.34),
-];
 
 /// The land above the coastline: fields with hedgerows and roads, the city
 /// from `g.city_from` inland, and the beach and surf along the shore.
-pub fn draw_land(blip: &Blip, g: &Game) {
+pub fn draw_land(blip: &Blip, g: &Game, farm: &Texture2D, city_tex: &Texture2D) {
     let Some(cy) = coast_y(g) else { return };
     if cy + 20.0 < 0.0 { return; }
     let d_top = cy;                       // inland distance at the top edge
     let d_low = (cy - WIN_H as f32).max(0.0);
     let city = g.city_from.unwrap_or(f32::MAX);
-    draw_fields(blip, cy, d_low, d_top, city);
-    if city < d_top { draw_city(blip, cy, d_low, d_top, city); }
+    draw_fields(farm, cy, d_low, d_top, city);
+    if city < d_top { draw_city(blip, city_tex, cy, d_top, city); }
     draw_shore(blip, g, cy, d_low);
     draw_batteries(blip, g, cy);
 }
 
-/// Farmland, row by row of fields with hedgerows, a road every few rows, up to where the city starts.
-fn draw_fields(blip: &Blip, cy: f32, d_low: f32, d_top: f32, city: f32) {
-    let w = WIN_W as f32;
-    let r0 = (d_low / FIELD) as i32;
-    let r1 = (d_top / FIELD) as i32 + 1;
-    for r in r0..=r1 {
-        let (d0, d1) = (r as f32 * FIELD, (r + 1) as f32 * FIELD);
-        if d0 >= city { break; }
-        let (y0, y1) = (cy - d1, cy - d0);
-        let shift = hash(r, 7) * FIELD;
-        let mut x = -shift;
-        let mut c = 0;
-        while x < w {
-            let fw = FIELD * (0.8 + hash(r, c) * 1.2);
-            let (fr, fg, fb) = FIELDS[(hash(c, r) * FIELDS.len() as f32) as usize % FIELDS.len()];
-            blip.fill_rect(x, y0, fw + 1.0, y1 - y0 + 1.0, BlipColor::new(fr, fg, fb, 1.0));
-            // hedgerow along the field's edge
-            blip.fill_rect(x, y0, 1.5, y1 - y0, BlipColor::new(0.18, 0.26, 0.12, 0.8));
-            x += fw;
-            c += 1;
-        }
-        blip.fill_rect(0.0, y0, w, 1.5, BlipColor::new(0.18, 0.26, 0.12, 0.8));
-        // a road every few rows
-        if r % 5 == 2 {
-            blip.fill_rect(0.0, y0 + FIELD * 0.45, w, 4.0, BlipColor::new(0.55, 0.52, 0.46, 1.0));
-        }
+/// Farmland: the baked tile (gfx.rs), at twice its size, stacked inland from the coast and riding with it, up to
+/// where the city starts (the city draws over the rest).
+fn draw_fields(farm: &Texture2D, cy: f32, d_low: f32, d_top: f32, city: f32) {
+    let (w, h) = (WIN_W as f32, WIN_H as f32);
+    let (k0, k1) = ((d_low / h) as i32, (d_top.min(city) / h) as i32);
+    for k in k0..=k1 {
+        let y = cy - (k + 1) as f32 * h;
+        draw_texture_ex(farm, 0.0, y, BLIP_WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
     }
 }
 
-/// The city: grey streets, parks, and blocks of two to four buildings, each a roof with its shadow.
-fn draw_city(blip: &Blip, cy: f32, d_low: f32, d_top: f32, city: f32) {
+/// The city: the baked tile (gfx.rs) at twice its size, riding with the land like the fields, from `city` inland.
+fn draw_city(blip: &Blip, city_tex: &Texture2D, cy: f32, d_top: f32, city: f32) {
+    let (w, h) = (WIN_W as f32, WIN_H as f32);
+    let edge = cy - city; // screen y where the city begins; it lies above
+    let (k0, k1) = ((city / h) as i32, (d_top / h) as i32);
+    for k in k0..=k1 {
+        let (top, bottom) = (cy - (k + 1) as f32 * h, (cy - k as f32 * h).min(edge));
+        if bottom <= top { continue; }
+        // the part of this tile above the city's edge: its top rows
+        let src_h = (bottom - top) / h * city_tex.height();
+        draw_texture_ex(city_tex, 0.0, top, BLIP_WHITE, DrawTextureParams {
+            dest_size: Some(vec2(w, bottom - top)),
+            source: Some(blip::macroquad::math::Rect::new(0.0, 0.0, city_tex.width(), src_h)),
+            ..Default::default()
+        });
+    }
+    draw_city_edge(blip, edge);
+}
+
+/// Where town meets country: a ring road along the city's edge, and on the country side a belt of trees with
+/// houses and their gardens strung along it.
+fn draw_city_edge(blip: &Blip, edge: f32) {
+    if !(-40.0..WIN_H as f32 + 60.0).contains(&edge) { return; }
     let w = WIN_W as f32;
-    let c_low = city.max(d_low);
-    blip.fill_rect(0.0, cy - d_top, w, d_top - c_low, BlipColor::new(0.30, 0.30, 0.32, 1.0));
-    let b0 = (c_low / CITY_BLOCK) as i32;
-    let b1 = (d_top / CITY_BLOCK) as i32 + 1;
-    for r in b0..=b1 {
-        let d0 = r as f32 * CITY_BLOCK;
-        if d0 + CITY_BLOCK < city { continue; }
-        for c in 0..(w / CITY_BLOCK) as i32 + 1 {
-            let (bx, by) = (c as f32 * CITY_BLOCK + STREET / 2.0, cy - d0 - CITY_BLOCK + STREET / 2.0);
-            let inner = CITY_BLOCK - STREET;
-            if hash(r, c + 50) < 0.12 {
-                // a park
-                blip.fill_rect(bx, by, inner, inner, BlipColor::new(0.28, 0.42, 0.22, 1.0));
-                continue;
-            }
-            // two to four buildings, each a roof with its shadow
-            let n = 2 + (hash(c, r + 9) * 3.0) as i32;
-            for k in 0..n {
-                let (fx, fy) = (hash(r * 7 + k, c), hash(c * 5 + k, r));
-                let (bw, bh) = (inner * (0.3 + 0.35 * hash(k, r + c)), inner * (0.3 + 0.35 * hash(r + c, k)));
-                let (x, y) = (bx + fx * (inner - bw), by + fy * (inner - bh));
-                blip.fill_rect(x + 3.0, y + 4.0, bw, bh, BlipColor::new(0.10, 0.10, 0.12, 0.6));
-                let tone = hash(r + k, c * 3);
-                let roof = if tone < 0.3 { BlipColor::new(0.55, 0.30, 0.24, 1.0) }
-                    else if tone < 0.7 { BlipColor::new(0.52, 0.52, 0.54, 1.0) }
-                    else { BlipColor::new(0.36, 0.34, 0.33, 1.0) };
-                blip.fill_rect(x, y, bw, bh, roof);
-                blip.fill_rect(x, y, bw, 1.5, BlipColor::new(1.0, 1.0, 1.0, 0.18));
-            }
+    let h = |k: i32, salt: u32| blip::math::hash(k, 0, salt);
+    for k in 0..(w / 14.0) as i32 + 1 {
+        let x = k as f32 * 14.0 + h(k, 0xED01) * 8.0;
+        if h(k, 0xED02) < 0.45 {
+            // a house in its garden, roof lit on the sunny side
+            let (gx, gy) = (x - 2.0, edge + 9.0 + h(k, 0xED03) * 10.0);
+            blip.fill_rect(gx, gy, 14.0, 14.0, BlipColor::new(0.36, 0.50, 0.26, 1.0));
+            blip.fill_rect(gx + 4.0, gy + 4.0, 8.0, 6.0, BlipColor::new(0.12, 0.12, 0.10, 0.5));
+            blip.fill_rect(gx + 2.0, gy + 2.0, 8.0, 3.0, BlipColor::new(0.64, 0.34, 0.24, 1.0));
+            blip.fill_rect(gx + 2.0, gy + 5.0, 8.0, 3.0, BlipColor::new(0.44, 0.24, 0.17, 1.0));
+        } else {
+            let (tx, ty, r) = (x, edge + 12.0 + h(k, 0xED04) * 14.0, 4.0 + h(k, 0xED05) * 3.0);
+            blip.fill_circle(tx + 2.0, ty + 2.0, r, BlipColor::new(0.08, 0.10, 0.06, 0.45));
+            blip.fill_circle(tx, ty, r, BlipColor::new(0.17, 0.30, 0.14, 1.0));
+            blip.fill_circle(tx - r * 0.3, ty - r * 0.3, r * 0.55, BlipColor::new(0.26, 0.42, 0.20, 1.0));
         }
+    }
+    // the ring road, kerbs either side
+    blip.fill_rect(0.0, edge - 1.0, w, 8.0, BlipColor::new(0.58, 0.57, 0.53, 1.0));
+    blip.fill_rect(0.0, edge, w, 6.0, BlipColor::new(0.25, 0.25, 0.26, 1.0));
+    for k in 0..(w / 12.0) as i32 + 1 {
+        blip.fill_rect(k as f32 * 12.0, edge + 2.5, 6.0, 1.0, BlipColor::new(0.85, 0.83, 0.75, 0.8));
     }
 }
 

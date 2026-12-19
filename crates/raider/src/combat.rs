@@ -65,6 +65,7 @@ pub(super) fn hit_planes(g: &mut Game, sfx: &Sounds, bi: usize, start: (f32, f32
             play_sfx_volume(take, 0.7);
             return Some(Strike::Glanced);
         }
+        if duel_absorbs(g, ei) { return Some(Strike::Down); }
         shoot_down(g, ei, sfx, rand_range_f32(0.0, 1.0) < FLAMES_CHANCE);
         return Some(Strike::Down);
     }
