@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>MAKE YOUR OWN — BLIP ARCADE</title>
+  <!-- The book and the Guide read this page's words; a visitor is sent to the book. Search engines read the same
+       words as a page of their own (web/book/, tools/make_page_info.mjs). -->
+  <meta name="robots" content="noindex, follow">
+  <link rel="canonical" href="https://jacobandresen.github.io/blip/book/make.html">
+  <script>location.replace('index.html?manual=make')</script>
+</head>
+<body>
+<div class="manual-leaf">
+<div class="page">
+
+  <h1>MAKE YOUR OWN</h1>
+  <h2>THE BLIP ENGINE HANDBOOK</h2>
+
+  <section class="intro">
+    <p>Every machine in this arcade runs on <b>Blip</b>, a small 2D engine written in Rust. Blip takes care of the screen, the sound, the controls, the coins and the score, so a game is only its rules and its personality. A first game fits in a few hundred lines, runs in a window on your computer while you make it, and plays here in the arcade, on a phone or with a friend on a second device. This chapter shows you how, one part at a time.</p>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; Switch on the workshop</div>
+    <div class="section-body">
+      <p>You need Rust (from rustup.rs), Node.js and the source from GitHub. Then:</p>
+      <figure class="manual-code"><pre><code>git clone https://github.com/jacobandresen/blip
+cd blip
+cargo run --release -p serpent   # play natively
+rustup target add wasm32-unknown-unknown
+npm run build:web                # every game, for the web
+node tools/serve_web.mjs         # the arcade, locally</code></pre><figcaption>The same code becomes a window on your desk and a cabinet in the arcade.</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; Anatomy of a game</div>
+    <div class="section-body">
+      <p>A game is a folder of a few short files. Each has one job, so you always know where to look.</p>
+      <figure class="manual-code"><pre><code>crates/serpent/
+  build.rs        blip::build_script!();
+  src/main.rs     the state and the loop
+  src/draw.rs     how that state looks
+  src/gfx.rs      pictures, painted by code
+  src/tunes.rs    sound effects and music
+  src/bot.rs      a robot that plays the game</code></pre><figcaption>Serpent, the smallest game in the arcade.</figcaption></figure>
+      <p>The quickest start is a copy of Serpent, the smallest game in the arcade, under a new name.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; One loop, one canvas</div>
+    <div class="section-body">
+      <p>A Blip game is a loop. Each turn it moves the game on by the seconds since the last frame, clears a canvas of fixed size, draws, and waits for the next frame. Blip scales the canvas to any window or phone, and shows it through the glass of an old arcade tube.</p>
+      <figure class="manual-code"><pre><code>#[blip::macroquad::main(conf)]
+async fn main() {
+    let mut blip = Blip::new(480, 540);
+    let mut g = Game::new();
+    loop {
+        g.update(blip.delta_time);
+        blip.clear(BLIP_NIGHT);
+        g.draw(&amp;blip);
+        blip.next_frame().await;
+    }
+}</code></pre><figcaption>The shape of every game in the cabinet.</figcaption></figure>
+      <p>The screens of a game are a short list of states, each with an update and a draw. Serpent has four: <code>Title</code>, <code>Play</code>, <code>Dead</code> and <code>Over</code>.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; Drawing, in the blip look</div>
+    <div class="section-body">
+      <p>Positions are canvas pixels from the top left. Shapes, pictures and a pixel font are one call each, and the parts every game shares (the score bar, the hearts, the banners, the game-over screen) are one call too, so a new game looks at home in the arcade from its first frame.</p>
+      <figure class="manual-code"><pre><code>blip.fill_circle(x, y, 6.0, BLIP_GOLD);
+blip.draw_texture(&amp;food, x, y, 16.0, 16.0);
+blip.draw_centered("READY", 240.0, 3.0, BLIP_CREAM);
+blip.draw_hud(sess.score, sess.lives);</code></pre><figcaption>Gold, cream and ink: the palette every game shares.</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; Pictures and music are written</div>
+    <div class="section-body">
+      <p>Nearly every picture, and every sound and tune, is made by code. When a game is built, its <code>gfx.rs</code> paints its pictures and its <code>tunes.rs</code> writes its sound effects and music. Serpent’s title tune begins like this, one row to a bar:</p>
+      <figure class="manual-code"><pre><code>melody: &amp;[
+    [72, H, 76, 79, 77, H, 76, 74],
+    [72, H, 74, 76, 74, H, H, R],
+    …
+],
+lead: Voice::Glock,</code></pre><figcaption>Notes are MIDI numbers: 72 is the C above middle C. H holds the note, R rests.</figcaption></figure>
+      <p>Change a number, build again, and the tune changes. The same goes for the meadow, the bricks and the spaceships.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; Score, lives and time</div>
+    <div class="section-body">
+      <p>A <code>Session</code> keeps score, lives and level, and a game names its sound effects in one line:</p>
+      <figure class="manual-code"><pre><code>blip::sounds!(Sounds {
+    eat, game_over, bonus, level });</code></pre></figure>
+      <p>When the snake crashes, one call takes a life, starts the wait and says what comes next:</p>
+      <figure class="manual-code"><pre><code>g.state = match g.sess.lose_life_after(
+        &amp;mut g.wait, 1.5) {
+    LifeResult::StillAlive =&gt; State::Dead,
+    LifeResult::GameOver =&gt; State::Over,
+};</code></pre><figcaption>From Serpent, a little shortened.</figcaption></figure>
+      <p>Timers, score streaks, sparks and popups, screen shake and collision tests are ready in the same way.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; The controls belong to the cabinet</div>
+    <div class="section-body">
+      <p>Keyboard, gamepad, arcade stick and touch all arrive in the game as the same keys, so a game asks only whether a key is down or was just pressed:</p>
+      <figure class="manual-code"><pre><code>if Stick::Left.active() { x -= SPEED * dt; }
+if key_pressed(BLIP_KEY_SPACE) { fire(); }</code></pre></figure>
+      <p>What the cabinet shows (the name on the marquee, the labels on the buttons, the hints for touch) is one entry for the game in <code>web/blip_core.js</code>.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; Two devices, one game</div>
+    <div class="section-body">
+      <p>A game can also be played with a friend on a second phone or computer. The two devices pair by sound and run the same rules on the same keys, tick by tick. A game earns this by keeping to three habits: read the controls through Blip, time through <code>delta_time</code>, and chance through one random generator. Blip does the rest.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; A robot that plays it</div>
+    <div class="section-body">
+      <p>Each game has a bot that plays it through the same controls a person uses, and a list of things it must be able to do. Serpent’s first:</p>
+      <figure class="manual-code"><pre><code>Playthrough {
+    name: "the snake eats food and grows into level 2",
+    goals: &amp;[AtLeast("food", 5.0), AtLeast("level", 2.0)],
+    ..Playthrough::DEFAULT
+},</code></pre></figure>
+      <p>Run a game with <code>BLIP_BOT=1</code> and the bot plays it and prints a line of results: score, deaths, level, and measures of how much fun the game is. Change one thing, run the same seeds again, and you can see whether the change helped. A tuning number in the code carries a note on why it is what it is; in Serpent, a quick meal raises the score multiple when it comes within 22 steps, “one board width and a turn”.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; Your first game, step by step</div>
+    <div class="section-body">
+      <ol>
+        <li>Copy <code>crates/serpent</code> to <code>crates/&lt;name&gt;</code> and add it to the workspace.</li>
+        <li>Rewrite the rules in <code>main.rs</code>; start with one screen, one control and one way to win or lose.</li>
+        <li>Give it a look in <code>gfx.rs</code> and <code>draw.rs</code>, and a voice in <code>tunes.rs</code>.</li>
+        <li>Add it to the list in <code>web/blip_core.js</code>, build, and play it in the arcade.</li>
+        <li>Teach the bot to play it, and let the bot tell you what to tune.</li>
+      </ol>
+      <p>Make that small game fun before adding anything. <code>AGENTS.md</code> has the full checklist, and <code>docs/blip.md</code> the engine guide.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; Quick reference</div>
+    <div class="section-body">
+      <figure class="manual-code"><pre><code>Blip::new(w, h)             the canvas
+blip.delta_time             seconds since the last frame
+blip.next_frame().await     show it, wait for the next
+blip.draw_hud(score, lives) the score bar and hearts
+key_active / key_pressed    held / just pressed
+Session::new(lives)         score, lives and level
+sess.lose_life_after(..)    a life lost, the wait begun
+Timer start / tick          delays and cooldowns
+Fx popup / burst / ring     score popups and sparks
+blip::sounds!(Sounds {..})  the game's effects
+Jukebox::new(game, names)   its music</code></pre><figcaption>The calls a first game needs. docs/blip.md has the rest.</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; With an agent</div>
+    <div class="section-body">
+      <p>Open the repository in Claude Code, Codex or another coding agent. It reads <code>AGENTS.md</code> first, which tells it how the arcade is laid out and what its rules are. Treat it as a teammate: give it a clear brief, point it at a game to learn from, and build in small steps you can play.</p>
+      <figure class="manual-code"><pre><code>Read AGENTS.md, docs/blip.md and crates/serpent.
+Make a new game, orbit_dash, with the blip crate:
+a title screen, one control, score and lives,
+and a short round worth replaying. Keep it small.
+Build it, run its checks, and tell me how to
+play it.</code></pre><figcaption>A first prompt.</figcaption></figure>
+      <p>Then play it, and ask for one change at a time: a new enemy, a sound, a touch control. When something feels off, ask the agent to measure it with the bot before and after. That is how the games in this cabinet were tuned.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; Play fair with the originals</div>
+    <div class="section-body">
+      <p>Make a tribute, not a copy. Write the mechanics and the style from scratch, and never take code, pictures or sound from the original. Its name is a trademark, so give your game a name of its own, as this arcade does: Rally for Pong, Serpent for Snake, Raider for 1942. Then add something the original never had.</p>
+    </div>
+  </section>
+
+  <section id="contribute">
+    <div class="section-label">&#x25BA; Contribute to Blip</div>
+    <div class="section-body">
+      <p>This arcade takes new games. Suggest one with a <a class="inline-link" href="https://github.com/jacobandresen/blip/issues/new?template=game_tribute.md" target="_blank" rel="noopener">game tribute issue</a>: the classic it pays tribute to, its own name, and what it adds. Or pick up an <a class="inline-link" href="https://github.com/jacobandresen/blip/issues" target="_blank" rel="noopener">open issue</a>, report a bug, or improve a chapter of this book. <a class="inline-link" href="https://github.com/jacobandresen/blip/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING.md</a> lists every way to help and what a pull request needs.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-label">&#x25BA; Learn more</div>
+    <div class="section-body">
+      <p><code>docs/blip.md</code> describes the whole Blip kit, and the <a class="inline-link" href="api.html">Blip API</a> page has illustrated examples. Blip is built on <a class="inline-link" href="https://macroquad.rs/" target="_blank" rel="noopener">Macroquad</a>.</p>
+      <p>To see how classic games work inside, read <a class="inline-link" href="https://magazine.raspberrypi.com/books/code-the-classics-vol-I-2ed" target="_blank" rel="noopener">Code the Classics</a> (Raspberry Pi Press). It builds games inspired by Pong, Manic Miner and Frogger in Python and explains every decision along the way, with full source code. A second volume followed.</p>
+    </div>
+  </section>
+
+</div>
+</div>
+</body>
+</html>
