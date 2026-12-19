@@ -46,7 +46,9 @@ const CONTINUE_SECS: f32 = 9.0;
 const FLIGHTS: usize = 4;
 const PER_FLIGHT: usize = 8;
 pub const BONUS_ALL: usize = FLIGHTS * PER_FLIGHT;
-const FLIGHT_EVERY: f32 = 2.7;
+/// Eight beats of the fairground's tune (tunes.rs `playtime_song`).
+const BONUS_BPM: f32 = 168.0;
+const FLIGHT_EVERY: f32 = 8.0 * 60.0 / BONUS_BPM;
 const FULL_COUNT: i32 = 5000;
 const ANSWERED: i32 = 2000;
 const ONE_COIN: i32 = 20_000;
@@ -61,8 +63,10 @@ pub enum State { Title, Play, Arrive, Bonus, Card, Over, Home }
 
 blip::sounds!(pub Sounds {
     fire, twin, empty, cannon, cannon_full, charged, swirl, dive, bolt, lane, clink, crumble, gate, buoys, finale, help, lost,
-    shield, back, jump, arrive, radio, over, home, life, join,
+    shield, back, jump, drop, arrive, radio, over, home, life, join,
     kill: [blip::BlipSound; 3] = [blip::sound!("kill0"), blip::sound!("kill1"), blip::sound!("kill2")],
+    note: [blip::BlipSound; 8] = [blip::sound!("note0"), blip::sound!("note1"), blip::sound!("note2"), blip::sound!("note3"),
+        blip::sound!("note4"), blip::sound!("note5"), blip::sound!("note6"), blip::sound!("note7")],
     link: [blip::BlipSound; 8] = [blip::sound!("link0"), blip::sound!("link1"), blip::sound!("link2"), blip::sound!("link3"),
         blip::sound!("link4"), blip::sound!("link5"), blip::sound!("link6"), blip::sound!("link7")],
 });
@@ -76,6 +80,9 @@ pub struct Game {
     /// The wave, from 0: three to a stop.
     pub wave: usize,
     pub wave_t: f32,
+    /// Beats since the wave began, and a tick ago: everything new starts on one.
+    pub beat: f32,
+    was: f32,
     pub streak: Streak,
     pub foes: Vec<Foe>,
     pub swirls: [Swirl; SWIRLS],
@@ -117,7 +124,7 @@ pub struct Game {
 impl Game {
     fn new() -> Game {
         Game { state: State::Title, state_t: 0.0, ships: [Ship::new(TAU * 0.25), Ship::new(TAU * 0.25 + 0.5)], two_up: false,
-            sess: Session::new(LIVES).extend_at(EXTRA_LIFE.0, EXTRA_LIFE.1), wave: 0, wave_t: 0.0, streak: Streak::new(1, STREAK_MAX),
+            sess: Session::new(LIVES).extend_at(EXTRA_LIFE.0, EXTRA_LIFE.1), wave: 0, wave_t: 0.0, beat: 0.0, was: 0.0, streak: Streak::new(1, STREAK_MAX),
             foes: Vec::new(), swirls: [Swirl::default(); SWIRLS], chain: Default::default(), sent: 0, next_swirl: 0.0, next_dive: 0.0, settled_t: 0.0, clear_t: 0.0,
             shots: Vec::new(), blasts: Vec::new(), bolts: Vec::new(), rocks: Vec::new(), gates: Vec::new(), next_rock: 0.0, next_gate: 0.0,
             buoys: None, buoys_came: false, narrow: 1.0, log: Log::default(), blanket: false, bonus_hit: 0, answered: false, coins: 1,
@@ -129,6 +136,14 @@ impl Game {
     pub fn wave_in_stop(&self) -> usize { self.wave % WAVES_PER_STOP }
     /// The speed of everything but the ships: the blanket slows a wave.
     pub fn calm(&self) -> f32 { if self.blanket { 0.75 } else { 1.0 } }
+
+    /// Beats in a second: the stop's tempo, or the fairground's.
+    pub fn bps(&self) -> f32 { if self.state == State::Bonus { BONUS_BPM / 60.0 } else { STOPS[self.stop()].bpm / 60.0 } }
+    /// Has a beat (or, `every` 0.25, a sixteenth) just begun?
+    pub fn on(&self, every: f32) -> bool { (self.beat / every).floor() > (self.was / every).floor() }
+    /// Is this the beat nearest the end of a wait with `left` seconds to go?
+    pub fn due(&self, left: f32) -> bool { self.on(1.0) && left * self.bps() <= 0.5 }
+    fn count_in(&mut self) { (self.beat, self.was) = (0.0, 0.0); }
 
     /// Light-hours to the garden: 100 at the start, 0 at home.
     pub fn light_hours(&self) -> i32 {
@@ -155,10 +170,12 @@ impl Game {
         self.wave = w;
         self.sess.level = w as i32 + 1;
         self.wave_t = 0.0;
+        self.count_in();
         self.sweep_out();
         self.swirls = [Swirl::default(); SWIRLS];
         self.sent = 0;
-        self.next_swirl = JUMP_SECS;
+        // The first swirl flies out as the second bar begins.
+        self.next_swirl = 4.0 / self.bps();
         self.next_dive = 4.0;
         self.settled_t = 0.0;
         self.clear_t = 0.0;
@@ -230,7 +247,7 @@ fn update_ships(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
             continue;
         }
         s.fly(inp.stick, dt);
-        shots::trigger(g, i, inp.fire, inp.cannon, dt, sfx);
+        shots::trigger(g, i, inp, dt, sfx);
     }
 }
 
@@ -311,13 +328,14 @@ fn update_arrive(g: &mut Game, dt: f32) {
     g.next_swirl = 1.2;
     for s in g.ships.iter_mut() { s.alive = s.joined; }
     g.set(State::Bonus);
+    g.count_in();
 }
 
 /// The bonus round: four flights of eight that fly a figure and are gone. Nothing here can hurt.
 fn update_bonus(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
     update_ships(g, inp, dt, sfx);
     g.next_swirl -= dt;
-    if g.sent < FLIGHTS && g.next_swirl <= 0.0 {
+    if g.sent < FLIGHTS && g.due(g.next_swirl) {
         let path = STOPS[(g.stop() + g.sent) % STOPS.len()].paths[g.sent % 4];
         let from = g.sent as f32 * TAU * 0.25 + g.stop() as f32;
         for i in 0..PER_FLIGHT {
@@ -326,7 +344,7 @@ fn update_bonus(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
                 t: -((i / 2) as f32) * 0.26, a: from, d: 0.0, heading: 0.0, fired: true });
         }
         g.sent += 1;
-        g.next_swirl = FLIGHT_EVERY;
+        g.next_swirl += FLIGHT_EVERY;
         play_sfx_volume(&sfx.swirl, 0.5);
     }
     for f in g.foes.iter_mut() {
@@ -399,6 +417,7 @@ fn update_over(g: &mut Game, dt: f32, pressed: bool, two: bool, sfx: &Sounds) {
             for s in g.ships.iter_mut().filter(|s| s.joined) { (s.alive, s.safe) = (true, SAFE_SECS); }
             g.bolts.clear();
             g.set(State::Play);
+            g.count_in();
             play_sfx(&sfx.join);
             blip::bot::add("continues", 1.0);
         }
@@ -419,6 +438,7 @@ fn update(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
     let two = blip::two_players_allowed() && any_pressed(&[BLIP_KEY_J, BLIP_KEY_K]);
     if two && !g.two_up && matches!(g.state, State::Play | State::Bonus) { g.join_player_two(); play_sfx(&sfx.join); }
     g.state_t += dt;
+    (g.was, g.beat) = (g.beat, g.beat + dt * g.bps());
     g.call.2 += dt;
     match g.state {
         State::Title => {
@@ -479,7 +499,7 @@ async fn main() {
     let art = draw::Art::load();
     let sfx = Sounds::load().await;
     let mut music = Jukebox::new("orbit", &["SHED", "PLAYTIME"]);
-    let mut stems = Stems::new("orbit", &["LAMPS", "GATES", "DUST", "HOMEWARD"], ["KICK", "HATS", "BASS", "PLUCK", "TUNE", "REPLY"], chain::LOOP_BEATS);
+    let mut stems = Stems::new("orbit", &std::array::from_fn::<_, 8, _>(|i| (chain::SETS[i], STOPS[i].bpm)), chain::LAYERS);
     let mut g = Game::new();
     web::set_players(2);
     if blip.screenshot_mode { stage_card(&mut g); }
@@ -490,7 +510,7 @@ async fn main() {
         let inp = if g.two_up { [read(&P1_KEYS), read(&P2_KEYS)] } else { [read(&SOLO), Input::default()] };
         if !blip.screenshot_mode { update(&mut g, &inp, dt, &sfx); }
         blip::net::mix(&[g.state as u8 as f32, g.wave_t, g.ships[0].a, g.ships[1].a, g.sess.score as f32, g.foes.len() as f32,
-            g.bolts.len() as f32, g.sess.lives as f32]);
+            g.bolts.len() as f32, g.sess.lives as f32, g.beat]);
         if !blip.screenshot_mode { chain::music(&mut g, &mut stems, &mut music, dt, &sfx); }
         draw::draw(&blip, &g, &art);
         blip.next_frame().await;

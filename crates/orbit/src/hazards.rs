@@ -6,8 +6,8 @@ use blip::angle_diff;
 use super::ring::{rush, size};
 use super::*;
 
-/// A lane lights up this long before its rock or gate comes.
-pub const LANE_SECS: f32 = 0.9;
+/// A lane lights up this many beats before its rock or gate comes: 0.88 s at the fastest tempo.
+pub const LANE_BEATS: f32 = 2.0;
 pub const ROCK_R: f32 = 25.0;
 pub const ROCK_V: f32 = 0.72;
 pub const GATE_V: f32 = 0.60;
@@ -61,14 +61,14 @@ fn lane(g: &Game) -> Option<f32> {
 
 pub fn update(g: &mut Game, dt: f32, sfx: &Sounds) {
     let stop = &STOPS[g.stop()];
-    let calm = g.calm();
+    let (calm, tell) = (g.calm(), LANE_BEATS / g.bps());
     let coming = g.wave_t > JUMP_SECS + 1.5 && !g.foes.is_empty();
     if coming && stop.rocks > 0.0 {
         g.next_rock -= dt * calm;
-        if g.next_rock <= 0.0 {
+        if g.due(g.next_rock) {
             g.next_rock = 0.4;
             if let Some(a) = lane(g) {
-                g.rocks.push(Rock { a, d: 0.05, tell: LANE_SECS, spin: rand_range_f32(-2.5, 2.5) });
+                g.rocks.push(Rock { a, d: 0.05, tell, spin: rand_range_f32(-2.5, 2.5) });
                 g.next_rock = stop.rocks * rand_range_f32(0.75, 1.2);
                 play_sfx_volume(&sfx.lane, 0.4);
             }
@@ -76,10 +76,10 @@ pub fn update(g: &mut Game, dt: f32, sfx: &Sounds) {
     }
     if coming && stop.gates > 0.0 {
         g.next_gate -= dt * calm;
-        if g.next_gate <= 0.0 {
+        if g.due(g.next_gate) {
             g.next_gate = 0.4;
             if let Some(a) = lane(g) {
-                g.gates.push(Gate { a, d: 0.08, tell: LANE_SECS, posts: [true; 2] });
+                g.gates.push(Gate { a, d: 0.08, tell, posts: [true; 2] });
                 g.next_gate = stop.gates * rand_range_f32(0.75, 1.2);
                 play_sfx_volume(&sfx.lane, 0.4);
             }
@@ -107,10 +107,11 @@ fn update_buoys(g: &mut Game, dt: f32, sfx: &Sounds) {
             play_sfx_volume(&sfx.buoys, 0.6);
         }
     }
+    let beat = g.on(1.0);
     let Some(b) = g.buoys.as_mut() else { return };
     b.t += dt;
     let mut shot = None;
-    if b.solid() && b.t >= b.next_bolt {
+    if beat && b.solid() && b.t >= b.next_bolt {
         b.next_bolt += 1.5;
         let k = (b.t / 1.5) as usize % 3;
         if b.left[k] { shot = Some(b.at(k, 0.0)); }

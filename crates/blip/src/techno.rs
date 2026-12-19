@@ -134,6 +134,35 @@ pub fn bass_note(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32) {
     }
 }
 
+/// The squelch: a saw through a resonant low-pass that snaps shut, wider open on an `accent`.
+pub fn acid(buf: &mut [f32], off: usize, freq: f32, ms: f32, accent: bool, vol: f32) {
+    let n = ms_to_samples(ms);
+    let (att, rel) = ((SR * 0.002) as usize, (n / 5).max(1));
+    let (open, vol) = if accent { (3400.0, vol * 1.25) } else { (1500.0, vol) };
+    let (mut low, mut band, mut phase) = (0f32, 0f32, 0f32);
+    for i in 0..n.min(buf.len().saturating_sub(off)) {
+        let cutoff = 320.0 + open * (-(i as f32 / SR) / 0.075).exp();
+        phase += freq / SR;
+        phase -= phase.floor();
+        // A state-variable filter, just short of singing by itself.
+        let f = 2.0 * (PI * cutoff / SR).sin();
+        low += f * band;
+        band += f * ((2.0 * phase - 1.0) - low - 0.28 * band);
+        mix_into_f32(buf, off + i, (low * 1.5).tanh() * env(i, n, att, rel) * vol * 14000.0);
+    }
+}
+
+/// A tuned drum: a sine falling a fifth to `freq`.
+pub fn tom(buf: &mut [f32], off: usize, freq: f32, vol: f32) {
+    let n = (SR * 0.22) as usize;
+    let mut phase = 0f32;
+    for i in 0..n.min(buf.len().saturating_sub(off)) {
+        let t = i as f32 / SR;
+        phase += freq * (1.0 + 0.5 * (-t / 0.03).exp()) / SR;
+        mix_into_f32(buf, off + i, (2.0 * PI * phase).sin() * (1.0 - i as f32 / n as f32).powi(2) * vol * 15000.0);
+    }
+}
+
 /// Sidechain pump: dip the level after each kick and let it recover, so the
 /// track breathes with the kick. Apply to the other layers before mixing the
 /// kicks in.

@@ -8,12 +8,13 @@ use super::ring::{rush, size, xy};
 use super::*;
 
 pub const ENTER_SECS: f32 = 3.9;
-/// Between two ships of a swirl, and between two swirls.
-const IN_LINE: f32 = 0.15;
-const SWIRL_EVERY: f32 = 2.8;
+/// Beats between two ships of a swirl (mirrored, two leave at once, half as often), and between two swirls.
+const IN_LINE: f32 = 0.25;
+const SWIRL_EVERY: f32 = 6.0;
 const JOIN_SECS: f32 = 0.6;
-/// A diver's glow before it leaves: long enough to see (0.25 s) and to fly a quarter of the ring (0.5 s) at least.
-pub const TELL_SECS: f32 = 0.75;
+/// A diver glows for two beats and leaves on the third, 0.88 s at the fastest tempo: long enough to see (0.25 s) and to
+/// fly a quarter of the ring (0.5 s) at least.
+pub const TELL_BEATS: f32 = 2.0;
 pub const DIVE_SECS: f32 = 2.5;
 pub const FOE_R: f32 = 15.0;
 /// Seconds after the last swirl arrived when the ones left start to slip away.
@@ -117,7 +118,7 @@ fn far_side(g: &Game) -> f32 {
 }
 
 /// Send swirl `n` of the wave.
-fn send(g: &mut Game, n: usize) {
+fn send(g: &mut Game, n: usize, speed: f32) {
     let stop = &STOPS[g.stop()];
     let path = stop.paths[(n + g.wave_in_stop()) % 4];
     let way = if blip::rand_int(0, 1) == 0 { 1.0 } else { -1.0 };
@@ -127,7 +128,7 @@ fn send(g: &mut Game, n: usize) {
         // Mirrored: every other ship flies the same path the other way round.
         let (way, place) = if stop.mirror { (if i % 2 == 0 { way } else { -way }, i / 2) } else { (way, i) };
         let foe = Foe { kind: (n + g.stop()) % KINDS, swirl: n, slot: n * PER_SWIRL + i, fly: Fly::Enter { path, from, way },
-            t: -(place as f32) * IN_LINE * if stop.mirror { 1.6 } else { 1.0 }, a: from, d: 0.0, heading: 0.0, fired: false };
+            t: -(place as f32) * IN_LINE * if stop.mirror { 2.0 } else { 1.0 } / g.bps() * speed, a: from, d: 0.0, heading: 0.0, fired: false };
         g.foes.push(foe);
     }
     g.swirls[n] = Swirl { out: PER_SWIRL as i32, ..Swirl::default() };
@@ -139,11 +140,11 @@ pub fn update(g: &mut Game, dt: f32, sfx: &Sounds) {
     let speed = p.speed * g.calm();
     // ---- the swirls come, one after another, or in pairs ----
     g.next_swirl -= dt * g.calm();
-    while g.sent < SWIRLS && g.next_swirl <= 0.0 {
+    while g.sent < SWIRLS && g.due(g.next_swirl) {
         let pairs = STOPS[g.stop()].pairs;
-        send(g, g.sent);
+        send(g, g.sent, speed);
         g.sent += 1;
-        g.next_swirl += if pairs { if g.sent % 2 == 1 { 0.35 } else { SWIRL_EVERY * 2.0 } } else { SWIRL_EVERY };
+        g.next_swirl += if pairs { if g.sent % 2 == 1 { 1.0 } else { SWIRL_EVERY * 2.0 - 1.0 } } else { SWIRL_EVERY } / g.bps();
         play_sfx_volume(&sfx.swirl, 0.5);
     }
     let all_in = g.sent == SWIRLS && g.foes.iter().all(|f| f.settled());
@@ -178,12 +179,13 @@ pub fn update(g: &mut Game, dt: f32, sfx: &Sounds) {
     fire(g, &p, sfx);
 }
 
-/// Divers are chosen on a clock; they glow (`TELL_SECS`), then go for where a ship was when they left.
+/// Divers are chosen on a beat; they glow (`TELL_BEATS`), then go for where a ship was when they left.
 fn dives(g: &mut Game, dt: f32, all_in: bool, p: &levels::Press, sfx: &Sounds) {
     let ships: Vec<f32> = g.ships.iter().filter(|s| s.alive).map(|s| s.a).collect();
     let leaving = g.settled_t > LEAVE_AFTER;
+    let (beat, tell) = (g.on(1.0), (TELL_BEATS - 0.5) / g.bps() * p.speed * g.calm());
     for f in g.foes.iter_mut() {
-        if f.fly != Fly::Tell || f.t < TELL_SECS { continue; }
+        if f.fly != Fly::Tell || !beat || f.t < tell { continue; }
         let aim = ships.get(f.slot % ships.len().max(1)).map_or(1.0, |&s| angle_diff(f.a, s));
         // Never straight at the ship from the far side in one sweep: the curve is one the eye can follow.
         let turn = if aim.abs() < 0.2 { 0.2f32.copysign(aim) } else { aim.clamp(-2.0, 2.0) };
@@ -192,7 +194,7 @@ fn dives(g: &mut Game, dt: f32, all_in: bool, p: &levels::Press, sfx: &Sounds) {
         play_sfx_volume(&sfx.dive, 0.45);
     }
     g.next_dive -= dt * g.calm();
-    if g.next_dive > 0.0 || ships.is_empty() { return; }
+    if !g.due(g.next_dive) || ships.is_empty() { return; }
     let forming: Vec<usize> = (0..g.foes.len()).filter(|&i| g.foes[i].fly == Fly::Form).collect();
     if forming.is_empty() { g.next_dive = 0.3; return; }
     let few = g.foes.len() <= 5;
@@ -206,6 +208,8 @@ fn dives(g: &mut Game, dt: f32, all_in: bool, p: &levels::Press, sfx: &Sounds) {
 
 /// A shot leaves a foe on its way in (from the second wave) or diving, while it is still deep enough to dodge.
 fn fire(g: &mut Game, p: &levels::Press, sfx: &Sounds) {
+    // On the half beat, like the hats.
+    if !g.on(0.5) { return; }
     for i in 0..g.foes.len() {
         let f = g.foes[i];
         if f.fired || g.bolts.len() >= p.shots || !g.ships.iter().any(|s| s.alive) { continue; }
