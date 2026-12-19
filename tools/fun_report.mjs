@@ -78,7 +78,7 @@ function run(game, env) {
     env: { ...process.env, BLIP_BOT: '1', BLIP_SILENT: '1', BLIP_CRT: '0', BLIP_BOT_MAXT: secs, ...env },
   });
   const line = `${r.stdout}`.split('\n').find((l) => l.startsWith('RESULT '));
-  if (!line) return { error: `no RESULT (exit ${r.status})` };
+  if (!line) return { error: `no RESULT (exit ${r.status})`, said: `${r.stdout}${r.stderr}`.trim().slice(-1500) };
   return Object.fromEntries(line.slice(7).split(' ').map((kv) => {
     const [k, v] = [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)];
     return [k, Number.isNaN(Number(v)) ? v : Number(v)];
@@ -115,6 +115,7 @@ const fun = (m) => 100 * Object.entries(m).reduce((a, [k, v]) => a + WEIGHTS[k] 
   / Object.keys(m).reduce((a, k) => a + WEIGHTS[k], 0);
 
 const report = {};
+const unplayed = [];
 for (const game of games) {
   const playedSeeds = saved ? saved[game].runs.map((r) => r.seed) : seeds;
   const bots = saved ? saved[game].runs.map((r) => r.bot)
@@ -141,6 +142,9 @@ for (const game of games) {
     }),
   };
   console.error(game, report[game].fun, '±', report[game].sd);
+  // A run that never reached its RESULT measures nothing: it must not pass for a game that is as much fun as before.
+  const lost = saved ? null : [...bots, ...randoms, ...reacts].find((r) => r.error);
+  if (lost) { unplayed.push(game); console.error(`${game}: ${lost.error}\n${lost.said}`); }
 }
 
 /** Levels whose deaths a minute, pooled over the reaction-time runs, are twice the game's (at least 3 deaths). */
@@ -211,6 +215,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Fun estimate (${seeds.length} seeds, ${secs} s each)\n\n${table}\n\nThe measures and their research, with links: [FUN.md](${doc}#references)\n\n`
     + (falls.length ? `**Less fun:** ${falls.join('; ')}\n` : ''));
 }
+if (unplayed.length) { console.error(`No result from a run of ${unplayed.join(', ')}`); process.exitCode = 1; }
 if (falls.length) {
   console.error(`Less fun than before: ${falls.join('; ')} (worse by more than its limit and twice its standard error)`);
   process.exit(1);

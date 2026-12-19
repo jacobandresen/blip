@@ -193,7 +193,8 @@ crate or the tool, for the games whose code changed (`fun_report.mjs --changed <
 game when shared code changed; a pull request that changes no game measures nothing and passes): one job per game,
 side by side, each building the base (in a worktree) and the head, playing 6 seeds
 of 60 s on both (and once more at a person's reaction time, for difficulty), and uploading both reports and the near-miss frames. A last job, `fun`, passes only if every game
-passed; it is the check to require in the branch protection rule. Measuring base and head on the same runner leaves no
+passed; it is the check to require in the branch protection rule. A run that ends without its `RESULT` line fails its game:
+CI had no sound card, every run aborted, and all games passed at 0 ± 0 from 13 to 19 December 2026 at least. Measuring base and head on the same runner leaves no
 stored baseline to go stale or edit. A change meant to alter a game's feel that loses points says why in its
 description and is merged by an admin past the check.
 

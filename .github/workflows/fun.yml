@@ -21,45 +21,59 @@ env:
   SECS: 60
 
 jobs:
-  # One job, so one check: the changed games are played one after another (passes when none changed).
-  fun:
+  games:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    outputs:
+      list: ${{ steps.list.outputs.games }}
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - id: list
-        run: echo "games=$(node tools/fun_report.mjs --changed ${{ github.event.pull_request.base.sha }} | node -p 'JSON.parse(require("fs").readFileSync(0)).join(" ")')" >> "$GITHUB_OUTPUT"
+        run: echo "games=$(node tools/fun_report.mjs --changed ${{ github.event.pull_request.base.sha }})" >> "$GITHUB_OUTPUT"
+
+  # A runner to a game: all of them, one after another, take two hours.
+  play:
+    needs: games
+    if: needs.games.outputs.list != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        game: ${{ fromJSON(needs.games.outputs.list) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
       - name: The base, beside the head
-        if: steps.list.outputs.games != ''
         run: git worktree add ../base ${{ github.event.pull_request.base.sha }}
       - name: Native build dependencies
-        if: steps.list.outputs.games != ''
-        run: sudo apt-get update && sudo apt-get install -y xvfb libx11-dev libxi-dev libgl1-mesa-dev libasound2-dev
+        # The runner has no sound card, and a game that cannot open one aborts: a null device stands in.
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb libx11-dev libxi-dev libgl1-mesa-dev libasound2-dev
+          printf 'pcm.!default { type null }\nctl.!default { type null }\n' > ~/.asoundrc
       - uses: Swatinem/rust-cache@v2
-        if: steps.list.outputs.games != ''
         with:
           workspaces: |
             . -> target
             ../base -> target
       - name: Measure the base
-        if: steps.list.outputs.games != ''
-        run: |
-          if [ ! -f ../base/crates/blip/src/bot/fun.rs ]; then
-            echo "The base has no fun meter yet: nothing to compare." >> "$GITHUB_STEP_SUMMARY"
-            echo '{"report":{}}' > base.json
-          else
-            node tools/fun_report.mjs ${{ steps.list.outputs.games }} --root ../base --seeds "$SEEDS" --secs "$SECS" --json base.json
-          fi
+        run: node tools/fun_report.mjs ${{ matrix.game }} --root ../base --seeds "$SEEDS" --secs "$SECS" --json base.json
       - name: Measure the head and compare
-        if: steps.list.outputs.games != ''
-        run: node tools/fun_report.mjs ${{ steps.list.outputs.games }} --seeds "$SEEDS" --secs "$SECS" --json head.json --against base.json --tolerance "$TOLERANCE" --near near
+        run: node tools/fun_report.mjs ${{ matrix.game }} --seeds "$SEEDS" --secs "$SECS" --json head.json --against base.json --tolerance "$TOLERANCE" --near near
       - uses: actions/upload-artifact@v4
-        if: always() && steps.list.outputs.games != ''
+        if: always()
         with:
-          name: fun
+          name: fun-${{ matrix.game }}
           path: |
             base.json
             head.json
             near/
           if-no-files-found: ignore
+
+  # One check for all of them; it passes when no game changed.
+  fun:
+    needs: [games, play]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.games.result }}" = success && [[ "${{ needs.play.result }}" =~ ^(success|skipped)$ ]]
