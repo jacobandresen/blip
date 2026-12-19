@@ -29,7 +29,7 @@
   <link rel="icon" type="image/x-icon" href="../favicon.ico?v=5">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=5">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg?v=5">
-  <link rel="apple-touch-icon" href="icon-180.png?v=29">
+  <link rel="apple-touch-icon" href="icon-180.png?v=30">
   <!-- Stepped into from the arcade: nothing is painted until game.js has laid the page out, so the browser keeps the
        arcade's last frame up meanwhile (data-launching, cleared by game.js). -->
   <script>
@@ -48,7 +48,7 @@
   </script>
   <style>:root[data-launching] body{visibility:hidden}</style>
   <script src="../howler.min.js"></script>
-  <script src="../blip_core.js?v=35"></script>
+  <script src="../blip_core.js?v=36"></script>
   <script>(function () {
     var g = blipGameFromPath(location.pathname);
     if (!g) return;
@@ -57,10 +57,10 @@
     var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
-  <script src="../cabinet.js?v=122"></script>
-  <link rel="stylesheet" href="../blip.css?v=220">
+  <script src="../cabinet.js?v=123"></script>
+  <link rel="stylesheet" href="../blip.css?v=221">
   <script src="../controller.js?v=3" defer></script>
-  <script src="../game.js?v=42" defer blocking="render"></script>
+  <script src="../game.js?v=43" defer blocking="render"></script>
   <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.4.0/dist/blip-net.js" defer></script>
   <script src="../blip_net.js?v=21" defer></script>
 </head>
@@ -71,7 +71,7 @@
     <p>Our answer to Breakout (Atari, 1976). A wall of coloured bricks, one ball and a paddle that does more than it looks: it can dash, and the bricks you break drop bonuses that widen it, slow the ball, split it in three, or bring a spare life. Beware the narrow-paddle drop, and the bomb bricks that take their neighbours with them. A tribute to Breakout (Atari · arcade · May 1976 · conceived by Nolan Bushnell and Steve Bristow), with its own name, rules and look.</p>
     <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, for one player. No download or sign-up. Controls: Move: ← → or A D; Launch: SPACE.</p>
     <p><a href="../book/bouncer.html" tabindex="-1">How to play Bouncer, with tips and the story of Breakout</a></p>
-    <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a>: <a href="../serpent/" tabindex="-1">Serpent</a> · <a href="../defender/" tabindex="-1">Defender</a> · <a href="../rally/" tabindex="-1">Rally</a> · <a href="../meteors/" tabindex="-1">Meteors</a> · <a href="../brawler/" tabindex="-1">Brawler</a> · <a href="../bubbler/" tabindex="-1">Bubbler</a> · <a href="../raider/" tabindex="-1">Raider</a> · <a href="../adder/" tabindex="-1">Adder</a> · <a href="../warlock/" tabindex="-1">Warlock</a> · <a href="../rounds/" tabindex="-1">Rounds</a> · <a href="../kubo/" tabindex="-1">Kubo</a> · <a href="../coast/" tabindex="-1">Coast</a></nav>
+    <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a>: <a href="../serpent/" tabindex="-1">Serpent</a> · <a href="../defender/" tabindex="-1">Defender</a> · <a href="../rally/" tabindex="-1">Rally</a> · <a href="../meteors/" tabindex="-1">Meteors</a> · <a href="../brawler/" tabindex="-1">Brawler</a> · <a href="../bubbler/" tabindex="-1">Bubbler</a> · <a href="../raider/" tabindex="-1">Raider</a> · <a href="../adder/" tabindex="-1">Adder</a> · <a href="../warlock/" tabindex="-1">Warlock</a> · <a href="../rounds/" tabindex="-1">Rounds</a> · <a href="../kubo/" tabindex="-1">Kubo</a> · <a href="../coast/" tabindex="-1">Coast</a> · <a href="../orbit/" tabindex="-1">Orbit</a></nav>
   </header>
   <!-- /page-intro -->
 

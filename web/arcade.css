@@ -801,6 +801,7 @@ header {
 .card-rounds     { --c: #f07896;        }
 .card-kubo       { --c: #fac43c;        }
 .card-coast      { --c: #28b496;        }
+.card-orbit      { --c: #ec4894;        }
 
 .card-shot {
   image-rendering: pixelated;

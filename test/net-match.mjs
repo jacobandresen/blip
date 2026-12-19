@@ -791,7 +791,7 @@ test('the lobby (Blip-Beep mode): Play with a friend, every two-device game to s
   assert.equal(await lobby.locator('h1').textContent(), 'Play with a friend');
   assert.equal(await lobby.locator('.lobby-wifi').getAttribute('href'), 'wifi.html');
   const games = await lobby.locator('.lobby-beep-host .lobby-game').evaluateAll((bs) => bs.map((b) => b.dataset.game));
-  assert.deepEqual(games.sort(), ['adder', 'brawler', 'bubbler', 'kubo', 'raider', 'rally', 'rounds', 'warlock']);
+  assert.deepEqual(games.sort(), ['adder', 'brawler', 'bubbler', 'kubo', 'orbit', 'raider', 'rally', 'rounds', 'warlock']);
   await lobby.locator('.lobby-listen').click();
   await lobby.waitForFunction(() => document.querySelector('.lobby').getAttribute('data-beep') === 'listening');
   assert.match(await lobby.locator('.lobby-beep-note').textContent(), /Catching/);
@@ -944,7 +944,7 @@ async function mash(page, seed, ms) {
   }
 }
 
-for (const game of ['adder', 'brawler', 'bubbler', 'warlock', 'rounds', 'kubo']) {
+for (const game of ['adder', 'brawler', 'bubbler', 'warlock', 'rounds', 'kubo', 'orbit']) {
   test(`${game}: both devices start, the guest joins, and both mash for a while without a mismatch`, async (t) => {
     const { host, guest } = await table(t, { game });
     await Promise.all([statusIs(host, 'playing', PAIRED), statusIs(guest, 'playing', PAIRED)]);

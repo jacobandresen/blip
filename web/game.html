@@ -15,7 +15,7 @@
   <link rel="icon" type="image/x-icon" href="../favicon.ico?v=5">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=5">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg?v=5">
-  <link rel="apple-touch-icon" href="icon-180.png?v=29">
+  <link rel="apple-touch-icon" href="icon-180.png?v=30">
   <!-- Stepped into from the arcade: nothing is painted until game.js has laid the page out, so the browser keeps the
        arcade's last frame up meanwhile (data-launching, cleared by game.js). -->
   <script>
@@ -34,7 +34,7 @@
   </script>
   <style>:root[data-launching] body{visibility:hidden}</style>
   <script src="../howler.min.js"></script>
-  <script src="../blip_core.js?v=35"></script>
+  <script src="../blip_core.js?v=36"></script>
   <script>(function () {
     var g = blipGameFromPath(location.pathname);
     if (!g) return;
@@ -43,10 +43,10 @@
     var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
-  <script src="../cabinet.js?v=122"></script>
-  <link rel="stylesheet" href="../blip.css?v=220">
+  <script src="../cabinet.js?v=123"></script>
+  <link rel="stylesheet" href="../blip.css?v=221">
   <script src="../controller.js?v=3" defer></script>
-  <script src="../game.js?v=42" defer blocking="render"></script>
+  <script src="../game.js?v=43" defer blocking="render"></script>
   <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.4.0/dist/blip-net.js" defer></script>
   <script src="../blip_net.js?v=21" defer></script>
 </head>

@@ -181,6 +181,14 @@ var BLIP_GAMES = {
                          touch: { kind: 'action', hint: 'Drag to steer', actions: ['NITRO', 'BRAKE'] },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'NITRO' },
                                    { key: 'g', code: 'KeyG', label: 'BRAKE' }],
+                         stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } },
+  // A tube shooter in the spirit of Gyruss: the stick points to a place on the ring and the ship flies the short way
+  // round to it; pushing on toward where it already is carries it on round.
+  orbit:              { name: 'ORBIT', medals: [20000, 100000, 250000], legend: 'FLY ROUND · FIRE · CANNON', accent: '236, 72, 148', net: true, touchControls: [['FLY ROUND',['DRAG']],['FIRE',['TOUCH FIRE']],['CANNON',['TOUCH CANNON']]], controls: [['FLY ROUND',['←','↑','↓','→'],['W','A','S','D']],['FIRE',['SPACE'],['F']],['CANNON',['Z'],['G']]],
+                         touch: { kind: 'action', hint: 'Drag round the ring', actions: ['FIRE', 'CANNON'] },
+                         buttons: [{ key: 'f', code: 'KeyF', label: 'FIRE' },
+                                   { key: 'g', code: 'KeyG', label: 'CANNON' }],
+                         keys: TWO_PLAYER_KEYS,
                          stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } }
 };
 

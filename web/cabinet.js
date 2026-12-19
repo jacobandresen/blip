@@ -120,7 +120,8 @@ var BLIP_ATTRACT = {
   warlock:  {wave:'triangle', root:196, beat:.18, decay:.3,  level:.9,  notes:[0,null,7,5,null,3,7,12]},
   rounds:   {wave:'triangle', root:392, beat:.16, decay:.25, level:.8,  notes:[0,4,7,12,null,11,9,7,null,4,7,null]},
   kubo:     {wave:'sine',     root:523, beat:.17, decay:.3,  level:.8,  notes:[0,4,2,5,4,7,null,5,4,2,0,null]},
-  coast:    {wave:'sine',     root:392, beat:.15, decay:.35, level:.8,  notes:[0,null,5,4,2,0,null,-3,-1,0,2,null]}
+  coast:    {wave:'sine',     root:392, beat:.15, decay:.35, level:.8,  notes:[0,null,5,4,2,0,null,-3,-1,0,2,null]},
+  orbit:    {wave:'triangle', root:165, beat:.12, decay:.12, level:.9,  notes:[0,null,12,0,null,3,12,null,7,null,12,10,null,7,3,null]}
 };
 var blipArcadeSound=(function(){
   var ROOM=.24,HEARD=2.5;

@@ -15,6 +15,7 @@ members = [
     "crates/rounds",
     "crates/kubo",
     "crates/coast",
+    "crates/orbit",
 ]
 
 [workspace.package]

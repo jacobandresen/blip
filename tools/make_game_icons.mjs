@@ -33,6 +33,7 @@ const CROPS = {
   rounds:            { art: 'screenshot.png', cx: 0.50, cy: 0.60, w: 0.70 },
   kubo:              { art: 'screenshot.png', cx: 0.50, cy: 0.44, w: 0.62 },
   coast:             { art: 'screenshot.png', cx: 0.50, cy: 0.60, w: 0.90 },
+  orbit:             { art: 'screenshot.png', cx: 0.48, cy: 0.66, w: 0.84 },
 };
 
 // Full bleed, as a modern home screen expects: the game's picture to the
