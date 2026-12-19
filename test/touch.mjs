@@ -136,7 +136,7 @@ test('Rally\'s bat follows the deck\'s dial: half a turn, grabbed beside the kno
   };
   const bat = () => page.evaluate(() => blipDial.position());
   // Turns start the game (a start puts the bats in the middle): turn a little until the bat answers, then let it settle.
-  for (let i = 0; i < 6 && await bat() === 0.5; i++) {
+  for (let i = 0; i < 6 && [0, 0.5].includes(await bat()); i++) {   // 0 on the title
     await spin(0, 0.6);
     await touch('touchEnd', []);
     await page.waitForTimeout(500);
@@ -445,14 +445,13 @@ for (const slug of GAME_SLUGS) {
           assert.match(await p.keys(), /\+(Space|Key\w+) .*-(Space|Key\w+)/, `${at}: ${selector} presses and lets go`);
         };
         if (slug === 'rally') {
-          const [x, y, r] = await middle('blip-deck [part~="dial"]'), R = r.width * 0.62;
+          const [x, y, r] = await middle('blip-deck [part~="dial"]'), R = r.width * (way === 'portrait' ? 0.62 : 0.4);   // on the ring; sideways, on the knob (the ring lies over the picture)
           const before = await p.page.evaluate(() => blipDial.position());
           await p.down(1, x + R, y);
           // Watched as it turns: a point scored meanwhile puts the bat back in the middle. The match may be lost by now
-          // and the bats still until the next, which takes a press once the end screen has had its time.
+          // and the bats still until the next, which turning on starts once the end screen has had its time.
           let turned = false;
           for (let a = 0.1; a < 2.5 || !turned && a < 40; a += 0.1) {
-            if (!turned && Math.round(a * 10) % 25 === 0) await p.page.keyboard.press('Space', { delay: 60 });
             await p.move(1, x + R * Math.cos(a), y + R * Math.sin(a));
             await p.page.waitForTimeout(16);
             turned ||= await p.page.evaluate((b) => blipDial.position() !== b, before);

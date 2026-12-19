@@ -95,13 +95,13 @@
     o = o || {};
     // NEAR: the bat stops this close (of its travel); JUMP: a bigger step was the game moving it; TAP: radians.
     var NEAR = 0.005, JUMP = 0.08, GIVE_UP_MS = 400, TAP = 0.08;
-    var grabbed = false, total = 0, target = null, raf = null, letGo = 0, movedAt = 0;
+    var grabbed = false, total = 0, target = null, raf = null, letGo = 0, movedAt = 0, turnedAt = 0;
     var seen = null, seenAt = 0, speed = 0, hold = { up: false, down: false };
     function dir(up, down) {
       [['up', up], ['down', down]].forEach(function (p) {
         if (p[1] === hold[p[0]]) return;
         hold[p[0]] = p[1];
-        if (p[1]) click('dpad');
+        if (p[1]) { click('dpad'); movedAt = performance.now(); }
         emitKey(o[p[0]], p[1] ? 'keydown' : 'keyup');
       });
     }
@@ -116,6 +116,13 @@
       if (seen === null || p !== seen) movedAt = now;
       // Let go, the bat finishes the turn; one that stops short (a paused game, a wall) is given up.
       if (typeof p !== 'number' || target === null || (!grabbed && now - Math.max(letGo, movedAt) > GIVE_UP_MS)) return stop();
+      // Still turning, but the bat will not move: the end screen starts a new game on a fresh press only.
+      if (grabbed && turnedAt > movedAt && now - movedAt > GIVE_UP_MS) {
+        dir(false, false);
+        movedAt = now;
+        raf = requestAnimationFrame(steer);
+        return;
+      }
       // The game put the bat somewhere (a start, a point): the target moves with it.
       if (seen !== null && Math.abs(p - seen) > JUMP) { target = Math.min(1, Math.max(0, target + p - seen)); seen = null; }
       // How fast the bat goes, to let go in time.
@@ -153,6 +160,7 @@
     deck.addEventListener('blip-turn', function (e) {
       if (e.detail.name !== 'dial' || !grabbed) return;
       total += Math.abs(e.detail.turn);
+      turnedAt = performance.now();
       if (target !== null) target = Math.min(1, Math.max(0, target + e.detail.turn / o.sweep));
       if (!raf) raf = requestAnimationFrame(steer);
     });
