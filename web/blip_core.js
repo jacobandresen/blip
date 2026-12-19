@@ -210,6 +210,20 @@ function blipWinToday(slug, score) {
   try { localStorage.setItem('blip-today', JSON.stringify({ day: today.day, row: today.row + 1 })); } catch (e) {}
   return today.row + 1;
 }
+/* ---- Medals ---- Won by this browser's best score; every place a game is picked shows them, so there is one to come back for. */
+function blipBest(slug) {
+  try { return parseInt(localStorage.getItem('blip-best-' + slug) || '0', 10) || 0; } catch (e) { return 0; }
+}
+/** How many of a game's three medals are won. */
+function blipMedalsWon(slug) {
+  var best = blipBest(slug);
+  return (BLIP_GAMES[slug].medals || []).filter(function (at) { return best >= at; }).length;
+}
+/** Three dots, bronze, silver and gold, the won ones lit; '' before the first. */
+function blipMedalDots(slug) {
+  var won = blipMedalsWon(slug);
+  return won ? '<span class="medal-dots" data-won="' + won + '" aria-hidden="true"><i></i><i></i><i></i></span>' : '';
+}
 function blipTwoPlayer(slug) {
   return !!BLIP_GAMES[slug].net;
 }

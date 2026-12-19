@@ -387,11 +387,10 @@ function updateCreditReadouts() {
 }
 function updateBestReadouts() {
   document.querySelectorAll('#game-grid .card').forEach(function(card){
-    var readout=card.querySelector('.machine-best'),slug=card.dataset.machine,best=0;
-    if(!readout||!slug)return;
-    try{best=parseInt(localStorage.getItem('blip-best-'+slug)||'0',10)||0;}catch(e){}
-    if(best>0){readout.textContent='HI '+best;readout.hidden=false;}
-    else{readout.textContent='';readout.hidden=true;}
+    var readout=card.querySelector('.machine-best'),slug=card.dataset.machine;
+    if(!readout||!slug||!BLIP_GAMES[slug])return;
+    var best=blipBest(slug);
+    readout.innerHTML=best>0?'HI '+best+blipMedalDots(slug):'';readout.hidden=!(best>0);
   });
 }
 function updateCardDimming() {

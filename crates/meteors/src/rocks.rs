@@ -16,10 +16,14 @@ pub(super) fn find_clear_spot(cx: f32, cy: f32) -> (f32, f32) {
     }
 }
 
-/// A rock's speed for its size, in any direction.
-pub(super) fn random_velocity(size: ASize) -> (f32, f32) {
+/// How fast a wave's rocks fly. The first is for learning to steer: at a person's reaction time it cost as many ships
+/// a minute as wave 8 (4).
+pub(super) fn wave_pace(level: i32) -> f32 { match level { 1 => 0.65, 2 => 0.85, _ => 1.0 } }
+
+/// A rock's speed for its size on a wave, in any direction.
+pub(super) fn random_velocity(size: ASize, level: i32) -> (f32, f32) {
     let (smin, smax) = size.speed_range();
-    let speed = rand_range_f32(smin, smax);
+    let speed = rand_range_f32(smin, smax) * wave_pace(level);
     let dir = rand_range_f32(0.0, PI * 2.0);
     (dir.cos() * speed, dir.sin() * speed)
 }
@@ -44,7 +48,7 @@ pub(super) fn split_rock(g: &mut Game, x: f32, y: f32, size: ASize, pvx: f32, pv
     let (ax, ay) = (axis.cos(), axis.sin());
     let (smin, smax) = child.speed_range();
     for sign in [1.0_f32, -1.0] {
-        let kick = rand_range_f32(smin, smax) * 0.6;
+        let kick = rand_range_f32(smin, smax) * 0.6 * wave_pace(g.sess.level);
         spawn_rock(g, x + ax * sign * 6.0, y + ay * sign * 6.0, child,
             pvx + ax * sign * kick, pvy + ay * sign * kick);
     }

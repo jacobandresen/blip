@@ -156,3 +156,17 @@ fn chain_chimes_are_built_for_every_multiplier_step() {
         assert!(names.contains(&format!("sounds/chain_{step}.wav").as_str()));
     }
 }
+
+#[test]
+fn a_ball_lost_soon_after_its_serve_comes_back_once_and_only_on_the_first_level() {
+    let mut g = Game::new();
+    g.start_game();
+    assert!(g.saves_ball());
+    g.saved = true;
+    assert!(!g.saves_ball(), "a ball is saved once");
+    g.new_ball();
+    g.in_play = BALL_SAVER + 0.1;
+    assert!(!g.saves_ball(), "not after a while in play");
+    g.next_level();
+    assert!(!g.saves_ball(), "not after the first level");
+}

@@ -385,6 +385,12 @@ impl Game {
             3 => ((0.45 - lv * 0.03).max(0.22), (1.2 - lv * 0.10).max(0.6)),
             _ => ((0.3 - lv * 0.02).max(0.18),  (0.85 - lv * 0.07).max(0.5)),
         };
+        // The first wave is for learning: at a person's reaction time it cost as many cannons a minute as wave 8 (4 to 6),
+        // and a first game lasted 30 to 60 s.
+        if self.sess.level == 1 {
+            self.bomb_speed *= 0.8;
+            self.bomb_interval_range = (1.0, 3.0);
+        }
         self.active_cols = cols;
         self.active_rows = rows;
 

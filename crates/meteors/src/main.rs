@@ -248,7 +248,7 @@ impl Game {
         let (sx, sy) = if self.ship_alive { (self.ship.x, self.ship.y) } else { field_centre() };
         for _ in 0..count {
             let (x, y) = find_clear_spot(sx, sy);
-            let (vx, vy) = random_velocity(ASize::Large);
+            let (vx, vy) = random_velocity(ASize::Large, self.sess.level);
             spawn_rock(self, x, y, ASize::Large, vx, vy);
         }
     }

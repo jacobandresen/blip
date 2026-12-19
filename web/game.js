@@ -425,7 +425,7 @@ function showBest(sign) {
 
 // This browser's best for the game, 0 before one is played.
 function blipHighScore() {
-  try { return GAME ? parseInt(localStorage.getItem('blip-best-' + GAME.slug) || '0', 10) || 0 : 0; } catch (e) { return 0; }
+  return GAME ? blipBest(GAME.slug) : 0;
 }
 window.blipHighScore = blipHighScore;
 

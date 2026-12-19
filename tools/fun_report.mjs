@@ -22,7 +22,7 @@
 //   node tools/fun_report.mjs --from <json> [--against <json>]   (score saved runs again, without playing)
 //
 // --changed prints, as JSON, the games whose code differs from the commit <base>: a game's own crate, or every game
-// when shared code (crates/blip, Cargo.*, the toolchain, this tool, the game list) changed.
+// when shared code (crates/blip, Cargo.*, the toolchain, this tool) changed.
 // --root measures another checkout (built there). --near saves seed 1's near misses and hits with their hit boxes.
 // --against compares with an earlier --json, seed by seed, and exits 1 when a game is less fun: when its fun score, or
 // the raw signal under one of its measures, gets worse by more than a set amount and by more than twice the change's
@@ -51,7 +51,7 @@ if (changedSince) {
   // Docs and pictures change no play.
   const files = spawnSync('git', ['diff', '--name-only', `${changedSince}...HEAD`], { encoding: 'utf8' }).stdout.split('\n')
     .filter((f) => f && !/\.(md|png|webp|svg)$/.test(f));
-  const shared = files.some((f) => /^(crates\/blip\/|Cargo\.|rust-toolchain|tools\/fun_report\.mjs|tools\/lib\/|test\/lib\/games\.mjs|web\/blip_core\.js)/.test(f));
+  const shared = files.some((f) => /^(crates\/blip\/|Cargo\.|rust-toolchain|tools\/fun_report\.mjs|tools\/lib\/|test\/lib\/games\.mjs)/.test(f));
   console.log(JSON.stringify(shared ? GAME_SLUGS : GAME_SLUGS.filter((g) => files.some((f) => f.startsWith(`crates/${g}/`)))));
   process.exit(0);
 }

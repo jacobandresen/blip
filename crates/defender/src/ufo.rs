@@ -80,7 +80,7 @@ pub(super) fn update_ufo(
     false
 }
 
-/// The saucer sets off across the top from one side or the other, siren wailing: on one pass a level it hunts the
+/// The saucer sets off across the top from one side or the other, siren wailing: on one pass a level, from the second, it hunts the
 /// player with its death ray (UFO_LASER_CHANCE), otherwise it drops a bomb on its way past.
 pub(super) fn send_ufo(g: &mut Game, sfx: &Sounds) {
     g.ufo_dir = if (rand() & 1) == 0 { 1 } else { -1 };
@@ -91,7 +91,7 @@ pub(super) fn send_ufo(g: &mut Game, sfx: &Sounds) {
     g.bullets[UFO_BOMB_IDX].active = false;
     blip::play_alert(&sfx.ufo_siren);
     let roll = (rand() as f32) / (u32::MAX as f32);
-    if !g.laser_used_this_level && roll < UFO_LASER_CHANCE {
+    if g.sess.level > 1 && !g.laser_used_this_level && roll < UFO_LASER_CHANCE {
         g.laser_used_this_level = true;
         g.ufo_mode = UfoMode::Tracking;
         g.ufo_track_timer.start(UFO_TRACK_MAX_SECS);
