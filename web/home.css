@@ -199,6 +199,7 @@ body {
 :root[data-editing] .app { animation: jiggle .34s ease-in-out infinite alternate; animation-delay: var(--jiggle-delay, 0ms); }
 :root[data-editing] .app:nth-child(odd) { animation-direction: alternate-reverse; }
 @keyframes jiggle { from { rotate: -1.6deg; } to { rotate: 1.6deg; } }
+.app-badge.today { background: #ffcc33; color: #2a1c05; }
 :root[data-editing] .app-badge { display: none; }
 :root[data-editing] .app-button { cursor: grab; touch-action: none; }
 .app.dragging { z-index: 5; animation: none !important; }

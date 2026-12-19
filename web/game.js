@@ -290,6 +290,7 @@ function inPlay(on) {
   document.documentElement.toggleAttribute('data-in-play', on);
   if (was !== !!on && blipPhone() && blipLandscape()) fillCanvas();
   if (on && dareTab) dareTab.hidden = true;
+  if (on && todayNote) { todayNote.remove(); todayNote = null; }
   placeFriend();
   return 1;
 }
@@ -350,6 +351,7 @@ new MutationObserver(function () { requestAnimationFrame(placeFriend); }).observ
 window.blipGameOver = function (score) {
   inPlay(false);
   offerDare(score | 0);
+  if (!window.blipNetMatch) wonToday(GAME ? blipWinToday(GAME.slug, score | 0) : 0);
   if (GAME && (score | 0) > blipHighScore()) {
     try { localStorage.setItem('blip-best-' + GAME.slug, String(score | 0)); } catch (e) {}
   }
@@ -360,6 +362,8 @@ window.blipGameOver = function (score) {
 // (blip_goal), and so does the coin wall.
 var DARE = GAME && GAME.medals ? Math.min(parseInt((/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('beat') || '') || ['0'])[0], 10), 999999999) : 0;
 if (DARE) overlay.querySelector('.nco-msg').textContent = 'CAN YOU BEAT ' + DARE.toLocaleString('en') + '?';
+else if (GAME && blipToday().slug === GAME.slug && !blipToday().won)
+  overlay.querySelector('.nco-msg').textContent = "TODAY'S GAME: SCORE " + blipToday().goal.toLocaleString('en') + ' TO WIN THE DAY';
 // The medals' scores (0 to 2) and the dare (3); 0 in a match, whose score is not one player's.
 window.blipGoal = function (which) {
   if (!GAME || !GAME.medals || window.blipNetMatch) return 0;
@@ -389,6 +393,15 @@ function sendDare() {
   if (HAS_TOUCH && navigator.share) navigator.share({ title: name + ' on BLIP', text: text, url: url }).catch(function () {});
   else if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + url).then(function () { say('Link copied!'); }, function () { say('Could not copy'); });
 }
+// Today's game won: a word on the picture's top until the next game.
+var todayNote = null;
+function wonToday(row) {
+  if (!row) return;
+  todayNote = Object.assign(document.createElement('div'), { className: 'today-note', textContent: "\u2605 Today's game won!" + (row > 1 ? ' ' + row + ' days in a row' : '') });
+  todayNote.setAttribute('role', 'status');
+  document.body.appendChild(todayNote);
+  placeDare();
+}
 // Below the end screen's box, inside the picture.
 function placeDare() {
   if (!dareTab || dareTab.hidden) return;
@@ -396,6 +409,7 @@ function placeDare() {
   var h = pic && pic.w ? Math.min(cr.height, cr.width * pic.h / pic.w) : cr.height;
   dareTab.style.left = (cr.left + cr.width / 2) + 'px';
   dareTab.style.top = (cr.top + (cr.height + h) / 2 - h * 0.11) + 'px';
+  if (todayNote) { todayNote.style.left = dareTab.style.left; todayNote.style.top = (cr.top + (cr.height - h) / 2 + h * 0.13) + 'px'; }
 }
 window.addEventListener('resize', function () { requestAnimationFrame(placeDare); });
 window.addEventListener('blip-picture', function () { requestAnimationFrame(placeDare); });

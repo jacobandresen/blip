@@ -306,6 +306,38 @@ test('the end of a game stays in view; starting again without a credit brings up
   assert.equal(await wall(), true, 'starting again without a credit warns');
 });
 
+test("today's game is the same for everyone, is won with its bronze medal, and counts the days in a row", async (t) => {
+  const { page, origin } = await openPage(t, { viewport: DESKTOP, newDay: true });
+  const day = async (date, path) => { await page.clock.setFixedTime(new Date(date)); await page.goto(origin + path); };
+  await day('2026-12-21T12:00:00', '/home.html');
+  const games = await page.evaluate(() => Object.keys(BLIP_GAMES).filter((s) => BLIP_GAMES[s].medals).length);
+  const days = [];
+  for (let d = 1; d <= games; d++) { await page.clock.setFixedTime(new Date(2027, 0, d, 12)); days.push(await page.evaluate(() => blipToday().slug)); }
+  assert.equal(new Set(days).size, games, `every game has its day: ${days}`);
+  await day('2026-12-21T12:00:00', '/home.html');
+  const badge = () => page.locator('#app-grid .app-badge.today').allTextContents();
+  assert.deepEqual(await badge(), ['TODAY']);
+  const first = await page.evaluate(() => blipToday());
+  // Short of the bronze medal, or in another game, nothing is won.
+  assert.deepEqual(await page.evaluate(({ slug, goal }) => [blipWinToday(slug, goal - 1), blipWinToday('rally', 1e6)], first), [0, 0]);
+  // The arcade opens at it, its sign lit.
+  await page.goto(`${origin}/index.html`);
+  assert.equal(await page.textContent('.card-focused .machine-today'), 'TODAY');
+  assert.equal(await page.getAttribute('.card-focused', 'data-machine'), first.slug);
+  await page.goto(`${origin}/${first.slug}/index.html`);
+  assert.match(await page.textContent('.nco-msg'), /^TODAY'S GAME: SCORE [\d,]+ TO WIN THE DAY$/);
+  await page.evaluate((score) => window.blipGameOver(score), first.goal);
+  assert.equal(await page.textContent('.today-note'), "★ Today's game won!");
+  await day('2026-12-22T12:00:00', '/home.html');
+  assert.deepEqual(await badge(), ['TODAY']);
+  assert.equal(await page.evaluate(() => { const t = blipToday(); return blipWinToday(t.slug, t.goal); }), 2);
+  await page.reload();
+  assert.deepEqual(await badge(), ['★ 2']);
+  // A day missed starts again.
+  await day('2026-12-24T12:00:00', '/home.html');
+  assert.equal(await page.evaluate(() => blipToday().row), 0);
+});
+
 test("a friend's dare shows the score to beat, stays out of this device's best, and can be sent back", async (t) => {
   const { page, origin } = await openPage(t, { viewport: DESKTOP });
   await page.goto(`${origin}/serpent/index.html?beat=300`);
