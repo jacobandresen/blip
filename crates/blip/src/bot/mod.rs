@@ -250,7 +250,8 @@ pub fn finish(outcome: &str) {
         static LINGERED: AtomicBool = AtomicBool::new(false);
         let first = !LINGERED.swap(true, Relaxed);
         if first { println!("{line}"); }
-        if first && std::env::var_os("BLIP_BOT_LINGER").is_some() { return; }
+        // A win reports its score too, a second outcome: only the time limit ends a lingering run.
+        if outcome != "timeout" && std::env::var_os("BLIP_BOT_LINGER").is_some() { return; }
         std::process::exit(0);
     }
 }

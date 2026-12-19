@@ -131,6 +131,27 @@ enum Track {
     Missing,
 }
 
+impl Track {
+    /// Start loading `file` in the background.
+    fn load(file: &str) -> Track {
+        let file = file.to_string();
+        Track::Loading(start_coroutine(async move {
+            // A missing file is a quiet game, not a stopped one.
+            let wav = macroquad::file::load_file(&file).await.ok()?;
+            let sound = load_sound_from_bytes(&wav).await.ok()?;
+            Some((sound, wav_seconds(&wav), music_gain(&wav)))
+        }))
+    }
+
+    /// Take in what has loaded.
+    fn settle(&mut self) {
+        let Track::Loading(c) = self else { return };
+        if let Some(done) = c.retrieve() {
+            *self = match done { Some((s, secs, gain)) => Track::Ready(s, secs, gain), None => Track::Missing };
+        }
+    }
+}
+
 /// Plays a game's tunes from its music folder. Each loads in the background the
 /// first time it is wanted, and starts once it has: a WAV is megabytes, and the
 /// game must not wait on it.
@@ -201,27 +222,12 @@ impl Jukebox {
     /// Start loading track `i` unless it is loaded or on its way.
     fn fetch(&mut self, i: usize) {
         if !matches!(self.tracks[i], Track::Idle) { return; }
-        let file = self.files[i].clone();
-        self.tracks[i] = Track::Loading(start_coroutine(async move {
-            // A missing file is a quiet game, not a stopped one.
-            let wav = macroquad::file::load_file(&file).await.ok()?;
-            let sound = load_sound_from_bytes(&wav).await.ok()?;
-            Some((sound, wav_seconds(&wav), music_gain(&wav)))
-        }));
+        self.tracks[i] = Track::load(&self.files[i]);
     }
 
     /// Take in whatever has loaded, and play the wanted track if it now can.
     fn settle(&mut self) {
-        for track in &mut self.tracks {
-            if let Track::Loading(c) = track {
-                if let Some(done) = c.retrieve() {
-                    *track = match done {
-                        Some((s, secs, gain)) => Track::Ready(s, secs, gain),
-                        None => Track::Missing,
-                    };
-                }
-            }
-        }
+        self.tracks.iter_mut().for_each(Track::settle);
         if let Some(i) = self.wanted {
             if self.playing != Some(i) { self.switch(i); }
         }
@@ -236,6 +242,79 @@ impl Jukebox {
             self.began[i] = self.starts;
         }
     }
+}
+
+/// Music in layers: sets of `L` loops of one length, started together, whose volumes the game moves as it plays; and
+/// the beat they are on, for what should move with them. The beat is this device's own: no rule of a match may read it.
+pub struct Stems<const L: usize> {
+    files: Vec<[String; L]>,
+    tracks: Vec<[Track; L]>,
+    beats: f32,
+    playing: Option<usize>,
+    volumes: [f32; L],
+    /// Seconds the set has played, and the clock when last looked at.
+    at: f64,
+    clock: f64,
+}
+
+impl<const L: usize> Stems<L> {
+    /// `game`'s `sets` of `layers`, as `web/<game>/music/<SET>_<LAYER>.wav`, each `beats` beats long.
+    pub fn new(game: &str, sets: &[&str], layers: [&str; L], beats: usize) -> Self {
+        let files: Vec<_> = sets.iter().map(|set| layers.map(|layer| music_file(game, &format!("{set}_{layer}")))).collect();
+        let tracks = sets.iter().map(|_| std::array::from_fn(|_| Track::Idle)).collect();
+        Self { files, tracks, beats: beats as f32, playing: None, volumes: [0.0; L], at: 0.0, clock: 0.0 }
+    }
+
+    /// Load set `i` before it is wanted.
+    pub fn fetch(&mut self, i: usize) {
+        let Some(set) = self.tracks.get_mut(i) else { return };
+        for (track, file) in set.iter_mut().zip(&self.files[i]) {
+            if matches!(track, Track::Idle) { *track = Track::load(file); }
+            track.settle();
+        }
+    }
+
+    /// Each frame: play set `i`, once all of it has loaded, with its layers moving toward `volumes`.
+    pub fn play(&mut self, i: usize, volumes: [f32; L], dt: f32) {
+        self.fetch(i);
+        if self.playing != Some(i) {
+            if self.tracks[i].iter().any(|t| matches!(t, Track::Idle | Track::Loading(_))) { return; }
+            self.stop();
+            for (track, &volume) in self.tracks[i].iter().zip(&volumes) {
+                if let (Track::Ready(s, ..), false) = (track, silent()) { play_sound(s, PlaySoundParams { looped: true, volume }); }
+            }
+            (self.playing, self.volumes, self.at, self.clock) = (Some(i), volumes, 0.0, stems_clock());
+            return;
+        }
+        let now = stems_clock();
+        // A paused page holds its sound too, so a long gap did not play.
+        if now - self.clock < 0.5 { self.at += now - self.clock; }
+        self.clock = now;
+        for (k, track) in self.tracks[i].iter().enumerate() {
+            let step = (volumes[k] - self.volumes[k]).clamp(-1.5 * dt, 3.0 * dt);
+            if step == 0.0 { continue; }
+            self.volumes[k] += step;
+            if let (Track::Ready(s, ..), false) = (track, silent()) { set_sound_volume(s, self.volumes[k]); }
+        }
+    }
+
+    pub fn stop(&mut self) {
+        let Some(i) = self.playing.take() else { return };
+        for track in &self.tracks[i] { if let Track::Ready(s, ..) = track { stop_sound(s); } }
+    }
+
+    /// Beats since the set began, if one is playing.
+    pub fn beat(&self) -> Option<f32> {
+        match &self.tracks[self.playing?][0] {
+            Track::Ready(_, secs, _) if *secs > 0.0 => Some((self.at / *secs as f64) as f32 * self.beats),
+            _ => None,
+        }
+    }
+}
+
+/// Real seconds, which the sound card keeps (a match's clock waits for the other device); a bot run's own in a bot run.
+fn stems_clock() -> f64 {
+    if crate::bot::active() { crate::bot::clock() as f64 } else { macroquad::time::get_time() }
 }
 
 /// Where a game's tune is: its music folder, beside the game's own page.

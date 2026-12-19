@@ -175,7 +175,10 @@ test('the real deck on Rally\'s page is a dial, and the game turns its hand', as
   assert.equal(await page.evaluate(() => document.querySelector('blip-deck').getAttribute('controls')), 'dial');
   assert.ok(await page.locator('blip-deck [part~="dial"]').isVisible());
   assert.deepEqual(await page.evaluate(() => JSON.parse(document.querySelector('blip-deck').getAttribute('buttons'))), ['SERVE']);
-  await page.evaluate(() => window.blipPaddles(1, 0.5));
-  const turn = await page.evaluate(() => document.querySelector('blip-deck').shadowRoot.querySelector('.station').style.getPropertyValue('--turn'));
+  // In one go: the running game sets its own bats every frame.
+  const turn = await page.evaluate(() => {
+    window.blipPaddles(1, 0.5);
+    return document.querySelector('blip-deck').shadowRoot.querySelector('.station').style.getPropertyValue('--turn');
+  });
   assert.ok(Math.abs(parseFloat(turn) - 1.5 * Math.PI) < 1e-6, turn);
 });
