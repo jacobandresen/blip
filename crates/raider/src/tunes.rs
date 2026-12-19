@@ -511,6 +511,130 @@ pub fn loop1_wav() -> Vec<u8> {
     encode_pcm16_mono(&soft_limit_to_pcm16(&buf, MIX_KNEE))
 }
 
+/// An 80s synth: detuned saws through a soft filter that opens on the attack. `brass` gives the stab of a synth-brass
+/// section (a fast filter sweep and short swell); otherwise a slow pad that swells in.
+fn synth(buf: &mut [f32], off: usize, freqs: &[f32], ms: f32, vol: f32, brass: bool) {
+    let n = ms_to_samples(ms);
+    if n == 0 { return; }
+    let att = (SR * if brass { 0.012 } else { 0.25 }) as usize + 1;
+    let rel = (SR * if brass { 0.06 } else { 0.3 }) as usize + 1;
+    let mut ph = vec![0.0f32; freqs.len() * 3];
+    let mut lp = 0.0f32;
+    for i in 0..n.min(buf.len().saturating_sub(off)) {
+        let t = i as f32 / SR;
+        let a = (i as f32 / att as f32).min(1.0) * ((n - i) as f32 / rel as f32).min(1.0);
+        let cutoff = if brass { 900.0 + 3_400.0 * (-t / 0.18).exp() } else { 1_400.0 + 600.0 * (t * 1.3).sin().abs() };
+        let alpha = 1.0 - (-2.0 * PI * cutoff / SR).exp();
+        let mut raw = 0.0f32;
+        for (k, &f) in freqs.iter().enumerate() {
+            for (d, det) in [-0.006f32, 0.0, 0.0065].iter().enumerate() {
+                let p = &mut ph[k * 3 + d];
+                *p += f * (1.0 + det) / SR;
+                *p -= p.floor();
+                raw += 2.0 * *p - 1.0;
+            }
+        }
+        lp += alpha * (raw / (freqs.len() as f32 * 3.0).sqrt() - lp);
+        mix_into_f32(buf, off + i, lp * a * vol * 9_000.0);
+    }
+}
+
+/// The 80s big snare: a crack into a burst of bright noise held flat and cut off dead (a gated room).
+fn gated_snare(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
+    let n = (SR * 0.21) as usize;
+    let mut prev = 0.0f32;
+    for i in 0..n.min(buf.len().saturating_sub(off)) {
+        let t = i as f32 / SR;
+        let gate = if i < n * 4 / 5 { 1.0 } else { (n - i) as f32 / (n / 5) as f32 };
+        let body = 0.55 + 0.45 * (-t / 0.03).exp();
+        let white = rng.next_f32() * 2.0 - 1.0;
+        let hp = white - 0.6 * prev;
+        prev = white;
+        let shell = 0.4 * (2.0 * PI * 190.0 * t).sin() * (-t / 0.05).exp();
+        mix_into_f32(buf, off + i, ((hp * 0.8 + shell) * body * gate).tanh() * vol * 15_000.0);
+    }
+}
+
+/// The title: an 80s arena-rock anthem for a carrier deck at dawn, at 156 BPM in D minor. A pad swells in over
+/// the engine-pulse of eighth-note bass, then gated drums, power chords and a synth-brass hook (an original tune
+/// in the style of that era's flying films). 16 bars.
+pub fn title_wav() -> Vec<u8> {
+    let bpm = 156.0_f32;
+    let (step_ms, step) = blip::techno::sixteenth(bpm);
+    const BARS: usize = 18;
+    let total = step * 16 * BARS + SAMPLE_RATE as usize;
+    let mut buf = vec![0f32; total];
+    let mut rng = Rng(0x7006_0001);
+    const D2: f32 = 73.42;
+    const F2: f32 = 87.31;
+    const A2: f32 = 110.0;
+    const BB1: f32 = 58.27;
+    const C2: f32 = 65.41;
+    // Two bars a chord: Dm, Bb, C, Dm in the verse; F, C, Bb, A (the lift back to Dm) in the hook.
+    let verse = [D2, BB1 * 2.0, C2 * 2.0, D2];
+    let hook = [F2, C2 * 2.0, BB1 * 2.0, A2];
+    // Pad voicings (root, third, fifth an octave and more up).
+    let pad = |r: f32| -> [f32; 3] {
+        let minor = r == D2;
+        [r * 4.0, r * 4.0 * if minor { 1.189 } else { 1.26 }, r * 6.0]
+    };
+    // The hook line: (step in the 8-bar section, note Hz, length in steps). Rises like a take-off, then answers.
+    const D4: f32 = 293.66; const F4: f32 = 349.23; const G4: f32 = 392.0; const A4: f32 = 440.0;
+    const C5: f32 = 523.25; const D5: f32 = 587.33; const BB4: f32 = 466.16;
+    const LINE: [(usize, f32, f32); 18] = [
+        (0, D4, 2.0), (2, F4, 2.0), (4, A4, 6.0), (12, G4, 2.0), (14, A4, 2.0),
+        (16, C5, 6.0), (22, A4, 2.0), (24, G4, 4.0), (28, F4, 4.0),
+        (32, BB4, 6.0), (38, A4, 2.0), (40, G4, 4.0), (44, F4, 2.0), (46, G4, 2.0),
+        (48, A4, 8.0), (56, G4, 2.0), (58, F4, 2.0), (60, D5, 4.0),
+    ];
+    for bar in 0..BARS {
+        let in_intro = bar < 2;
+        let in_hook = bar >= 10;
+        let sec_bar = if in_hook { bar - 10 } else { bar.saturating_sub(2) };
+        let root = if in_intro { D2 } else if in_hook { hook[(sec_bar / 2) % 4] } else { verse[(sec_bar / 2) % 4] };
+        let bar_off = bar * 16 * step;
+        // the pad: a long swell under each pair of bars
+        if bar % 2 == 0 {
+            synth(&mut buf, bar_off, &pad(root), step_ms * 32.0, if in_intro { 0.5 } else { 0.32 }, false);
+        }
+        if bar == 2 || bar == 10 { crash(&mut buf, bar_off, &mut rng, 0.6); }
+        for pos in 0..16 {
+            let off = bar_off + pos * step;
+            // the engine pulse: eighths on the root, from bar 1
+            if bar >= 1 && pos % 2 == 0 {
+                bass_guitar(&mut buf, off, root, step_ms * 1.7, if pos % 4 == 0 { 0.62 } else { 0.5 });
+            }
+            if in_intro { continue; }
+            if pos == 0 || pos == 8 || (pos == 10 && bar % 2 == 1) { rock_kick(&mut buf, off, 0.85); }
+            if pos == 4 || pos == 12 { gated_snare(&mut buf, off, &mut rng, 0.55); }
+            if pos % 2 == 0 { rock_hat(&mut buf, off, &mut rng, 0.14, pos == 14); }
+            // guitars: palm-muted eighths in the verse, open chords ringing in the hook
+            if in_hook {
+                if pos == 0 || pos == 6 || pos == 12 { power_chord(&mut buf, off, root * 2.0, step_ms * 5.5, 0.34, false); }
+            } else if pos % 2 == 0 {
+                power_chord(&mut buf, off, root * 2.0, step_ms * 1.5, 0.22, true);
+            }
+            // synth-brass stabs on the off-beats of the verse
+            if !in_hook && (pos == 6 || pos == 14) && bar % 2 == 1 {
+                synth(&mut buf, off, &pad(root), step_ms * 1.6, 0.42, true);
+            }
+        }
+        // the hook line, brass doubled by a guitar an octave down
+        if in_hook {
+            for &(s, f, len) in LINE.iter() {
+                if s / 16 == sec_bar {
+                    let off = bar_off + (s % 16) * step;
+                    synth(&mut buf, off, &[f, f * 2.0], step_ms * len * 0.95, 0.5, true);
+                    lead_guitar(&mut buf, off, f, step_ms * len * 0.95, 0.28, if len >= 6.0 { 1.0 } else { 0.0 });
+                }
+            }
+            if sec_bar == 7 { drum_fill(&mut buf, bar_off, step, &mut rng); }
+        }
+    }
+    low_pass(&mut buf, 7000.0);
+    encode_pcm16_mono(&soft_limit_to_pcm16(&buf, MIX_KNEE))
+}
+
 /// Second Raider loop: 176 BPM drop-D thrash in D minor, with a chromatic break and solo.
 pub fn loop2_wav() -> Vec<u8> {
     let bpm = 176.0_f32;
@@ -772,6 +896,20 @@ fn max_power_sfx() -> Vec<u8> {
     let off = ms_to_samples(step_ms * (notes.len() - 1) as f32);
     for (j, s) in harmony.iter().enumerate() { mix_into(&mut buf, off + j, *s as f32); }
     encode_pcm16_mono(&buf)
+}
+
+/// The duel ace's entrance: three synth-brass stabs climbing in D minor and a held chord over a gated snare, in the
+/// title anthem's voice (about 1.3 s).
+fn duel_sting() -> Vec<u8> {
+    let beat = ms_to_samples(150.0);
+    let mut buf = vec![0f32; beat * 10];
+    let mut rng = Rng(0xD0E1);
+    let stabs: [&[f32]; 3] = [&[146.83, 220.0, 293.66], &[174.61, 261.63, 349.23], &[196.0, 293.66, 392.0]]; // Dm, F, G
+    for (k, chord) in stabs.iter().enumerate() { synth(&mut buf, beat * k, chord, 120.0, 0.9, true); }
+    synth(&mut buf, beat * 3, &[220.0, 277.18, 329.63, 440.0], 820.0, 1.0, true); // A major: the dominant, unresolved
+    gated_snare(&mut buf, beat * 3, &mut rng, 0.8);
+    low_pass(&mut buf, 7000.0);
+    encode_pcm16_mono(&soft_limit_to_pcm16(&buf, MIX_KNEE))
 }
 
 /// A short rising/falling alarm wail — plays once as each boss makes its
@@ -1409,6 +1547,7 @@ pub fn sounds() -> Vec<Asset> {
         ("sounds/boss_explode0.wav",  half_rate(&explosion_sfx(BOSS_BLASTS[0]))),
         ("sounds/boss_explode1.wav",  half_rate(&explosion_sfx(BOSS_BLASTS[1]))),
         ("sounds/boss_warning.wav",   halved(&boss_warning_sfx())),
+        ("sounds/duel.wav",           duel_sting()),
         ("sounds/powerup2.wav",       encode_pcm16_half(&ascending_run(&[880.00, 1318.51], 55.0, 85.0, 0.5))),
         // The no-damage streak's multiple rising (x2, x3, x4): high, quick and quieter than a pickup, as it comes often.
         // The continue's count: one short high blip a second.
@@ -1429,6 +1568,7 @@ pub fn sounds() -> Vec<Asset> {
 /// The music: each tune as a WAV to play.
 pub fn music() -> Vec<(String, Vec<u8>)> {
     blip::wav::tunes(&[
+        ("TITLE", &title_wav),
         ("LOOP1", &loop1_wav),
         ("LOOP2", &loop2_wav),
     ])

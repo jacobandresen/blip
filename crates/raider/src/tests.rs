@@ -51,10 +51,49 @@ fn each_gun_tier_is_at_least_the_last_one() {
 }
 
 #[test]
+fn formation_doubles_kills_only_in_the_slot() {
+    let mut g = Game::new();
+    g.start_game();
+    g.state = State::Play;
+    assert_eq!(formation_factor(&g), 1, "no wingman, no bonus");
+    g.wing = Wingman { on: true, ..Wingman::OFF };
+    g.wing.x = g.player_x + 72.0;
+    g.wing.y = g.player_y + 34.0;
+    assert_eq!(formation_factor(&g), 2, "in the slot");
+    g.wing.slot_t = TIGHT_SECS;
+    assert_eq!(formation_factor(&g), 3, "held there");
+    g.wing.x = g.player_x + 200.0;
+    assert_eq!(formation_factor(&g), 1, "strayed off the wing");
+    // a lead on the bottom edge: the slot comes up beside, where the wingman can fly
+    g.player_y = PLAYER_MAX_Y;
+    g.wing.x = g.player_x + 72.0;
+    g.wing.y = PLAYER_MAX_Y - 10.0;
+    assert!(formation_factor(&g) > 1, "beside a lead on the bottom edge");
+}
+
+#[test]
+fn radio_calls_fit_the_screen() {
+    let src = [include_str!("wingman.rs"), include_str!("launch.rs"), include_str!("wrecks.rs"), include_str!("rescue.rs"), include_str!("enemies.rs"), include_str!("duel.rs")].concat();
+    for call in src.split('"').skip(1).step_by(2).filter(|s| s.len() > 12 && s.chars().all(|c| !c.is_lowercase())) {
+        for line in call.split('|') {
+            assert!(blip::text_width(line, 2.0) <= WIN_W as f32 - 40.0, "{line} is too wide");
+        }
+    }
+}
+
+#[test]
+fn an_empty_belt_does_not_fire() {
+    let mut ammo = 1;
+    assert!(spend(&mut ammo));
+    assert!(!spend(&mut ammo));
+    assert_eq!(ammo, 0);
+}
+
+#[test]
 fn waves_grow_and_the_last_is_the_long_flight_in() {
     blip::testing::never_falls("wave size", 1..MAX_LEVEL, wave_target_for);
     assert!(wave_target_for(MAX_LEVEL) > wave_target_for(MAX_LEVEL - 1));
-    assert!(wave_target_for(40) <= 160, "the cap holds before the last level");
+    assert!(wave_target_for(40) <= 260, "the cap holds before the last level");
 }
 
 #[test]

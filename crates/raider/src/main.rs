@@ -29,10 +29,20 @@ mod launch;
 mod combat;
 mod wrecks;
 mod plane;
+mod wingman;
+mod ammo;
+mod rescue;
+mod breaks;
+mod duel;
 use launch::*;
 use combat::*;
 use wrecks::*;
 use plane::*;
+use wingman::*;
+use ammo::*;
+use rescue::*;
+use breaks::*;
+use duel::*;
 use world::*;
 use enemies::*;
 use boss::*;
@@ -105,14 +115,15 @@ const CARRIER_H: i32 = 760;
 const CARRIER_DECK_X: f32 = 88.0;  // the deck centreline in the sprite
 const CARRIER_BOW: f32 = 42.0;     // where the flight deck starts in the sprite
 const CARRIER_DECK_LEN: f32 = 700.0;
-const LAUNCH_TIME: f32 = 7.6;
-/// How much faster the take-off plays while fire is held: 7.6 s becomes 1.9 s.
-const LAUNCH_HURRY: f32 = 4.0;
-const LAUNCH_START_END: f32 = 1.7;  // engine start
-const LAUNCH_SIGNAL_END: f32 = 2.5; // the launch officer's signal
-const LAUNCH_ROLL_END: f32 = 4.9;   // the deck run
+const LAUNCH_TIME: f32 = 11.0; // unhurried: start-up, run-up, the catapult shot and a long climb-out
+/// How much faster the take-off plays while fire is held: 11 s becomes 4.4 s. Kept unrushed by choice, though the
+/// fun report's 60 s runs lose about 2.5 s of fighting to it (fun 63.1 against 67.5 on main, within tolerance).
+const LAUNCH_HURRY: f32 = 2.5;
+const LAUNCH_START_END: f32 = 2.6;  // engine start
+const LAUNCH_SIGNAL_END: f32 = 4.4; // the run-up at full power and the launch officer's signal
+const LAUNCH_ROLL_END: f32 = 6.6;   // the catapult run
 const LAUNCH_DECK_POS: f32 = 0.62;  // where on the deck the plane is spotted (0 bow .. 1 stern)
-const LAUNCH_WAVE_AT: f32 = 5.4;
+const LAUNCH_WAVE_AT: f32 = 7.4;
 const LAUNCH_END_Y: f32 = (WIN_H - 175) as f32;
 const LAUNCH_DECK_Y: f32 = WIN_H as f32 * 0.4; // on deck the camera leads, so the ship has room to fall behind
 const PROP_MAX_VOLUME: f32 = 0.9;
@@ -192,8 +203,9 @@ const FLAK_SPEED: f32 = 240.0;
 const STREAK_PER: i32 = 5;
 // At 4 the bot scored three and a half times what random play did (skill 0.27 in the fun report): a clean flier
 // holds the top multiple for long stretches, so a higher one pays the dodging that keeps it. 6 to 8 (with the flight
-// bonus at the multiple too): skill 0.38 to 0.42, fun +1.2.
-const STREAK_MAX: i32 = 8;
+// bonus at the multiple too): skill 0.38 to 0.42, fun +1.2. 8 to 10: fun 63.1 -> 63.5, within the noise; kept for
+// the long clean runs it rewards.
+const STREAK_MAX: i32 = 10;
 /// Guns hold fire at a plane closer than this: a shell's flight (0.46 s) must leave time to see it and turn away.
 const FLAK_MIN_RANGE: f32 = 110.0;
 const FLAK_BURST_R: f32 = 24.0;    // how far a burst reaches
@@ -218,15 +230,15 @@ const MOTOR_H: f32 = 26.0;
 const BARRIER_HUM_MAX_VOLUME: f32 = 0.55;
 
 // ---- explosions -----------------------------------------------------------
-const MAX_EXPLOSIONS: usize = MAX_ENEMIES + 16; // + headroom for power-up bursts
-const EXPLOSION_TTL: f32 = 0.4;
+const MAX_EXPLOSIONS: usize = MAX_ENEMIES * 2 + 24; // fireballs last 0.75 s; a chain sets off several at once
+const EXPLOSION_TTL: f32 = 0.75; // long enough for the fireball to cool to smoke (draw_fireball)
 // Now and then a kill goes down in flames instead of blowing up.
 const FLAMES_CHANCE: f32 = 0.3;
 // Now and then a round glances off a plane instead of hitting home.
 const RICOCHET_CHANCE: f32 = 0.08;
 const WRECK_SECS: f32 = 1.7;
-const MAX_WRECKS: usize = 6;
-const MAX_PUFFS: usize = 120;
+const MAX_WRECKS: usize = 16; // room for a whole formation going down in a chain
+const MAX_PUFFS: usize = 360;
 const MAX_POWER_BANNER_TIME: f32 = 1.6;
 
 // ---- tuning -------------------------------------------------------------
@@ -248,7 +260,7 @@ enum EnemyKind { Grunt, Weaver, Ace } // also the index of its sprite
 
 #[derive(Copy, Clone)]
 struct Bullet { x: f32, y: f32, vx: f32, vy: f32, active: bool }
-blip::pooled!(Bullet, Round, Casing, Enemy, Wreck, Puff, Explosion, Powerup, HealthPickup, Boat, Island, FlakShell, FlakBurst);
+blip::pooled!(Debris, Splash, Bullet, Round, Casing, Enemy, Wreck, Puff, Explosion, Powerup, HealthPickup, Boat, Island, FlakShell, FlakBurst);
 
 /// A player round: centred on x, moving at (vx, -vy), calibre r (drawn
 /// radius; hit box 2r + 2 wide). `bounced` once it has ricocheted: it can
@@ -277,6 +289,9 @@ struct Enemy {
     burst: u8,          // rounds left in the burst being fired
     burst_t: f32,
     can_hide: bool,     // this plane ducks out of sight when it flies under a cloud — see draw_play()
+    /// An ace's snap roll out of the line of fire: seconds left (signed by the side it breaks to), and the seconds
+    /// before it can break again.
+    jink: f32, jink_cd: f32,
 }
 
 /// A leg of a flight plan.
@@ -299,6 +314,10 @@ struct Flight {
     /// How many planes it launched with and how many were shot down: all of
     /// them is a formation bonus (see FLIGHT_BONUS).
     members: u8, downed: u8,
+    /// An ace that bounced the player from behind (BANDIT_BONUS when it is shot down).
+    bandit: bool,
+    /// The named ace of the level's duel (duel.rs).
+    duel: bool,
 }
 
 #[derive(Copy, Clone)]
@@ -317,7 +336,20 @@ struct Wreck {
     fall: Fall,
     /// A tumble flips the way it spins when this runs out.
     flip_t: f32,
+    /// Links in the chain this wreck is: 0 shot down, 1 brought down by a wreck, ...
+    chain: u8,
+    /// The airframe's roll about its length and its nose-down pitch (rad): seen from above, a rolling plane narrows
+    /// and a diving one shortens.
+    roll: f32, pitch: f32,
 }
+
+/// Wreckage thrown off a plane hit hard: a panel tumbling down, smoking.
+#[derive(Copy, Clone)]
+struct Debris { x: f32, y: f32, vx: f32, vy: f32, rot: f32, spin: f32, size: f32, ttl: f32, active: bool }
+
+/// Where a wreck went into the sea: a ring of spray that spreads and a foam patch that drifts with the water.
+#[derive(Copy, Clone)]
+struct Splash { x: f32, y: f32, t: f32, size: f32, active: bool }
 
 /// How a shot-down plane goes in.
 #[derive(Copy, Clone, PartialEq)]
@@ -335,7 +367,10 @@ enum Fall {
 }
 
 const DEAD_WRECK: Wreck = Wreck { x: 0.0, y: 0.0, heading: 0.0, spin: 0.0, speed: 0.0, t: 0.0, kind: EnemyKind::Grunt,
-    puff_t: 0.0, active: false, course: 0.0, bend: 0.0, wobble: 0.0, dur: 1.0, fall: Fall::Roll, flip_t: 0.0 };
+    puff_t: 0.0, active: false, course: 0.0, bend: 0.0, wobble: 0.0, dur: 1.0, fall: Fall::Roll, flip_t: 0.0, chain: 0, roll: 0.0, pitch: 0.0 };
+const MAX_DEBRIS: usize = 48;
+const MAX_SPLASHES: usize = 10;
+const SPLASH_SECS: f32 = 2.4;
 
 /// Fire (short, bright, shrinking) or smoke (dark, growing, drifting with the sea).
 #[derive(Copy, Clone)]
@@ -542,10 +577,36 @@ struct Game {
     /// The continue offered at game over, and the best score of the run before one was taken (a continue starts
     /// the score afresh; the run's best is what is reported).
     cont: blip::Continue,
+    /// Player two's plane, off the lead's wing (see wingman.rs).
+    wing: Wingman,
+    /// Volleys left in the belt (see ammo.rs), the crates coming down, and when the next falls.
+    ammo: i32,
+    crates: [Powerup; MAX_CRATES],
+    crate_timer: Timer,
+    rafts: [Powerup; MAX_RAFTS],
+    raft_timer: Timer,
+    rescued: u32, // pilots rescued this level
+    lead_break: Break,
+    duel: Duel,
+    duel_hp: i32,
+    duel_banner: f32,
+    pair_rest: f32,
+    crate_t: f32,
+    /// Fire pressed on an empty belt: the dry click's cadence.
+    click_t: f32,
+    /// The longest chain so far, and the call on screen: (words, seconds left, planes in the chain).
+    chain_best: u8,
+    chain_banner: (&'static str, f32, u8),
+    /// An ace about to bounce the player from behind: where it comes up, and the seconds of warning left.
+    bandit: (f32, f32),
+    bandit_rest: f32,
+    shake: blip::Shake,
+    debris: [Debris; MAX_DEBRIS],
+    splashes: [Splash; MAX_SPLASHES],
 }
 
 fn wave_target_for(level: i32) -> i32 {
-    let n = (WAVE_KILL_BASE + (level - 1) * 15).min(160);
+    let n = (WAVE_KILL_BASE + (level - 1) * 25).min(260);
     // the last level is the long flight in over the coast to the city
     if level == MAX_LEVEL { n * 7 / 5 } else { n }
 }
@@ -601,10 +662,10 @@ impl Game {
         let dead_enemy = Enemy {
             x: 0.0, y: 0.0, heading: 0.0, bank: 0.0, speed: 100.0, active: false, kind: EnemyKind::Grunt,
             t: 0.0, flight: 0, slot: (0.0, 0.0), fire_timer: Timer::default(), burst: 0, burst_t: 0.0,
-            can_hide: false,
+            can_hide: false, jink: 0.0, jink_cd: 0.0,
         };
         let dead_flight = Flight { active: false, x: 0.0, y: 0.0, heading: 0.0, bank: 0.0, speed: 100.0,
-            trim: 100.0, max_bank: FLIGHT_MAX_BANK, legs: [Leg::Straight(0.0); 4], n: 0, leg: 0, leg_t: 0.0, turned: 0.0, t: 0.0, members: 0, downed: 0 };
+            trim: 100.0, max_bank: FLIGHT_MAX_BANK, legs: [Leg::Straight(0.0); 4], n: 0, leg: 0, leg_t: 0.0, turned: 0.0, t: 0.0, members: 0, downed: 0, bandit: false, duel: false };
         let dead_explosion = Explosion { x: 0.0, y: 0.0, ttl: 0.0, max_ttl: EXPLOSION_TTL, scale: 1.0, color: EXPLOSION_ORANGE, active: false };
         let dead_powerup = Powerup { x: 0.0, y: 0.0, active: false };
         let dead_health_pickup = HealthPickup { x: 0.0, y: 0.0, active: false };
@@ -698,13 +759,35 @@ impl Game {
             fx: Fx::new(),
             streak: blip::Streak::new(STREAK_PER, STREAK_MAX),
             cont: blip::Continue::default(),
+            wing: Wingman::OFF,
+            ammo: AMMO_MAX,
+            crates: [Powerup { x: 0.0, y: 0.0, active: false }; MAX_CRATES],
+            crate_timer: Timer::default(),
+            rafts: [Powerup { x: 0.0, y: 0.0, active: false }; MAX_RAFTS],
+            raft_timer: Timer::default(),
+            rescued: 0,
+            lead_break: Break::IDLE,
+            duel: Duel::Waiting,
+            duel_hp: 0,
+            duel_banner: 0.0,
+            pair_rest: 0.0,
+            crate_t: 0.0,
+            click_t: 0.0,
+            chain_best: 0,
+            chain_banner: ("", 0.0, 0),
+            bandit: (0.0, 0.0),
+            bandit_rest: 0.0,
+            shake: blip::Shake::new(0.45, 6.0),
+            debris: [Debris { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, rot: 0.0, spin: 0.0, size: 0.0, ttl: 0.0, active: false }; MAX_DEBRIS],
+            splashes: [Splash { x: 0.0, y: 0.0, t: 0.0, size: 1.0, active: false }; MAX_SPLASHES],
         }
     }
 
     /// Score `pts` for something destroyed at (`x`, `y`), shown where it was.
     fn score_at(&mut self, x: f32, y: f32, pts: i32) {
         let times = self.streak.hit();
-        let pts = pts * times;
+        // Flying in formation doubles every kill (see wingman.rs).
+        let pts = pts * times * formation_factor(self);
         self.sess.add_score(pts);
         let text = if times > 1 { format!("{pts} X{times}") } else { pts.to_string() };
         self.fx.popup(x, y - 12.0, &text, POPUP_GOLD);
@@ -757,6 +840,14 @@ impl Game {
         // stage still has power-ups worth chasing.
         self.weapon_level = (self.weapon_level - 1).max(1);
         self.health = PLAYER_HEALTH_MAX;
+        // The carrier rearms the flight.
+        self.ammo = AMMO_MAX;
+        self.wing.ammo = AMMO_MAX;
+        for c in self.crates.iter_mut() { c.active = false; }
+        self.crate_timer.start(12.0);
+        self.raft_timer.start(12.0);
+        self.rescued = 0;
+        for r in self.rafts.iter_mut() { r.active = false; }
         for b in self.bullets.iter_mut() { b.active = false; }
         for c in self.casings.iter_mut() { c.active = false; }
         for b in self.enemy_bullets.iter_mut() { b.active = false; }
@@ -765,6 +856,8 @@ impl Game {
         for h in self.health_pickups.iter_mut() { h.active = false; }
         for e in self.explosions.iter_mut() { e.active = false; }
         for w in self.wrecks.iter_mut() { w.active = false; }
+        for d in self.debris.iter_mut() { d.active = false; }
+        for s in self.splashes.iter_mut() { s.active = false; }
         for p in self.puffs.iter_mut() { p.active = false; }
         for b in self.flak.iter_mut() { b.active = false; }
         for b in self.flak_bursts.iter_mut() { b.active = false; }
@@ -774,6 +867,7 @@ impl Game {
         self.wave_target = wave_target_for(self.sess.level);
         self.land_dist = 0.0;
         self.city_from = None;
+        if self.wing.on { self.wing.health = PLAYER_HEALTH_MAX; self.wing.down_t = 0.0; self.wing.weapon = (self.wing.weapon - 1).max(1); }
         self.batteries = if self.sess.level == MAX_LEVEL { land::lay_batteries() } else { Vec::new() };
         self.spawn_timer.start(1.0);
         self.max_power_banner = Timer::default();
@@ -801,10 +895,15 @@ impl Game {
         self.carrier_scale = 1.0;
         self.ship_y = 0.0;
         for f in self.flights.iter_mut() { f.active = false; }
+        self.bandit = (0.0, 0.0);
+        self.bandit_rest = 0.0;
+        self.duel = Duel::Waiting;
+        self.duel_banner = 0.0;
         self.state = State::Launch;
     }
 
     fn start_game(&mut self) {
+        self.wing = Wingman::OFF;
         self.sess.reset(LIVES_START);
         self.streak.miss();
         self.sess.level = self.sess.level.min(MAX_LEVEL);
@@ -820,6 +919,7 @@ impl Game {
     fn respawn(&mut self) {
         self.new_plane();
         self.health = PLAYER_HEALTH_MAX;
+        self.ammo = AMMO_MAX;
         self.respawn_grace.start(RESPAWN_GRACE);
         self.state = State::Play;
     }
@@ -847,6 +947,7 @@ blip::sounds!(Sounds {
     ricochet: [blip::BlipSound; 2] = load_takes(&RICOCHET_WAV).await.try_into().unwrap(),
     boss_explode: [blip::BlipSound; 2] = load_takes(&BOSS_EXPLODE_WAV).await.try_into().unwrap(),
     boss_warning,
+    duel,
     // Escalating weapon-tier pickup chimes: index 0 = reaching tier 2, ...,
     // index 3 = reaching tier 5 (the big fanfare). Index 0 is also reused for
     // the "already maxed, bonus points" catch.
@@ -875,7 +976,11 @@ blip::sounds!(Sounds {
 });
 
 fn update_title(g: &mut Game) {
-    if coin_start() { g.start_game(); }
+    // In a match, player two's J starts with both planes on the deck.
+    if blip::two_players_allowed() && blip::input::key_pressed(blip::input::BLIP_KEY_J) {
+        g.start_game();
+        join(g);
+    } else if coin_start() { g.start_game(); }
 }
 
 fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
@@ -884,13 +989,21 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
     let health_starts = blip::frame_starts(&g.health_pickups, |p| p.active.then_some((p.x, p.y)));
     let enemy_starts = blip::frame_starts(&g.enemies, |e| e.active.then_some((e.x, e.y)));
     g.fx.update(dt);
+    g.shake.tick(dt);
+    g.wing.radio_t = (g.wing.radio_t - dt).max(0.0);
+    g.chain_banner.1 = (g.chain_banner.1 - dt).max(0.0);
+    g.duel_banner = (g.duel_banner - dt).max(0.0);
     blip::play_streak(&mut g.streak, &sfx.streak_up, 1.0);
     g.respawn_grace.tick(dt);
     g.boss_intro.tick(dt);
     g.max_power_banner.tick(dt);
 
+    try_join(g);
     fly_plane(g, dt, sfx);
     fire_volley(g, dt, sfx);
+    let wing_before = (g.wing.x, g.wing.y);
+    fly_wingman(g, dt, sfx);
+    update_breaks(g, dt);
 
     let bullet_starts: [(f32, f32); MAX_PLAYER_BULLETS] = std::array::from_fn(|i| (g.bullets[i].x, g.bullets[i].y));
     // Rounds fired later this frame land in free slots and sweep from where they are.
@@ -904,6 +1017,8 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
     }
     update_wrecks(g, dt, sfx);
     update_background(g, dt);
+    update_crates(g, dt, sfx);
+    update_rafts(g, dt, sfx);
 
     move_enemies(g, dt, true, sfx);
     update_boss(g, dt, sfx);
@@ -926,6 +1041,16 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
         if hit && blip::bot::flag("GOD") { g.health = PLAYER_HEALTH_MAX; hit = false; }
         if hit { hurt_plane(g, g.player_x, g.player_y, sfx); }
     }
+    if g.state == State::Play && g.wing.flying() && g.wing.grace <= 0.0 {
+        let (a, b) = (plane_hit_box(wing_before.0, wing_before.1), plane_hit_box(g.wing.x, g.wing.y));
+        let (mut hit, laser) = struck_box(g, a, b, &enemy_bullet_starts, &mut enemy_bullet_left_screen, &enemy_starts);
+        if laser { g.wing.health = 1; }
+        if hit && blip::bot::flag("GOD") { hit = false; }
+        if hit { hurt_wingman(g, sfx); }
+    }
+    // Power-ups arm the whole flight.
+    g.wing.weapon = g.wing.weapon.max(g.weapon_level);
+    blip::net::mix(&[g.player_x, g.player_y, g.wing.x, g.wing.y, g.sess.score as f32, g.wing.health as f32, g.health as f32]);
     retire(&mut g.enemy_bullets, &enemy_bullet_left_screen, |b| b.active = false);
 }
 
@@ -972,13 +1097,14 @@ fn drift_pickups(g: &mut Game, dt: f32) -> ([bool; MAX_POWERUPS], [bool; MAX_HEA
 
 /// Between bosses: flights at the level's pace, the boss once enough are down, and now and then the barrier.
 fn send_waves(g: &mut Game, dt: f32, sfx: &Sounds) {
-    if g.spawn_timer.tick(dt) {
+    // the duel is one on one: no flights while it lasts
+    if g.duel != Duel::On && g.spawn_timer.tick(dt) {
         send_flights(g);
         let (mn, mx) = spawn_interval_range(g.sess.level);
         g.spawn_timer.start(mn + rand_range_f32(0.0, 1.0) * (mx - mn));
     }
     if g.wave_kills >= g.wave_target {
-        start_boss(g, sfx);
+        wave_cleared(g, sfx);
     }
     // A seldom, higher-level set-piece: checked only when nothing else
     // is already claiming the screen (no boss, no barrier already up).
@@ -991,9 +1117,17 @@ fn send_waves(g: &mut Game, dt: f32, sfx: &Sounds) {
 /// from where it was against rounds, flak, rammers, the boss, the barrier's beam and the boss's laser.
 fn struck(g: &mut Game, before: (f32, f32), round_starts: &[Option<(f32, f32)>], round_left: &mut [bool; MAX_ENEMY_BULLETS],
     enemy_starts: &[Option<(f32, f32)>]) -> bool {
+    let (hit, laser) = struck_box(g, plane_hit_box(before.0, before.1), plane_hit_box(g.player_x, g.player_y), round_starts,
+        round_left, enemy_starts);
+    if laser { g.health = 1; }
+    hit
+}
+
+/// Whether anything struck the plane whose hit box moved from `(hx0, hy0)` to `(hx, hy)` this frame; and whether it was
+/// a laser (no glancing blow: it leaves one health point).
+fn struck_box(g: &mut Game, (hx0, hy0): (f32, f32), (hx, hy): (f32, f32), round_starts: &[Option<(f32, f32)>],
+    round_left: &mut [bool; MAX_ENEMY_BULLETS], enemy_starts: &[Option<(f32, f32)>]) -> (bool, bool) {
     let (hw, hh) = PLAYER_HIT;
-    let (hx, hy) = plane_hit_box(g.player_x, g.player_y);
-    let (hx0, hy0) = plane_hit_box(before.0, before.1);
     let mut hit = false;
     for i in 0..MAX_ENEMY_BULLETS {
         if !g.enemy_bullets[i].active && !round_left[i] { continue; }
@@ -1040,12 +1174,12 @@ fn struck(g: &mut Game, before: (f32, f32), round_starts: &[Option<(f32, f32)>],
         hit = true;
     }
     // A laser beam is no glancing blow.
-    if g.boss.active && laser_hits(g, hx, hy, hw, hh) {
+    let laser = g.boss.active && laser_hits(g, hx, hy, hw, hh);
+    if laser {
         blip::bot::add("hit_laser", 1.0);
         hit = true;
-        g.health = 1;
     }
-    hit
+    (hit, laser)
 }
 
 fn update_dead(g: &mut Game, dt: f32) {
@@ -1068,6 +1202,7 @@ fn update_over(g: &mut Game, dt: f32) {
     match g.cont.update(dt, blip::input::btn1_pressed()) {
         Some(true) => {
             g.sess.play_on(LIVES_START);
+            if g.wing.on { g.wing.lives = WING_LIVES; }
             g.start_round();
         }
         Some(false) => {
@@ -1120,21 +1255,23 @@ async fn main() {
     blip::bot::playthroughs(bot::PLAYTHROUGHS);
     let mut blip = Blip::new(WIN_W, WIN_H);
     let mut g = Game::new();
+    // A friend may join as wingman, from their own device.
+    web::set_players(2);
     let art = Art::load();
     let sfx = Sounds::load().await;
-    // Two loops in rotation, so a long level doesn't hear the same ~40s on repeat.
-    let mut music = Jukebox::new("raider", &["LOOP1", "LOOP2"]);
+    // The title has its anthem; in flight two loops rotate, so a long level doesn't hear the same ~40s on repeat.
+    let mut music = Jukebox::new("raider", &["TITLE", "LOOP1", "LOOP2"]);
     if blip.screenshot_mode { g.start_game(); }
 
     loop {
         let dt = blip.delta_time;
-        music.rotate(dt);
+        if g.state == State::Title { music.play(0); } else { music.rotate_among(1..3, dt); }
         if blip::bot::active() { bot::drive(&g); }
         let prev_state = g.state;
         match g.state {
             State::Title  => update_title(&mut g),
             // Fire held hurries the take-off: it plays before every level, and a player who has seen it can skip ahead.
-            State::Launch => update_launch(&mut g, if key_active(BLIP_KEY_SPACE) { dt * LAUNCH_HURRY } else { dt }, &sfx),
+            State::Launch => { let k = if lead_fire(&g) { LAUNCH_HURRY } else { 1.0 }; update_launch(&mut g, dt * k, &sfx) }
             State::Play   => update_play(&mut g, dt, &sfx),
             State::Dead   => update_dead(&mut g, dt),
             State::Win    => update_win(&mut g, dt),
@@ -1146,14 +1283,14 @@ async fn main() {
         blip.clear(BLIP_BLACK);
         match g.state {
             State::Title  => draw_title(&blip, &art.title_backdrop, &art.player),
-            State::Launch => draw_launch(&blip, &g, &art.player, &art.enemies, &art.carrier, &art.boat, &art.clouds),
+            State::Launch => blip.shaken(&g.shake, || draw_launch(&blip, &g, &art)),
             State::Win    => draw_win(&blip, g.sess.level),
             State::Won    => draw_won(&blip, g.sess.score, web::high_score(), g.over_timer.active()),
             State::Over   => {
                 blip.draw_game_over(g.sess.score, web::high_score(), BLIP_RED, BLIP_GREEN, BLIP_YELLOW, false);
                 blip.draw_continue(&g.cont, BLIP_YELLOW);
             }
-            State::Play | State::Dead => draw_play(&blip, &g, &art),
+            State::Play | State::Dead => blip.shaken(&g.shake, || draw_play(&blip, &g, &art)),
         }
 
         blip.next_frame().await;
@@ -1164,7 +1301,8 @@ async fn main() {
 struct Art {
     player: Texture2D, title_backdrop: Texture2D, enemies: [Texture2D; 3], bosses: [Texture2D; BOSS_PNGS.len()],
     boss_names_ja: [Texture2D; BOSS_NAME_JA_PNGS.len()], powerup: Texture2D, health: Texture2D, carrier: Texture2D,
-    boat: Texture2D, clouds: [Texture2D; CLOUD_PNGS.len()], islands: [Texture2D; ISLAND_PNGS.len()],
+    boat: Texture2D, clouds: [Texture2D; CLOUD_PNGS.len()], islands: [Texture2D; ISLAND_PNGS.len()], sea: Texture2D,
+    farm: Texture2D, city: Texture2D,
 }
 
 impl Art {
@@ -1178,9 +1316,12 @@ impl Art {
             powerup: load_png(blip::png!("powerup")),
             health: load_png(blip::png!("health_pack")),
             carrier: load_png(blip::png!("carrier")),
-            boat: load_png(blip::png!("boat")),
+            boat: load_png_smooth(blip::png!("boat")),
             clouds: CLOUD_PNGS.map(load_png_smooth),
-            islands: ISLAND_PNGS.map(load_png),
+            islands: ISLAND_PNGS.map(load_png_smooth),
+            sea: load_png_smooth(blip::png!("sea")),
+            farm: load_png_smooth(blip::png!("farm")),
+            city: load_png_smooth(blip::png!("city")),
         }
     }
 }

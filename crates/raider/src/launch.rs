@@ -22,13 +22,14 @@ pub(super) fn update_launch(g: &mut Game, dt: f32, sfx: &Sounds) {
     update_wrecks(g, dt, sfx);
     g.airspeed = launch_engine(t, climb);
     if t > 0.3 && t < LAUNCH_START_END + 0.3 { start_up_smoke(g, dt); }
+    catapult_steam(g, t, dt);
+    g.shake.tick(dt);
 
     // on the deck the plane runs the centreline; airborne it is yours
     if t < LAUNCH_ROLL_END + 0.4 {
         g.player_x = ((WIN_W - PLAYER_W) / 2) as f32;
     } else {
-        let left  = Stick::Left.held();
-        let right = Stick::Right.held();
+        let (left, right, _, _) = lead_keys(g);
         if left  { g.player_x -= PLAYER_SPEED * dt; }
         if right { g.player_x += PLAYER_SPEED * dt; }
         g.player_x = clamp(g.player_x, 0.0, (WIN_W - PLAYER_W) as f32);
@@ -36,11 +37,22 @@ pub(super) fn update_launch(g: &mut Game, dt: f32, sfx: &Sounds) {
         g.player_bank += (target_bank - g.player_bank) * (dt * 9.0).min(1.0);
     }
 
+    // The radio over the take-off; a level in three the lead asks for a fly-by and the tower says no.
+    let calls: [(f32, &'static str); 3] = [(LAUNCH_START_END + 0.3, "GAUGES GREEN. SALUTE."), (LAUNCH_SIGNAL_END - 0.6, "CAT ONE, YOU'RE CLEARED. GO!"), (LAUNCH_ROLL_END + 0.6, if g.sess.level % 3 == 1 { "TOWER, REQUESTING A FLY-BY" } else { "AIRBORNE. GEAR UP" })];
+    for (at, line) in calls {
+        if t - dt < at && t >= at { g.wing.say(line); }
+    }
+    if t - dt < LAUNCH_WAVE_AT - 0.2 && t >= LAUNCH_WAVE_AT - 0.2 && g.sess.level % 3 == 1 {
+        g.wing.say("NEGATIVE, GHOST RIDER.|THE PATTERN IS FULL");
+    }
+    g.wing.radio_t = (g.wing.radio_t - dt).max(0.0);
     if !g.launch_wave_up && t >= LAUNCH_WAVE_AT {
         spawn_opening_wave(g);
         g.launch_wave_up = true;
     }
     if g.launch_wave_up { move_enemies(g, dt, false, sfx); }
+    // The wingman takes off beside the lead, in the slot.
+    if g.wing.on { place_in_slot(g); }
 
     if t >= LAUNCH_TIME {
         g.airspeed = 1.0;
@@ -79,6 +91,39 @@ pub(super) fn launch_engine(t: f32, climb: f32) -> f32 {
     else { AIRSPEED_MAX - (AIRSPEED_MAX - 1.0) * climb }
 }
 
+/// Steam from the catapult: wisps leaking from the track slot ahead of the plane through the run-up, a cloud
+/// bursting round it as the catapult fires (with a jolt), a trail down the deck behind it, and a gush at the bow
+/// where the shuttle stops in the water brake.
+fn catapult_steam(g: &mut Game, t: f32, dt: f32) {
+    let steam = |g: &mut Game, x: f32, y: f32, r: f32, grow: f32, ttl: f32| {
+        pool_spawn(&mut g.puffs, Puff { x, y, r, grow, ttl, max_ttl: ttl, fire: false, top: false, active: true });
+    };
+    let cx = WIN_W as f32 / 2.0;
+    let nose = g.player_y + PLAYER_H as f32 * 0.2;
+    let bow = g.ship_y + CARRIER_BOW * g.carrier_scale;
+    let crossed = |at: f32| t - dt < at && t >= at;
+    if t > LAUNCH_START_END && t < LAUNCH_SIGNAL_END && blip::rand_range_f32(0.0, 1.0) < dt * 9.0 {
+        let y = blip::rand_range_f32(bow, nose);
+        steam(g, cx + blip::rand_range_f32(-1.5, 1.5), y, 1.5, 10.0, 0.9);
+    }
+    if crossed(LAUNCH_SIGNAL_END) {
+        g.shake.start();
+        for _ in 0..12 {
+            let side = if blip::rand_range_f32(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
+            let (x, y) = (cx + side * blip::rand_range_f32(8.0, 30.0), g.player_y + blip::rand_range_f32(PLAYER_H as f32 * 0.5, PLAYER_H as f32 * 1.4));
+            steam(g, x, y, blip::rand_range_f32(2.5, 4.5), 16.0, 1.1);
+        }
+    }
+    if t > LAUNCH_SIGNAL_END && t < LAUNCH_ROLL_END && blip::rand_range_f32(0.0, 1.0) < dt * 12.0 {
+        steam(g, cx + blip::rand_range_f32(-6.0, 6.0), g.player_y + PLAYER_H as f32 * blip::rand_range_f32(0.8, 1.4), 1.5, 10.0, 0.6);
+    }
+    if crossed(LAUNCH_ROLL_END) {
+        for _ in 0..10 {
+            steam(g, cx + blip::rand_range_f32(-16.0, 16.0), bow + blip::rand_range_f32(-4.0, 10.0), 2.5, 14.0, 0.7);
+        }
+    }
+}
+
 /// Start-up smoke from the exhaust stacks either side of the cowling, at deck scale (0.62).
 pub(super) fn start_up_smoke(g: &mut Game, dt: f32) {
     g.smoke_t -= dt;
@@ -90,14 +135,15 @@ pub(super) fn start_up_smoke(g: &mut Game, dt: f32) {
     }
 }
 
-/// Native playtest controls, read as a level starts: `RAIDER_BOSS`, `RAIDER_HP`, `RAIDER_BARRIER` and
-/// `RAIDER_ISLAND`; `BLIP_BOT_LEVEL` picks the level.
+/// Native playtest controls, read as a level starts: `RAIDER_BOSS`, `RAIDER_HP`, `RAIDER_BARRIER`, `RAIDER_BANDIT`
+/// and `RAIDER_ISLAND`; `BLIP_BOT_LEVEL` picks the level.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn playtest_setup(g: &mut Game) {
     let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<i32>().ok());
     if let Some(n) = env("RAIDER_BOSS") {
         g.sess.level = n.clamp(1, BOSS_SPECS.len() as i32);
         g.wave_kills = g.wave_target;
+        g.duel = Duel::Done;
         // the last boss is met inland, as in a full run
         if g.sess.level == MAX_LEVEL {
             g.batteries = land::lay_batteries();
@@ -106,6 +152,7 @@ pub(super) fn playtest_setup(g: &mut Game) {
     }
     if let Some(hp) = env("RAIDER_HP") { g.health = hp.clamp(1, PLAYER_HEALTH_MAX); }
     if let Some(n) = env("RAIDER_ISLAND") { spawn_island_sized(g, n.clamp(0, 2) as u8); }
+    if env("RAIDER_BANDIT").is_some() { warn_bandit(g); }
     if env("RAIDER_BARRIER").is_some() {
         g.sess.level = g.sess.level.max(BARRIER_MIN_LEVEL);
         g.barrier_timer.start(1.0);

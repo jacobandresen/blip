@@ -11,7 +11,7 @@ pub(super) fn trim_speed(kind: EnemyKind) -> f32 {
 }
 
 #[derive(Copy, Clone)]
-pub(super) enum Formation { Vic, Pair, Echelon, Abreast, FingerFour, Solo }
+pub(super) enum Formation { Vic, Pair, Echelon, Abreast, FingerFour, Solo, Trail, Diamond, BigVic }
 
 /// Slots (right, behind) in the leader's frame, px: wingtips just clear
 /// for ENEMY_W = 62.
@@ -23,6 +23,11 @@ pub(super) fn slots(f: Formation) -> &'static [(f32, f32)] {
         Formation::Abreast => &[(-74.0, 0.0), (0.0, 0.0), (74.0, 0.0)],
         Formation::FingerFour => &[(0.0, 0.0), (-62.0, 48.0), (67.0, 41.0), (129.0, 86.0)],
         Formation::Solo    => &[(0.0, 0.0)],
+        // In line astern, nose to tail.
+        Formation::Trail   => &[(0.0, 0.0), (0.0, 58.0), (0.0, 116.0)],
+        Formation::Diamond => &[(0.0, 0.0), (-62.0, 48.0), (62.0, 48.0), (0.0, 96.0)],
+        // A whole chutai: a vic of five.
+        Formation::BigVic  => &[(0.0, 0.0), (-62.0, 50.0), (62.0, 50.0), (-124.0, 100.0), (124.0, 100.0)],
     }
 }
 
@@ -53,7 +58,7 @@ pub(super) fn spawn_flight(g: &mut Game, kind: EnemyKind, form: Formation, x: f3
     };
     g.flights[fi] = Flight { active: true, x, y, heading, bank: 0.0, speed: trim, trim, max_bank,
         legs: plan, n: legs.len().min(4), leg: 0, leg_t: 0.0, turned: 0.0, t: 0.0,
-        members: members.len() as u8, downed: 0 };
+        members: members.len() as u8, downed: 0, bandit: false, duel: false };
     let can_hide = kind != EnemyKind::Ace && rand_range_f32(0.0, 1.0) < 0.4;
     for &slot in members {
         let (sx, sy) = slot_pos(x, y, heading, slot);
@@ -61,7 +66,7 @@ pub(super) fn spawn_flight(g: &mut Game, kind: EnemyKind, form: Formation, x: f3
         fire_timer.start(0.8 + rand_range_f32(0.0, 1.0) * 1.4);
         pool_spawn(&mut g.enemies, Enemy {
             x: sx - ENEMY_W as f32 / 2.0, y: sy - ENEMY_H as f32 / 2.0, heading, bank: 0.0, speed: trim, active: true,
-            kind, t: 0.0, flight: fi, slot, fire_timer, burst: 0, burst_t: 0.0, can_hide,
+            kind, t: 0.0, flight: fi, slot, fire_timer, burst: 0, burst_t: 0.0, can_hide, jink: 0.0, jink_cd: 0.0,
         });
     }
 }
@@ -110,6 +115,55 @@ pub(super) fn spawn_turn_back(g: &mut Game, kind: EnemyKind, form: Formation) {
     ]);
 }
 
+/// A weave: down the screen in an S, banking one way then the other.
+pub(super) fn spawn_weave(g: &mut Game, kind: EnemyKind, form: Formation) {
+    let x = 140.0 + rand_range_f32(0.0, 1.0) * (WIN_W as f32 - 280.0);
+    let s = if rand_range_f32(0.0, 1.0) < 0.5 { 1.0 } else { -1.0 };
+    spawn_flight(g, kind, form, x, -70.0, -s * 0.35, &[
+        Leg::Straight(0.9),
+        Leg::Turn { bank: s * 0.8, by: 0.7 },
+        Leg::Turn { bank: -s * 0.8, by: 0.7 },
+        Leg::Straight(6.0),
+    ]);
+}
+
+/// A pincer: two flights at once from both top corners, crossing low in front of the player.
+pub(super) fn spawn_pincer(g: &mut Game, kind: EnemyKind, form: Formation) {
+    for s in [1.0f32, -1.0] {
+        let x = if s > 0.0 { -60.0 } else { WIN_W as f32 + 60.0 };
+        spawn_flight(g, kind, form, x, 30.0, s * 1.0, &[
+            Leg::Straight(1.2),
+            Leg::Turn { bank: -s * 0.55, by: 0.6 },
+            Leg::Straight(6.0),
+        ]);
+    }
+}
+
+/// Bounced from behind: a flight overtakes from the bottom of the screen, climbing past the player, then away.
+/// The engines are heard first and the flight comes in wide of the player's side (see the warning in draw.rs).
+pub(super) fn spawn_from_behind(g: &mut Game, kind: EnemyKind, form: Formation) {
+    let px = g.player_x + PLAYER_W as f32 / 2.0;
+    // Up the half of the screen the player is not in, so the pass is a tell, not an ambush.
+    let x = if px < WIN_W as f32 / 2.0 { WIN_W as f32 * 0.72 } else { WIN_W as f32 * 0.28 };
+    let s = if x > WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };
+    spawn_flight(g, kind, form, x, WIN_H as f32 + 70.0, std::f32::consts::PI, &[
+        Leg::Straight(2.4),
+        Leg::Turn { bank: s * 0.5, by: 0.5 },
+        Leg::Straight(6.0),
+    ]);
+}
+
+/// A defensive circle: into the middle, round a full turn, and out the way it came in.
+pub(super) fn spawn_circle(g: &mut Game, kind: EnemyKind, form: Formation) {
+    let x = 120.0 + rand_range_f32(0.0, 1.0) * (WIN_W as f32 - 240.0);
+    let s = if x < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };
+    spawn_flight(g, kind, form, x, -70.0, 0.0, &[
+        Leg::Straight(1.1),
+        Leg::Turn { bank: s * 0.9, by: std::f32::consts::TAU },
+        Leg::Straight(6.0),
+    ]);
+}
+
 /// A lone ace: chases the player's lead point, then breaks away.
 pub(super) fn spawn_ace(g: &mut Game) {
     let x = 80.0 + rand_range_f32(0.0, 1.0) * (WIN_W as f32 - 160.0);
@@ -135,17 +189,71 @@ pub(super) fn send_flights(g: &mut Game) {
     let level = g.sess.level;
     let flights = if rand_range_f32(0.0, 1.0) < (0.15 * (level - 1) as f32).min(0.6) { 2 } else { 1 };
     for _ in 0..flights {
-        let r = rand_range_f32(0.0, 1.0);
-        if r < 0.32 {
-            let form = if level >= 2 && rand_range_f32(0.0, 1.0) < 0.5 { Formation::FingerFour } else { Formation::Vic };
+        // Each level opens more of the book: weaves and trails from 2, pincers and circles from 3, bounces from
+        // behind and the five-plane vic from 4.
+        let r = rand_range_f32(0.0, 1.0) * (0.70 + 0.1 * (level - 1).min(3) as f32);
+        fn pick<T: Copy>(a: &[T]) -> T { a[(rand() % a.len() as u32) as usize] }
+        if r < 0.20 {
+            let form = if level >= 2 && rand_range_f32(0.0, 1.0) < 0.5 { pick(&[Formation::FingerFour, Formation::Diamond]) } else { Formation::Vic };
             spawn_dive_pass(g, EnemyKind::Grunt, form);
         }
-        else if r < 0.52 { spawn_dive_pass(g, EnemyKind::Grunt, Formation::Pair); }
-        else if r < 0.68 { spawn_crossing(g, EnemyKind::Weaver, Formation::Echelon, false); }
-        else if r < 0.78 { spawn_crossing(g, EnemyKind::Weaver, Formation::Abreast, false); }
-        else if r < 0.90 { spawn_turn_back(g, EnemyKind::Weaver, Formation::Vic); }
-        else { spawn_ace(g); }
+        else if r < 0.30 { spawn_dive_pass(g, EnemyKind::Grunt, Formation::Pair); }
+        else if r < 0.40 { spawn_crossing(g, EnemyKind::Weaver, pick(&[Formation::Echelon, Formation::Abreast]), false); }
+        else if r < 0.50 { spawn_turn_back(g, EnemyKind::Weaver, Formation::Vic); }
+        else if r < 0.62 {
+            if level >= 2 && rand_range_f32(0.0, 1.0) < BANDIT_SHARE { warn_bandit(g) } else { spawn_ace(g) }
+        }
+        else if r < 0.70 { spawn_crossing(g, EnemyKind::Grunt, Formation::Pair, true); }
+        else if r < 0.80 { spawn_weave(g, pick(&[EnemyKind::Grunt, EnemyKind::Weaver]), pick(&[Formation::Trail, Formation::Vic, Formation::Pair])); }
+        else if r < 0.88 {
+            if rand_range_f32(0.0, 1.0) < 0.5 { spawn_pincer(g, EnemyKind::Weaver, Formation::Pair); }
+            else { spawn_circle(g, EnemyKind::Weaver, pick(&[Formation::Trail, Formation::Vic])); }
+        }
+        else if rand_range_f32(0.0, 1.0) < 0.5 { spawn_from_behind(g, EnemyKind::Grunt, Formation::Pair); }
+        else { spawn_dive_pass(g, EnemyKind::Grunt, Formation::BigVic); }
     }
+}
+
+/// From level 2, the share of lone aces that bounce from behind instead of from ahead; the call and the arrow come
+/// BANDIT_WARN seconds before the plane, time to slide out of its line.
+const BANDIT_SHARE: f32 = 0.45;
+pub(super) const BANDIT_WARN: f32 = 1.4;
+/// Seconds after a bandit before the next may come (on level 5 the call came every 10-15 s, too often to stay special).
+const BANDIT_REST: f32 = 25.0;
+/// Points per level for shooting a bandit down, at the streak's multiple: the bandit cost the bot points it spent
+/// clearing the arrow (level-3 skill 0.36 -> 0.26), so turning on it must pay more than avoiding it.
+pub(super) const BANDIT_BONUS: i32 = 400;
+
+/// "BANDIT, SIX O'CLOCK!": an ace is coming up behind the player, a little to one side.
+pub(super) fn warn_bandit(g: &mut Game) {
+    if g.bandit.1 > 0.0 || g.bandit_rest > 0.0 { spawn_ace(g); return; }
+    g.bandit_rest = BANDIT_REST;
+    let px = g.player_x + PLAYER_W as f32 / 2.0;
+    let side = if px < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };
+    g.bandit = ((px + side * 70.0).clamp(60.0, WIN_W as f32 - 60.0), BANDIT_WARN);
+    g.wing.say("BANDIT, SIX O'CLOCK!");
+}
+
+/// The bounce: up past the player fast, a hard reversal above, then a diving gun pass back at the player, and away.
+fn spawn_bandit(g: &mut Game, x: f32) {
+    // heading PI is up the screen; a positive bank turns it left, so turn toward the middle
+    let s = if x > WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };
+    spawn_flight(g, EnemyKind::Ace, Formation::Solo, x, WIN_H as f32 + 60.0, std::f32::consts::PI, &[
+        Leg::Straight(3.0),
+        Leg::Turn { bank: s * 1.1, by: std::f32::consts::PI * 0.85 },
+        Leg::Pursue(2.4),
+        Leg::Straight(6.0),
+    ]);
+    if let Some(f) = g.flights.iter_mut().find(|f| f.active && f.t == 0.0 && f.y > WIN_H as f32) { f.bandit = true; }
+    blip::bot::add("bandits", 1.0);
+}
+
+/// Count down a bandit's warning and send it in.
+fn update_bandit(g: &mut Game, dt: f32) {
+    g.bandit_rest = (g.bandit_rest - dt).max(0.0);
+    if g.bandit.1 <= 0.0 { return; }
+    g.bandit.1 -= dt;
+    if g.bandit.1 <= 0.0 { spawn_bandit(g, g.bandit.0); }
 }
 
 /// Fly every flight one step (see the flight model constants).
@@ -204,10 +312,57 @@ pub(super) fn fly_wing(e: &mut Enemy, f: &Flight, dt: f32) -> (f32, f32) {
     (cx + e.heading.sin() * e.speed * dt, cy + e.heading.cos() * e.speed * dt)
 }
 
+/// How an ace sees fire coming: rounds that will pass within ACE_SEE px of it in the next ACE_LOOK seconds.
+const ACE_LOOK: f32 = 0.35;
+const ACE_SEE: f32 = 26.0;
+/// The share of the bursts an ace reads in time, how long a snap roll lasts, how fast it slides, and the rest
+/// before the next. A fan of rounds wider than the slide still catches it, and so does fire while it recovers.
+const ACE_DODGE_CHANCE: f32 = 0.55;
+const ACE_JINK: f32 = 0.42;
+const ACE_JINK_SPEED: f32 = 230.0;
+const ACE_JINK_REST: f32 = 1.5;
+
+/// Aces snap-roll out of the line of fire, some of the time: away from the round's side, toward open sky.
+fn ace_dodge(g: &mut Game, dt: f32) {
+    for i in 0..MAX_ENEMIES {
+        let e = g.enemies[i];
+        if !e.active || e.kind != EnemyKind::Ace { continue; }
+        let (cx, cy) = (e.x + ENEMY_W as f32 / 2.0, e.y + ENEMY_H as f32 / 2.0);
+        if e.jink != 0.0 {
+            let dir = e.jink.signum();
+            let left = (e.jink.abs() - dt).max(0.0);
+            g.enemies[i].jink = dir * left;
+            if left == 0.0 { g.enemies[i].jink = 0.0; }
+            // the snap roll: hard over and sliding sideways, easing out
+            let k = left / ACE_JINK;
+            let f = &mut g.flights[e.flight];
+            f.x = (f.x + dir * ACE_JINK_SPEED * (0.4 + 0.6 * k) * dt).clamp(20.0, WIN_W as f32 - 20.0);
+            g.enemies[i].bank = dir * 1.3 * (std::f32::consts::PI * (1.0 - k)).sin().max(0.3);
+            continue;
+        }
+        g.enemies[i].jink_cd = (e.jink_cd - dt).max(0.0);
+        if e.jink_cd > 0.0 || e.slot != (0.0, 0.0) { continue; }
+        let threat = g.bullets.iter().filter(|b| b.active).find_map(|b| {
+            let s = (b.y - cy) / b.vy.max(1.0); // seconds until the round is level with it
+            let x = b.x + b.vx * s;
+            (s > 0.0 && s < ACE_LOOK && (x - cx).abs() < ACE_SEE).then_some(x)
+        });
+        let Some(x) = threat else { continue };
+        g.enemies[i].jink_cd = ACE_JINK_REST;
+        if rand_range_f32(0.0, 1.0) >= ACE_DODGE_CHANCE { continue; }
+        let mut dir = if x > cx { -1.0 } else { 1.0 };
+        if (cx < 70.0 && dir < 0.0) || (cx > WIN_W as f32 - 70.0 && dir > 0.0) { dir = -dir; }
+        g.enemies[i].jink = dir * ACE_JINK;
+        blip::bot::add("ace_dodges", 1.0);
+    }
+}
+
 pub(super) fn move_enemies(g: &mut Game, dt: f32, allow_fire: bool, sfx: &Sounds) {
+    ace_dodge(g, dt);
+    update_bandit(g, dt);
     let player = (g.player_x + PLAYER_W as f32 / 2.0, g.player_y + PLAYER_H as f32 / 2.0, g.player_vx);
     for f in g.flights.iter_mut() {
-        if f.active { update_flight(f, dt, player); }
+        if f.active { keep_dueling(f); update_flight(f, dt, player); }
     }
     g.gun_cd = (g.gun_cd - dt).max(0.0);
     for i in 0..MAX_ENEMIES {
@@ -217,7 +372,7 @@ pub(super) fn move_enemies(g: &mut Game, dt: f32, allow_fire: bool, sfx: &Sounds
         let f = g.flights[e.flight];
         let (cx, cy) = if e.slot == (0.0, 0.0) {
             e.heading = f.heading;
-            e.bank = f.bank;
+            if e.jink == 0.0 { e.bank = f.bank; }
             e.speed = f.speed;
             (f.x, f.y)
         } else {
@@ -225,11 +380,12 @@ pub(super) fn move_enemies(g: &mut Game, dt: f32, allow_fire: bool, sfx: &Sounds
         };
         e.x = cx - ENEMY_W as f32 / 2.0;
         e.y = cy - ENEMY_H as f32 / 2.0;
-        if e.t > 2.0 && (cx < -80.0 || cx > WIN_W as f32 + 80.0 || cy > WIN_H as f32 + 80.0 || cy < -140.0) {
+        let staying = f.duel && f.t < DUEL_SECS;
+        if e.t > 2.0 && !staying && (cx < -80.0 || cx > WIN_W as f32 + 80.0 || cy > WIN_H as f32 + 80.0 || cy < -140.0) {
             e.active = false;
             continue;
         }
-        if allow_fire { fire_guns(g, i, (cx, cy), (player.0, player.1), dt, sfx); }
+        if allow_fire { let at = target(g, cx, cy); fire_guns(g, i, (cx, cy), at, dt, sfx); }
     }
     for fi in 0..MAX_FLIGHTS {
         if g.flights[fi].active && g.flights[fi].t > 3.0 && !g.enemies.iter().any(|e| e.active && e.flight == fi) {

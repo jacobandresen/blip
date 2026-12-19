@@ -121,7 +121,7 @@ pub(super) fn flak_gun_pos(isl: &Island, k: usize) -> (f32, f32) {
 
 /// A flak shell from (`x`, `y`), fused to burst where the player is now.
 pub(super) fn fire_flak(g: &mut Game, x: f32, y: f32, sfx: &Sounds) {
-    let (px, py) = (g.player_x + PLAYER_W as f32 / 2.0, g.player_y + PLAYER_H as f32 / 2.0);
+    let (px, py) = target(g, x, y);
     let (dx, dy) = (px - x, py - y);
     let dist = (dx * dx + dy * dy).sqrt().max(1.0);
     if dist < FLAK_MIN_RANGE { return; }
