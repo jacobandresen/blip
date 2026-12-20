@@ -169,7 +169,9 @@ pub static ROOMS: &[Room] = &[
         exit: (13, 11),
         imps: &[(11, 6)],
         wraiths: &[],
-        hounds: &[(7, 1), (9, 6)],
+        // One hound to learn on: with a second at (9, 6), at a person's reaction time (BLIP_BOT_REACT=250) this room cost
+        // 4.1 lives a minute, against 0.7 in the next; now 0.6.
+        hounds: &[(7, 1)],
         gargoyles: &[],
         gates: &[],
         warlock: false,

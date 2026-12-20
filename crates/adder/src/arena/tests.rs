@@ -244,6 +244,9 @@ fn a_brain_avoids_a_dead_body_in_front_of_it() {
     square.lay_path();
     square.alive = false;
     w.snakes.push(square);
+    // From the third round: the first two rounds' rivals look less far than this body's 30 px.
+    assert_eq!(crate::cpu::steer_cpu(&w, 0).turn, 0.0);
+    w.round = 3;
     assert!(crate::cpu::steer_cpu(&w, 0).turn.abs() > 0.0);
 }
 
