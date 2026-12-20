@@ -691,6 +691,11 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
                 false,
             );
         }
+        // The bubble coat, breathing a little, round the whole dragon.
+        if p.coat && p.dead_t <= 0.0 {
+            let breath = (t * 2.4 + i as f32).sin() * 0.5;
+            draw_glass(p.cx() + ox, p.y + P_H - 15.0 + oy + bob, 20.5 + breath, 20.5 - breath, i, 0.08, rgba(0.85, 0.97, 1.0, 0.8));
+        }
     }
     for b in &g.bubbles {
         draw_bubble(art, b, ox, oy, t, g.round);

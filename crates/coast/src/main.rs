@@ -7,7 +7,7 @@
 
 use blip::input::{key_held, key_pressed, BLIP_KEY_A, BLIP_KEY_BUTTON2, BLIP_KEY_D, BLIP_KEY_DOWN, BLIP_KEY_F, BLIP_KEY_G,
     BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_S, BLIP_KEY_SPACE, BLIP_KEY_UP, BLIP_KEY_W};
-use blip::{play_sfx_volume, sound, web, window_conf, Blip, Fx, Jukebox, Session, Shake, Streak, Timer, BLIP_BLACK,
+use blip::{play_sfx_volume, sound, web, window_conf, Blip, Fx, Jukebox, LateSound, Session, Shake, Streak, Timer, BLIP_BLACK,
     BLIP_CREAM, BLIP_GOLD, BLIP_WHITE, GAME_OVER_MIN_WAIT};
 
 // The effects and music are made by build.rs; the tests check them here.
@@ -586,8 +586,8 @@ fn read() -> Input {
 }
 
 blip::sounds!(pub Sounds {
-    beep, go, checkpoint, fork, bump, crash, scrape, close, card, nitro, shift, goal, time_up, tick, gull, gull2, gull3, radio_static = "static",
-    squeal, brake, squeak, gravel, wind_low, wind_high, wind_whistle, surf, traffic_far, pass, horn, rush, heart, plutt, prrt, clutch, blast,
+    beep, go, checkpoint, fork, bump, crash, scrape, close, card, nitro, shift, goal, time_up, tick, radio_static = "static",
+    squeal, brake, squeak, gravel, traffic_far, pass, horn, heart, plutt, prrt, clutch, blast,
     traffic: [blip::BlipSound; mix::TRAFFIC_PITCHES] = [sound!("traffic0"), sound!("traffic1"), sound!("traffic2"), sound!("traffic3"), sound!("traffic4")],
     engine: [blip::BlipSound; mix::ENGINE_BANDS] = [
         sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"), sound!("engine4"), sound!("engine5"),
@@ -601,6 +601,13 @@ blip::sounds!(pub Sounds {
         sound!("overrun12"), sound!("overrun13"), sound!("overrun14"), sound!("overrun15"), sound!("overrun16"), sound!("overrun17"),
         sound!("overrun18"), sound!("overrun19"), sound!("overrun20"), sound!("overrun21"), sound!("overrun22"), sound!("overrun23"),
     ],
+    // A quarter of the game's download, and all of it background.
+    wind_low: LateSound = LateSound::fetch("coast", "wind_low"),
+    wind_high: LateSound = LateSound::fetch("coast", "wind_high"),
+    wind_whistle: LateSound = LateSound::fetch("coast", "wind_whistle"),
+    surf: LateSound = LateSound::fetch("coast", "surf"),
+    rush: LateSound = LateSound::fetch("coast", "rush"),
+    gulls: [LateSound; 3] = ["gull", "gull2", "gull3"].map(|name| LateSound::fetch("coast", name)),
 });
 
 fn play_cues(g: &mut Game, sfx: &Sounds) {
