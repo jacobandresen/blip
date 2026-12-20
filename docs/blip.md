@@ -109,7 +109,7 @@ blip::play_sfx(&sfx.eat);
 ```
 
 Music is written as notes (`blip::song`): MIDI numbers, one row to a bar, `H` to hold and `R` to rest. It is
-rendered to `web/<game>/music/` and streamed while the game plays:
+rendered to `web/<game>/music/` and loaded while the game plays. Both are packed to about a third (`pack`), the noise 42 dB under the sound:
 
 ```rust
 let mut music = Jukebox::new("serpent", &["MEADOW", "STROLL", "BURROW"]);

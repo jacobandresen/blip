@@ -28,6 +28,8 @@
   <!-- /page-info -->
   <!-- The game's own folder: saved to a home screen, it is its own app. -->
   <link rel="manifest" href="manifest.json">
+  <!-- The game downloads beside the scripts, not after them. -->
+  <link rel="preload" href="index.wasm" as="fetch" crossorigin>
   <link rel="icon" type="image/x-icon" href="../favicon.ico?v=5">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=5">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg?v=5">
