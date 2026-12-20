@@ -370,50 +370,16 @@ fn mix(g: &Game, s: &Sight) -> CpuPlan {
             _ if r < 0.94 => CpuPlan::Block,
             _ => CpuPlan::Approach,
         },
-        // Four turtles, each fighting in their own martial art.
-        Build::Turtle => match me.arch().name {
-            // VERMEER (Wing Chun): rapid centreline chain punches, stop kicks and tight defensive guard.
-            "VERMEER" => match r {
-                _ if r < 0.30 => CpuPlan::Attack(MoveId::LowPunch),
-                _ if r < 0.46 => CpuPlan::Attack(MoveId::HighPunch),
-                _ if r < 0.60 => CpuPlan::Attack(MoveId::LowKick),
-                _ if r < 0.70 => CpuPlan::Attack(MoveId::Sweep),
-                _ if r < 0.79 => CpuPlan::Attack(MoveId::Special),
-                _ if r < 0.94 => CpuPlan::Block,
-                _ => CpuPlan::Retreat,
-            },
-            // BOSCH (Capoeira): sweeping rasteira, meia-lua kicks, jumps, pizza tosses and fluid movement.
-            "BOSCH" => match r {
-                _ if r < 0.14 => CpuPlan::Attack(MoveId::LowPunch),
-                _ if r < 0.34 => CpuPlan::Attack(MoveId::Sweep),
-                _ if r < 0.54 => high_or_low,
-                _ if r < 0.68 => CpuPlan::Attack(MoveId::Special),
-                _ if r < 0.77 => CpuPlan::Jump,
-                _ if r < 0.88 => CpuPlan::Block,
-                _ => CpuPlan::Retreat,
-            },
-            // TITIAN (Street Brawling): relentless punches, heavy hammers, sweeps and shell rams.
-            "TITIAN" => match r {
-                _ if r < 0.24 => CpuPlan::Attack(MoveId::LowPunch),
-                _ if r < 0.42 => CpuPlan::Attack(MoveId::HighPunch),
-                _ if r < 0.58 => CpuPlan::Attack(MoveId::Sweep),
-                _ if r < 0.70 => high_or_low,
-                _ if r < 0.80 => CpuPlan::Attack(MoveId::Special),
-                _ if r < 0.86 && may_throw => CpuPlan::Attack(MoveId::Throw),
-                _ if r < 0.93 => CpuPlan::Block,
-                _ => CpuPlan::Approach,
-            },
-            // GIOTTO (Ninjutsu): agile shuto strikes, quick kicks, shurikens and elusive movement.
-            _ => match r {
-                _ if r < 0.22 => CpuPlan::Attack(MoveId::LowPunch),
-                _ if r < 0.38 => CpuPlan::Attack(MoveId::LowKick),
-                _ if r < 0.52 => CpuPlan::Attack(MoveId::Sweep),
-                _ if r < 0.64 => high_or_low,
-                _ if r < 0.78 => CpuPlan::Attack(MoveId::Special),
-                _ if r < 0.84 => CpuPlan::Jump,
-                _ if r < 0.92 => CpuPlan::Block,
-                _ => CpuPlan::Retreat,
-            },
+        // GIOTTO (Ninjutsu): agile shuto strikes, quick kicks, shurikens and elusive movement.
+        Build::Turtle => match r {
+            _ if r < 0.22 => CpuPlan::Attack(MoveId::LowPunch),
+            _ if r < 0.38 => CpuPlan::Attack(MoveId::LowKick),
+            _ if r < 0.52 => CpuPlan::Attack(MoveId::Sweep),
+            _ if r < 0.64 => high_or_low,
+            _ if r < 0.78 => CpuPlan::Attack(MoveId::Special),
+            _ if r < 0.84 => CpuPlan::Jump,
+            _ if r < 0.92 => CpuPlan::Block,
+            _ => CpuPlan::Retreat,
         },
         // RYUKA (Shotokan Karate): classic balanced shoto — pokes, sweeps, high kicks, uppercuts & chi bolts.
         _ => match r {
@@ -465,6 +431,7 @@ pub(crate) fn cpu_turn(g: &mut Game, side: usize, dt: f32) -> Input {
             && g.p[1].arch().build == Build::Turtle && !g.p[1].called {
             g.cpu_plan = CpuPlan::Attack(MoveId::LowKick);
         }
+        with_the_stick(g);
         // Faster decisions as the ladder climbs — this is the difficulty
         // dial that actually matters, far more than damage numbers.
         g.cpu_delay = 0.38 - 0.18 * g.difficulty + (rand_int(0, 12) as f32) * 0.01;
@@ -472,7 +439,50 @@ pub(crate) fn cpu_turn(g: &mut Game, side: usize, dt: f32) -> Input {
         // same on average, so no harder for it), and his timing cannot be counted.
         if jkd { g.cpu_delay *= 0.5 + (rand_int(0, 100) as f32) * 0.01; }
     }
+    if let Some(inp) = carry_on(&g.p[1], g.difficulty) { return inp; }
     cpu_input(g)
+}
+
+/// The CPU knows the stick's moves for the tricks from the middle of the ladder up; before that it presses both buttons.
+pub(crate) fn with_the_stick(g: &mut Game) {
+    if g.cpu_plan == CpuPlan::Attack(MoveId::Special) && g.difficulty >= 0.0 {
+        g.cpu_plan = CpuPlan::Attack(MoveId::Trick(pick_trick(&g.p[1], &g.p[0])));
+    }
+    // A counter meets a blow it would have guarded, now and then.
+    else if g.cpu_plan == CpuPlan::Block && g.p[0].act == Act::Attack && roll() < 0.3 * g.difficulty {
+        if let Some(n) = (0..3).find(|&n| g.p[1].arch().trick(n).0 == Special::Counter) {
+            g.cpu_plan = CpuPlan::Attack(MoveId::Trick(n as u8));
+        }
+    }
+}
+
+/// A blow of its own combo landed: the next button of it, the more often the higher up the ladder (never on the first
+/// fights, seven times in ten on the last), by the fighter's own roll so that one combo is one decision.
+fn carry_on(me: &Fighter, difficulty: f32) -> Option<Input> {
+    let kick = next_in_combo(me)?;
+    if me.keys_n == 1 && me.stumble_roll as f32 / 17.0 >= 0.1 + 0.6 * difficulty { return None; }
+    Some(Input { punch_low: !kick, kick_low: kick, ..Input::default() })
+}
+
+/// The trick for where the opponent is: any of the three that reaches them (the boss: only his laser).
+pub(crate) fn pick_trick(me: &Fighter, foe: &Fighter) -> u8 {
+    if me.arch().boss { return 0; }
+    let gap = (foe.x - me.x).abs() - (me.width() + foe.width()) / 2.0;
+    let reach = me.arch().reach * me.size();
+    let fits = |n: &u8| gap < match me.arch().trick(*n as usize).0 {
+        Special::ChiBolt | Special::LaserVision | Special::DriveBy | Special::Step => 999.0,
+        Special::Call => if me.called { 0.0 } else { 999.0 },
+        Special::BullRush => 130.0,
+        Special::Slide | Special::TalonKick => 100.0,
+        Special::Quake => 125.0 * reach,
+        Special::Nunchaku | Special::Flurry => 85.0 * reach,
+        Special::OneInch | Special::Rise => 45.0 * reach,
+        Special::Grab => 40.0 * reach,
+        // (Only worth it with a blow on its way.)
+        Special::Counter => if foe.act == Act::Attack { 60.0 } else { 0.0 },
+    };
+    let open: Vec<u8> = (0..3).filter(fits).collect();
+    if open.is_empty() { 0 } else { open[rand_int(0, open.len() as i32 - 1) as usize] }
 }
 
 /// The plan as the same `Input` a player produces, so the CPU is playing the
@@ -505,7 +515,7 @@ pub(crate) fn cpu_input(g: &Game) -> Input {
         }
         // A flier's kick is the laser, which ends the round: the CPU keeps it
         // for when it plans a special, and punches otherwise.
-        CpuPlan::Attack(id) if me.flies() && id != MoveId::Special => {
+        CpuPlan::Attack(id) if me.flies() && !matches!(id, MoveId::Special | MoveId::Trick(_)) => {
             inp.punch_low = true;
         }
         CpuPlan::Attack(id) => match id {
@@ -517,6 +527,7 @@ pub(crate) fn cpu_input(g: &Game) -> Input {
             MoveId::Uppercut => { inp.down = true; inp.punch_low = true; }
             MoveId::FlyingKick => { inp.up = true; inp.kick_high = true; }
             MoveId::Special => inp.special = true,
+            MoveId::Trick(n) => inp.trick = Some(n),
             // A throw is a punch thrown from close enough; cpu_think()
             // only asks for one when it is already that close.
             MoveId::Throw => inp.punch_low = true,

@@ -7,9 +7,9 @@ use super::*;
 #[test]
 pub(crate) fn the_ladder_is_everybody_else_once() {
     let boss = FIGHTERS.iter().position(|a| a.boss).unwrap();
-    for (pick, fp) in FIGHTERS.iter().enumerate() {
+    for (pick, fp) in FIGHTERS[..ROSTER].iter().enumerate() {
         let ladder = Game { pick, ..Game::new() }.build_ladder();
-        assert_eq!(ladder.len(), FIGHTERS.len() - 1);
+        assert_eq!(ladder.len(), ROSTER - 1);
         let mut met = ladder.to_vec();
         met.sort();
         met.dedup();
@@ -27,7 +27,7 @@ pub(crate) fn the_ladder_is_everybody_else_once() {
 #[test]
 pub(crate) fn every_fight_is_at_the_opponents_home_and_every_stage_is_somebodys() {
     // No ladder has two fights running in one place, whoever climbs it.
-    for (pick, fp) in FIGHTERS.iter().enumerate() {
+    for (pick, fp) in FIGHTERS[..ROSTER].iter().enumerate() {
         let mut g = Game { pick, ..Game::new() };
         let ladder = g.build_ladder();
         let mut seen = vec![];
@@ -41,13 +41,13 @@ pub(crate) fn every_fight_is_at_the_opponents_home_and_every_stage_is_somebodys(
             "{} fights twice running in one place: {seen:?}", fp.name);
     }
     for (stage, stage_name) in STAGE_NAMES.iter().enumerate() {
-        assert!((0..FIGHTERS.len()).any(|who| home_of(who) == stage),
+        assert!((0..ROSTER).any(|who| home_of(who) == stage),
             "nobody lives at {}", stage_name);
     }
     // Two players meet at player two's.
-    let mut g = Game { pick: 0, pick2: 8, ..Game::new() };
+    let mut g = Game { pick: 0, pick2: 5, ..Game::new() };
     g.start_versus();
-    assert_eq!(g.stage, home_of(8));
+    assert_eq!(g.stage, home_of(5));
 }
 
 #[test]
@@ -333,7 +333,7 @@ pub(crate) fn roster_order_visits_each_other_entry_and_keeps_finalists_last() {
 #[test]
 pub(crate) fn everyone_beaten_has_a_place_at_the_ending() {
     // Nine fixed places ran out when the roster grew, and the ending panicked.
-    let beaten = FIGHTERS.len() - 1;
+    let beaten = ROSTER - 1;
     let xs: Vec<f32> = (0..beaten).map(|k| draw::ending_place(k, beaten)).collect();
     let w = WIN_W as f32;
     for (k, x) in xs.iter().enumerate() {

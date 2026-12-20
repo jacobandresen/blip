@@ -14,6 +14,7 @@ mod plan;
 mod keys;
 mod fight;
 mod flow;
+mod training;
 mod sound;
 mod shots;
 mod draw;
@@ -39,6 +40,7 @@ use plan::*;
 use keys::*;
 use fight::*;
 use flow::*;
+use training::*;
 use sound::{throat_of, Sfx, Sounds};
 
 // ---- stage ---------------------------------------------------------------
@@ -124,6 +126,11 @@ async fn main() {
             // Here comes a new challenger: player two's punch button, in a game they are not in.
             State::Fight if solo && blip::two_players_allowed() && (any_pressed(P2.punch) || p2_waiting) => { p2_waiting = false; challenge(&mut g); }
             State::Fight => update_fight(&mut g, dt),
+            State::Training => {
+                let inp = if g.hitstop > 0.0 { watch_frozen(&mut g, 0); Input::default() } else { human_input(&mut g, 0) };
+                let both = any_held(P1_ALONE.punch) && any_held(P1_ALONE.kick);
+                update_training(&mut g, dt, inp, both);
+            }
             State::Challenger => update_challenger(&mut g, dt),
             State::Bonus => update_bonus_stage(&mut g, dt),
             State::RoundEnd => {
@@ -173,7 +180,7 @@ fn fresh_game() -> Game {
 /// and whatever is playing on (or after) the result screens.
 fn track(g: &Game) -> Option<usize> {
     if g.demo || matches!(g.state, State::Title | State::Select) { Some(SELECT_TRACK) }
-    else if matches!(g.state, State::Vs | State::RoundIntro | State::Fight | State::RoundEnd | State::Bonus) { Some(STAGE_TRACK[g.stage % STAGES]) }
+    else if matches!(g.state, State::Vs | State::RoundIntro | State::Fight | State::Training | State::RoundEnd | State::Bonus) { Some(STAGE_TRACK[g.stage % STAGES]) }
     else { None }
 }
 
@@ -186,6 +193,13 @@ fn update_title_menus(g: &mut Game, dt: f32) {
     if !friend { m[1] = MenuIn::default(); }
     if g.state == State::Title {
         g.menu = if friend { 1 } else { 0 };
+        // Alone, the stick turns between the ladder and training.
+        if friend { g.lesson = None; }
+        else if m[0].back || m[0].fwd {
+            g.lesson = if g.lesson.is_some() { None } else { Some(Lesson::default()) };
+            g.idle = 0.0;
+            g.snd(Sfx::Tick);
+        }
         m[0].back = false;
         m[0].fwd = false;
     }

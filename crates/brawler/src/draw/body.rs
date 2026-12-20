@@ -57,6 +57,7 @@ pub(crate) fn mood_of(f: &Fighter) -> Mood {
         Act::Victory => Mood::Happy,
         // Rocked, and it shows on the face too; and gritted teeth behind a guard taking a blow.
         _ if f.stagger > 0.0 => Mood::Hurt,
+        Act::Idle | Act::Walk if f.stumble > 0.1 && f.slip != Slip::Wobble => Mood::Shout,
         Act::Block if f.stun > 0.0 => Mood::Hurt,
         _ => Mood::Calm,
     }
@@ -92,11 +93,11 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
         };
         let surge = match f.mv {
             MoveId::FlyingKick | MoveId::Special => 300.0,
-            MoveId::HighKick | MoveId::Roundhouse | MoveId::Sweep | MoveId::Hook => 240.0,
+            MoveId::HighKick | MoveId::Roundhouse | MoveId::Sweep | MoveId::Hook | MoveId::Roundkick | MoveId::Haymaker => 240.0,
             MoveId::Uppercut => 160.0,
             _ => 140.0,
         };
-        let up = if f.mv == MoveId::Uppercut || (f.mv == MoveId::Special && matches!(f.special(), Special::TalonKick)) {
+        let up = if f.mv == MoveId::Uppercut || (f.mv == MoveId::Special && matches!(f.special(), Special::TalonKick | Special::Rise)) {
             -260.0 * whip
         } else {
             0.0
@@ -139,7 +140,7 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
     // A special gathers before it goes: a glow in the fighter's own colour swells through the startup.
     // It is the tell (the laser has the eyes, and Regent his own violet).
     if shadow && f.act == Act::Attack && f.mv == MoveId::Special && a.build != Build::Uniform
-        && a.special != Special::LaserVision {
+        && f.special() != Special::LaserVision {
         let start = f.scaled(move_data(MoveId::Special)).startup * F;
         if f.t < start + 3.0 * F {
             let k = (f.t / start).min(1.0);
@@ -275,7 +276,7 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
     // A turtle guarding low is drawn as what it is: a shell on the boards
     // with a pair of eyes under the rim. The shell ram is the same shell off
     // the boards and spinning, the mask coming round and going away again.
-    let ramming = a.build == Build::Turtle && a.special == Special::BullRush
+    let ramming = a.build == Build::Turtle && matches!(f.special(), Special::BullRush | Special::Slide)
         && f.act == Act::Attack && f.mv == MoveId::Special && !f.calling
         && f.t >= f.scaled(move_data(MoveId::Special)).startup * F;
     if f.shelled() || ramming {
@@ -370,7 +371,7 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
     }
 
     // The laser's tell: the eyes light up through the whole of its startup.
-    if f.act == Act::Attack && f.mv == MoveId::Special && a.special == Special::LaserVision {
+    if f.act == Act::Attack && f.mv == MoveId::Special && f.special() == Special::LaserVision {
         // The stare is the fighter's own (scaled), not the table's: it lasts the whole LASER_STARE.
         let stare = f.scaled(move_data(f.mv)).startup;
         let charge = (f.t / (stare * F)).min(1.0);
@@ -411,7 +412,7 @@ fn draw_strike_trail(blip: &Blip, f: &Fighter, a: &Archetype, rig: Rig, now: f32
     let z = a.size;
 
     // RYUKA's Chi Bolt gathers a glowing orb between his cupped palms before launch.
-    if f.mv == MoveId::Special && a.build == Build::Gi && a.special == Special::ChiBolt && f.t < start {
+    if f.mv == MoveId::Special && a.build == Build::Gi && f.special() == Special::ChiBolt && f.t < start {
         let charge = (f.t / start.max(0.001)).clamp(0.0, 1.0);
         let mid = along(k.hand_lead, k.hand_rear, 0.5);
         let r = (3.0 + 6.5 * charge) * z;
@@ -422,13 +423,13 @@ fn draw_strike_trail(blip: &Blip, f: &Fighter, a: &Archetype, rig: Rig, now: f32
     }
 
     // WEBBER's Web Shot flashes a taut white silk spark off his outstretched wrist at release.
-    if f.mv == MoveId::Special && a.build == Build::Spider && f.t >= start * 0.85 && f.t <= active_end + 2.0 * F {
+    if f.mv == MoveId::Special && a.build == Build::Spider && f.special() == Special::ChiBolt && f.t >= start * 0.85 && f.t <= active_end + 2.0 * F {
         let tip = V(k.hand_lead.0 + f.facing * 12.0 * z, k.hand_lead.1);
         stroke(blip, k.hand_lead, tip, 1.6 * z, 0.5 * z, BLIP_WHITE);
     }
 
     // AURELIA's Bronze Breaker flashes a golden shock-arc ahead of her armoured lead forearm.
-    if f.mv == MoveId::Special && a.build == Build::Gladiator && f.t >= start * 0.75 && f.t <= active_end + 2.0 * F {
+    if f.mv == MoveId::Special && a.build == Build::Gladiator && f.special() == Special::BullRush && f.t >= start * 0.75 && f.t <= active_end + 2.0 * F {
         let lead = V(k.hand_lead.0 + f.facing * 6.0 * z, k.hand_lead.1);
         let gold = rgb(a.trim);
         stroke(blip, V(lead.0 - f.facing * 4.0 * z, lead.1 - 14.0 * z),
@@ -437,12 +438,13 @@ fn draw_strike_trail(blip: &Blip, f: &Fighter, a: &Archetype, rig: Rig, now: f32
     }
 
     // Skip generic trail on moves that have their own weapon/beam visuals or non-striking calls.
-    if f.calling || (f.mv == MoveId::Special && matches!(f.special(), Special::Nunchaku | Special::LaserVision | Special::DriveBy)) {
+    if f.calling || (f.mv == MoveId::Special && matches!(f.special(), Special::Nunchaku | Special::LaserVision | Special::DriveBy
+        | Special::Counter | Special::Flurry | Special::Grab | Special::Quake)) {
         return;
     }
     let heavy = matches!(f.mv,
         MoveId::LowKick | MoveId::HighKick | MoveId::Roundhouse | MoveId::JumpKick | MoveId::FlyingKick
-        | MoveId::Uppercut | MoveId::Hook | MoveId::Sweep | MoveId::Special);
+        | MoveId::Uppercut | MoveId::Hook | MoveId::Sweep | MoveId::Special | MoveId::Roundkick | MoveId::Haymaker);
     if !heavy { return; }
 
     // Draw the smear from late startup through the end of the active window.
@@ -450,8 +452,9 @@ fn draw_strike_trail(blip: &Blip, f: &Fighter, a: &Archetype, rig: Rig, now: f32
     let until = active_end + 2.0 * F;
     if f.t < from || f.t > until { return; }
 
-    let leg = matches!(f.mv, MoveId::LowKick | MoveId::HighKick | MoveId::Roundhouse | MoveId::JumpKick | MoveId::FlyingKick | MoveId::Sweep)
-        || (f.mv == MoveId::Special && f.special() == Special::TalonKick);
+    let leg = matches!(f.mv, MoveId::LowKick | MoveId::HighKick | MoveId::Roundhouse | MoveId::JumpKick | MoveId::FlyingKick
+        | MoveId::Sweep | MoveId::Roundkick)
+        || (f.mv == MoveId::Special && matches!(f.special(), Special::TalonKick | Special::Slide));
     let pick_point = |sk: &Skeleton, who_f: &Fighter| {
         if leg {
             let switched = match who_f.mv {
@@ -788,7 +791,7 @@ pub(crate) fn draw_fight(blip: &Blip, g: &Game) {
 pub(crate) fn draw_words(blip: &Blip, g: &Game) {
     // Words for what just happened, popping up over it and rising.
     // (Not over the banner that calls the round.)
-    for w in g.pops.iter().filter(|w| w.ttl > 0.0 && g.state == State::Fight) {
+    for w in g.pops.iter().filter(|w| w.ttl > 0.0 && matches!(g.state, State::Fight | State::Training)) {
         let age = POP_SECS - w.ttl;
         let sz = if age < 0.08 { 3.0 } else { 2.0 };
         let (wx, wy) = g.view.screen(w.x, w.y);

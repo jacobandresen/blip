@@ -17,7 +17,7 @@ Fourteen arcade games in the browser, written in Rust on the small `blip` engine
 | [Defender](https://jacobandresen.github.io/blip/defender/) | Alien formations and motherships |
 | [Meteors](https://jacobandresen.github.io/blip/meteors/) | Thrust and shoot through asteroids |
 | [Raider](https://jacobandresen.github.io/blip/raider/) | A carrier-launched fighter sweep: aces, bosses and a wingman in formation |
-| [Brawler](https://jacobandresen.github.io/blip/brawler/) | Seventeen fighters, a sixteen-match ladder |
+| [Brawler](https://jacobandresen.github.io/blip/brawler/) | Fourteen fighters with three tricks each, a thirteen-match ladder, training |
 | [Bubbler](https://jacobandresen.github.io/blip/bubbler/) | Trap monsters in bubbles, one or two players |
 | [Warlock](https://jacobandresen.github.io/blip/warlock/) | A maze shooter in candlelit cellars |
 | [Rounds](https://jacobandresen.github.io/blip/rounds/) | A paper round on a cargo bike, a week of weather |

@@ -37,7 +37,7 @@ pub(crate) fn read_menu(g: &mut Game) -> [MenuIn; 2] {
 /// The next fighter from player `who`'s cursor, `step` along the roster (wrapping), stepping over any the other player
 /// has already taken rather than stopping on one `who` may not confirm.
 fn next_free(g: &Game, who: usize, step: usize) -> usize {
-    let n = FIGHTERS.len();
+    let n = ROSTER;
     let mut at = g.picked(who);
     for _ in 0..n {
         at = (at + step) % n;
@@ -85,7 +85,7 @@ fn title_menu(g: &mut Game, m: [MenuIn; 2]) -> Option<Cue> {
         if g.mode == Mode::Versus { web::spend_coin(); }
         g.state = State::Select;
         g.pick = 0;
-        g.pick2 = FIGHTERS.len() - 1;
+        g.pick2 = ROSTER - 1;
         g.locked = [false; 2];
         return Some(Cue::Confirm);
     }
@@ -99,7 +99,7 @@ fn select_menu(g: &mut Game, m: [MenuIn; 2]) -> Option<Cue> {
     let mut cue = None;
     for (who, min) in m.iter().enumerate().take(players) {
         if g.locked[who] { continue; }
-        let n = FIGHTERS.len();
+        let n = ROSTER;
         // A cursor steps over a fighter the other player has
         // already taken rather than stopping on one it is not
         // allowed to confirm.
@@ -121,6 +121,10 @@ fn select_menu(g: &mut Game, m: [MenuIn; 2]) -> Option<Cue> {
             }
             cue = Some(Cue::Confirm);
         }
+    }
+    if g.lesson.is_some() && g.locked[0] {
+        g.start_training();
+        return Some(Cue::Confirm);
     }
     if (0..players).all(|w| g.locked[w]) {
         web::spend_coin();
@@ -243,7 +247,7 @@ pub(crate) fn update_challenger(g: &mut Game, dt: f32) {
     web::spend_coin();
     g.state = State::Select;
     g.pick = keep;
-    g.pick2 = if keep == FIGHTERS.len() - 1 { 0 } else { FIGHTERS.len() - 1 };
+    g.pick2 = if keep == ROSTER - 1 { 0 } else { ROSTER - 1 };
     g.locked = [false; 2];
     g.fade = FADE;
 }

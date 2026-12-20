@@ -128,7 +128,7 @@ pub(crate) fn every_round_is_decided_by_something_that_happened() {
 
     for s in 0..4u64 {
         let _sim = simulating(0xB4A17E + s * 0x9E37);
-        for pick in (0..FIGHTERS.len()).filter(|&i| !FIGHTERS[i].boss) {
+        for pick in (0..ROSTER).filter(|&i| !FIGHTERS[i].boss) {
             for foe in [0, RUNGS - 3] {
                 for (name, style) in styles {
                     let r = fight_round(pick, foe, style);
@@ -165,7 +165,7 @@ pub(crate) fn playing_well_beats_playing_badly() {
     // Between fighters who have a range to keep: a half-size one is built
     // to leap in behind every blow, on either side of the fight.
     let spaces = |who: usize| !FIGHTERS[who].boss && FIGHTERS[who].size >= 1.0;
-    for pick in (0..FIGHTERS.len()).filter(|&i| spaces(i)) {
+    for pick in (0..ROSTER).filter(|&i| spaces(i)) {
         // Every rung with such an opponent on it: two rungs alone are
         // mostly turtles.
         for foe in 0..RUNGS - 1 {
@@ -188,18 +188,22 @@ pub(crate) fn turtling_does_not_win_on_its_own() {
     let rounds_survived = |style: fn(usize, &[Fighter; 2]) -> Input| {
         let _sim = simulating(0x5EED03);
         let (mut survived, mut won, mut rounds) = (0, 0, 0);
-        for pick in (0..FIGHTERS.len()).filter(|&i| !FIGHTERS[i].boss) {
+        for pick in (0..ROSTER).filter(|&i| !FIGHTERS[i].boss) {
             for foe in 0..RUNGS - 1 {
+                // (Three times each: one round apiece put the difference within its own noise.)
+                for _ in 0..3 {
                 let r = fight_round(pick, foe, style);
                 rounds += 1;
                 if r.player_health > 0 { survived += 1; }
                 if r.cpu_health <= 0 { won += 1; }
+                }
             }
         }
         (survived, won, rounds)
     };
     let (guarded, won, rounds) = rounds_survived(turtle);
     let (stood, _, _) = rounds_survived(idle);
+    println!("guarded {guarded} stood {stood} of {rounds}");
     assert_eq!(won, 0, "a fighter who never attacked won {won} rounds");
     assert!(guarded >= stood + rounds / 10 && guarded * 4 >= rounds,
         "crouch-blocking survived {guarded} of {rounds} rounds, standing still {stood}: blocking is not working");

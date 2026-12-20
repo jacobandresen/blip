@@ -120,10 +120,10 @@ function readGames(doc) {
       add({
         id: 'game-' + g.slug, group: 'Games', title: g.name, slug: g.slug,
         sub: past ? text(past, '.manual-original') : '',
-        icon: g.slug + '/icon-192.png?v=31',
+        icon: g.slug + '/icon-192.png?v=32',
         body: function () {
           var box = document.createDocumentFragment();
-          var meta = el('div', 'hero-meta', '<img src="' + g.slug + '/icon-192.png?v=31" alt=""><span><b>' + (past ? 'After ' + text(past, '.manual-original') : g.name) + '</b><span class="row-sub">' +
+          var meta = el('div', 'hero-meta', '<img src="' + g.slug + '/icon-192.png?v=32" alt=""><span><b>' + (past ? 'After ' + text(past, '.manual-original') : g.name) + '</b><span class="row-sub">' +
             blipPlayers(g.slug) + '</span></span>');
           if (!EMBED && !OWN_APP) {
             var play = meta.appendChild(el('a', 'play', 'Play'));

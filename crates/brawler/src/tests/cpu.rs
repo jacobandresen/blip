@@ -17,7 +17,7 @@ pub(crate) fn the_cpu_plays_through_the_same_input_struct_as_the_player() {
         g.cpu_plan = plan;
         let inp = cpu_input(&g);
         let touched = inp.left || inp.right || inp.up || inp.down
-            || inp.any_punch() || inp.any_kick() || inp.special;
+            || inp.any_punch() || inp.any_kick() || inp.special || inp.trick.is_some();
         assert!(touched, "{plan:?} produced no input at all");
     }
 }

@@ -38,10 +38,12 @@ pub(crate) struct Fighter {
     /// How long is left to cancel this attack's recovery into another
     /// one — set only when a light attack *lands*. See CANCEL_WINDOW.
     pub(crate) cancel_t: f32,
-    /// Whether this attack was itself started from a cancel. A chain
-    /// that could chain again is an infinite: jab into jab into jab,
-    /// faster than the hitstun it causes, forever.
-    pub(crate) chained: bool,
+    /// Whether this attack is the last blow of the fighter's own combo.
+    pub(crate) finishing: bool,
+    /// The buttons of the combo so far, the latest in the low bit (1 a kick), and how many: every one after the first
+    /// was pressed off a blow that landed.
+    pub(crate) keys: u8,
+    pub(crate) keys_n: u8,
     /// Hits taken without recovering in between — the combo counter,
     /// kept on the receiving end because that is what it scales.
     pub(crate) combo: i32,
@@ -100,6 +102,13 @@ pub(crate) struct Fighter {
     pub(crate) parry_t: f32,
     /// Seconds for which this fighter cannot be thrown: no throw loops.
     pub(crate) throw_rest: f32,
+    /// Seconds in which another special is a tired one (see `SPECIAL_REST`), and whether the last one was.
+    pub(crate) special_rest: f32,
+    pub(crate) tired: bool,
+    /// Tired because it came too soon, not because it was the easy one: that one says so.
+    pub(crate) special_worn: bool,
+    /// Which of the three tricks this special is.
+    pub(crate) trick: u8,
     /// Seconds left wrapped in a web, the blows taken in it, and the time
     /// after it during which another web will not hold.
     pub(crate) webbed: f32,
@@ -112,12 +121,18 @@ pub(crate) struct Fighter {
     pub(crate) alt_kick: bool,
     pub(crate) stumble_roll: u8,
     pub(crate) stumble: f32,
+    /// How they are stumbling, and how far they have walked since they last tripped. Drawing state only: a stumble
+    /// never holds the fighter up, any blow or jump ends it.
+    pub(crate) slip: Slip,
+    pub(crate) walked: f32,
     /// Seconds left of a stagger: rocked by a heavy blow, unsteady on the feet.
     pub(crate) stagger: f32,
     pub(crate) since_punch: f32,
     /// Punches in the current run (the third is the hook), and the time
     /// since the last low kick (a second one soon after is the roundhouse).
     pub(crate) punch_run: u8,
+    /// Low kicks in the current run: the second is the roundhouse, the third the roundkick.
+    pub(crate) kick_run: u8,
     pub(crate) since_kick: f32,
     /// When down was last tapped, and whether it is held: twice quickly
     /// changes the leg in front.
@@ -197,21 +212,28 @@ impl Fighter {
             health: FIGHTERS[who].health,
             act: Act::Idle, t: 0.0, mv: MoveId::LowPunch, hit_done: false, hit_clean: false,
             crouch_block: false, stun: 0.0, rounds: 0,
-            cancel_t: 0.0, chained: false, combo: 0,
+            cancel_t: 0.0, combo: 0, keys: 0, keys_n: 0, finishing: false,
             buffered: None, buffer_t: 0.0,
             shown: Act::Idle, shown_t: 0.0, shown_mv: MoveId::LowPunch,
             shown_air: false, shown_vy: 0.0, prev_air: false, prev_vy: 0.0,
             prev_act: Act::Idle, prev_mv: MoveId::LowPunch, prev_t: 0.0, blend: 0.0,
             blend_len: POSE_BLEND, land: 0.0, land_force: 0.0, struck_legs: false, struck_body: false, struck_force: 1.0,
             downed_by: MoveId::LowPunch, bows: false, taunt: 0.0, strikes: 0, shown_facing: facing, turn: 0.0,
-            soar: 0.0, stomp: false, parry_t: 0.0, throw_rest: 0.0,
+            soar: 0.0, stomp: false, parry_t: 0.0, throw_rest: 0.0, special_rest: 0.0, tired: false, special_worn: false, trick: 0,
             webbed: 0.0, web_hits: 0, web_rest: 0.0, called: false, calling: false, aim: None,
-            alt_punch: false, alt_kick: false, stumble_roll: 0, stumble: 0.0, stagger: 0.0,
-            since_punch: 9.0, far_leads: false, punch_run: 0, since_kick: 9.0, down_tap: 9.0, was_down: false,
+            alt_punch: false, alt_kick: false, stumble_roll: 0, stumble: 0.0, slip: Slip::Wobble, walked: 0.0, stagger: 0.0,
+            since_punch: 9.0, far_leads: false, punch_run: 0, kick_run: 0, since_kick: 9.0, down_tap: 9.0, was_down: false,
             daze: 0.0, dizzy: 0.0, dazed: false, was_toward: false, countered: false, turned: false,
             foe_size: FIGHTERS[who].size,
             foe: who,
         }
+    }
+
+    /// Lose their footing as `slip`, unless already doing so.
+    pub(crate) fn lose_footing(&mut self, slip: Slip) {
+        if self.stumble > 0.0 { return; }
+        (self.slip, self.stumble, self.walked) = (slip, slip.secs(), 0.0);
+        if slip != Slip::Wobble { blip::bot::add("slips", 1.0); }
     }
 
     /// This fighter's entry in the roster.
@@ -320,31 +342,41 @@ impl Fighter {
         matches!(self.act, Act::Idle | Act::Walk | Act::Crouch | Act::Block)
     }
 
-    /// A move as this fighter throws it: their power and reach, aimed no
-    /// higher than the opponent stands.
-    /// The special this fighter is throwing: their own, or for DRAKE any of nunchaku, the one-inch punch and the
-    /// flying side kick, picked by the per-attack roll every attack advances (so a run still repeats).
-    pub(crate) fn special(&self) -> Special {
-        if formless(self.who) {
-            [Special::Nunchaku, Special::OneInch, Special::TalonKick][(self.stumble_roll % 3) as usize]
-        } else { self.arch().special }
+    /// The kind of trick this special is.
+    pub(crate) fn special(&self) -> Special { self.arch().trick(self.trick as usize).0 }
+    pub(crate) fn special_name(&self) -> &'static str { self.arch().trick(self.trick as usize).1 }
+    /// Throwing a special of this kind now.
+    pub(crate) fn throwing(&self, kind: Special) -> bool {
+        self.act == Act::Attack && self.mv == MoveId::Special && self.special() == kind
     }
-
-    /// Throwing DRAKE's nunchaku now.
-    pub(crate) fn nunchaku(&self) -> bool { self.mv == MoveId::Special && self.special() == Special::Nunchaku }
+    /// A special that strikes again and again: the nunchaku, or a flurry of fists or feet.
+    pub(crate) fn routine(&self) -> bool {
+        self.mv == MoveId::Special && matches!(self.special(), Special::Nunchaku | Special::Flurry)
+    }
+    /// Standing in a counter, ready for the blow.
+    pub(crate) fn countering(&self) -> bool {
+        let m = trick_data(Special::Counter, move_data(MoveId::Special));
+        self.throwing(Special::Counter) && (m.startup * F..(m.startup + m.active) * F).contains(&self.t)
+    }
+    /// Taking hold of the other: no guard stops it.
+    pub(crate) fn grabbing(&self) -> bool { self.mv == MoveId::Throw || (self.mv == MoveId::Special && self.special() == Special::Grab) }
 
     /// Which of the nunchaku's strikes the sticks are on (from 0), and whether its window to land is open: a whirl
     /// of `STICK_WHIRL` frames, then a strike every `STICK_EVERY`, each landing for `STICK_HIT`.
     pub(crate) fn stick_strike(&self) -> Option<(u8, bool)> {
         let at = self.t / F - STICK_WHIRL;
-        if !self.nunchaku() || at < 0.0 { return None; }
+        if !self.routine() || at < 0.0 { return None; }
         let k = (at / STICK_EVERY) as u8;
         if k >= STICK_STRIKES { return None; }
         Some((k, at - k as f32 * STICK_EVERY < STICK_HIT))
     }
 
+    /// A move as this fighter throws it: their power and reach, aimed no
+    /// higher than the opponent stands.
     pub(crate) fn scaled(&self, m: MoveData) -> MoveData {
-        let sticks = m == move_data(MoveId::Special) && self.special() == Special::Nunchaku;
+        let own = m == move_data(MoveId::Special);
+        let m = if own { trick_data(self.special(), m) } else { m };
+        let sticks = own && matches!(self.special(), Special::Nunchaku | Special::Flurry);
         // The nunchaku's sequence: the whirl, the strikes, a short recovery. Every strike but the last is light and
         // holds the opponent for the next (hitstun past the gap between strikes); the last knocks them down.
         let m = if sticks {
@@ -359,27 +391,26 @@ impl Fighter {
             }
             s
         } else { m };
+        let m = if self.tired && own { MoveData { damage: m.damage / 2, ..m } } else { m };
         let a = self.arch();
         // Reach is the fighter's own; height is where the blow is aimed, and
         // nobody strikes over the head of a smaller opponent.
         let aim = a.size.min(self.foe_size);
         let rage = if self.enraged() { RAGE } else { 1.0 };
-        // A small fighter hits above its weight to make up for its reach.
-        // Against its own size there is nothing to make up.
-        let even = if a.size < 1.0 && self.foe_size <= a.size { SMALL_ON_SMALL } else { 1.0 };
         // The laser's stare is its tell, and the laser ends the round: it lasts long enough to see and get
         // out of a blow already thrown. At 11 frames the bot, caught mid-kick, lost both rounds to it in 4 of 4 fights; at 24, one.
-        let startup = if a.special == Special::LaserVision && m == move_data(MoveId::Special) { LASER_STARE } else { m.startup };
+        let startup = if own && self.special() == Special::LaserVision { LASER_STARE } else { m.startup };
         // The one-inch punch: jab's reach, quicker out than the shared special (7 frames against 11). Its
         // danger is its range: only from touching distance.
-        let one_inch = m == move_data(MoveId::Special) && self.special() == Special::OneInch;
+        let one_inch = own && self.special() == Special::OneInch;
         let (startup, reach) = if one_inch { (7.0, move_data(MoveId::LowPunch).reach) } else { (startup, m.reach) };
         // Economy of motion: DRAKE's blows come out 15% sooner (a frame or two), no wind-up to read.
         // (Not the nunchaku's whirl, which `stick_strike` times.)
         let startup = if formless(self.who) && !sticks { startup * 0.85 } else { startup };
+        let startup = if self.finishing && matches!(self.mv, MoveId::Roundkick | MoveId::Haymaker) { startup * COMBO_SPEED } else { startup };
         MoveData {
             startup,
-            damage: ((m.damage as f32) * a.power * rage * even).round() as i32,
+            damage: ((m.damage as f32) * a.power * rage).round() as i32,
             reach: reach * a.reach * a.size,
             height: m.height * aim,
             thickness: m.thickness * aim,
@@ -390,7 +421,7 @@ impl Fighter {
     /// Where the current attack can hit, during its active window only.
     pub(crate) fn hit_box(&self) -> Option<(f32, f32, f32, f32)> {
         // DRAKE's nunchaku land strike after strike: each window open once, in turn.
-        if self.nunchaku() {
+        if self.routine() {
             if self.act != Act::Attack || self.hit_done { return None; }
             let (k, open) = self.stick_strike()?;
             if !open || k < self.strikes { return None; }
@@ -399,7 +430,7 @@ impl Fighter {
             let x = if self.facing > 0.0 { self.x + half } else { self.x - half - m.reach };
             return Some((x, self.y - m.height - m.thickness / 2.0, m.reach, m.thickness));
         }
-        if self.act != Act::Attack || self.hit_done || self.calling { return None; }
+        if self.act != Act::Attack || self.hit_done || self.calling || self.throwing(Special::Counter) { return None; }
         let m = self.scaled(move_data(self.mv));
         let (start, end) = (m.startup * F, (m.startup + m.active) * F);
         if self.t < start || self.t > end { return None; }
@@ -409,8 +440,18 @@ impl Fighter {
         Some((x, self.y - m.height - m.thickness / 2.0, len, m.thickness))
     }
 
-    /// What a press becomes in a run: the third quick punch is the hook, and
-    /// a second quick low kick the roundhouse.
+    /// Count `id` into the combo (a new one unless it came off a blow that landed): whether it completes the
+    /// fighter's own.
+    fn completes_combo(&mut self, id: MoveId) -> bool {
+        if !self.can_cancel() { (self.keys, self.keys_n) = (0, 0); }
+        let Some(kick) = button_of(id) else { self.keys_n = COMBO_LEN; return false };
+        self.keys = self.keys << 1 | kick as u8;
+        self.keys_n += 1;
+        self.keys_n == COMBO_LEN && combo_keys(self.who).is_some_and(|own| own == self.keys)
+    }
+
+    /// What a press becomes in a run: the third quick punch is the hook, a
+    /// second quick low kick the roundhouse, and a third the roundkick.
     fn in_a_run(&mut self, id: MoveId) -> MoveId {
         match id {
             MoveId::LowPunch | MoveId::HighPunch => {
@@ -421,12 +462,15 @@ impl Fighter {
                 MoveId::Hook
             }
             MoveId::LowKick => {
-                let quick = self.since_kick < CHAIN_KICK;
-                // After a roundhouse the next kick starts a new run.
-                self.since_kick = if quick { 9.0 } else { 0.0 };
-                if !quick { return id; }
-                blip::bot::add("roundhouses", 1.0);
-                MoveId::Roundhouse
+                let quick = self.since_kick < if self.kick_run == 2 { CHAIN_ROUND } else { CHAIN_KICK };
+                self.kick_run = if quick { self.kick_run % 3 + 1 } else { 1 };
+                // After a roundkick the next kick starts a new run.
+                self.since_kick = if self.kick_run == 3 { 9.0 } else { 0.0 };
+                match self.kick_run {
+                    1 => id,
+                    2 => { blip::bot::add("roundhouses", 1.0); MoveId::Roundhouse }
+                    _ => { blip::bot::add("roundkicks", 1.0); MoveId::Roundkick }
+                }
             }
             _ => id,
         }
@@ -447,12 +491,31 @@ impl Fighter {
     /// Begin move `id`: reset the clocks, and set what depends on how it
     /// started (the chain hand, the call, the lunge, the flying arc).
     pub(crate) fn start_attack(&mut self, id: MoveId) {
-        let id = self.in_a_run(id);
+        let follows = self.can_cancel();
+        self.finishing = self.completes_combo(id);
+        let id = if !self.finishing { self.in_a_run(id) }
+            else if self.keys & 1 == 1 { MoveId::Roundkick } else { MoveId::Haymaker };
+        if self.finishing {
+            blip::bot::add("combos", 1.0);
+            (self.punch_run, self.kick_run, self.since_kick) = (0, 0, 9.0);
+        }
         self.stumble_roll = self.stumble_roll.wrapping_mul(5).wrapping_add(3) % 17;
-        // A turtle's first special of the round calls the others in.
-        self.calling = id == MoveId::Special && self.arch().build == Build::Turtle && !self.called;
-        if self.calling { self.called = true; }
-        self.chained = self.cancel_t > 0.0 && self.act == Act::Attack;
+        // Both buttons throw the first trick at half strength; the stick's own move throws any of the three at full.
+        let (id, with_stick) = if let MoveId::Trick(n) = id { self.trick = n; (MoveId::Special, true) }
+            else { self.trick = 0; (id, false) };
+        self.calling = false;
+        if id == MoveId::Special {
+            // GIOTTO's first special of the round calls the others in, if it can; after that it is the star.
+            if self.arch().more[0].0 == Special::Call && (self.trick == 1 || !with_stick) { self.trick = !self.called as u8; }
+            self.calling = self.special() == Special::Call;
+            if self.calling { self.called = true; }
+            // (The laser ends the round.)
+            self.tired = (!with_stick || self.special_rest > 0.0) && self.special() != Special::LaserVision;
+            self.special_worn = self.special_rest > 0.0;
+            self.special_rest = SPECIAL_REST;
+            blip::bot::add("specials", 1.0);
+            if with_stick { blip::bot::add(["trick_1", "trick_2", "trick_3"][self.trick as usize], 1.0); }
+        }
         if matches!(id, MoveId::LowPunch | MoveId::HighPunch) {
             self.alt_punch = self.since_punch < CHAIN_PUNCH && !self.alt_punch;
             self.since_punch = 0.0;
@@ -463,16 +526,21 @@ impl Fighter {
             self.alt_kick = !self.alt_kick;
         }
         self.aim = None;
+        self.stumble = 0.0;
         self.act = Act::Attack;
         self.mv = id;
         self.t = 0.0;
-        self.hit_done = id == MoveId::Special && self.arch().special == Special::DriveBy;
+        self.hit_done = matches!(self.special(), Special::DriveBy | Special::Counter) && id == MoveId::Special;
         self.hit_clean = false;
         self.countered = false;
         self.strikes = 0;
         self.stomp = id == MoveId::JumpKick && self.arch().build == Build::Giant;
         self.cancel_t = 0.0;
-        if !self.airborne() && matches!(id, MoveId::LowPunch | MoveId::HighPunch
+        // A blow that follows one that landed steps in after the body it pushed back (18 px a blow): without the step
+        // the second punch of a combo fell 9 px short.
+        if self.finishing { self.vx = self.facing * 170.0; }
+        else if follows && !self.airborne() && button_of(id).is_some() { self.vx = self.facing * self.lunge().max(130.0); }
+        else if !self.airborne() && matches!(id, MoveId::LowPunch | MoveId::HighPunch
             | MoveId::LowKick | MoveId::HighKick | MoveId::Sweep | MoveId::Uppercut) {
             self.vx = self.facing * self.lunge();
         }
@@ -497,6 +565,50 @@ impl Fighter {
     /// Is this fighter inside the window where a landed light attack can
     /// be cancelled into something else?
     pub(crate) fn can_cancel(&self) -> bool {
-        self.act == Act::Attack && self.cancel_t > 0.0 && !self.chained
+        self.act == Act::Attack && self.cancel_t > 0.0 && self.keys_n < COMBO_LEN
     }
+}
+
+/// A way to lose one's footing.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Slip {
+    /// The small sway anybody gives now and then after a miss.
+    Wobble,
+    /// A toe caught on the boards mid-walk: pitched forward, the arms going round, caught on the front foot.
+    Trip,
+    /// A punch that met nothing: teetering over the toes.
+    Topple,
+    /// A kick that met nothing: hopping, the shin held.
+    Hop,
+    /// A sweep or a special that met nothing: the feet sliding apart.
+    Skid,
+}
+
+impl Slip {
+    #[cfg(test)]
+    pub(crate) const ALL: [Slip; 5] = [Slip::Wobble, Slip::Trip, Slip::Topple, Slip::Hop, Slip::Skid];
+    /// How long it lasts.
+    pub(crate) fn secs(self) -> f32 { if self == Slip::Wobble { 0.34 } else { 0.8 } }
+}
+
+/// Which button a move is thrown with: false punch, true kick; none for a special or a throw, which end a combo.
+fn button_of(id: MoveId) -> Option<bool> {
+    match id {
+        MoveId::LowPunch | MoveId::HighPunch | MoveId::Uppercut => Some(false),
+        MoveId::LowKick | MoveId::HighKick | MoveId::Sweep => Some(true),
+        _ => None,
+    }
+}
+
+/// The fighter's own combo as `Fighter::keys` counts it.
+pub(crate) fn combo_keys(who: usize) -> Option<u8> {
+    let keys = FIGHTERS[who].combo.0;
+    (!keys.is_empty()).then(|| keys.bytes().fold(0, |k, b| k << 1 | (b == b'K') as u8))
+}
+
+/// The next button of `f`'s own combo (true a kick), while a blow that landed leaves it open.
+pub(crate) fn next_in_combo(f: &Fighter) -> Option<bool> {
+    let own = combo_keys(f.who)?;
+    if !f.can_cancel() || f.keys != own >> (COMBO_LEN - f.keys_n) { return None; }
+    Some(own >> (COMBO_LEN - f.keys_n - 1) & 1 == 1)
 }

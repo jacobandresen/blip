@@ -10,6 +10,22 @@ pub(crate) enum Special {
     /// DRAKE's other: Bruce Lee's signature one-inch punch. From touching distance, the fist travelling only
     /// the last inch behind legs, hips and shoulder firing in one chain; it throws the opponent across the stage.
     OneInch,
+    /// GIOTTO's brothers, called in once a round.
+    Call,
+    /// Straight up behind the fist, through anybody jumping in.
+    Rise,
+    /// A stance that waits: a blow that meets it is turned, and whoever threw it is on the floor.
+    Counter,
+    /// A grab from a step away. No guard stops it; a jump or a blow does.
+    Grab,
+    /// The floor struck so hard that anybody standing near falls. Jump it, or guard low.
+    Quake,
+    /// Six blows in a row, light ones but the last.
+    Flurry,
+    /// Feet first along the boards.
+    Slide,
+    /// Gone in a puff, and back behind the opponent with a blow.
+    Step,
 }
 
 /// What a fighter wears and how they are built, kept beside the numbers so
@@ -65,7 +81,11 @@ pub(crate) struct Archetype {
     pub(crate) reach: f32,
     pub(crate) special: Special,
     pub(crate) special_name: &'static str,
-    pub(crate) power_desc: &'static str,
+    /// Their second and third tricks (`special` is the first). Each has its own move of the stick: see `TRICK_KEYS`.
+    pub(crate) more: [(Special, &'static str); 2],
+    /// Their own combo: the buttons in order (P a punch, K a kick) and what it is called. The first two must land;
+    /// the last becomes the roundkick or the haymaker. The boss has none: his one punch floors by itself.
+    pub(crate) combo: (&'static str, &'static str),
     pub(crate) color: (f32, f32, f32),
     pub(crate) trim: (f32, f32, f32),
     pub(crate) skin: (f32, f32, f32),
@@ -82,6 +102,10 @@ pub(crate) struct Archetype {
 }
 
 impl Archetype {
+    /// Trick `n` (0 to 2): what it does and what it is called.
+    pub(crate) fn trick(&self, n: usize) -> (Special, &'static str) {
+        if n == 0 { (self.special, self.special_name) } else { self.more[n - 1] }
+    }
     /// The colour a fighter's name, frame and bars are drawn in on screen: the trim, unless it is too dark to read
     /// on the menus' dark ground (DRAKE's black stripe), when it is the main colour.
     pub(crate) fn accent(&self) -> (f32, f32, f32) {
@@ -93,57 +117,42 @@ impl Archetype {
 pub(crate) const FIGHTERS: [Archetype; 17] = [
     Archetype {
         name: "RYUKA", health: 100, walk: 132.0, back_walk: 108.0, jump_scale: 1.0,
-        power: 1.0, reach: 1.0, special: Special::ChiBolt, special_name: "CHI BOLT", power_desc: "RANGED CHI SHOT",
+        power: 1.0, reach: 1.0, special: Special::ChiBolt, special_name: "CHI BOLT",
+        more: [(Special::Rise, "RISING FIST"), (Special::Counter, "STILL WATER")],
+        combo: ("PPK", "RISING SUN"),
         color: (0.92, 0.92, 0.96), trim: (0.85, 0.25, 0.25),
         skin: (0.85, 0.68, 0.52), hair: (0.24, 0.16, 0.12), build: Build::Gi, bulk: 1.0, size: 1.0, boss: false,
     },
     Archetype {
         name: "BRUTUS", health: 120, walk: 96.0, back_walk: 78.0, jump_scale: 0.88,
         power: 1.28, reach: 0.88, special: Special::BullRush, special_name: "BULL RUSH",
-        power_desc: "HEAVY BULL CHARGE",
+        more: [(Special::Grab, "ANCHOR DROP"), (Special::Quake, "DOCK QUAKE")],
+        combo: ("KPP", "DOCK HAMMER"),
         color: (0.30, 0.20, 0.26), trim: (0.95, 0.75, 0.2),
         skin: (0.74, 0.50, 0.34), hair: (0.20, 0.14, 0.12), build: Build::Bare, bulk: 1.28, size: 1.0, boss: false,
     },
     Archetype {
         name: "KESTREL", health: 108, walk: 164.0, back_walk: 140.0, jump_scale: 1.12,
         power: 0.96, reach: 1.12, special: Special::TalonKick, special_name: "TALON KICK",
-        power_desc: "LONG-RANGE KICK",
+        more: [(Special::Flurry, "HUNDRED PECKS"), (Special::Slide, "LOW PASS")],
+        combo: ("KKK", "CYCLONE"),
         color: (0.25, 0.65, 0.85), trim: (0.95, 0.95, 0.35),
         skin: (0.90, 0.74, 0.60), hair: (0.55, 0.42, 0.18), build: Build::Suit, bulk: 0.86, size: 1.0, boss: false,
     },
-    // Four turtles, told apart by the mask: `color` is the shell.
+    // The one turtle to pick or meet (the user's rule, 2026-12-20); `color` is the shell. His brothers are at the end.
     Archetype {
         name: "GIOTTO", health: 88, walk: 220.0, back_walk: 180.0, jump_scale: 1.30,
         power: 1.00, reach: 1.12, special: Special::ChiBolt, special_name: "SHURIKEN",
-        power_desc: "CALLS THE TURTLE TEAM",
+        more: [(Special::Call, "TURTLES!"), (Special::Slide, "SHELL SLIDE")],
+        combo: ("PKK", "SHELL SPINNER"),
         color: TURTLE_SHELL, trim: (0.25, 0.50, 0.95),
         skin: TURTLE_SKIN, hair: TURTLE_SHELL, build: Build::Turtle, bulk: 1.14, size: 0.5, boss: false,
     },
     Archetype {
-        name: "TITIAN", health: 96, walk: 200.0, back_walk: 164.0, jump_scale: 1.25,
-        power: 1.10, reach: 1.06, special: Special::BullRush, special_name: "SHELL RAM",
-        power_desc: "HEAVY SHELL CHARGE",
-        color: TURTLE_SHELL, trim: (0.90, 0.22, 0.20),
-        skin: TURTLE_SKIN, hair: TURTLE_SHELL, build: Build::Turtle, bulk: 1.22, size: 0.5, boss: false,
-    },
-    Archetype {
-        name: "VERMEER", health: 94, walk: 235.0, back_walk: 192.0, jump_scale: 1.32,
-        power: 1.05, reach: 1.15, special: Special::TalonKick, special_name: "RISING KICK",
-        power_desc: "RISING STRIKE",
-        color: TURTLE_SHELL, trim: (0.62, 0.36, 0.85),
-        skin: TURTLE_SKIN, hair: TURTLE_SHELL, build: Build::Turtle, bulk: 1.08, size: 0.5, boss: false,
-    },
-    Archetype {
-        name: "BOSCH", health: 86, walk: 250.0, back_walk: 205.0, jump_scale: 1.38,
-        power: 0.92, reach: 1.12, special: Special::ChiBolt, special_name: "PIZZA TOSS",
-        power_desc: "SPINNING PROJECTILE",
-        color: TURTLE_SHELL, trim: (0.98, 0.58, 0.14),
-        skin: TURTLE_SKIN, hair: TURTLE_SHELL, build: Build::Turtle, bulk: 1.12, size: 0.5, boss: false,
-    },
-    Archetype {
         name: "WEBBER", health: 90, walk: 300.0, back_walk: 250.0, jump_scale: 1.20,
         power: 0.92, reach: 1.08, special: Special::ChiBolt, special_name: "WEB SHOT",
-        power_desc: "SNARES THE OPPONENT",
+        more: [(Special::Flurry, "EIGHT ARMS"), (Special::Step, "DROP IN")],
+        combo: ("KPK", "SPIN CYCLE"),
         color: (0.20, 0.32, 0.78), trim: (0.86, 0.14, 0.16),
         skin: (0.86, 0.14, 0.16), hair: (0.10, 0.10, 0.12), build: Build::Spider, bulk: 0.88, size: 1.0, boss: false,
     },
@@ -152,7 +161,8 @@ pub(crate) const FIGHTERS: [Archetype; 17] = [
         // the bot ended rounds against the three heavies with 0 of 6 rounds won where the others gave 1 in 9.
         name: "GAMMA", health: 92, walk: 84.0, back_walk: 70.0, jump_scale: 0.90,
         power: 1.45, reach: 0.82, special: Special::BullRush, special_name: "RAMPAGE",
-        power_desc: "GIANT-SCALE DAMAGE",
+        more: [(Special::Grab, "BEAR HUG"), (Special::Quake, "GROUND SMASH")],
+        combo: ("PPP", "BIG THUMP"),
         color: (0.46, 0.28, 0.62), trim: (0.72, 0.52, 0.92),
         skin: (0.38, 0.64, 0.26), hair: (0.10, 0.10, 0.12), build: Build::Giant, bulk: 1.15, size: 1.5, boss: false,
     },
@@ -161,7 +171,8 @@ pub(crate) const FIGHTERS: [Archetype; 17] = [
     Archetype {
         name: "ZENITH", health: 200, walk: 330.0, back_walk: 275.0, jump_scale: 1.0,
         power: 3.0, reach: 1.0, special: Special::LaserVision, special_name: "LASER VISION",
-        power_desc: "OVERPOWERED",
+        more: [(Special::Quake, "METEOR STAMP"), (Special::Step, "BLINK")],
+        combo: ("", ""),
         color: (0.16, 0.36, 0.84), trim: (0.86, 0.14, 0.16),
         skin: (0.90, 0.72, 0.58), hair: (0.08, 0.08, 0.10), build: Build::Caped, bulk: 1.12,
         size: 1.0, boss: true,
@@ -169,7 +180,8 @@ pub(crate) const FIGHTERS: [Archetype; 17] = [
     Archetype {
         name: "JADE", health: 96, walk: 174.0, back_walk: 146.0, jump_scale: 1.18,
         power: 0.94, reach: 1.14, special: Special::TalonKick, special_name: "LOTUS KICK",
-        power_desc: "RISING LOTUS STRIKE",
+        more: [(Special::Counter, "MIRROR PALM"), (Special::Flurry, "PETAL STORM")],
+        combo: ("KPK", "LOTUS WHEEL"),
         color: (0.14, 0.56, 0.42), trim: (0.82, 0.16, 0.14),
         skin: (0.88, 0.68, 0.52), hair: (0.08, 0.07, 0.10), build: Build::Tunic,
         bulk: 0.94, size: 1.0, boss: false,
@@ -177,7 +189,8 @@ pub(crate) const FIGHTERS: [Archetype; 17] = [
     Archetype {
         name: "REGENT", health: 106, walk: 112.0, back_walk: 92.0, jump_scale: 0.96,
         power: 1.06, reach: 1.02, special: Special::BullRush, special_name: "VIOLET CRUSH",
-        power_desc: "ARMOURED CHARGE",
+        more: [(Special::Grab, "IRON GRIP"), (Special::Step, "GHOST MARCH")],
+        combo: ("PPK", "BOOT PARADE"),
         color: (0.78, 0.12, 0.18), trim: (0.72, 0.74, 0.84),
         skin: (0.76, 0.58, 0.46), hair: (0.10, 0.08, 0.12), build: Build::Uniform,
         bulk: 1.20, size: 1.0, boss: false,
@@ -185,7 +198,8 @@ pub(crate) const FIGHTERS: [Archetype; 17] = [
     Archetype {
         name: "KITE", health: 98, walk: 202.0, back_walk: 168.0, jump_scale: 1.16,
         power: 0.98, reach: 1.12, special: Special::TalonKick, special_name: "SPIRAL DIVE",
-        power_desc: "AIRBORNE DIVE KICK",
+        more: [(Special::Counter, "REVERSAL"), (Special::Slide, "NIGHT SLIDE")],
+        combo: ("KKP", "ELBOW RAIN"),
         color: (0.12, 0.52, 0.46), trim: (0.80, 0.20, 0.32),
         skin: (0.90, 0.72, 0.56), hair: (0.86, 0.66, 0.26), build: Build::Commando,
         bulk: 0.90, size: 1.0, boss: false,
@@ -193,7 +207,8 @@ pub(crate) const FIGHTERS: [Archetype; 17] = [
     Archetype {
         name: "AURELIA", health: 106, walk: 88.0, back_walk: 74.0, jump_scale: 0.86,
         power: 1.08, reach: 0.94, special: Special::BullRush, special_name: "BRONZE BREAKER",
-        power_desc: "HEAVY ARMOUR BREAK",
+        more: [(Special::Counter, "SHIELD WALL"), (Special::Quake, "EARTH BELL")],
+        combo: ("PKP", "BRONZE BELL"),
         color: (0.64, 0.38, 0.16), trim: (0.98, 0.76, 0.34),
         skin: (0.76, 0.52, 0.38), hair: (0.68, 0.16, 0.12), build: Build::Gladiator,
         bulk: 1.24, size: 1.08, boss: false,
@@ -201,7 +216,8 @@ pub(crate) const FIGHTERS: [Archetype; 17] = [
     Archetype {
         name: "MACK", health: 108, walk: 142.0, back_walk: 116.0, jump_scale: 1.02,
         power: 1.05, reach: 1.0, special: Special::DriveBy, special_name: "YO! HOMIES!",
-        power_desc: "LOWRIDER DRIVE-BY",
+        more: [(Special::Rise, "SKYLINE"), (Special::Flurry, "SPEED BAG")],
+        combo: ("PPP", "MAIN EVENT"),
         color: (0.18, 0.18, 0.24), trim: (0.78, 0.12, 0.16),
         skin: (0.42, 0.27, 0.20), hair: (0.10, 0.08, 0.08), build: Build::Ganger,
         bulk: 1.04, size: 1.0, boss: false,
@@ -212,8 +228,9 @@ pub(crate) const FIGHTERS: [Archetype; 17] = [
         // (Health 94 and power 1.04 had him winning 32% of CPU rounds against the field, not a master. With the
         // intercepting fist and his flowing chains, 110 and 1.08 put him at 58%; the giant is still too much.)
         name: "DRAKE", health: 110, walk: 196.0, back_walk: 164.0, jump_scale: 1.14,
-        power: 1.08, reach: 1.06, special: Special::Nunchaku, special_name: "THREE SPECIALS",
-        power_desc: "STICKS, INCH PUNCH, FLY KICK",
+        power: 1.08, reach: 1.06, special: Special::Nunchaku, special_name: "NUNCHAKU",
+        more: [(Special::OneInch, "ONE-INCH PUNCH"), (Special::TalonKick, "FLYING SIDE KICK")],
+        combo: ("PKK", "WATER WHEEL"),
         color: (0.98, 0.80, 0.12), trim: (0.10, 0.09, 0.10),
         skin: (0.88, 0.72, 0.56), hair: (0.07, 0.06, 0.06), build: Build::Track,
         bulk: 0.92, size: 1.0, boss: false,
@@ -225,12 +242,47 @@ pub(crate) const FIGHTERS: [Archetype; 17] = [
         // (Reach 1.06: at 1.10 his throw's hitbox reached 14 px past the arms drawn. Power 1.10: kicking first, as he
         // does, at 1.04 and health 104 he took 43% of his CPU rounds; at 1.10 and 112, 56%.)
         power: 1.10, reach: 1.06, special: Special::TalonKick, special_name: "WHIRLWIND",
-        power_desc: "SPINNING HEEL KICK",
+        more: [(Special::Grab, "HIP THROW"), (Special::Slide, "SCISSOR SWEEP")],
+        combo: ("KKK", "FULL CIRCLE"),
         color: (0.94, 0.93, 0.88), trim: (0.12, 0.11, 0.12),
         skin: (0.90, 0.68, 0.50), hair: (0.56, 0.38, 0.18), build: Build::Duelist,
         bulk: 1.02, size: 1.02, boss: false,
     },
+    // GIOTTO's brothers, told apart by the mask. They only come when he calls (`Game::call_turtles`).
+    Archetype {
+        name: "TITIAN", health: 96, walk: 200.0, back_walk: 164.0, jump_scale: 1.25,
+        power: 1.10, reach: 1.06, special: Special::BullRush, special_name: "SHELL RAM",
+        more: [(Special::Slide, "SHELL SLIDE"), (Special::Slide, "SHELL SLIDE")],
+        combo: ("", ""),
+        color: TURTLE_SHELL, trim: (0.90, 0.22, 0.20),
+        skin: TURTLE_SKIN, hair: TURTLE_SHELL, build: Build::Turtle, bulk: 1.22, size: 0.5, boss: false,
+    },
+    Archetype {
+        name: "VERMEER", health: 94, walk: 235.0, back_walk: 192.0, jump_scale: 1.32,
+        power: 1.05, reach: 1.15, special: Special::TalonKick, special_name: "RISING KICK",
+        more: [(Special::Slide, "SHELL SLIDE"), (Special::Slide, "SHELL SLIDE")],
+        combo: ("", ""),
+        color: TURTLE_SHELL, trim: (0.62, 0.36, 0.85),
+        skin: TURTLE_SKIN, hair: TURTLE_SHELL, build: Build::Turtle, bulk: 1.08, size: 0.5, boss: false,
+    },
+    Archetype {
+        name: "BOSCH", health: 86, walk: 250.0, back_walk: 205.0, jump_scale: 1.38,
+        power: 0.92, reach: 1.12, special: Special::ChiBolt, special_name: "PIZZA TOSS",
+        more: [(Special::Slide, "SHELL SLIDE"), (Special::Slide, "SHELL SLIDE")],
+        combo: ("", ""),
+        color: TURTLE_SHELL, trim: (0.98, 0.58, 0.14),
+        skin: TURTLE_SKIN, hair: TURTLE_SHELL, build: Build::Turtle, bulk: 1.12, size: 0.5, boss: false,
+    },
 ];
+
+/// The clumsy ones, who trip over the boards and over their own misses now and then: the heavies, the officer in his
+/// boots, the boxer and the turtle. The rest are surefooted.
+pub(crate) fn clumsy(who: usize) -> bool {
+    matches!(FIGHTERS[who].build, Build::Bare | Build::Giant | Build::Gladiator | Build::Uniform | Build::Ganger | Build::Turtle)
+}
+
+/// How many of `FIGHTERS`, from the front, can be picked and are met on the ladder.
+pub(crate) const ROSTER: usize = FIGHTERS.len() - 3;
 
 /// The stages. Scenery only: the same floor line, height and walls in all.
 pub(crate) const STAGES: usize = 11;
@@ -261,8 +313,7 @@ pub(crate) fn home_of(who: usize) -> usize {
 }
 
 /// Jeet kune do, "no way as way": a fighter whose next move has no pattern to read (DRAKE). The CPU plays them
-/// with a broken rhythm and an even spread of choices (see `cpu_think`), and their special is any of three
-/// (`Fighter::special`), picked at random each time (the user's rule, 2026-11-20).
+/// with a broken rhythm and an even spread of choices (see `cpu_think`).
 pub(crate) fn formless(who: usize) -> bool { FIGHTERS[who].build == Build::Track }
 
 pub(crate) const TURTLE_SKIN: (f32, f32, f32) = (0.44, 0.68, 0.30);

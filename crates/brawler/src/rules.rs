@@ -17,7 +17,7 @@ pub(crate) fn blocks(level: Level, crouch_block: bool) -> bool {
 
 /// Throws cannot be blocked: block beats attack, throw beats block, attack
 /// beats throw. Without it, two players holding back ran the clock out.
-pub(crate) fn unblockable(id: MoveId) -> bool { id == MoveId::Throw }
+pub(crate) fn unblockable(f: &Fighter) -> bool { f.grabbing() }
 
 /// How close the two have to be for a punch to become a throw, as a share of
 /// the throw's own range: well inside it, so a throw that starts connects.
@@ -31,7 +31,8 @@ pub(crate) fn face_off(p: &mut [Fighter; 2]) -> [bool; 2] {
     p[1].foe_size = p[0].size();
     p[0].foe = p[1].who;
     p[1].foe = p[0].who;
-    [0, 1].map(|i| dist <= throw_range(&p[i]))
+    // (A punch at somebody who has just been thrown is a punch: the throw would find nothing.)
+    [0, 1].map(|i| dist <= throw_range(&p[i]) && p[1 - i].throw_rest <= 0.0)
 }
 
 /// How close the centres must be for a punch to become a throw.
@@ -62,7 +63,10 @@ pub(crate) struct Input {
     /// The two kick heights, one button each.
     pub(crate) kick_low: bool,
     pub(crate) kick_high: bool,
+    /// Both buttons: the easy special.
     pub(crate) special: bool,
+    /// One of the three tricks, by the stick's move (`Motion`).
+    pub(crate) trick: Option<u8>,
 }
 
 impl Input {
@@ -76,6 +80,7 @@ impl Input {
 /// Which attack these buttons ask for, given where the fighter is. One place
 /// decides, so a buffered press and a live one agree.
 pub(crate) fn pressed_move(f: &Fighter, inp: Input, close: bool) -> Option<MoveId> {
+    if let Some(n) = inp.trick.filter(|_| !f.airborne()) { return Some(MoveId::Trick(n)); }
     // The flier has two moves wherever he is: any kick is the laser, any
     // punch the one big punch. No throw; he does not need one.
     if f.flies() {
@@ -209,6 +214,8 @@ pub(crate) fn apply_input(f: &mut Fighter, inp: Input, close: bool, dt: f32) {
         return;
     }
 
+    // (A punch off one's own blow is the next of a run, never a throw: up close, two quick punches threw.)
+    let close = close && f.act != Act::Attack;
     if !f.free() && !f.can_cancel() {
         // Busy, but listening. The move is resolved now, from the stance
         // the player was in when they pressed, so a buffered sweep is
@@ -310,7 +317,11 @@ fn stand(f: &mut Fighter, inp: Input, dt: f32) {
     let toward = (inp.right && f.facing > 0.0) || (inp.left && f.facing < 0.0);
     if toward {
         f.act = Act::Walk;
-        f.x += f.facing * f.arch().walk * f.pace() * dt;
+        let step = f.arch().walk * f.pace() * dt;
+        f.x += f.facing * step;
+        f.walked += step;
+        // A stage's width or two between trips, uneven by the fighter's last attack.
+        if clumsy(f.who) && f.walked > 450.0 + 40.0 * f.stumble_roll as f32 { f.lose_footing(Slip::Trip); }
     } else {
         f.act = Act::Idle;
     }
@@ -355,6 +366,7 @@ fn wear_off(f: &mut Fighter, dt: f32) {
     if f.act != Act::Hitstun && f.act != Act::Knockdown { f.stagger = (f.stagger - dt).max(0.0); }
     if f.land > 0.0 { f.land = (f.land - dt).max(0.0); }
     if f.throw_rest > 0.0 { f.throw_rest = (f.throw_rest - dt).max(0.0); }
+    if f.special_rest > 0.0 { f.special_rest = (f.special_rest - dt).max(0.0); }
     f.daze = (f.daze - DAZE_DRAIN * dt).max(0.0);
     // The stars last as long as the stun does, whatever ends it.
     f.dizzy = if f.act == Act::Hitstun { (f.dizzy - dt).max(0.0) } else { 0.0 };
@@ -410,11 +422,18 @@ fn run_out(f: &mut Fighter, dt: f32) {
     match f.act {
         Act::Attack => {
             let m = f.scaled(move_data(f.mv));
-            let total = if f.mv == MoveId::Special && f.arch().special == Special::DriveBy {
+            let total = if f.throwing(Special::DriveBy) {
                 DRIVEBY_TOTAL
             } else { (m.startup + m.active + m.recovery) * F };
             if !f.airborne() && f.t >= total {
-                if !f.hit_done && f.stumble_roll < 4 { f.stumble = 0.34; }
+                if !f.hit_done && !f.grabbing() && f.stumble_roll < if clumsy(f.who) { 7 } else { 4 } {
+                    f.lose_footing(match f.mv {
+                        _ if !clumsy(f.who) => Slip::Wobble,
+                        MoveId::Sweep | MoveId::Special => Slip::Skid,
+                        MoveId::LowKick | MoveId::HighKick | MoveId::Roundhouse | MoveId::Roundkick => Slip::Hop,
+                        _ => Slip::Topple,
+                    });
+                }
                 // The roundhouse's kicking leg comes down in front.
                 if f.mv == MoveId::Roundhouse { f.far_leads = !f.far_leads; }
                 f.act = Act::Idle; f.t = 0.0; f.vx = 0.0;
@@ -508,7 +527,7 @@ pub(crate) fn resolve_hit(attacker: &mut Fighter, defender: &mut Fighter, hold: 
     // A throw cannot catch someone off the ground — jumping is the
     // answer to a throw, as attacking is, which keeps the triangle from
     // collapsing into "walk in and throw".
-    if attacker.mv == MoveId::Throw && (defender.airborne() || defender.throw_rest > 0.0) {
+    if attacker.grabbing() && (defender.airborne() || defender.throw_rest > 0.0) {
         return (0, false, false);
     }
     // The nunchaku's strikes each take their turn; the sequence ends at the last (or a block, below).
@@ -518,7 +537,7 @@ pub(crate) fn resolve_hit(attacker: &mut Fighter, defender: &mut Fighter, hold: 
     } else {
         attacker.hit_done = true;
     }
-    if attacker.mv == MoveId::Throw { defender.throw_rest = THROW_REST; }
+    if attacker.grabbing() { defender.throw_rest = THROW_REST; }
     if parried(attacker, defender) || blocked(attacker, defender, hold, &m) { return (0, true, false); }
     let (damage, floored) = land_blow(attacker, defender, &m);
     (damage, false, floored)
@@ -527,7 +546,16 @@ pub(crate) fn resolve_hit(attacker: &mut Fighter, defender: &mut Fighter, hold: 
 /// The guard impact: a defender who pressed toward the blow just as it came (`parry_t`) turns it, and the attacker
 /// is left open.
 fn parried(attacker: &mut Fighter, defender: &mut Fighter) -> bool {
-    if defender.parry_t <= 0.0 || defender.airborne() || !defender.free() || unblockable(attacker.mv) { return false; }
+    // A counter catches any blow, high or low, and puts whoever threw it on the floor.
+    if defender.countering() && !unblockable(attacker) {
+        let damage = defender.scaled(move_data(MoveId::Special)).damage;
+        attacker.hurt(damage);
+        (attacker.turned, attacker.act, attacker.t, attacker.y) = (true, Act::Knockdown, 0.0, FLOOR_Y);
+        (attacker.vx, attacker.vy, attacker.downed_by) = (0.0, 0.0, MoveId::Throw);
+        (defender.act, defender.t) = (Act::Idle, 0.0);
+        return true;
+    }
+    if defender.parry_t <= 0.0 || defender.airborne() || !defender.free() || unblockable(attacker) { return false; }
     defender.parry_t = 0.0;
     attacker.turned = true;
     attacker.act = Act::Hitstun;
@@ -539,9 +567,9 @@ fn parried(attacker: &mut Fighter, defender: &mut Fighter) -> bool {
 
 /// A blow guarded (see `guarding`) at its own height is blocked. A special still chips a little through it.
 fn blocked(attacker: &mut Fighter, defender: &mut Fighter, hold: Input, m: &MoveData) -> bool {
-    if !guarding(defender, hold) || unblockable(attacker.mv) || !blocks(m.level, defender.crouch_block || hold.down) { return false; }
+    if !guarding(defender, hold) || unblockable(attacker) || !blocks(m.level, defender.crouch_block || hold.down) { return false; }
     // Blocked, the nunchaku's run is over: straight into the recovery.
-    if attacker.nunchaku() {
+    if attacker.routine() {
         attacker.hit_done = true;
         attacker.t = attacker.t.max((STICK_WHIRL + STICK_EVERY * STICK_STRIKES as f32) * F);
     }
@@ -569,12 +597,14 @@ fn land_blow(attacker: &mut Fighter, defender: &mut Fighter, m: &MoveData) -> (i
     attacker.countered = counter;
     // Jeet kune do is "the way of the intercepting fist": DRAKE catching a blow on its way out hits harder still.
     let bonus = if counter && formless(attacker.who) { INTERCEPT } else if counter { COUNTER } else { 1.0 };
-    let damage = ((m.damage as f32) * combo_scale(defender.combo) * bonus * master_edge(attacker, defender)).round().max(1.0) as i32;
+    // The end of a fighter's own combo is worth more than any third hit.
+    let scale = if attacker.finishing { 0.75 } else { combo_scale(defender.combo) };
+    let damage = ((m.damage as f32) * scale * bonus * master_edge(attacker, defender)).round().max(1.0) as i32;
     defender.combo += 1;
-    // A light attack that lands buys the right to follow it up.
+    // A quick blow that lands buys the right to follow it up, twice over: three blows are a combo.
     // DRAKE flows: any blow of his that lands (not a special) opens the window, one technique into the next.
-    if (matches!(attacker.mv, MoveId::LowPunch) || (formless(attacker.who) && attacker.mv != MoveId::Special))
-        && !attacker.chained {
+    if matches!(attacker.mv, MoveId::LowPunch | MoveId::HighPunch | MoveId::LowKick | MoveId::Roundhouse)
+        || (formless(attacker.who) && attacker.mv != MoveId::Special) {
         attacker.cancel_t = CANCEL_WINDOW;
     }
     defender.hurt(damage);
@@ -597,7 +627,7 @@ fn floor(attacker: &mut Fighter, defender: &mut Fighter) {
     // Somebody DRAKE put down gets the thumb across the nose while they lie there (1.4 s, about their time down).
     if formless(attacker.who) { attacker.taunt = 1.4; }
     let one_inch = attacker.mv == MoveId::Special && attacker.special() == Special::OneInch;
-    defender.downed_by = if defender.airborne() { MoveId::LowPunch } else { attacker.mv };
+    defender.downed_by = if defender.airborne() { MoveId::LowPunch } else if attacker.grabbing() { MoveId::Throw } else { attacker.mv };
     defender.t = 0.0;
     defender.vy = 0.0;
     // The one-inch punch throws them back across the stage: 560 px/s bleeding off at 6 a second is about

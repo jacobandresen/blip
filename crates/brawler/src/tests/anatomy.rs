@@ -13,7 +13,7 @@ pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
     let mut out = Vec::new();
     let moves = [MoveId::LowPunch, MoveId::LowKick, MoveId::HighKick,
                  MoveId::HighPunch, MoveId::Sweep, MoveId::Uppercut, MoveId::JumpPunch, MoveId::JumpKick,
-                 MoveId::FlyingKick, MoveId::Special, MoveId::Throw];
+                 MoveId::FlyingKick, MoveId::Special, MoveId::Throw, MoveId::Roundhouse, MoveId::Roundkick, MoveId::Haymaker];
     for (who, fi) in FIGHTERS.iter().enumerate() {
         // Put down by a sweep, and by a throw: their falls are their own.
         for step in 0..12 {
@@ -69,6 +69,21 @@ pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
                     let mut torn = t;
                     torn.health = 3;
                     out.push((format!("{} torn taunt left={:.2}", fi.name, torn.taunt), torn));
+                }
+                // Every way to lose their footing, and the habit of one left standing.
+                if matches!(act, Act::Idle | Act::Walk) {
+                    for slip in Slip::ALL {
+                        let seen = if act == Act::Walk { slip == Slip::Trip && clumsy(who) } else { slip == Slip::Wobble || clumsy(who) };
+                        if !seen || who >= ROSTER { continue; }
+                        let mut v = f;
+                        (v.slip, v.stumble) = (slip, slip.secs() * (1.0 - step as f32 / 12.0));
+                        out.push((format!("{} {act:?} {slip:?} left={:.2}", fi.name, v.stumble), v));
+                    }
+                }
+                if act == Act::Idle {
+                    let mut v = f;
+                    v.t = 1.2 + 0.9 * step as f32 / 12.0;
+                    out.push((format!("{} habit t={:.2}", fi.name, v.t), v));
                 }
                 // Nearly out of health: the enraged guard.
                 if matches!(act, Act::Idle | Act::Walk | Act::Block) {
@@ -132,6 +147,21 @@ pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
                 let total = (m.startup + m.active + m.recovery) * F;
                 f.t = step as f32 / 15.0 * total;
                 out.push((format!("{} {:?} t={:.3}", fi.name, mv, f.t), f));
+                // The other two tricks.
+                if mv == MoveId::Special && who < ROSTER {
+                    for trick in [1, 2] {
+                        let mut v = Fighter { trick, ..f };
+                        let m = v.scaled(move_data(mv));
+                        v.t = (m.startup + m.active + m.recovery) * F * step as f32 / 12.0;
+                        out.push((format!("{} {} t={:.3}", fi.name, v.special_name(), v.t), v));
+                    }
+                }
+                // The other low kick, and the other high one.
+                if matches!(mv, MoveId::LowKick | MoveId::HighKick) {
+                    let mut v = f;
+                    (v.stumble_roll, v.alt_kick) = (1, true);
+                    out.push((format!("{} other {:?} t={:.3}", fi.name, mv, v.t), v));
+                }
                 // DRAKE's technique (and special) comes off his per-attack roll: every one of them.
                 if formless(who) {
                     for roll in 0..6u8 {
@@ -257,7 +287,8 @@ pub(crate) fn what_you_see_is_what_can_hit_you() {
     let mut bad = vec![];
     for (who, fi) in FIGHTERS.iter().enumerate() {
         for mv in [MoveId::LowPunch, MoveId::LowKick, MoveId::HighKick,
-                   MoveId::HighPunch, MoveId::Sweep, MoveId::Throw, MoveId::Hook, MoveId::Roundhouse] {
+                   MoveId::HighPunch, MoveId::Sweep, MoveId::Throw, MoveId::Hook, MoveId::Roundhouse, MoveId::Roundkick,
+                   MoveId::Haymaker] {
             let mut f = Fighter::new(who, 300.0, 1.0);
             f.act = Act::Attack;
             f.mv = mv;
@@ -268,7 +299,7 @@ pub(crate) fn what_you_see_is_what_can_hit_you() {
                 let Some((hx, _, hw, _)) = f.hit_box() else { continue };
                 let k = drawn(&f);
                 let leg = matches!(mv, MoveId::LowKick | MoveId::HighKick
-                    | MoveId::Sweep | MoveId::Roundhouse);
+                    | MoveId::Sweep | MoveId::Roundhouse | MoveId::Roundkick);
                 // The tip is the end of the foot or the front of the fist,
                 // scaled with the fighter like the drawing.
                 let size = f.size();
@@ -306,7 +337,8 @@ pub(crate) fn a_standing_fighter_is_standing_on_something() {
     // do not.
     let mut bad = vec![];
     for (label, f) in every_pose() {
-        if f.airborne() || matches!(f.act, Act::Knockdown | Act::Defeat) { continue; }
+        // (Losing their footing is being off balance.)
+        if f.airborne() || f.stumble > 0.0 || matches!(f.act, Act::Knockdown | Act::Defeat) { continue; }
         let k = bones_of(&f);
         // Segment masses, roughly anthropometric: the trunk and head
         // are half of a person, the legs a third, the arms the rest.
@@ -536,6 +568,8 @@ pub(crate) fn no_elbow_sticks_out_behind_the_back() {
     // own shoulder.
     let mut bad = vec![];
     for (label, f) in every_pose() {
+        // Turned round in a spinning kick, the back is toward the opponent.
+        if draw::spin_turn(&f) > 0.15 { continue; }
         if f.act == Act::Knockdown { continue; }
         let k = bones_of(&f);
         for (n, from, el, hd, most) in [("lead", k.sh_lead, k.elbow_lead, k.hand_lead, 19.0),
@@ -761,7 +795,7 @@ pub(crate) fn the_cpu_throws_the_flying_kick_too() {
     // just never uses it — and the move becomes a player-only tool.
     let _sim = simulating(0x5EED07);
     let mut seen = 0;
-    for pick in (0..FIGHTERS.len()).filter(|&i| !FIGHTERS[i].boss) {
+    for pick in (0..ROSTER).filter(|&i| !FIGHTERS[i].boss) {
         for foe in [0, RUNGS - 3] {
             let mut g = Game::new();
             g.pick = pick;
@@ -1361,6 +1395,12 @@ pub(crate) fn a_run_of_punches_ends_in_a_hook_and_two_quick_kicks_in_a_roundhous
     for _ in 0..((m.startup + m.active + m.recovery) as usize + 2) { advance(&mut f, F); }
     assert_eq!(f.act, Act::Idle);
     assert_ne!(f.far_leads, front, "the roundhouse lands in the other stance");
+    f.start_attack(MoveId::LowKick);
+    assert_eq!(f.mv, MoveId::Roundkick, "a third goes all the way round");
+    f.t = move_data(f.mv).startup * F * 0.5;
+    assert!(draw::spin_turn(&f) > 0.5, "no turn in the roundkick: {}", draw::spin_turn(&f));
+    quick(&mut f);
+    f.act = Act::Idle;
     f.start_attack(MoveId::LowKick);
     assert_eq!(f.mv, MoveId::LowKick, "and the next kick starts a new run");
 }

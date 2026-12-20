@@ -35,6 +35,7 @@
 //! | 34 | DRAKE over LANCER at the Colosseum: the pluck |
 //! | 35 | the round opening at the Colosseum, both warming up |
 //! | 36 | LANCER against LANCER: the second in navy |
+//! | 37 | training |
 
 use super::*;
 
@@ -49,7 +50,7 @@ pub(crate) fn pose(g: &mut Game, shot_frame: &mut u32) {
     } else if matches!(scene, 19 | 21 | 29) {
         // The bonus round, a barrel already gone and one cracked (29: DRAKE's, boards).
         if g.state != State::Bonus {
-            g.pick = if scene == 29 { 15 } else { 0 };
+            g.pick = if scene == 29 { 12 } else { 0 };
             g.start_bonus();
             g.p[0].x = 250.0;
             g.opponent_index = if scene == 21 { BONUS_AFTER[1] } else { BONUS_AFTER[0] };
@@ -62,40 +63,47 @@ pub(crate) fn pose(g: &mut Game, shot_frame: &mut u32) {
         }
     } else if scene == 32 {
         g.state = State::Select;
-        g.pick = FIGHTERS.len() - 1;
+        g.pick = ROSTER - 1;
+    } else if scene == 37 {
+        // Training, the first trick learned. (BLIP_WHO: the fighter.)
+        if g.state != State::Training {
+            g.pick = std::env::var("BLIP_WHO").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+            g.start_training();
+            if let Some(l) = &mut g.lesson { l.done[0] = true; }
+        }
     } else if scene == 16 {
         g.pick = 0;
         g.sess.score = 48200;
         g.state = State::Won;
     } else if matches!(scene, 7 | 27 | 28 | 33) {
         if g.state != State::Vs {
-            g.pick = match scene { 7 => 0, 33 => 16, _ => 15 };
+            g.pick = match scene { 7 => 0, 33 => 13, _ => 12 };
             // Scene 28: the last fight on DRAKE's ladder, the boss.
-            g.start_match(if scene == 28 { FIGHTERS.len() - 2 } else { 3 });
+            g.start_match(if scene == 28 { ROSTER - 2 } else { 3 });
             g.announce();
         }
     } else if scene > 0 && !matches!(scene, 8 | 13 | 14) {
         *shot_frame += 1;
         let (a, b, stage) = match scene {
-            1 => (9, 8, 1),
-            2 => (8, 4, 0),
+            1 => (6, 5, 1),
+            2 => (5, 3, 0),
             4 => (0, 2, 2),
             5 => (1, 3, 3),
             9 => (3, 0, 3),
-            11 => (0, 9, 5),
+            11 => (0, 6, 5),
             17 => (0, 1, 0),
             20 => (0, 1, 0),
-            18 => (6, 0, 3),
-            22 => (4, 0, 3),
-            12 => (0, 7, 6),
-            23 | 24 => (15, 0, 8),
-            25 => (15, 15, 8),
-            36 => (16, 16, 10),
-            26 => (15, 0, 8),
-            30 => (0, 15, 9),
-            31 | 34 | 35 => (15, 16, 10),
-            10 => (7, 0, 2),
-            _ => (0, 8, 4),
+            18 => (16, 0, 3),
+            22 => (14, 0, 3),
+            12 => (0, 4, 6),
+            23 | 24 => (12, 0, 8),
+            25 => (12, 12, 8),
+            36 => (13, 13, 10),
+            26 => (12, 0, 8),
+            30 => (0, 12, 9),
+            31 | 34 | 35 => (12, 13, 10),
+            10 => (4, 0, 2),
+            _ => (0, 5, 4),
         };
         if *shot_frame == 1 {
             g.pick = a;
