@@ -98,11 +98,12 @@ fn far_hits_pay_more_and_the_trip_runs_from_a_hundred_to_home() {
 
 #[test]
 fn every_tune_is_whole_and_in_its_chords() {
-    for s in [tunes::shed_song(), tunes::playtime_song()] { assert_eq!(s.melody.len(), s.chords.len()); }
+    assert_eq!(tunes::shed_song().melody.len(), tunes::shed_song().chords.len());
     assert_eq!(tunes::BARS * 4, chain::LOOP_BEATS);
     assert_eq!(tunes::LAYERS, chain::LAYERS);
     for (i, set) in tunes::TECHNO.iter().enumerate() {
-        assert!(set.name == chain::SETS[i] && set.bpm == STOPS[i].bpm, "{} is stop {i}'s, at its tempo", set.name);
+        let bpm = STOPS.get(i).map_or(BONUS_BPM, |s| s.bpm);
+        assert!(set.name == chain::SETS[i] && set.bpm == bpm, "{} is stop {i}'s, at its tempo", set.name);
         for row in set.kick.iter().chain(&set.hats) { assert!(row.len() == 16 && row.bytes().all(|c| b"xoct-.".contains(&c)), "{row}"); }
         for tune in [&set.tune, &set.reply] {
             for (bar, notes) in tune.iter().enumerate() {
@@ -140,6 +141,7 @@ fn the_music_fills_with_the_sky_and_the_run() {
         never_falls("a layer by ships", 0..40, |ships| chain::levels(Drive { ships, run: 2 }, false)[l]);
         never_falls("a layer by run", 1..5, |run| chain::levels(Drive { ships: 8, run }, false)[l]);
     }
+    for l in 0..6 { never_falls("a layer by flight", 0..5, |flight| chain::levels(Fair { flight }, false)[l]); }
     let heard = |part| chain::levels(part, false).map(|v| (v > 0.0) as u8);
     assert_eq!(heard(Build), [0, 1, 0, 1, 0, 1, 0], "no floor before the drop");
     assert_eq!(heard(Drive { ships: 1, run: 1 }), [1, 1, 1, 0, 0, 1, 0]);

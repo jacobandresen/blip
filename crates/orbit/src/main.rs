@@ -44,10 +44,11 @@ const SAFE_SECS: f32 = 2.2;
 const CONTINUE_SECS: f32 = 9.0;
 /// The bonus round: flights of this many, and what all of them pay.
 const FLIGHTS: usize = 4;
-const PER_FLIGHT: usize = 8;
+pub const PER_FLIGHT: usize = 8;
+pub const WHOLE_FLIGHT: i32 = 1000;
 pub const BONUS_ALL: usize = FLIGHTS * PER_FLIGHT;
-/// Eight beats of the fairground's tune (tunes.rs `playtime_song`).
-const BONUS_BPM: f32 = 168.0;
+/// Two bars of the fairground's set (tunes.rs FAIR) to a flight, so its tune lasts the round.
+const BONUS_BPM: f32 = 150.0;
 const FLIGHT_EVERY: f32 = 8.0 * 60.0 / BONUS_BPM;
 const FULL_COUNT: i32 = 5000;
 const ANSWERED: i32 = 2000;
@@ -108,6 +109,8 @@ pub struct Game {
     /// The blanket is out: this wave flies slower.
     pub blanket: bool,
     pub bonus_hit: usize,
+    /// Of each flight of the bonus round, how many are shot down.
+    pub flight_hit: [usize; FLIGHTS],
     pub answered: bool,
     /// Coins since the start: one is a bonus at home.
     pub coins: i32,
@@ -127,7 +130,7 @@ impl Game {
             sess: Session::new(LIVES).extend_at(EXTRA_LIFE.0, EXTRA_LIFE.1), wave: 0, wave_t: 0.0, beat: 0.0, was: 0.0, streak: Streak::new(1, STREAK_MAX),
             foes: Vec::new(), swirls: [Swirl::default(); SWIRLS], chain: Default::default(), sent: 0, next_swirl: 0.0, next_dive: 0.0, settled_t: 0.0, clear_t: 0.0,
             shots: Vec::new(), blasts: Vec::new(), bolts: Vec::new(), rocks: Vec::new(), gates: Vec::new(), next_rock: 0.0, next_gate: 0.0,
-            buoys: None, buoys_came: false, narrow: 1.0, log: Log::default(), blanket: false, bonus_hit: 0, answered: false, coins: 1,
+            buoys: None, buoys_came: false, narrow: 1.0, log: Log::default(), blanket: false, bonus_hit: 0, flight_hit: [0; FLIGHTS], answered: false, coins: 1,
             call: (String::new(), BLIP_CREAM, 9.0), fx: Fx::new(), shake: Shake::new(0.35, 5.0), wait: Timer::default(),
             cont: blip::Continue::default(), offering: false, flow: 0.0 }
     }
@@ -324,8 +327,10 @@ fn update_arrive(g: &mut Game, dt: f32) {
     if g.state_t < ARRIVE_SECS { return; }
     if g.stop() + 1 == STOPS.len() { go_home(g); return; }
     g.bonus_hit = 0;
+    g.flight_hit = [0; FLIGHTS];
     g.sent = 0;
-    g.next_swirl = 1.2;
+    // A bar to count in, and the first flight on the next one.
+    g.next_swirl = 4.0 * 60.0 / BONUS_BPM;
     for s in g.ships.iter_mut() { s.alive = s.joined; }
     g.set(State::Bonus);
     g.count_in();
@@ -340,7 +345,7 @@ fn update_bonus(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
         let from = g.sent as f32 * TAU * 0.25 + g.stop() as f32;
         for i in 0..PER_FLIGHT {
             let way = if i % 2 == 0 { 1.0 } else { -1.0 };
-            g.foes.push(Foe { kind: (g.sent + g.stop()) % KINDS, swirl: 0, slot: i, fly: Fly::Enter { path, from, way },
+            g.foes.push(Foe { kind: (g.sent + g.stop()) % KINDS, swirl: g.sent, slot: i, fly: Fly::Enter { path, from, way },
                 t: -((i / 2) as f32) * 0.26, a: from, d: 0.0, heading: 0.0, fired: true });
         }
         g.sent += 1;
@@ -498,8 +503,8 @@ async fn main() {
     blip.set_bloom(0.55);
     let art = draw::Art::load();
     let sfx = Sounds::load().await;
-    let mut music = Jukebox::new("orbit", &["SHED", "PLAYTIME"]);
-    let mut stems = Stems::new("orbit", &std::array::from_fn::<_, 8, _>(|i| (chain::SETS[i], STOPS[i].bpm)), chain::LAYERS);
+    let mut music = Jukebox::new("orbit", &["SHED"]);
+    let mut stems = Stems::new("orbit", &std::array::from_fn::<_, 9, _>(|i| (chain::SETS[i], STOPS.get(i).map_or(BONUS_BPM, |s| s.bpm))), chain::LAYERS);
     let mut g = Game::new();
     web::set_players(2);
     if blip.screenshot_mode { stage_card(&mut g); }

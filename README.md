@@ -1,6 +1,6 @@
 # Blip Arcade
 
-Thirteen arcade games in the browser, written in Rust on the small `blip` engine and compiled to WebAssembly.
+Fourteen arcade games in the browser, written in Rust on the small `blip` engine and compiled to WebAssembly.
 
 **[Play →](https://jacobandresen.github.io/blip/)** · [Home Screen](https://jacobandresen.github.io/blip/home.html) · [Play with a friend](https://jacobandresen.github.io/blip/lobby.html) · [Manual](https://jacobandresen.github.io/blip/book/) · [API](https://jacobandresen.github.io/blip/api.html) · **[Contribute](CONTRIBUTING.md)**
 
@@ -31,7 +31,7 @@ The arcade is a room of cabinets: insert a coin and play. The Home Screen is the
 
 ## Play with a friend
 
-Eight games (**Adder**, **Brawler**, **Bubbler**, **Kubo**, **Raider**, **Rally**, **Rounds**, and **Warlock**) can be played with a friend on two devices via [blip-net](https://github.com/jacobandresen/blip-net). Open a game, tap **Play with a friend** → **Start a game** to get a 4-letter code, and your friend enters it in the game or on the [Lobby page](https://jacobandresen.github.io/blip/lobby.html) — works across different networks and guest Wi-Fi over public WebRTC servers, with no account or custom backend. If WebRTC servers aren't reachable, Blip automatically offers **Blip-Beep** (offline audio pairing on the same Wi-Fi).
+Nine games (**Adder**, **Brawler**, **Bubbler**, **Kubo**, **Orbit**, **Raider**, **Rally**, **Rounds**, and **Warlock**) can be played with a friend on two devices via [blip-net](https://github.com/jacobandresen/blip-net). Open a game, tap **Play with a friend** → **Start a game** to get a 4-letter code, and your friend enters it in the game or on the [Lobby page](https://jacobandresen.github.io/blip/lobby.html) — works across different networks and guest Wi-Fi over public WebRTC servers, with no account or custom backend. If WebRTC servers aren't reachable, Blip automatically offers **Blip-Beep** (offline audio pairing on the same Wi-Fi).
 
 [![Rally lobby showing a 4-letter code to share with a friend](docs/screenshots/play-with-a-friend.png)](https://jacobandresen.github.io/blip/lobby.html)
 

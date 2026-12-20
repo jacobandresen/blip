@@ -354,7 +354,17 @@ test("a friend's dare shows the score to beat, stays out of this device's best, 
   assert.equal(await page.evaluate(() => window.blipHighScore()), 120);
   await page.click('.dare-tab');
   await page.waitForFunction(() => window.__copied);
-  assert.match(await page.evaluate(() => window.__copied), /120 in Serpent.*\/serpent\/\?beat=120$/);
+  assert.match(await page.evaluate(() => window.__copied), /^I scored 120 in Serpent.*\/serpent\/\?beat=120$/);
+  // A medal goes along, and a won day with its row.
+  await page.evaluate(() => {
+    const day = blipToday().day;
+    window.blipToday = () => ({ slug: 'serpent', day, goal: 300, won: true, row: 3 });
+    window.__copied = '';
+    window.blipGameOver(2500);
+  });
+  await page.click('.dare-tab');
+  await page.waitForFunction(() => window.__copied);
+  assert.match(await page.evaluate(() => window.__copied), /^🥈 I scored 2,500 in Serpent, today's game on BLIP, and have won 3 days in a row\. Can you beat it\? http/);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'glcanvas', 'the keys go back to the game');
   // The next game takes the button away; a match has no medals or dares.
   await page.evaluate(() => { document.getElementById('insert-coin-btn').click(); window.blipSpendCoin(); });

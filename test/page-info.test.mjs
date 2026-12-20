@@ -21,7 +21,8 @@ test('every game page has its own title, description, canonical address and stru
       `${slug}: a description of its own, 70-160 characters`);
     titles.add(title); descriptions.add(description);
     assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}${slug}/">`));
-    assert.equal(meta(html, 'og:image'), `${SITE}${slug}/screenshot.png`);
+    assert.equal(meta(html, 'og:image'), `${SITE}${slug}/share.jpg`);
+    assert.ok(existsSync(path.join(WEB_DIR, slug, 'share.jpg')), `${slug}: its share picture (tools/make_share_images.mjs)`);
     const data = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
     assert.deepEqual(data.map((d) => d['@type']), ['VideoGame', 'BreadcrumbList'], slug);
     assert.equal(data[0].offers.price, '0');

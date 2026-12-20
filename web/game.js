@@ -385,10 +385,17 @@ function offerDare(score) {
   dareTab.hidden = false;
   placeDare();
 }
+// What a dare says: the score and the medal it is worth, and the days in a row when it won today's game.
+function dareWords(score, name) {
+  var medal = ['', '\ud83e\udd49 ', '\ud83e\udd48 ', '\ud83e\udd47 '][GAME.medals.filter(function (at) { return score >= at; }).length];
+  var today = blipToday(), won = today.won && today.slug === GAME.slug && score >= today.goal;
+  return medal + 'I scored ' + score.toLocaleString('en') + ' in ' + name + (won ? ", today's game on BLIP" : '') +
+    (won && today.row > 1 ? ', and have won ' + today.row + ' days in a row' : '') + '. Can you beat it?';
+}
 function sendDare() {
   var score = +dareTab.dataset.score, name = blipTitleCase(GAME.name);
   var url = location.origin + location.pathname.replace(/index\.html$/, '') + '?beat=' + score;
-  var text = 'I scored ' + score.toLocaleString('en') + ' in ' + name + '. Can you beat it?';
+  var text = dareWords(score, name);
   function say(words) { dareTab.textContent = words; canvas.focus({ preventScroll: true }); }
   if (HAS_TOUCH && navigator.share) navigator.share({ title: name + ' on BLIP', text: text, url: url }).catch(function () {});
   else if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + url).then(function () { say('Link copied!'); }, function () { say('Could not copy'); });

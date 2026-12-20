@@ -14,8 +14,9 @@ const BURN: f32 = 1.6;
 const FINALE_BURN: f32 = 3.0;
 /// The beat when no set is playing, in beats a second.
 const IDLE: f32 = 2.1;
-/// The techno's sets, one to a stop, and their layers (tunes.rs).
-pub const SETS: [&str; 8] = ["LAMPS", "GRAVEL", "GATES", "LAKE", "NARROWS", "DUST", "ROUND", "HOMEWARD"];
+/// The techno's sets, one to a stop and the bonus round's, and their layers (tunes.rs).
+pub const SETS: [&str; 9] = ["LAMPS", "GRAVEL", "GATES", "LAKE", "NARROWS", "DUST", "ROUND", "HOMEWARD", "FAIR"];
+pub const FAIR: usize = 8;
 pub const LAYERS: [&str; 7] = ["KICK", "HATS", "BASS", "CHORDS", "ACID", "TUNE", "REPLY"];
 /// Beats in a tune: eight bars.
 pub const LOOP_BEATS: usize = 32;
@@ -130,6 +131,8 @@ pub enum Part {
     Drive { ships: usize, run: i32 },
     /// After a chain's end: everything.
     Lift,
+    /// The bonus round: a layer more with each of its flights.
+    Fair { flight: usize },
     /// The last ship is down, or the sky is clear: the floor drops out.
     Break,
 }
@@ -140,6 +143,10 @@ pub fn levels(part: Part, reply: bool) -> [f32; 7] {
         Part::Build => ([0.0, 0.10], 0.0, 0.34, 0.0, 0.40),
         Part::Break => ([0.0, 0.0], 0.0, 0.40, 0.0, 0.30),
         Part::Lift => ([0.50, 0.40], 0.48, 0.40, 0.34, 0.54),
+        Part::Fair { flight } => {
+            let from = |n: usize, v: f32| if flight >= n { v } else { 0.0 };
+            ([0.46, 0.2 + from(2, 0.16)], from(1, 0.42), 0.18 + from(3, 0.2), from(4, 0.32), 0.5)
+        }
         Part::Drive { ships, run } => {
             // A swirl or two in the air is a full sky.
             let rise = |from: f32, to: f32| ((ships as f32 - from) / (to - from)).clamp(0.0, 1.0);
@@ -162,6 +169,11 @@ fn part(g: &Game) -> Part {
 pub fn music(g: &mut Game, stems: &mut Stems<7>, jukebox: &mut Jukebox, dt: f32, sfx: &Sounds) {
     let set = g.stop();
     match g.state {
+        State::Bonus => {
+            jukebox.stop();
+            g.chain.mix = levels(Part::Fair { flight: g.sent }, g.stop() % 2 == 1);
+            stems.play(FAIR, g.beat, g.chain.mix, dt);
+        }
         State::Play | State::Arrive => {
             jukebox.stop();
             // The tune and its reply by turns, the other one first every other wave.
@@ -169,10 +181,11 @@ pub fn music(g: &mut Game, stems: &mut Stems<7>, jukebox: &mut Jukebox, dt: f32,
             g.chain.mix = levels(part(g), reply);
             stems.play(set, g.beat, g.chain.mix, dt);
             stems.fetch(set + 1);
+            stems.fetch(FAIR);
             if g.state == State::Play && g.beat >= DROP && g.was < DROP { play_sfx_volume(&sfx.drop, 0.6); }
         }
         State::Over => { jukebox.stop(); stems.stop(); }
-        _ => { stems.stop(); stems.fetch(set); jukebox.play((g.state == State::Bonus) as usize); }
+        _ => { stems.stop(); stems.fetch(set); jukebox.play(0); }
     }
     // With no set to hear, the game's own beat.
     let beat = stems.beat().unwrap_or(if matches!(g.state, State::Play | State::Arrive | State::Bonus) { g.beat } else { g.chain.beat + dt * IDLE });
