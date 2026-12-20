@@ -1,0 +1,262 @@
+//! Runs a game's rules (`<game>.spec` in the blip-spec repository) against the game.
+//!
+//! A spec says what the game does in words and numbers any version of the game can be held to; blip-spec's README has the
+//! format. A game's `spec.rs` test connects the words to its own state through [`Rules`], and [`check`] plays every rule:
+//!
+//! ```ignore
+//! #[test]
+//! fn keeps_the_rules() { blip::spec::check("serpent", Table::new); }
+//! ```
+
+/// How a spec's words reach one game. Every method answers whether the game knows the word: a word it does not know
+/// fails the rule, so nothing in a spec goes unchecked.
+pub trait Rules {
+    /// Set the scene: make `fact` be `value`.
+    fn given(&mut self, fact: &str, value: f64) -> bool;
+    /// Do something, as the player or the game would; `value` is 1 when the spec names none.
+    fn when(&mut self, act: &str, value: f64) -> bool;
+    /// Let the game run for `secs` seconds.
+    fn wait(&mut self, secs: f64);
+    /// What `fact` is now.
+    fn fact(&self, fact: &str) -> Option<f64>;
+    /// The least and the most of a fact that is a matter of chance, such as the seconds to the next danger: `then` holds
+    /// for both.
+    fn range(&self, _fact: &str) -> Option<(f64, f64)> { None }
+    /// What is at a place of the scene's map, counted from 1 at its top left: one of the words of the spec's `key`, or
+    /// "nothing". None: the game has no such map.
+    fn place(&self, _row: i32, _column: i32) -> Option<&'static str> { None }
+}
+
+/// Each case is played with this many different seeds, so a rule about something random is not passed by luck.
+const SEEDS: u64 = 3;
+
+/// One line of a rule: its keyword, the comparison, and the words and the value for each case (one of either: the same
+/// for all).
+struct Step<'a> { line: usize, verb: &'a str, words: Vec<&'a str>, op: &'a str, values: Vec<f64> }
+
+impl Step<'_> {
+    fn cases(&self) -> usize { self.words.len().max(self.values.len()) }
+}
+
+/// What `all` holds for `case`.
+fn of<T: Copy>(all: &[T], case: usize) -> T { all[case.min(all.len() - 1)] }
+
+/// A rule, or a scene: the sentence or the name it goes by, and its steps. A scene may draw its map.
+struct Rule<'a> { line: usize, name: &'a str, steps: Vec<Step<'a>>, map: Vec<&'a str> }
+
+/// A spec: its rules and scenes, and what each character of its maps means.
+struct Spec<'a> { rules: Vec<Rule<'a>>, key: Vec<(char, &'a str)> }
+
+/// The release of [blip-spec](https://github.com/jacobandresen/blip-spec) the games keep.
+const VERSION: &str = "v1.0.0";
+
+/// The text of a game's spec: from the directory `BLIP_SPEC` names, or else from the release, fetched with git into
+/// `target/` the first time.
+fn read(game: &str) -> String {
+    use std::path::{Path, PathBuf};
+    let dir = std::env::var_os("BLIP_SPEC").map(PathBuf::from).unwrap_or_else(|| {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/blip-spec").join(VERSION);
+        if !dir.is_dir() { fetch(&dir); }
+        dir
+    });
+    let file = dir.join(game).with_extension("spec");
+    std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+}
+
+/// Fetch the release into `dir`, under another name until it is whole.
+fn fetch(dir: &std::path::Path) {
+    let part = dir.with_file_name(format!("{VERSION}-{}", std::process::id()));
+    let cloned = std::process::Command::new("git")
+        .args(["-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1", "--branch", VERSION])
+        .arg("https://github.com/jacobandresen/blip-spec").arg(&part).status();
+    assert!(cloned.is_ok_and(|s| s.success()), "cannot fetch blip-spec {VERSION}: set BLIP_SPEC to a checkout of it");
+    // Another test may have been first; its copy is the same.
+    if std::fs::rename(&part, dir).is_err() { let _ = std::fs::remove_dir_all(&part); }
+}
+
+/// Play every rule of `game`'s spec on a game `fresh` from the start, and fail listing each rule the game breaks.
+pub fn check<R: Rules>(game: &str, fresh: impl Fn() -> R) { check_text(&read(game), fresh); }
+
+fn check_text<R: Rules>(text: &str, fresh: impl Fn() -> R) {
+    let Spec { rules, key } = parse(text).unwrap_or_else(|e| panic!("{e}"));
+    let broken: Vec<String> = rules.iter().filter_map(|rule| play(rule, &key, &fresh).err()).collect();
+    assert!(broken.is_empty(), "{} of {} rules broken:\n{}", broken.len(), rules.len(), broken.join("\n"));
+}
+
+fn play<R: Rules>(rule: &Rule, key: &[(char, &str)], fresh: &impl Fn() -> R) -> Result<(), String> {
+    let cases = rule.steps.iter().map(Step::cases).max().unwrap_or(1);
+    for case in 0..cases {
+        for seed in 1..=SEEDS {
+            let _random = crate::testing::seeded(seed);
+            let _desk = crate::testing::desk();
+            let mut game = fresh();
+            for step in &rule.steps {
+                if step.verb == "map" {
+                    look(&game, rule, key).map_err(|why| format!("  line {}: {} (case {}): {why}", step.line, rule.name, case + 1))?;
+                    continue;
+                }
+                take(&mut game, step, of(&step.words, case), of(&step.values, case))
+                    .map_err(|why| format!("  line {}: {} (case {}): {why}", step.line, rule.name, case + 1))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn take<R: Rules>(game: &mut R, step: &Step, words: &str, value: f64) -> Result<(), String> {
+    let unknown = |what: &str| format!("the game has no {what} \"{words}\"");
+    match step.verb {
+        "given" => game.given(words, value).then_some(()).ok_or_else(|| unknown("given")),
+        "when" => game.when(words, value).then_some(()).ok_or_else(|| unknown("when")),
+        "wait" => { game.wait(value); Ok(()) }
+        _ => {
+            let (lo, hi) = game.range(words).or_else(|| game.fact(words).map(|is| (is, is))).ok_or_else(|| unknown("fact"))?;
+            for is in [lo, hi] { if !holds(is, step.op, value) { return Err(format!("{words} is {is}, not {} {value}", step.op)); } }
+            Ok(())
+        }
+    }
+}
+
+/// Compare the scene's map with the game's, and with nothing all round it.
+fn look<R: Rules>(game: &R, rule: &Rule, key: &[(char, &str)]) -> Result<(), String> {
+    let wide = rule.map.iter().map(|r| r.chars().count()).max().unwrap_or(0) as i32;
+    for row in 0..=rule.map.len() as i32 + 1 {
+        for column in 0..=wide + 1 {
+            let drawn = if row == 0 || column == 0 { None } else { rule.map.get(row as usize - 1).and_then(|r| r.chars().nth(column as usize - 1)) };
+            let want = key.iter().find(|k| Some(k.0) == drawn).map_or("nothing", |k| k.1);
+            let is = game.place(row, column).ok_or("the game has no map")?;
+            if is != want { return Err(format!("row {row}, column {column} of the map is {is}, not {want}")); }
+        }
+    }
+    Ok(())
+}
+
+fn holds(is: f64, op: &str, value: f64) -> bool {
+    let same = (is - value).abs() < 1e-3;
+    match op {
+        "=" => same,
+        "!=" => !same,
+        "<" => is < value && !same,
+        "<=" => is < value || same,
+        ">" => is > value && !same,
+        ">=" => is > value || same,
+        // About: within a tenth.
+        _ => (is - value).abs() <= value.abs() * 0.1 + 1e-3,
+    }
+}
+
+fn parse(text: &str) -> Result<Spec<'_>, String> {
+    let mut rules: Vec<Rule> = Vec::new();
+    let mut key = Vec::new();
+    for (i, raw) in text.lines().enumerate() {
+        let n = i + 1;
+        if let Some(row) = raw.trim().strip_prefix('|') {
+            let rule = rules.last_mut().ok_or_else(|| format!("line {n}: a map before the first scene"))?;
+            let row = row.split_once('|').ok_or_else(|| format!("line {n}: a map's row ends with |"))?.0;
+            if let Some(c) = row.chars().find(|&c| c != ' ' && !key.iter().any(|&(k, _)| k == c)) {
+                return Err(format!("line {n}: '{c}' is not in the key"));
+            }
+            if rule.map.is_empty() { rule.steps.push(Step { line: n, verb: "map", words: vec![""], op: "", values: vec![0.0] }); }
+            if rule.steps.last().is_none_or(|s| s.verb != "map") { return Err(format!("line {n}: a scene has one map")); }
+            rule.map.push(row);
+            continue;
+        }
+        let line = raw.split('#').next().unwrap_or("").trim();
+        let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
+        let rest = rest.trim();
+        match verb {
+            "" | "game" => {}
+            "rule" | "scene" => rules.push(Rule { line: n, name: rest, steps: Vec::new(), map: Vec::new() }),
+            "key" => {
+                let (c, word) = rest.split_once(' ').ok_or_else(|| format!("line {n}: a key is a character and what it means"))?;
+                key.push((c.chars().next().unwrap_or(' '), word.trim()));
+            }
+            "given" | "when" | "wait" | "then" => {
+                let rule = rules.last_mut().ok_or_else(|| format!("line {n}: a step before the first rule"))?;
+                rule.steps.push(parse_step(n, verb, rest)?);
+            }
+            _ => return Err(format!("line {n}: \"{verb}\" is not a step")),
+        }
+    }
+    for rule in &rules {
+        if rule.map.is_empty() && !rule.steps.iter().any(|s| s.verb == "then") { return Err(format!("line {}: \"{}\" checks nothing", rule.line, rule.name)); }
+        let cases = rule.steps.iter().map(Step::cases).max().unwrap_or(1);
+        let odd = |n: usize| n != 1 && n != cases;
+        if let Some(s) = rule.steps.iter().find(|s| odd(s.words.len()) || odd(s.values.len())) {
+            return Err(format!("line {}: not one for each of the {cases} cases", s.line));
+        }
+    }
+    if rules.is_empty() { return Err("a spec without rules".into()); }
+    Ok(Spec { rules, key })
+}
+
+fn parse_step<'a>(line: usize, verb: &'a str, rest: &'a str) -> Result<Step<'a>, String> {
+    let is_op = |w: &str| ["=", "!=", "<", "<=", ">", ">=", "~"].contains(&w);
+    let op = rest.split(' ').find(|w| is_op(w));
+    let (words, values) = match op {
+        _ if verb == "wait" => ("", rest),
+        Some(op) => { let at = rest.find(&format!(" {op} ")).ok_or_else(|| format!("line {line}: no value"))?; (&rest[..at], &rest[at + op.len() + 2..]) }
+        None if verb != "then" => (rest, "1"),
+        None => return Err(format!("line {line}: \"{verb}\" needs a value")),
+    };
+    if verb != "then" && op.is_some_and(|op| op != "=") { return Err(format!("line {line}: only \"then\" compares")); }
+    let values = values.split('|').map(|v| number(v.trim()).ok_or_else(|| format!("line {line}: \"{}\" is not a value", v.trim())));
+    Ok(Step { line, verb, words: words.split('|').map(str::trim).collect(), op: op.unwrap_or("="), values: values.collect::<Result<_, _>>()? })
+}
+
+/// A number, or one of the words every spec shares.
+fn number(word: &str) -> Option<f64> {
+    Some(match word {
+        "no" | "none" => 0.0,
+        "yes" | "up" => 1.0,
+        "right" => 2.0,
+        "down" => 3.0,
+        "left" => 4.0,
+        _ => word.parse().ok()?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A purse: coins go in, and interest comes by the second.
+    #[derive(Default)]
+    struct Purse { coins: f64 }
+
+    impl Rules for Purse {
+        fn given(&mut self, fact: &str, value: f64) -> bool { if fact == "coins" { self.coins = value; } fact == "coins" }
+        fn when(&mut self, act: &str, value: f64) -> bool { if act == "pay in" { self.coins += value; } ["pay in", "waste"].contains(&act) }
+        fn wait(&mut self, secs: f64) { self.coins += secs; }
+        fn fact(&self, fact: &str) -> Option<f64> { (fact == "coins").then_some(self.coins) }
+        fn place(&self, row: i32, column: i32) -> Option<&'static str> {
+            Some(if row == 1 && (1..=self.coins as i32).contains(&column) { "coin" } else { "nothing" })
+        }
+    }
+
+    fn broken(text: &str) -> bool { std::panic::catch_unwind(|| check_text(text, Purse::default)).is_err() }
+
+    #[test]
+    fn a_rule_is_played_for_each_case() {
+        check_text("game Purse\nrule It adds up # simply\n  given coins = 1 | 2\n  when pay in\n  when pay in = 3\n  wait 2\n  then coins = 7 | 8\n  then coins ~ 7.5", Purse::default);
+        check_text("rule Words go by case too\n  when pay in | waste = 2\n  then coins = 2 | 0", Purse::default);
+    }
+
+    #[test]
+    fn a_scene_is_compared_with_its_map_where_it_stands_and_with_nothing_round_it() {
+        let scene = |map: &str| format!("key o coin\nscene Two coins\n  given coins = 2\n{map}");
+        check_text(&scene("  |oo |\n  |   |"), Purse::default);
+        for map in ["  |o |", "  |ooo|", "  | oo|", "  |ox|", "  |oo"] { assert!(broken(&scene(map)), "{map} passed"); }
+        check_text(&scene("  |oo|\n  given coins = 5\n  then coins = 5"), Purse::default);
+        assert!(broken(&scene("  |oo|\n  then coins = 2\n  |oo|")), "a second map passed");
+    }
+
+    #[test]
+    fn a_broken_rule_an_unknown_word_and_a_rule_that_checks_nothing_all_fail() {
+        for steps in ["then coins = 1", "then gold = 0", "given gold = 1\nthen coins = 0", "when spend\nthen coins = 0", "when pay in",
+            "given coins = 1 | 2\nthen coins = 1 | 2 | 3", "when pay in | waste\nthen coins = 1 | 0 | 0", "then coins", "then coins = lots", "given coins > 1\nthen coins > 1"] {
+            assert!(broken(&format!("rule R\n{steps}")), "{steps} passed");
+        }
+        assert!(broken("# nothing"), "an empty spec passed");
+    }
+}

@@ -1,7 +1,10 @@
 //! What the games' unit tests share.
 
+use std::cell::RefCell;
 use std::fmt::Debug;
 use std::sync::{Mutex, MutexGuard};
+
+use macroquad::input::KeyCode;
 
 static RANDOM: Mutex<()> = Mutex::new(());
 
@@ -45,6 +48,45 @@ fn pairs<I: Copy + Debug, T: PartialOrd + Debug>(what: &str, steps: impl IntoIte
         assert!(ok(a, b), "{what} {wrong} from {i:?} to {j:?}: {a:?} then {b:?}");
     }
 }
+
+/// The keys down now and a frame ago, and the clock, of a game under test.
+#[derive(Default)]
+struct Desk { held: Vec<KeyCode>, before: Vec<KeyCode>, clock: f64 }
+
+thread_local! { static DESK: RefCell<Option<Desk>> = const { RefCell::new(None) }; }
+
+/// Takes the test's keyboard and clock away when dropped.
+pub struct DeskGuard(());
+
+impl Drop for DeskGuard {
+    fn drop(&mut self) { DESK.with(|d| *d.borrow_mut() = None); }
+}
+
+/// Give this test a keyboard and a clock of its own in place of the window's, which a test has not got: a game's update
+/// then runs in a test as it does in play. [`frame`] says what is held.
+pub fn desk() -> DeskGuard {
+    DESK.with(|d| *d.borrow_mut() = Some(Desk::default()));
+    DeskGuard(())
+}
+
+/// The next frame, `dt` seconds on, with `keys` held; a key not held last frame counts as pressed.
+pub fn frame(keys: &[KeyCode], dt: f32) {
+    with_desk(|d| {
+        d.before = std::mem::replace(&mut d.held, keys.to_vec());
+        d.clock += dt as f64;
+    });
+}
+
+fn with_desk<T>(f: impl FnOnce(&mut Desk) -> T) -> Option<T> { DESK.with(|d| d.borrow_mut().as_mut().map(f)) }
+
+/// Is `key` held on the test's keyboard? None outside a test.
+pub(crate) fn held(key: KeyCode) -> Option<bool> { with_desk(|d| d.held.contains(&key)) }
+/// Was `key` pressed this frame on the test's keyboard? None outside a test.
+pub(crate) fn pressed(key: KeyCode) -> Option<bool> { with_desk(|d| d.held.contains(&key) && !d.before.contains(&key)) }
+/// Was any key pressed this frame on the test's keyboard? None outside a test.
+pub(crate) fn any_pressed() -> Option<bool> { with_desk(|d| d.held.iter().any(|k| !d.before.contains(k))) }
+/// The test's clock. None outside a test.
+pub(crate) fn clock() -> Option<f64> { with_desk(|d| d.clock) }
 
 #[cfg(test)]
 mod tests {

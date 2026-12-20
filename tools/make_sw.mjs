@@ -12,7 +12,7 @@ import { GAME_SLUGS } from '../test/lib/games.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const WEB_DIR = path.join(ROOT, 'web');
 
-const SKIP_TOP = new Set(['sw.js', 'sitemap.xml', 'book.css', 'share.jpg']);
+const SKIP_TOP = new Set(['sw.js', 'sitemap.xml', 'share.jpg']);
 const GAME_FILES = [
   'index.html', 'index.wasm', 'manifest.json', 'icon-180.png', 'icon-192.png',
   'icon-512.png', 'icon-maskable-512.png', 'screenshot.png', 'attract.webp', 'attract.png',
@@ -33,16 +33,12 @@ export function buildSwSource(webDir = WEB_DIR, slugs = GAME_SLUGS) {
     .filter((e) => e.isFile() && !e.name.startsWith('.') && !SKIP_TOP.has(e.name) && !e.name.endsWith('.txt') && !e.name.startsWith('google'))
     .map((e) => e.name)
     .sort();
-  const manual = readdirSync(path.join(webDir, 'manual'))
-    .filter((n) => /\.(jpe?g|png|webp)$/i.test(n))
-    .sort()
-    .map((n) => `manual/${n}`);
   const games = slugs.flatMap((slug) => [
     ...GAME_FILES.map((n) => `${slug}/${n}`),
     ...(existsSync(path.join(webDir, slug, 'card.png')) ? [`${slug}/card.png`] : []),
   ]);
 
-  const files = [...top, ...manual, ...games];
+  const files = [...top, ...games];
   const hash = createHash('sha256').update(deck).update('\0').update(net).update('\0');
   for (const rel of files) hash.update(rel).update('\0').update(readFileSync(path.join(webDir, rel))).update('\0');
   const cache = `blip-${hash.digest('hex').slice(0, 10)}`;
@@ -50,7 +46,6 @@ export function buildSwSource(webDir = WEB_DIR, slugs = GAME_SLUGS) {
   const entries = [
     '  "/blip/",',
     ...top.map((f) => `  "/blip/${f}",`),
-    ...manual.map((f) => `  "/blip/${f}",`),
     '  DECK + "dist/blip-deck.js",',
     '  NET + "dist/blip-net.js",',
     ...games.map((f) => `  "/blip/${f}",`),

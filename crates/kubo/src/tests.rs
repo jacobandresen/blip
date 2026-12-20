@@ -43,13 +43,6 @@ fn stages_bring_one_new_cube_each_before_the_mixes() {
 }
 
 #[test]
-fn stages_loop_through_the_mixes_faster() {
-    assert_eq!(stage_at(1), (0, 0));
-    assert_eq!(stage_at(STAGES.len() as i32), (STAGES.len() - 1, 0));
-    assert_eq!(stage_at(STAGES.len() as i32 + 1), (LOOP_FROM, 1));
-}
-
-#[test]
 fn a_diagonal_from_two_keys_is_at_once() {
     let mut s = Stick4::default();
     assert_eq!(s.update(&input(UP_RIGHT, UP_RIGHT), 0.016), Some((-1, 1)));
@@ -89,71 +82,9 @@ fn letting_go_of_a_diagonal_one_key_first_is_not_a_second_hop() {
 }
 
 #[test]
-fn a_lamp_lights_its_four_neighbours() {
-    let b = Board::parse(STAGES[1].map);
-    let lamp = b.cells().find(|&c| b.top(c) == Some(Top::Lamp)).expect("a lamp");
-    assert_eq!(b.lamp_reach(lamp).count(), 4);
-}
-
-#[test]
-fn a_switch_turns_off_its_row_but_not_itself() {
-    let mut b = Board::parse(STAGES[3].map);
-    let sw = b.cells().find(|&c| b.top(c) == Some(Top::Switch)).expect("a switch");
-    let row: Vec<Cell> = b.cells().filter(|c| c.0 == sw.0).collect();
-    for &c in &row { b.light(c); }
-    let off = b.switch_row(sw);
-    assert_eq!(off.len(), row.len() - 1);
-    assert!(b.cube(sw).is_some_and(|q| q.lit));
-}
-
-#[test]
-fn a_cracked_cube_that_would_cut_the_board_holds() {
-    let b = Board::parse(&["  @  ", " o C ", "o   o"]);
-    // (1,3) is the only link to (2,4).
-    assert!(!b.connected_without((1, 3)));
-    assert!(b.connected_without((2, 0)));
-}
-
-#[test]
 fn a_cube_only_springs_lead_to_is_out_of_reach() {
     let walled = Board::parse(&["    @    ", "   J o   ", "  o . J  ", "   o o   "]);
     assert!(!walled.connected_without((-9, -9)), "the middle cube between springs can't be reached");
-}
-
-#[test]
-fn a_spring_throws_two_cubes_on() {
-    let b = Board::parse(STAGES[4].map);
-    let (to, throw) = b.landing((1, 5), (1, -1));
-    assert_eq!(b.top(to), Some(Top::Spring));
-    assert_eq!(throw, Some((4, 2)));
-    assert!(b.solid((4, 2)));
-    // From (5,5) up-right: the spring at (4,6) throws onto the spring at (2,8), which throws off the top.
-    assert_eq!(b.landings((5, 5), (-1, 1)), [(4, 6), (2, 8), (0, 10)]);
-}
-
-#[test]
-fn a_glitch_never_appears_within_a_hop_of_a_hero() {
-    let _rng = blip::testing::seeded(7);
-    let mut g = Game::new();
-    g.start_game(false);
-    g.level = 5;
-    g.load_stage();
-    for _ in 0..100 {
-        g.enemies.clear();
-        assert!(spawn(&mut g, Kind::Glitch));
-        assert!(hops_apart(g.enemies[0].cell, g.p[0].cell) >= 2);
-    }
-}
-
-#[test]
-fn a_tell_is_harmless() {
-    let mut g = Game::new();
-    g.start_game(false);
-    g.level = 2;
-    g.load_stage();
-    assert!(spawn(&mut g, Kind::Dice));
-    let e = &g.enemies[0];
-    assert!(e.arrive > 0.0 && e.occupies().is_none(), "a die dropping in cannot catch yet");
 }
 
 #[test]
@@ -167,25 +98,6 @@ fn two_heroes_start_on_cubes_of_their_own() {
         assert_ne!(g.p[0].cell, g.p[1].cell, "stage {level}");
         assert!(g.board.solid(g.p[1].cell), "stage {level}: player two stands on a cube");
     }
-}
-
-#[test]
-fn a_second_player_joins_mid_stage_with_a_moments_grace() {
-    let mut g = Game::new();
-    g.start_game(false);
-    assert!(!g.p[1].joined);
-    g.join_player_two();
-    assert!(g.two_up && g.p[1].playing());
-    assert!(g.p[1].safe > 0.0 && g.p[1].occupies().is_none(), "nothing catches a hero the moment it arrives");
-}
-
-#[test]
-fn a_wasted_hop_breaks_the_streak_and_a_new_cube_keeps_it() {
-    let mut s = blip::Streak::new(STREAK_PER, STREAK_MAX);
-    for _ in 0..STREAK_PER { s.hit(); }
-    assert_eq!(s.hit(), 2, "a clean run raises the multiple");
-    s.miss();
-    assert_eq!(s.multiple(), 1);
 }
 
 #[test]

@@ -856,4 +856,6 @@ async fn main() {
 }
 
 #[cfg(test)]
+mod spec;
+#[cfg(test)]
 mod tests;

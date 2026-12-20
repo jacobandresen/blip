@@ -42,27 +42,6 @@ pub(crate) fn the_two_players_share_no_keys() {
 }
 
 #[test]
-pub(crate) fn two_players_cannot_bring_the_same_fighter() {
-    // The one rule the select screen exists to enforce.
-    let mut g = Game::new();
-    g.mode = Mode::Versus;
-    for taken in 0..ROSTER {
-        g.pick = taken;
-        g.locked = [true, false];
-        for at in 0..ROSTER {
-            assert_eq!(g.taken_by_other(1, at), at == taken,
-                "player two's view of fighter {at} with {taken} taken is wrong");
-        }
-        // And the other way round.
-        g.pick2 = taken;
-        g.locked = [false, true];
-        for at in 0..ROSTER {
-            assert_eq!(g.taken_by_other(0, at), at == taken);
-        }
-    }
-}
-
-#[test]
 pub(crate) fn a_locked_fighter_is_free_again_in_one_player() {
     // Solo has nobody to collide with, and the lock-out must not leak
     // into it — a one-player game that refuses a fighter is a bug.
@@ -89,20 +68,6 @@ fn win_match(g: &mut Game, who: usize) {
     // Armed with a real duration: tick() reports nothing for a timer that was never running.
     g.phase.start(0.05);
     for _ in 0..8 { update_match_end(g, F); }
-}
-
-#[test]
-pub(crate) fn a_versus_match_is_one_match_with_a_winner() {
-    // No ladder, no second opponent, no score: two people played one
-    // match and one of them won it.
-    let mut g = in_versus();
-    assert_eq!(g.p[0].who, 0);
-    assert_eq!(g.p[1].who, 2);
-    assert_eq!(g.state, State::RoundIntro);
-
-    win_match(&mut g, 0);
-    assert_eq!(g.state, State::Over, "a versus match sent someone up a ladder");
-    assert_eq!(g.opponent_index, 0, "a versus match advanced the ladder index");
 }
 
 #[test]
@@ -490,30 +455,6 @@ pub(crate) fn the_billing_gives_way_to_the_bow_and_a_press_cuts_it_short() {
     run_phase(&mut g, |g, dt| update_vs(g, dt, false));
     assert_eq!(g.state, State::RoundIntro, "left alone, it never started the round");
     assert!(g.phase.active(), "the bow got no time");
-}
-
-#[test]
-pub(crate) fn nobody_is_thrown_twice_running() {
-    let mut p = [at(0, 300.0, 1.0), at(1, 330.0, -1.0)];
-    face_off(&mut p);
-    wind_to_active(&mut p[0], MoveId::Throw);
-    {
-        let [atk, def] = &mut p;
-        let (dmg, _, _) = resolve_hit(atk, def, Input::default());
-        assert!(dmg > 0, "the first throw missed");
-        assert!(def.throw_rest > 0.0);
-    }
-    // Back on their feet, and grabbed again at once: it does not take.
-    let hp = p[1].health;
-    p[1].act = Act::Idle;
-    p[1].x = 330.0;
-    wind_to_active(&mut p[0], MoveId::Throw);
-    let [atk, def] = &mut p;
-    assert_eq!(resolve_hit(atk, def, Input::default()).0, 0, "thrown again straight away");
-    assert_eq!(def.health, hp);
-    // It wears off.
-    for _ in 0..(THROW_REST / F) as usize + 2 { advance(def, F); }
-    assert_eq!(def.throw_rest, 0.0);
 }
 
 #[test]

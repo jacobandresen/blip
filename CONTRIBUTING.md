@@ -1,7 +1,7 @@
 # Contributing to Blip
 
-Blip is an arcade of small tribute games, and there is room for more: new games, new ideas for the ones here, fixes,
-better words in the manual. You do not need to know Rust to help, and many of the games here were made in
+Blip is an arcade of small tribute games, and there is room for more: new games, new ideas for the ones here, and
+fixes. You do not need to know Rust to help, and many of the games here were made in
 conversation with a coding agent.
 
 ## Ways to help
@@ -12,7 +12,6 @@ conversation with a coding agent.
 | A favourite old game | **Suggest a tribute**: [open a game tribute issue](https://github.com/jacobandresen/blip/issues/new?template=game_tribute.md) with its own name and what it adds. |
 | An evening | **Pick up an issue**: the [open issues](https://github.com/jacobandresen/blip/issues), especially those labelled [`good first issue`](https://github.com/jacobandresen/blip/issues?q=is%3Aopen+label%3A%22good+first+issue%22) or [`game tribute`](https://github.com/jacobandresen/blip/issues?q=is%3Aopen+label%3A%22game+tribute%22). |
 | A weekend | **Make a game**: copy the smallest similar game and follow [A new game](AGENTS.md#a-new-game). |
-| A good eye for words | **Improve the manual**: `web/games.html`, `history.html` and `make.html` (sources and freely licensed photos welcome). |
 
 ## Start in four commands
 

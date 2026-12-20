@@ -507,32 +507,6 @@ html {
 #marquee-bar #marquee-name[href] {cursor:pointer;text-decoration:none;pointer-events:auto}
 #marquee-bar #marquee-name[href]:focus-visible {outline:1px solid #dfc799;outline-offset:3px}
 
-/* The manual stands in a deep smoked acrylic holder on the top bar, a big book beside the machines' screens: its printed cover (blip-manual-cover.svg) shows above
-   the holder's front lip, as the top of the book that the flight lifts out (arcade.js blipMoveManual). */
-.manual-pocket {position:fixed;right:calc(env(safe-area-inset-right,0px) + 92px);top:calc((var(--cabinet-fascia-height) - 50px) / 2 + env(safe-area-inset-top,0px));z-index:520;
-  --book-w:116px;width:136px;height:50px;border-radius:4px 4px 5px 5px;
-  background:linear-gradient(180deg,#0000 0 30%,#06060a 30%);box-shadow:inset 0 -14px 10px -10px #000}
-.cabinet-manual {position:absolute;left:calc((100% - var(--book-w)) / 2);top:2px;width:var(--book-w);height:calc(100% - 4px);margin:0;padding:0;
-  border:0;border-radius:1px 3px 0 0;text-decoration:none;appearance:none;cursor:pointer;
-  background:url(blip-manual-cover.svg) top center/100% auto no-repeat,#dcc38a;
-  box-shadow:0 -1px 0 #f6ecd0 inset,1px 0 0 #fbf4df,2px 1px 0 #b9a77c,0 2px 6px #000c;
-  transition:transform .25s cubic-bezier(.2,.7,.15,1)}
-.cabinet-manual:focus-visible {outline:1px solid #e0c48b;outline-offset:2px}
-.cabinet-manual:is(:hover,:focus-visible,.card-focused) {transform:translateY(-4px)}
-.cabinet-manual.manual-away {visibility:hidden;pointer-events:none}
-/* The holder's front: smoked acrylic, lit along its top edge, hiding the foot of the book; MANUAL is printed on it in gold. */
-.manual-pocket-lip {position:absolute;left:0;right:0;bottom:0;height:15px;z-index:2;pointer-events:none;display:flex;align-items:center;justify-content:center;color:#e8c878;font:800 8px/1 "Helvetica Neue",Arial,sans-serif;letter-spacing:.32em;text-indent:.32em;text-shadow:0 1px #000,0 0 6px #e8c87866;border-radius:2px 2px 5px 5px;
-  background:linear-gradient(180deg,#ffffff38,#ffffff0d 22%,#0000 60%,#0000004d),#16171dd9;
-  box-shadow:inset 0 1px #ffffff5c,inset 0 -1px #000,0 1px 0 #ffffff17,0 3px 5px #000b;-webkit-backdrop-filter:blur(1.5px);backdrop-filter:blur(1.5px)}
-.manual-transit {position:fixed;left:0;top:0;right:auto;margin:0;z-index:20001;pointer-events:none;transition:none}
-:is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]) .manual-pocket {display:none}
-@media(max-width:480px) {
-  .manual-pocket {right:calc(env(safe-area-inset-right,0px) + 42px);top:calc((var(--cabinet-fascia-height) - 46px) / 2 + env(safe-area-inset-top,0px));
-    --book-w:80px;width:94px;height:46px}
-  .manual-pocket-lip {height:20px}
-}
-@media(prefers-reduced-motion:reduce) {.cabinet-manual {transition:none}}
-
 /* The selector and the games occupy the same physical cabinet. */
 body.cabinet-page {
   background: radial-gradient(ellipse at 50% 8%, rgba(164,78,37,.19), transparent 43%),
@@ -606,7 +580,7 @@ body.cabinet-page::after {
 #marquee-bar.jukebox-marquee #marquee-name {
   width:256px;height:50px;min-height:50px;font-size:30px;
 }
-/* Phones: the title takes the gap between the logo and the manual book, and its letters size to it. */
+/* Phones: the title takes the gap between the logo and the ? button, and its letters size to it. */
 @media (max-width:520px) {
   #marquee-bar.jukebox-marquee #marquee-name {
     --flip:clamp(10px,calc((100vw - 296px) / 6.4),19px);
@@ -614,14 +588,6 @@ body.cabinet-page::after {
     height:44px;min-height:0;font-size:var(--flip);
   }
 }
-/* Under 340px there is no room for the manual book beside the title on a game page: the title is centred, the book waits on the cabinet. */
-@media (max-width:340px) {
-  body:has(#glcanvas) .manual-pocket {display:none}
-  #marquee-bar.jukebox-marquee #marquee-name {left:50%}
-}
-
-.manual-open-book { touch-action: pan-y; }
-
 /* The controls card: printed paper that slides out from under the top bar when asked for. */
 #card-button {
   position:fixed;z-index:521;width:22px;height:22px;padding:0;display:grid;place-items:center;
@@ -636,13 +602,9 @@ body:has(#glcanvas) #card-button {
   border-color:#ffe2a0;text-shadow:0 0 4px #fff1b8;
 }
 #card-button:focus-visible {outline:2px solid #fff3ca;outline-offset:3px}
-/* Wide: beside the title window, away from the manual. Phones: between the title and the manual book. */
+/* Wide: beside the title window. Phones: right of the title. */
 @media (min-width:521px) {#card-button {right:auto;left:calc(50% - 168px)}}
-@media (max-width:520px) {#card-button {right:calc(env(safe-area-inset-right,0px) + 146px)}}
-@media (max-width:340px) {
-  body:has(#glcanvas) #card-button {right:calc(env(safe-area-inset-right,0px) + 42px)}
-  body:not(:has(#glcanvas)) #card-button {right:calc(env(safe-area-inset-right,0px) + 144px)}
-}
+@media (max-width:520px) {#card-button {right:calc(env(safe-area-inset-right,0px) + 42px)}}
 
 #controls-card {
   position:fixed;left:50%;z-index:160;width:min(460px,calc(100vw - 32px));box-sizing:border-box;
@@ -1298,7 +1260,6 @@ canvas {
 }
 :root[data-appstyle] body { background: #000; }
 :root[data-appstyle] .cabinet-glass,
-:root[data-appstyle] .manual-pocket,
 :root[data-appstyle] .blip-logo-mark { display: none !important; }
 :root[data-appstyle] #arcade-bezel { background: #000; border: 0; box-shadow: none; border-radius: 0; }
 :root[data-appstyle] #arcade-bezel::before, :root[data-appstyle] #arcade-bezel::after { display: none; }
@@ -1369,29 +1330,7 @@ canvas {
    title bar has room for its name. */
 :root[data-appstyle] #marquee-name { visibility: visible !important; }
 
-/* The Guide over a game: a sheet that rises from the bottom, its top edge
-   showing the game still underneath. */
-#guide-sheet {
-  position: fixed; inset: 0; z-index: 950; display: flex; align-items: flex-end;
-  background: rgba(0, 0, 0, .4);
-  animation: guide-dim .3s ease-out;
-}
-#guide-sheet iframe {
-  display: block; width: 100%; height: calc(100% - env(safe-area-inset-top, 0px) - 12px);
-  border: 0; border-radius: 12px 12px 0 0; background: #000;
-  animation: guide-up .42s cubic-bezier(.32, .72, 0, 1);
-}
-#guide-sheet.closing { animation: guide-dim .36s ease-in-out reverse forwards; }
-#guide-sheet.closing iframe { animation: guide-up .36s ease-in-out reverse forwards; }
-@keyframes guide-dim { from { background: transparent; } }
-@keyframes guide-up { from { transform: translateY(100%); } }
-@media (min-width: 768px) and (min-height: 700px) {
-  #guide-sheet { align-items: center; justify-content: center; }
-  #guide-sheet iframe { width: min(720px, 92vw); height: min(860px, 88vh); border-radius: 14px; }
-}
-@media (prefers-reduced-motion: reduce) { #guide-sheet, #guide-sheet iframe { animation: none !important; } }
 :root[data-appstyle]:not([data-layout="landscape"]) .cc-install { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
-:root[data-appstyle] #cc-guide { background: rgba(118, 118, 128, .3); }
 /* The "?" is the bar's trailing button, as in an iOS navigation bar. */
 :root[data-appstyle] #card-button {
   left: auto !important;
@@ -1565,7 +1504,7 @@ body > .machine-speaker {
 }
 :root[data-phone][data-touch="action"][data-layout="landscape"] :is(.ts-hint,.ts-half) {display:none}
 :root[data-phone][data-touch="action"][data-layout="landscape"] .ts-actions {flex-flow:column;inset:0;width:auto}
-:root[data-phone][data-layout="landscape"][data-in-play] :is(#marquee-bar,.manual-pocket,#card-button,#home-switch-btn,#github-link) {display:none}
+:root[data-phone][data-layout="landscape"][data-in-play] :is(#marquee-bar,#card-button,#home-switch-btn,#github-link) {display:none}
 :root[data-phone][data-layout="landscape"][data-in-play] .blip-logo {width:60px;height:24px;opacity:.75}
 
 /* Between the arcade and a game page the player walks up to the machine (arcade.js arcadeWalk) until it stands as
@@ -1575,7 +1514,6 @@ body > .machine-speaker {
 /* The fascia's fittings stand at the same pixels on both pages: named, they hold still over the moving sign. */
 :is(:root:has(.card-launching),:root[data-machine-handoff],:root[data-machine-leaving]) body > .blip-logo {view-transition-name:fascia-logo}
 :is(:root:has(.card-launching),:root[data-machine-handoff],:root[data-machine-leaving]) #home-switch-btn {view-transition-name:fascia-home}
-:is(:root:has(.card-launching),:root[data-machine-handoff],:root[data-machine-leaving]) .manual-pocket {view-transition-name:fascia-manual}
 :is(:root[data-machine-handoff],:root[data-machine-leaving]) #card-button {view-transition-name:fascia-card}
 /* The name on the walk-in's top bar (arcade.js placeWalkName) and on the game page's: one sign, gliding if they differ. */
 :root:has(.card-launching) .walk-marquee b,:is(:root[data-machine-handoff],:root[data-machine-leaving]) #marquee-name .machine-marquee-name {
@@ -1588,7 +1526,7 @@ body > .machine-speaker {
 }
 
 /* ---- The top bar ---- The fascia in the panel's charcoal plastic, with black glossy fittings:
-   round black switches and a slim manual card. */
+   round black switches. */
 :root:not([data-appstyle]):not([data-machine]) body.cabinet-page {
   background:radial-gradient(ellipse at 50% 8%,#7f9bc414,#0000 43%),radial-gradient(ellipse at 50% 72%,#4a265012,#0000 60%),#0e0f12;
 }
@@ -1667,7 +1605,7 @@ body > .machine-speaker {
 :root[data-fullscreen] #fs-toggle .fs-off {display:inline}
 :root[data-has-touch] #fs-toggle,:root[data-fullscreen][data-cursor-idle] #fs-toggle:not(:focus-visible) {opacity:0;pointer-events:none}
 :root[data-has-touch] #fs-toggle {display:none}
-:root[data-fullscreen]:not([data-has-touch]):where(.game-page) :is(#marquee-bar,.blip-logo,.app-back,#home-switch-btn,#card-button,.manual-pocket) {
+:root[data-fullscreen]:not([data-has-touch]):where(.game-page) :is(#marquee-bar,.blip-logo,.app-back,#home-switch-btn,#card-button) {
   display:none!important;
 }
 

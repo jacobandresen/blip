@@ -1,8 +1,6 @@
-// What search engines and link previews are told about the site and each game: the words come from the manual
-// (web/games.html), the who-and-how from the registry (BLIP_GAMES), so there is one source for each.
+// What search engines and link previews are told about the site and each game; the who-and-how comes from the
+// registry (BLIP_GAMES).
 
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAMES } from '../../test/lib/games.mjs';
 
@@ -40,33 +38,9 @@ const DESCRIPTION = {
 /** Games played with a friend together rather than against each other. */
 const COOP = new Set(['bubbler', 'warlock', 'rounds', 'kubo', 'orbit']);
 
-const MANUAL = readFileSync(path.join(WEB_DIR, 'games.html'), 'utf8');
-
-/** HTML to plain text. */
-export function plain(html) {
-  return html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&mdash;/g, '\u2014').replace(/&ndash;/g, '\u2013')
-    .replace(/&times;/g, '\u00d7').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, '\u2019').replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ').trim();
-}
-
 /** Text for an attribute or element. */
 export function esc(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-/** At most `n` characters, cut after a whole sentence where one fits, else at a word, with an ellipsis. */
-export function clip(s, n = 158) {
-  if (s.length <= n) return s;
-  const sentences = s.match(/[^.!?]+[.!?]+(\s|$)/g) || [];
-  let out = '';
-  for (const x of sentences) { if ((out + x).trim().length > n) break; out += x; }
-  if (out.trim().length > n * 0.55) return out.trim();
-  return s.slice(0, n - 1).replace(/\s+\S*$/, '') + '\u2026';
-}
-
-function section(slug, kind) {
-  const m = MANUAL.match(new RegExp(`<section class="${kind}"[^>]*data-manual-game="${slug}"[^>]*>([\\s\\S]*?)</section>`));
-  return m ? m[1] : '';
 }
 
 /** One game as the outside world sees it. */
@@ -74,20 +48,16 @@ export function gameInfo(slug) {
   const game = GAMES.find((g) => g.slug === slug);
   if (!game) throw new Error(`no game ${slug}`);
   const name = game.name.charAt(0) + game.name.slice(1).toLowerCase();
-  const blurb = plain((section(slug, 'manual-game-notes').match(/<p class="manual-game-blurb">([\s\S]*?)<\/p>/) || [, ''])[1]);
-  const history = section(slug, 'manual-game-history');
-  const original = plain((history.match(/<h4 class="manual-original">([\s\S]*?)<\/h4>/) || [, ''])[1]);
-  const origin = plain((history.match(/<p class="manual-origin">([\s\S]*?)<\/p>/) || [, ''])[1]);
-  if (!blurb) throw new Error(`web/games.html has no manual-game-blurb for ${slug}`);
+  if (!DESCRIPTION[slug]) throw new Error(`no description of ${slug}: add it to DESCRIPTION`);
   const two = !!game.net; // with a friend, each on their own device
   const controls = (game.controls || []).map(([label, keys, alt]) =>
     `${label.charAt(0) + label.slice(1).toLowerCase()}: ${keys.join(' ')}${alt ? ' or ' + alt.join(' ') : ''}`).join('; ');
   const genre = GENRE[slug] || 'Arcade game';
   return {
-    slug, name, genre, blurb, original, origin, two, controls, coop: COOP.has(slug),
+    slug, name, genre, two, controls, coop: COOP.has(slug),
     url: `${SITE}${slug}/`, image: `${SITE}${slug}/share.jpg`,
     title: `${name} \u2013 ${genre}, free online | ${SITE_NAME}`,
-    description: DESCRIPTION[slug] || clip(`${blurb} Free in your browser${two ? ', alone or with a friend' : ''}.`),
+    description: DESCRIPTION[slug],
   };
 }
 

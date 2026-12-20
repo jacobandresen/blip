@@ -13,10 +13,9 @@ wrappers. Do not publish or push unless asked.
 | Game list, controls, front ends, fullscreen, coins | `web/blip_core.js` (`BLIP_GAMES`) |
 | Game page | `web/game.html` (copied to each `web/<game>/index.html`), `web/game.js` |
 | Styles shared by the arcade, game pages and decks | `web/blip.css` |
-| The arcade room and its manual | `web/index.html`, `web/arcade.css`, `web/arcade.js`, `web/aisle.js`, `web/room.js`, `web/cabinet.js` |
+| The arcade room | `web/index.html`, `web/arcade.css`, `web/arcade.js`, `web/aisle.js`, `web/room.js`, `web/cabinet.js` |
 | The control deck (stick, pad, buttons) | `<blip-deck>` from jsDelivr (below), `web/controller.js`, `web/machine-deck.html` |
-| Home Screen and Guide | `web/home.*`, `web/guide.*` |
-| Manual pages | `web/controls.html`, `games.html`, `history.html`, `make.html`, `about.html` (read by both the arcade's manual and the Guide; `data-guide="cabinet"` or `"app"` marks copy for one) |
+| Home Screen | `web/home.*` |
 | Play with a friend (#107, #109) | blip-net (below); `crates/blip/src/net.rs` (keys and seats on its lockstep), `web/blip_net.js` (the card, words, lobby, coins, hand-off), `web/lobby.html` |
 | Tests | `test/*.mjs` (`node:test`), helpers in `test/lib/` |
 | Tools | `tools/*.mjs`; `tools/lib/args.mjs` reads their options, `tools/lib/process.mjs` runs programs |
@@ -48,11 +47,10 @@ Never edit these by hand; regenerate them:
 
 - `web/<game>/index.wasm`, `index.html`: `npm run build:web`
 - Search-engine text (titles, descriptions, structured data, the hidden heading and links) in the game pages and
-  `web/index.html`, `web/sitemap.xml`, and the manual as pages to read (`web/book/`, from the manual pages):
-  `node tools/make_page_info.mjs` (run by `build:web`); a game's description is
-  in `tools/lib/page_info.mjs`, its story in its manual blurb (`web/games.html`)
+  `web/index.html`, and `web/sitemap.xml`: `node tools/make_page_info.mjs` (run by `build:web`); a game's description is
+  in `tools/lib/page_info.mjs`
 - `web/<game>/music/*.blp`: packed sound (`crates/blip/src/pack.rs`), built from `tunes.rs` by the game's `build.rs`; a background loop too big for the download goes there too (`blip::LateSound`, as in Coast) — do not read, inspect, or analyze sound files; work in `tunes.rs` instead
-- `web/<game>/icon-*`, `manifest.json`, guide icons: `node tools/make_game_icons.mjs`
+- `web/<game>/icon-*`, `manifest.json`: `node tools/make_game_icons.mjs`
 - `web/<game>/share.jpg`, `web/share.jpg` (what a shared link shows): `node tools/make_share_images.mjs [game]`
 - `web/<game>/attract.webp`: `node tools/make_attract_strips.mjs <game>`
 - Brawler's pose sheets, card and poster: `node tools/make_brawler_art.mjs`
@@ -71,7 +69,8 @@ Copy the smallest similar game (Serpent is compact).
    level in `blip::Session` (`lose_life_after` starts the respawn or game-over wait and reports the score); name the
    effects once with `blip::sounds!`.
 3. Add it to `BLIP_GAMES` in `web/blip_core.js`; the build, the tests and the arcade read the list from there.
-   Add its marquee colours to `web/blip.css` and its manual spread to `web/games.html`.
+   Add its marquee colours to `web/blip.css` and its description to `tools/lib/page_info.mjs`.
+   Write its spec ("The games' rules").
 4. Add its card crop to `tools/make_game_icons.mjs`, its attract capture to `tools/make_attract_strips.mjs`,
    and its start keys to `test/visual.mjs`.
 5. Build, generate icons, attract art and the share picture, and run its tests. `rg` the slug of another game to find any
@@ -96,6 +95,14 @@ share: `seeded(n)`, taken first by a test that depends on the random numbers (th
 `climbs`, `never_falls` and `never_rises` for difficulty ramps, and `assert_grid` for authored maps. Browser tests are headless and
 muted; native playtests set `BLIP_SILENT=1` and on Linux use `xvfb-run` when there is no display.
 [`test/visual.md`](test/visual.md) explains what the visual check does and does not prove.
+
+### The games' rules
+
+What a game does is written in `<game>.spec` in the [blip-spec](https://github.com/jacobandresen/blip-spec) repository,
+which breadbin's C64 versions are held to as well. `crates/<game>/src/spec.rs` connects a spec's words to the game, and its
+`keeps_the_rules` test plays every rule. The tests fetch the release named by `VERSION` in `crates/blip/src/spec.rs`. A
+change to a game's rules starts in its spec: run the tests with `BLIP_SPEC` set to the absolute path of your checkout
+until it is released, then name the new release. Do not repeat a spec's rule in another test.
 
 ## Two devices
 

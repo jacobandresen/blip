@@ -32,7 +32,7 @@ for (const file of linkers) {
   const before = committed(file), now = readFileSync(full, 'utf8');
   let text = now;
   for (const name of names) {
-    // Only this file's own name: icon-192.png must not bump guide-icon-192.png.
+    // Only this file's own name: a name inside a longer one is another file.
     const pattern = new RegExp(`((?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\?v=)(\\d+)`, 'g');
     text = text.replace(pattern, (whole, prefix, version) => {
       // Bump a link only while it still carries its committed version.

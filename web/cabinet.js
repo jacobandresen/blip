@@ -1,6 +1,6 @@
 // A fresh cabinet visit powers down; travelling between its pages keeps credit.
 (function(){
-  if(!document.getElementById('game-grid')||new URLSearchParams(location.search).has('manual'))return;
+  if(!document.getElementById('game-grid'))return;
   var navigation=performance.getEntriesByType('navigation')[0],internal=false;
   try{var previous=new URL(document.referrer),scope=new URL('.',location.href);internal=previous.origin===scope.origin&&previous.pathname.startsWith(scope.pathname);}catch(e){}
   if((navigation&&navigation.type==='reload')||(!internal&&(!navigation||navigation.type!=='back_forward')))saveCoins(0);
@@ -475,18 +475,6 @@ function playControlsCard(out) {
   }catch(e){}
 }
 
-function playManualPaper(lift) {
-  // Page turns are a whisper: soft air through paper, quieter and rounder than the lift of the whole book.
-  try {
-    var ctx=getKioskAudio(),duration=lift?.4:.34;
-    var paper=blipNoise(ctx,duration,function(t,p){return Math.pow(Math.sin(Math.PI*Math.pow(p,lift?1:.8)),1.8)*(.7+.3*Math.sin(p*(lift?31:22)));}),filter=ctx.createBiquadFilter(),soften=ctx.createBiquadFilter(),gain=ctx.createGain();
-    filter.type='bandpass';filter.frequency.value=lift?1000:1250;filter.Q.value=.4;
-    soften.type='lowpass';soften.frequency.value=lift?3200:2300;gain.gain.value=lift?.085:.04;
-    paper.connect(filter);filter.connect(soften);soften.connect(gain);gain.connect(blipOut(ctx));paper.start();
-    paper.onended=function(){paper.disconnect();filter.disconnect();soften.disconnect();gain.disconnect();};
-  }catch(e){}
-}
-
 function playNoRoom() {
   var ctx  = getKioskAudio();
   var t    = ctx.currentTime;
@@ -676,7 +664,7 @@ function playArcadeDock() {
 }
 
 /* ---- The front-end switch ---- Home Screen, on the top bar of the cabinet and of every game page:
- * beside the logo, else just left of the manual; where the bar has no room for it, centred on the
+ * beside the logo; where the bar has no room for it, centred on the
  * logo's height just after it, with the game's name made small enough to fit what is left of its sign. */
 (function () {
   function build() {
@@ -720,9 +708,8 @@ function playArcadeDock() {
       ['left', 'width', 'transform', 'paddingLeft', 'visibility'].forEach(function (k) { sign.style[k] = ''; });
       name.style.fontSize = '';
       if (from) {
-        var next = ['#card-button', '.manual-pocket'].map(function (q) { return shown(document.querySelector(q)); })
-          .filter(function (r) { return r && r.left > from; }).map(function (r) { return r.left; });
-        var to = Math.min.apply(null, next.concat(innerWidth - 8)) - 6;
+        var next = shown(document.querySelector('#card-button'));
+        var to = (next && next.left > from ? next.left : innerWidth - 8) - 6;
         sign.style.left = from + 'px'; sign.style.width = Math.max(40, to - from) + 'px';
         sign.style.transform = 'none'; sign.style.paddingLeft = '4px';
       }
@@ -745,13 +732,11 @@ function playArcadeDock() {
       var sign = document.querySelector('#marquee-name');
       if (sign) sign.style.removeProperty('visibility');
       var logo = document.querySelector('.blip-logo').getBoundingClientRect();
-      var manual = shown(document.querySelector('.manual-pocket'));
-      var blockers = ['#card-button', '.manual-pocket', '#marquee-name']
+      var blockers = ['#card-button', '#marquee-name']
         .map(function (q) { return shown(document.querySelector(q)); }).filter(Boolean);
       var size = button.offsetWidth;
       var free = function (x) { return x > logo.right + 4 && x + size < innerWidth - 8 && !blockers.some(function (b) { return x < b.right + 8 && x + size > b.left - 8; }); };
-      var left = [logo.right + 10, manual ? manual.left - 10 - size : -1].filter(free)[0];
-      var squeezed = left === undefined;
+      var left = logo.right + 10, squeezed = !free(left);
       if (squeezed) left = logo.right + 12;   // clear of the logo, leaving the name what room there is
       button.style.left = Math.round(left) + 'px';
       button.style.top = squeezed ? Math.round((logo.top + logo.bottom - size) / 2) + 'px' : '';
@@ -770,29 +755,3 @@ function playArcadeDock() {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build, { once: true });
   else build();
 }());
-
-/* ---- The manual, in its pocket on the top bar ---- Opened in place on the arcade; from a game page, in a new tab.
- * The page's own script calls this first (arcade.js, game.js). */
-function blipManualPocket() {
-  if (document.querySelector('.manual-pocket')) return;
-  var game = blipGameFromPath(location.pathname), up = game ? '../' : '';
-  var book = document.createElement(document.getElementById('manual-overlay') ? 'button' : 'a');
-  book.className = 'cabinet-manual';
-  book.id = 'manual-book';
-    book.setAttribute('data-page-card', 'true');
-  book.setAttribute('aria-label', 'Lift the BLIP Arcade Manual');
-  book.title = 'Open the BLIP manual';
-  if (book.tagName === 'BUTTON') book.type = 'button';
-  else {
-    book.href = up + 'index.html?manual=controls' + (game ? '&game=' + game.slug : '');
-    if (game) { book.target = '_blank'; book.rel = 'noopener'; book.title = 'Manual (opens in a new tab)'; book.setAttribute('aria-label', 'Open manual in a new tab'); }
-  }
-  var pocket = document.createElement('div');
-  pocket.className = 'manual-pocket';
-  var lip = document.createElement('span');
-  lip.className = 'manual-pocket-lip';
-  lip.textContent = 'MANUAL';
-  lip.setAttribute('aria-hidden', 'true');
-  pocket.append(book, lip);
-  document.body.appendChild(pocket);
-}

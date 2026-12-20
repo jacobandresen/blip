@@ -12,7 +12,7 @@ var actionSheet = document.getElementById('action-sheet');
 var settingsSheet = document.getElementById('settings-sheet');
 var REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 var RECENT_KEY = 'blip-recent';
-var DOCK_GAMES = 1;   // beside the arcade, the Guide and Settings: four in a phone's dock
+var DOCK_GAMES = 2;   // beside the arcade and Settings: four in a phone's dock
 
 // Being here is the choice: a game played from here comes back here.
 blipSetFrontend('home');
@@ -94,8 +94,6 @@ function buildDock() {
   dockRow.textContent = '';
   var wide = matchMedia(WIDE).matches;
   dockRow.appendChild(systemApp('arcade', 'BLIP Home', '<img src="icon.svg?v=3" alt="">', toCabinet));
-  // The Guide's icon is the one it has as an app of its own.
-  dockRow.appendChild(systemApp('guide', 'Guide', '<img src="guide-icon-192.png?v=1" alt="">', toGuide));
   if (wide) {
     savedOrder().slice(0, 3).forEach(function (slug) { dockRow.appendChild(gameApp(slug, true)); });
     dockRow.appendChild(systemApp('settings', 'Settings', GEAR_SVG, openSettings));
@@ -318,12 +316,6 @@ window.addEventListener('pageshow', function (e) {
   if (e.persisted) { leaving = false; zoom.hidden = true; zoom.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); }); }
 });
 
-function toGuide() {
-  if (leaving) return;
-  leaving = true;
-  location.href = 'guide.html';
-}
-
 function toCabinet() {
   if (leaving) return;
   leaving = true;
@@ -379,7 +371,6 @@ actionSheet.addEventListener('click', function (e) {
   if (action === 'play') launch(slug, from);
   else if (action === 'install') launch(slug, from, slug + '/?install');
   else if (action === 'edit') setEditing(true);
-  else if (action === 'guide') { leaving = true; location.href = 'guide.html#/t/game-' + slug; }
   else if (action === 'together') launch(slug, from, slug + '/index.html?friend=1');
 });
 

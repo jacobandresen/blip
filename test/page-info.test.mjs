@@ -31,32 +31,6 @@ test('every game page has its own title, description, canonical address and stru
   }
 });
 
-test('the manual stands as pages of its own: a chapter per game with a way to play, linked and in the sitemap', () => {
-  const sitemap = page('sitemap.xml');
-  const contents = page('book/index.html');
-  for (const slug of GAME_SLUGS) {
-    const html = page(`book/${slug}.html`);
-    assert.match(html, new RegExp(`<link rel="canonical" href="${SITE}book/${slug}.html">`));
-    assert.equal((html.match(/<h1>/g) || []).length, 1, `${slug}: one heading`);
-    assert.ok(html.includes(`href="../${slug}/"`), `${slug}: a link to play`);
-    assert.ok(/<h2>How to play<\/h2>/.test(html), `${slug}: how to play`);
-    assert.ok(!/location\.replace/.test(html), `${slug}: no redirect away`);
-    assert.ok(contents.includes(`href="${slug}.html"`), `the contents list ${slug}`);
-    assert.ok(sitemap.includes(`<loc>${SITE}book/${slug}.html</loc>`), `the sitemap has ${slug}'s chapter`);
-    assert.ok(page(`${slug}/index.html`).includes(`href="../book/${slug}.html"`), `${slug}'s page links its chapter`);
-    for (const [, src] of html.matchAll(/<img src="([^"]+)"/g)) {
-      assert.ok(existsSync(path.join(WEB_DIR, 'book', src)), `${slug}: picture ${src} is there`);
-    }
-  }
-  for (const name of ['history', 'make', 'controls', 'about']) {
-    const html = page(`book/${name}.html`);
-    assert.match(meta(html, 'description') || '', /.{60,}/, `${name}: a description`);
-    assert.ok(sitemap.includes(`<loc>${SITE}book/${name}.html</loc>`), name);
-  }
-  // The pages the arcade's book reads send visitors on; search engines are pointed at the pages above instead.
-  for (const src of ['games', 'history', 'make', 'controls', 'about']) assert.match(page(`${src}.html`), /<meta name="robots" content="noindex, follow">/);
-});
-
 test('the arcade lists and links every game, and the sitemap has every page', () => {
   const html = page('index.html');
   const list = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]))

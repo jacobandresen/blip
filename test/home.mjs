@@ -70,7 +70,7 @@ test('the home screen shows every game as an app with its own icon, and nothing 
   assert.ok(await page.locator('#dock-arcade').isVisible(), 'the dock has the way back to BLIP Home');
   assert.equal(await page.locator('#dock-arcade').getAttribute('aria-label'), 'BLIP Home');
   assert.match(await page.locator('#dock-arcade img').getAttribute('src'), /^icon\.svg/);
-  const cabinet = requested.filter((p) => /cabinet\.js|blip\.css|deck\.js|manual|howler|game\.js/.test(p));
+  const cabinet = requested.filter((p) => /cabinet\.js|blip\.css|deck\.js|howler|game\.js/.test(p));
   assert.deepEqual(cabinet, [], 'the home screen loads none of the cabinet');
   const sideways = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert.equal(sideways, 0);
@@ -80,56 +80,6 @@ test('the home screen shows every game as an app with its own icon, and nothing 
     const r = icon.getBoundingClientRect(); return [r.left, r.right];
   }));
   assert.ok(dockBounds.every(([left, right]) => left >= 0 && right <= 320), 'every dock icon stays on screen');
-});
-
-test('API examples return to the API after opening a game', async (t) => {
-  const { page, origin } = await phone(t);
-  await page.goto(`${origin}/api.html`);
-  const games = await page.locator('a[href*="/index.html?from=api"]').evaluateAll((links) =>
-    [...new Set(links.map((link) => link.getAttribute('href').split('/')[0]))].sort());
-  assert.deepEqual(games, ['bouncer', 'bubbler', 'meteors', 'serpent']);
-  await page.getByRole('link', { name: 'Play Serpent' }).click();
-  await arrivedAt(page, `${origin}/serpent/index.html?from=api`);
-  const back = page.locator('.app-back');
-  assert.equal(await back.getAttribute('href'), '../api.html');
-  assert.match(await back.textContent(), /API/);
-  await back.click();
-  await arrivedAt(page, `${origin}/api.html`);
-});
-
-test('the Guide can open the API and return to its source chapter', async (t) => {
-  const { page, origin } = await phone(t);
-  await page.goto(`${origin}/guide.html#/t/learn-more`);
-  await page.locator('#guide[data-ready]').waitFor();
-  const link = page.locator('#pane-detail a[href="api.html?from=guide"]');
-  await link.waitFor();
-  await link.click();
-  await arrivedAt(page, `${origin}/api.html?from=guide`);
-  const back = page.locator('.api-bar a').first();
-  assert.match(await back.textContent(), /Guide/);
-  await back.click();
-  await arrivedAt(page, `${origin}/guide.html#/t/learn-more`);
-  await page.locator('#guide[data-ready]').waitFor();
-
-  await page.goto(`${origin}/guide.html?embed#/t/learn-more`);
-  await page.locator('#guide[data-ready]').waitFor();
-  assert.equal(await page.locator('#pane-detail a[href="api.html?from=guide"]').getAttribute('target'), '_blank',
-    'a Guide sheet keeps its game open when visiting the API');
-});
-
-// The guide builds its Games chapters from the manual spreads; their meta line
-// says who can play, from blipTwoPlayer.
-test('the Guide says who can play a game, one or two, in its chapter', async (t) => {
-  const { page, origin } = await phone(t);
-  await page.goto(`${origin}/guide.html?embed#/t/game-brawler`);
-  await page.locator('#guide[data-ready]').waitFor();
-  const meta = page.locator('#pane-detail .hero-meta .row-sub');
-  await meta.waitFor();
-  assert.match(await meta.textContent(), /1 or 2 players/);
-  await page.goto(`${origin}/guide.html?embed#/t/game-serpent`);
-  await page.locator('#guide[data-ready]').waitFor();
-  await meta.waitFor();
-  assert.match(await meta.textContent(), /^1 player$/);
 });
 
 test('Search finds a game by name, and Enter opens it', async (t) => {
@@ -338,30 +288,6 @@ test('a game opened as an app draws a clean, sharp picture: no CRT, full pixel d
   await page.waitForFunction(() => { const c = document.getElementById('glcanvas'); return c.width === Math.floor(c.clientWidth * 3); }, null, { timeout: 10000 });
 });
 
-test('the Guide sets the manual\'s own chapters as an iOS guide, without the cabinet\'s parts', async (t) => {
-  const { page, origin } = await phone(t);
-  await page.goto(`${origin}/guide.html`);
-  await page.locator('#guide[data-ready]').waitFor();
-  const groups = await page.locator('#toc .group-title').allTextContents();
-  assert.deepEqual(groups, ['Getting started', 'Games', 'History', 'Make your own', 'About', 'This guide']);
-  assert.equal(await page.locator('#toc a[href^="#/t/game-"]').count(), GAME_SLUGS.length);
-  const titles = await page.locator('#toc .row').allTextContents();
-  assert.ok(titles.some((x) => /Play on iPhone and iPad/.test(x)), 'the app\'s own section');
-  assert.ok(!titles.some((x) => /Choosing a game/.test(x)), 'the cabinet\'s card rack is left out');
-  await page.locator('#toc a[href="#/t/keyboard"]').click();
-  assert.ok(!/Insert coin/.test(await page.locator('#article').textContent()), 'no coins in the app');
-  await page.locator('#pane-detail .nav-back').click();
-  await page.locator('#toc a[href="#/t/game-rally"]').click();
-  const article = page.locator('#article');
-  assert.match(await article.locator('.hero-meta b').textContent(), /Pong/, 'History\'s origin line');
-  assert.ok(await article.locator('.prose .group .info').count() >= 2, 'controls as info rows');
-  assert.equal(await article.locator('.tip').count(), 1, 'the operator\'s tip as a Tips card');
-  await page.locator('#pane-detail .nav-back').click();
-  await page.locator('#guide-search').fill('hyperspace');
-  const hits = await page.locator('#toc .row').evaluateAll((rows) => rows.map((r) => r.dataset.topic));
-  assert.ok(hits.includes('game-meteors'));
-});
-
 test('the drawn status bar is for a PC: a phone or tablet has its own', async (t) => {
   const { page, origin } = await phone(t);
   await page.goto(`${origin}/home.html`);
@@ -370,44 +296,6 @@ test('the drawn status bar is for a PC: a phone or tablet has its own', async (t
   await pc.page.goto(`${pc.origin}/home.html`);
   assert.equal(await pc.page.locator('.status-time').isVisible(), true);
   assert.equal(await pc.page.locator('.status-battery').isVisible(), true);
-});
-
-test('the Guide offers itself to the home screen with its own icon', async (t) => {
-  const { page, origin } = await phone(t);
-  await page.goto(`${origin}/home.html`);
-  assert.match(await page.locator('#dock-guide img').getAttribute('src'), /^guide-icon-192\.png/);
-  await page.goto(`${origin}/guide.html`);
-  await page.locator('#guide[data-ready]').waitFor();
-  assert.match(await page.locator('link[rel=apple-touch-icon]').getAttribute('href'), /^guide-icon-180\.png/);
-  await page.locator('.install-row').click();
-  await page.locator('#install-sheet').waitFor();
-  await page.locator('#install-close').click();
-  assert.ok(await page.locator('#install-sheet').isHidden());
-});
-
-test('the cabinet\'s manual leaves out what was written for the Guide', async (t) => {
-  const { page, origin } = await phone(t);
-  await page.goto(`${origin}/index.html?manual=controls`);
-  await page.waitForFunction(() => document.querySelector('.manual-page-content .manual-leaf-sheet'), null, { timeout: 30000 });
-  const book = await page.evaluate(() => manualPages.map((p) => p.html).join(' '));
-  assert.ok(!/Play on iPhone and iPad/.test(book));
-  assert.ok(/Choosing a game/.test(book));
-});
-
-test('over a game, Guide opens a sheet at that game, and Done puts it away', async (t) => {
-  const { page, origin } = await phone(t, { reducedMotion: 'reduce' });
-  await page.goto(`${origin}/home.html`);
-  await page.locator('[data-slug="bouncer"]').first().tap();
-  await arrivedAt(page, `${origin}/bouncer/`);
-  await page.evaluate(() => document.getElementById('card-button').click());
-  await page.locator('#cc-guide').click();
-  const frame = page.frameLocator('#guide-sheet iframe');
-  await frame.locator('#guide[data-ready]').waitFor();
-  assert.equal(await frame.locator('#article .large-title').textContent(), 'Bouncer');
-  assert.equal(await frame.locator('.play').count(), 0, 'no Play inside a game');
-  await frame.locator('#pane-detail .nav-done').click();
-  await page.locator('#guide-sheet').waitFor({ state: 'detached' });
-  assert.equal(new URL(page.url()).pathname, '/bouncer/', 'the game stayed where it was');
 });
 
 test('app mode on a PC needs no deck; a tablet drops it for a gamepad until touched', async (t) => {
@@ -438,19 +326,13 @@ test('app mode on a PC needs no deck; a tablet drops it for a gamepad until touc
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-bare'));
 });
 
-test('in app mode the controls card and the Guide pause the game', async (t) => {
+test('in app mode the controls card pauses the game', async (t) => {
   const { page, origin } = await phone(t, { reducedMotion: 'reduce' });
   await page.goto(`${origin}/rally/?app`);
   await page.waitForFunction(() => typeof BlipController === 'object');
   const paused = () => page.evaluate(() => document.documentElement.hasAttribute('data-paused'));
   await page.evaluate(() => document.getElementById('card-button').click());
   assert.equal(await paused(), true, 'the card pauses');
-  await page.locator('#cc-guide').click();
-  const frame = page.frameLocator('#guide-sheet iframe');
-  await frame.locator('#guide[data-ready]').waitFor();
-  assert.equal(await paused(), true, 'the Guide keeps it paused');
-  await frame.locator('#pane-detail .nav-done').click();
-  await page.locator('#guide-sheet').waitFor({ state: 'detached' });
   if (await page.evaluate(() => document.documentElement.hasAttribute('data-card'))) await page.evaluate(() => document.getElementById('card-button').click());
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-paused'));
 });
@@ -466,16 +348,6 @@ test('the first time a game opens in app mode it shows its controls, paused, unt
   await page.reload();
   await gameReady(page);
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-card')), false, 'only the first time');
-});
-
-test('an icon\'s menu opens the game\'s page in the Guide', async (t) => {
-  const { page, origin } = await phone(t);
-  await page.goto(`${origin}/home.html`);
-  await page.locator('#app-grid [data-slug="adder"]').dispatchEvent('contextmenu');
-  await page.locator('[data-action="guide"]').click();
-  await arrivedAt(page, `${origin}/guide.html#/t/game-adder`);
-  await page.locator('#guide[data-ready]').waitFor();
-  assert.equal(await page.locator('#article .large-title').textContent(), 'Adder');
 });
 
 test('a two-device game\'s menu pairs up for that game; a one-player game\'s menu has no such item', async (t) => {
@@ -548,12 +420,6 @@ test('Chrome finds each game installable as its own app', async (t) => {
     const { appId } = await cdp.send('Page.getAppId');
     assert.equal(new URL(appId).pathname, `/blip-${slug}`, 'each game is a separate app');
   }
-  // The Guide is an app of its own as well.
-  await page.goto(`${origin}/blip/guide.html`);
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  assert.equal(new URL((await cdp.send('Page.getAppManifest')).url).pathname, '/blip/guide-manifest.json');
-  assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors.map((e) => e.errorId), [], 'the Guide installs');
-  assert.equal(new URL((await cdp.send('Page.getAppId')).appId).pathname, '/blip-guide');
 });
 
 /** Width and height from a PNG's header. */

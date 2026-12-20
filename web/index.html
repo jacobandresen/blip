@@ -47,8 +47,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=5">
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=5">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
-  <link rel="stylesheet" href="blip.css?v=222">
-  <link rel="stylesheet" href="arcade.css?v=35">
+  <link rel="stylesheet" href="blip.css?v=223">
+  <link rel="stylesheet" href="arcade.css?v=36">
   <!-- Match the shared cabinet controls before first paint. -->
   <script>
     if (('ontouchstart' in window) || navigator.maxTouchPoints > 0)
@@ -98,7 +98,6 @@
       <li><a href="coast/" tabindex="-1">Coast</a>: Coast, a free road-trip racing game and a tribute to OutRun: race the clock along a sunny coast in an open-top roadster, left or right at every fork.</li>
       <li><a href="orbit/" tabindex="-1">Orbit</a>: Orbit, a free tube shooter and a tribute to Gyruss: fly the rim of a tunnel of stars, chain swirls to a live techno beat and get home on one coin.</li>
     </ul>
-    <p><a href="book/" tabindex="-1">The manual: how to play every game, and the history behind them</a></p>
   </header>
   <!-- /page-intro -->
 
@@ -222,81 +221,12 @@
   </div>
 
   <!-- The landing page's controls let the player walk the aisle and start a machine. -->
-  <div class="manual-overlay" id="manual-overlay" hidden role="dialog" aria-modal="true" aria-label="BLIP Arcade Manual">
-    <a class="book-logo" href="index.html" aria-label="BLIP — cabinet"><img src="blip-logo.svg" alt=""></a>
-    <div class="manual-open-book" role="document">
-      <section class="manual-open-page manual-open-left" id="manual-contents-page" aria-label="Manual left page">
-        <i class="manual-tear" aria-hidden="true"></i>
-        <div class="manual-left-contents">
-          <div class="manual-paper-mark">BLIP ARCADE &nbsp; · &nbsp; OPERATOR'S COPY</div>
-          <h2>CONTENTS</h2>
-          <ol class="manual-contents manual-chapter-contents">
-            <li><button type="button" data-chapter="first-use" disabled><span>First time use<i></i></span><b>—</b></button></li>
-            <li><button type="button" data-chapter="controls" disabled><span>1 &nbsp; Playing the games<i></i></span><b>—</b></button></li>
-            <li><button type="button" data-chapter="games" disabled><span>2 &nbsp; The games<i></i></span><b>—</b></button></li>
-          </ol>
-          <ol class="manual-contents manual-game-contents" id="manual-game-contents"></ol>
-          <ol class="manual-contents manual-chapter-contents">
-            <li><button type="button" data-chapter="history" disabled><span>3 &nbsp; The golden age<i></i></span><b>—</b></button></li>
-          </ol>
-          <ol class="manual-contents manual-game-contents manual-studio-contents" id="manual-studio-contents"></ol>
-          <ol class="manual-contents manual-back-contents">
-            <li><button type="button" data-chapter="make" disabled><span>4 &nbsp; Make your own game<i></i></span><b>—</b></button></li>
-            <li><button type="button" data-chapter="about" disabled><span>5 &nbsp; About Blip<i></i></span><b>—</b></button></li>
-            <li><button type="button" data-chapter="operators" disabled><span>&emsp;The operators<i></i></span><b>—</b></button></li>
-          </ol>
-          <div class="manual-stamp">BLIP<br><small>EST. 1981*</small></div>
-          <small class="manual-footnote">* A new cabinet with an old soul.</small>
-        </div>
-        <div class="manual-page-number manual-left-head"><span id="manual-left-title"></span></div>
-        <article class="manual-page-content manual-left-content" id="manual-left-content" aria-hidden="true"></article>
-        <span class="manual-folio" id="manual-left-folio"></span>
-      </section>
-      <div class="manual-open-spine" aria-hidden="true"></div>
-      <section class="manual-open-page manual-open-right" aria-label="Manual page">
-        <i class="manual-tear" aria-hidden="true"></i>
-        <div class="manual-page-number"><span id="manual-book-title">MANUAL</span><b id="manual-page-count">01 / 01</b></div>
-        <article class="manual-page-content" id="manual-page-content" tabindex="-1" aria-live="polite"></article>
-        <span class="manual-folio" id="manual-right-folio"></span>
-        <div class="manual-page-corner" aria-hidden="true"></div>
-      </section>
-      <button class="manual-contents-tab" id="manual-contents-tab" type="button" aria-controls="manual-contents-page" aria-expanded="false">Contents</button>
-      <button class="manual-close" id="manual-close" type="button" aria-label="Close manual"><span>Close manual</span></button>
-      <button class="manual-turn manual-turn-prev" id="manual-prev" type="button" disabled aria-label="Turn to the previous page">‹ <small>PREV</small></button>
-      <button class="manual-turn manual-turn-next" id="manual-next" type="button" disabled aria-label="Turn to the next page"><small>TURN PAGE</small> ›</button>
-    </div>
-  </div>
-  <template id="manual-first-use">
-    <div class="manual-leaf">
-    <div class="page">
-    <p class="manual-first-edition">BLIP ARCADE &nbsp; · &nbsp; MANUAL</p>
-    <h2>First time use</h2>
-    <p class="manual-first-intro">A few coins. A steady hand. You are ready to play.</p>
-    <div class="manual-first-steps">
-    <section class="manual-first-step">
-    <h3>1. Insert a coin</h3>
-    <p>Press the coin door on a machine, press <kbd>5</kbd> on the keyboard, or press Select on a gamepad. The door shows your credits, and the Start lamp lights when you can play.</p>
-    </section>
-    <section class="manual-first-step">
-    <h3>2. Choose your game</h3>
-    <p>Use the left and right arrow keys, a gamepad, or the on-screen arrows to walk between machines.</p>
-    </section>
-    <section class="manual-first-step">
-    <h3>3. Load and play</h3>
-    <p>Press Start on the machine. Its screen opens and play begins. Use the controls shown beneath the screen.</p>
-    </section>
-    </div>
-    <p>For a game’s own keys and playing notes, find it in the contents. To choose another game, press the BLIP logo or Escape.</p>
-    </div>
-    </div>
-  </template>
-
   <script src="howler.min.js"></script>
-  <script src="blip_core.js?v=37"></script>
-  <script src="cabinet.js?v=123"></script>
+  <script src="blip_core.js?v=38"></script>
+  <script src="cabinet.js?v=124"></script>
   <script src="aisle.js?v=5"></script>
   <script src="room.js?v=9"></script>
-  <script src="arcade.js?v=24"></script>
+  <script src="arcade.js?v=25"></script>
 <i id="arcade-parsed" hidden></i>
 </body>
 </html>

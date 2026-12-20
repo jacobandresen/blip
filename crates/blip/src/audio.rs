@@ -4,12 +4,21 @@ use std::sync::{Mutex, OnceLock};
 
 use macroquad::experimental::coroutines::{start_coroutine, Coroutine};
 
-use macroquad::audio::{
-    load_sound_from_bytes, play_sound, play_sound_once, set_sound_volume, stop_sound, PlaySoundParams, Sound,
-};
+use macroquad::audio::{self as mq, Sound};
+pub use macroquad::audio::PlaySoundParams;
 
-/// An opaque handle to a decoded sound. Store these at startup; replaying them is free.
-pub type BlipSound = Sound;
+/// An opaque handle to a decoded sound. Store these at startup; replaying them is free. The default is silence, which
+/// needs no audio device: a game's rules run in a test with `Sounds::default()`.
+#[derive(Clone, Debug, Default)]
+pub struct BlipSound(Option<Sound>);
+
+/// Play `s`, looped or once, at a volume.
+pub fn play_sound(s: &BlipSound, params: PlaySoundParams) { if let Some(s) = &s.0 { mq::play_sound(s, params); } }
+/// Stop `s`.
+pub fn stop_sound(s: &BlipSound) { if let Some(s) = &s.0 { mq::stop_sound(s); } }
+/// Change the volume of `s` as it plays.
+pub fn set_sound_volume(s: &BlipSound, volume: f32) { if let Some(s) = &s.0 { mq::set_sound_volume(s, volume); } }
+async fn decode(wav: &[u8]) -> Option<BlipSound> { mq::load_sound_from_bytes(wav).await.ok().map(|s| BlipSound(Some(s))) }
 
 fn silent() -> bool {
     static SILENT: OnceLock<bool> = OnceLock::new();
@@ -21,14 +30,14 @@ fn silent() -> bool {
 /// need to live for the call.
 pub async fn load_sound(bytes: &[u8]) -> BlipSound {
     let wav = crate::pack::unpack(bytes);
-    load_sound_from_bytes(wav.as_deref().unwrap_or(bytes))
+    decode(wav.as_deref().unwrap_or(bytes))
         .await
         .expect("blip::audio::load_sound: decode failed")
 }
 
 /// Play a sound effect once at full volume.
 pub fn play_sfx(s: &BlipSound) {
-    if !silent() { play_sound_once(s); }
+    play_sfx_volume(s, 1.0);
 }
 
 /// Play a sound effect once at a specific volume (0.0 = silent, 1.0 = full).
@@ -45,16 +54,16 @@ pub fn play_streak(streak: &mut crate::Streak, chimes: &[BlipSound], volume: f32
     }
 }
 
-static CURRENT_MUSIC: Mutex<Option<Sound>> = Mutex::new(None);
-static CURRENT_AMBIENT: Mutex<Option<Sound>> = Mutex::new(None);
-static CURRENT_ALERT: Mutex<Option<Sound>> = Mutex::new(None);
+static CURRENT_MUSIC: Mutex<Option<BlipSound>> = Mutex::new(None);
+static CURRENT_AMBIENT: Mutex<Option<BlipSound>> = Mutex::new(None);
+static CURRENT_ALERT: Mutex<Option<BlipSound>> = Mutex::new(None);
 
 // The rendered loops span 8 dB RMS; bound matching so sparse intros stay restrained.
 const MUSIC_RMS_TARGET_DB: f64 = -17.5;
 const MUSIC_GAIN_MIN: f32 = 0.5;
 const MUSIC_GAIN_MAX: f32 = 1.3;
 
-fn play_loop(current: &Mutex<Option<Sound>>, sound: &BlipSound, volume: f32) {
+fn play_loop(current: &Mutex<Option<BlipSound>>, sound: &BlipSound, volume: f32) {
     stop_loop(current);
     if silent() { return; }
     play_sound(sound, PlaySoundParams { looped: true, volume });
@@ -63,7 +72,7 @@ fn play_loop(current: &Mutex<Option<Sound>>, sound: &BlipSound, volume: f32) {
     }
 }
 
-fn stop_loop(current: &Mutex<Option<Sound>>) {
+fn stop_loop(current: &Mutex<Option<BlipSound>>) {
     if let Ok(mut guard) = current.lock() {
         if let Some(sound) = guard.take() {
             stop_sound(&sound);
@@ -98,7 +107,7 @@ pub fn stop_alert() { stop_loop(&CURRENT_ALERT); }
 /// alert loops: `set` it each frame to the loop wanted, named by `key`, and its volume. It starts above silence,
 /// changes the volume in place, swaps when the key changes and stops at silence.
 #[derive(Default)]
-pub struct LoopVoice { on: Option<(usize, Sound)>, volume: f32 }
+pub struct LoopVoice { on: Option<(usize, BlipSound)>, volume: f32 }
 
 impl LoopVoice {
     /// Play the loop `s`, named by `key`, at `volume` (0..1); call it every frame.
@@ -148,7 +157,7 @@ impl Track {
         Track::Loading(start_coroutine(async move {
             // A missing file is a quiet game, not a stopped one.
             let wav = crate::pack::unpack(&macroquad::file::load_file(&file).await.ok()?)?;
-            let sound = load_sound_from_bytes(&wav).await.ok()?;
+            let sound = decode(&wav).await?;
             Some((sound, wav_seconds(&wav), music_gain(&wav)))
         }))
     }
@@ -165,6 +174,11 @@ impl Track {
 /// A background sound kept beside the music and fetched once the game is up, so that the game does not wait for it: an
 /// ambient loop, a bird. An effect that answers the player belongs in `Sounds`.
 pub struct LateSound(std::cell::RefCell<Track>);
+
+/// Silence, as `BlipSound`'s default.
+impl Default for LateSound {
+    fn default() -> Self { Self(Track::Missing.into()) }
+}
 
 impl LateSound {
     /// Start fetching `web/<game>/music/<name>.blp`.

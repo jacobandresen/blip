@@ -16,8 +16,6 @@
 // the matrix never exercises), then the rules and @media blocks left empty. fold merges a rule into a later one
 // with the same selector where nothing between could change the outcome. Snapshot and compare after either.
 // Game wasm is not loaded; transitions and animations are not compared.
-// A rule that only styles an element while script measures it (the manual's pagination) can look dead: snapshot the
-// pages that measure, in every view, after a prune.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,8 +34,8 @@ const VIEWS = [
 ];
 // [page, with a credit, two players]
 function pages(games) {
-  return [['index.html'], ['index.html', 1], ['home.html'], ['guide.html'],
-    ['index.html?manual=controls'], ...games.flatMap((g) => [[`${g}/index.html`], [`${g}/index.html`, 1, 1]]),
+  return [['index.html'], ['index.html', 1], ['home.html'],
+    ...games.flatMap((g) => [[`${g}/index.html`], [`${g}/index.html`, 1, 1]]),
     ['serpent/index.html?app'], ['bubbler/index.html?app', 0, 1], ['rally/index.html?controls=pad'],
     ['brawler/index.html?controls=pad', 1, 1], ['bubbler/index.html?controls=stick', 1], ['warlock/index.html?controls=touch', 1, 1],
     ['machine-deck.html?game=brawler'], ['machine-deck.html?game=rally']];

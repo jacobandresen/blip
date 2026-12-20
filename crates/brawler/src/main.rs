@@ -311,6 +311,8 @@ fn menu_fire(g: &mut Game, who: usize) -> bool {
 }
 
 #[cfg(test)]
+mod spec;
+#[cfg(test)]
 mod tests;/// The match's result: on to the next opponent (the gong), or the tournament won (the gong and the crowd's roar).
 fn result_screen(g: &mut Game, dt: f32) {
     let m = read_menu(g);

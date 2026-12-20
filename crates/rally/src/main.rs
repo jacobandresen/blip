@@ -491,3 +491,6 @@ async fn main() {
         blip.next_frame().await;
     }
 }
+
+#[cfg(test)]
+mod spec;
