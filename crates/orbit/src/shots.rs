@@ -82,6 +82,15 @@ fn down(g: &mut Game, i: usize, by: usize, sfx: &Sounds) {
     if bonus {
         g.bonus_hit += 1;
         g.award(100, x, y);
+        g.flight_hit[f.swirl] += 1;
+        // A whole flight goes up in a chain, as a whole swirl does, bigger for each one.
+        if g.flight_hit[f.swirl] == PER_FLIGHT {
+            g.award(WHOLE_FLIGHT, x, y - 14.0);
+            g.fx.popup(CX, CY - 60.0, "WHOLE FLIGHT", BLIP_GOLD);
+            let whole = g.flight_hit.iter().filter(|&&n| n == PER_FLIGHT).count() as i32;
+            g.chain.light(f.a, f.d, f.kind % KINDS, PER_FLIGHT, whole);
+            blip::bot::add("whole_flights", 1.0);
+        }
         return;
     }
     let s = &mut g.ships[by];

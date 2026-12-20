@@ -2,8 +2,8 @@
 #![allow(dead_code)]
 
 // ---- music: our own tunes ----------------------------------------------------------------------------------------
-// The pipe organ, heard in no other blip game, plays every tune: hymns in the garden, a fairground in the bonus round,
-// and the tune over minimal techno in flight. All are original; none quotes the organ piece the 1983 game was set to.
+// The pipe organ, heard in no other blip game, plays every tune: a hymn in the garden, and in flight the tune
+// over minimal techno, with a fairground for the bonus round. All are original; none quotes the organ piece the 1983 game was set to.
 use blip::cosy::{self, Tone, Voice, H as HOLD};
 use blip::song::chords;
 use blip::song::{Groove, Song, H, R};
@@ -82,7 +82,7 @@ pub struct Set {
     pub reply: [[i32; 8]; BARS],
 }
 
-pub const TECHNO: [Set; 8] = [
+pub const TECHNO: [Set; 9] = [
     // LAMPS: the plainest. An offbeat bass that bounces against the kick, and a tune that climbs by fourths.
     Set {
         name: "LAMPS",
@@ -243,6 +243,26 @@ pub const TECHNO: [Set; 8] = [
             [79, H, 78, H, 74, H, 71, H], [76, H, 74, H, 71, H, 67, H], [72, 74, 76, H, 79, H, 76, H], [74, H, H, H, H, H, R, R],
         ],
     },
+    // FAIR, the bonus round: the fairground comes to the rave. In C, its eight bars are the round's four flights.
+    Set {
+        name: "FAIR",
+        bpm: 150.0,
+        chords: [C, F, G, C],
+        kick: ["x...o...x...o...", "x...o...x...o...", "x...o...x...o...", "x...o...x.x.oxxx"],
+        hats: ["..o...o...o...o.", "x-o-x-o-x-o-x-o-", "..o...o...o...o.", "x-o-x-o-x-oxxxxx"],
+        bass: [0, R, R, R, 7, R, R, R, 12, R, R, R, 7, R, 0, R],
+        turn: [0, R, R, R, 7, R, R, R, 12, R, 7, R, 4, R, 2, R],
+        pluck: (Voice::Glock, [R, R, 1, R, R, R, 2, R, R, R, 1, R, R, R, 3, R]),
+        acid: [0, R, 12, 12, R, 12, 0, R, 12, R, 0, 12, R, 12, 7, 12],
+        tune: [
+            [67, H, 64, 67, 72, H, 67, H], [69, H, 65, 69, 77, H, 72, H], [71, H, 67, 71, 74, H, 71, H], [72, 71, 69, 67, 64, H, R, R],
+            [67, H, 64, 67, 72, H, 76, H], [77, 76, 74, 72, 69, H, 72, H], [74, H, 71, 74, 79, H, 77, H], [76, H, 74, H, 72, H, R, R],
+        ],
+        reply: [
+            [76, H, 76, 74, 72, H, 67, H], [77, H, 77, 76, 72, H, 69, H], [74, H, 74, 72, 71, H, 67, H], [72, H, 76, H, 79, H, R, R],
+            [79, H, 76, 79, 84, H, 79, H], [81, H, 77, 81, 84, H, 81, H], [79, 77, 74, 77, 71, H, 74, H], [72, H, 67, H, 72, H, R, R],
+        ],
+    },
 ];
 
 /// Layer `l` of a set, a seamless loop.
@@ -325,35 +345,6 @@ fn finale_sfx() -> Vec<u8> {
     let boom = cosy::mix(boom, &cosy::snap(0.9, 520.0, 77), 0.0, 1.0);
     let chord = [40, 52, 59, 64, 67, 71, 76].iter().fold(boom, |b, &n| cosy::mix(b, &organ(&[n, HOLD, HOLD, HOLD, HOLD], 0.2, 0.3), 0.0, 0.5));
     cosy::sfx(&chord)
-}
-
-/// Playtime, the bonus round: a fairground organ in F, light on its feet.
-pub fn playtime_song() -> Song<'static> {
-    Song {
-        bpm: 168.0,
-        melody: &[
-            [72, H, 69, 72, 77, H, 72, H],
-            [74, H, 70, 74, 79, H, R, R],
-            [76, H, 72, 76, 79, H, 76, H],
-            [77, 76, 74, 72, 69, H, R, R],
-            [72, H, 69, 72, 77, H, 81, H],
-            [79, 77, 74, 77, 72, H, R, R],
-            [74, 77, 76, 74, 72, 76, 74, 70],
-            [69, H, 72, H, 77, H, R, R],
-        ],
-        chords: {
-            use chords::{C, DM, F, G};
-            &[[F, F], [DM, G], [C, C], [F, F], [F, F], [DM, F], [DM, C], [F, F]]
-        },
-        lead: Voice::Organ,
-        lead_vol: 0.32,
-        harmony: Some((Voice::Glock, 12)),
-        bass: [0, R, 7, R],
-        groove: Groove::Backbeat,
-        arp: false,
-        seed: 0x0B17_0005,
-        ..Song::DEFAULT
-    }
 }
 
 // ---- effects: pipes, air and metal --------------------------------------------------------------------------------
@@ -453,7 +444,7 @@ pub fn sounds() -> Vec<Asset> {
 
 /// The music: each tune as a WAV to play, and each layer of the techno as `SET_LAYER`.
 pub fn music() -> Vec<(String, Vec<u8>)> {
-    let mut all = blip::wav::tunes(&[("SHED", &|| shed_song().render()), ("PLAYTIME", &|| playtime_song().render())]);
+    let mut all = blip::wav::tunes(&[("SHED", &|| shed_song().render())]);
     for (s, set) in TECHNO.iter().enumerate() {
         for (l, layer) in LAYERS.iter().enumerate() {
             let seed = 0x0B17_0100 + (s * 8 + l) as u32;

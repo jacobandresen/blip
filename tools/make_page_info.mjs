@@ -42,6 +42,7 @@ function social({ title, description, url, image, type = 'website' }) {
     `<meta property="og:description" content="${esc(description)}">`,
     `<meta property="og:url" content="${url}">`,
     `<meta property="og:image" content="${image}">`,
+    '<meta property="og:image:width" content="1200">', '<meta property="og:image:height" content="630">',
     `<meta name="twitter:card" content="summary_large_image">`,
     `<meta name="twitter:title" content="${esc(title)}">`,
     `<meta name="twitter:description" content="${esc(description)}">`,
@@ -96,7 +97,7 @@ for (const g of games) {
     '@context': 'https://schema.org', '@type': 'ItemList', name: `Games in the ${SITE_NAME}`,
     itemListElement: games.map((g, i) => ({ '@type': 'ListItem', position: i + 1, url: g.url, name: g.name })),
   }];
-  html = fill(html, 'page-info', social({ title: ARCADE_TITLE, description: ARCADE_DESCRIPTION, url: SITE, image: `${SITE}icon-512.png` }) +
+  html = fill(html, 'page-info', social({ title: ARCADE_TITLE, description: ARCADE_DESCRIPTION, url: SITE, image: `${SITE}share.jpg` }) +
     '\n  ' + data.map(jsonLd).join('\n  '), file);
   const list = games.map((g) => `      <li><a href="${g.slug}/" tabindex="-1">${esc(g.name)}</a>: ${esc(g.description)}</li>`).join('\n');
   html = fill(html, 'page-intro', [

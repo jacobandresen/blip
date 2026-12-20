@@ -53,6 +53,7 @@ Never edit these by hand; regenerate them:
   in `tools/lib/page_info.mjs`, its story in its manual blurb (`web/games.html`)
 - `web/<game>/music/*.wav`: built from `tunes.rs` by the game's `build.rs` — do not read, inspect, or analyze `.wav` files; work in `tunes.rs` instead
 - `web/<game>/icon-*`, `manifest.json`, guide icons: `node tools/make_game_icons.mjs`
+- `web/<game>/share.jpg`, `web/share.jpg` (what a shared link shows): `node tools/make_share_images.mjs [game]`
 - `web/<game>/attract.webp`: `node tools/make_attract_strips.mjs <game>`
 - Brawler's pose sheets, card and poster: `node tools/make_brawler_art.mjs`
 
@@ -73,7 +74,7 @@ Copy the smallest similar game (Serpent is compact).
    Add its marquee colours to `web/blip.css` and its manual spread to `web/games.html`.
 4. Add its card crop to `tools/make_game_icons.mjs`, its attract capture to `tools/make_attract_strips.mjs`,
    and its start keys to `test/visual.mjs`.
-5. Build, generate icons and attract art, and run its tests. `rg` the slug of another game to find any
+5. Build, generate icons, attract art and the share picture, and run its tests. `rg` the slug of another game to find any
    registry left.
 
 ## Tests

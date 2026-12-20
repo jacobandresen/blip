@@ -12,7 +12,7 @@ import { GAME_SLUGS } from '../test/lib/games.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const WEB_DIR = path.join(ROOT, 'web');
 
-const SKIP_TOP = new Set(['sw.js', 'sitemap.xml', 'book.css']);
+const SKIP_TOP = new Set(['sw.js', 'sitemap.xml', 'book.css', 'share.jpg']);
 const GAME_FILES = [
   'index.html', 'index.wasm', 'manifest.json', 'icon-180.png', 'icon-192.png',
   'icon-512.png', 'icon-maskable-512.png', 'screenshot.png', 'attract.webp', 'attract.png',

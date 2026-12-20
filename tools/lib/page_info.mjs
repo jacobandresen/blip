@@ -85,7 +85,7 @@ export function gameInfo(slug) {
   const genre = GENRE[slug] || 'Arcade game';
   return {
     slug, name, genre, blurb, original, origin, two, controls, coop: COOP.has(slug),
-    url: `${SITE}${slug}/`, image: `${SITE}${slug}/screenshot.png`,
+    url: `${SITE}${slug}/`, image: `${SITE}${slug}/share.jpg`,
     title: `${name} \u2013 ${genre}, free online | ${SITE_NAME}`,
     description: DESCRIPTION[slug] || clip(`${blurb} Free in your browser${two ? ', alone or with a friend' : ''}.`),
   };
