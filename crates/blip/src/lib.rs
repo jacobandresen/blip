@@ -134,10 +134,14 @@ pub fn build_assets(assets: Vec<Asset>, music: Vec<(String, Vec<u8>)>) {
     for (path, bytes) in assets {
         write(out.join(path), &bytes);
     }
-    // The folder holds exactly the music the game makes now.
-    let _ = fs::remove_dir_all(web.join("music"));
+    // The folder ends up holding exactly the music the game makes now; emptied first, a game played from this checkout
+    // was silent while it built.
+    let made: Vec<PathBuf> = music.iter().map(|(path, _)| web.join(path).with_extension("blp")).collect();
     for (path, bytes) in music {
         write(web.join(path), &bytes);
+    }
+    for old in fs::read_dir(web.join("music")).into_iter().flatten().flatten().map(|f| f.path()).filter(|f| !made.contains(f)) {
+        fs::remove_file(old).expect("remove old music");
     }
 }
 
