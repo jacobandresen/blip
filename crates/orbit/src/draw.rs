@@ -114,11 +114,11 @@ fn sound_rings(blip: &Blip, g: &Game) {
         let (layer, hit) = match j {
             0..=3 => (0, fall(1.0, 0.0)),
             4..=6 => (2, fall(0.25, 0.0) * scatter(step * 3 + j, 11)),
-            7..=9 => (5, 0.35 + 0.65 * scatter(step / 2 * 5 + j, 12) * fall(0.5, 0.0)),
+            7..=9 => (3, 0.35 + 0.65 * scatter(step / 2 * 5 + j, 12) * fall(0.5, 0.0)),
             10..=12 => (4, fall(0.25, 0.0) * scatter(step * 7 + j, 13)),
             _ => (1, fall(0.5, 0.25)),
         };
-        let loud = if layer == 5 { mix[5].max(mix[6]) } else { mix[layer] };
+        let loud = mix[layer];
         let tall = 0.015 + 0.34 * loud * hit;
         let a = (i as f32 + 0.5) / 64.0 * TAU;
         let ((x0, y0), (x1, y1)) = (xy(a, g.narrow + 0.06), xy(a, g.narrow + 0.06 + tall));

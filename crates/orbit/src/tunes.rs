@@ -2,8 +2,8 @@
 #![allow(dead_code)]
 
 // ---- music: our own tunes ----------------------------------------------------------------------------------------
-// The pipe organ, heard in no other blip game, plays every tune: a hymn in the garden, and in flight the tune
-// over minimal techno, with a fairground for the bonus round. All are original; none quotes the organ piece the 1983 game was set to.
+// A pipe organ, heard in no other blip game, plays a hymn in the garden. In flight there are drums, a bass and little else.
+// All are original; none quotes the organ piece the 1983 game was set to.
 use blip::cosy::{self, Tone, Voice, H as HOLD};
 use blip::song::chords;
 use blip::song::{Groove, Song, H, R};
@@ -41,14 +41,15 @@ pub fn shed_song() -> Song<'static> {
     }
 }
 
-// ---- in flight: techno in layers, a set to a stop -------------------------------------------------------------------
-// The game mixes each set's loops as it plays (chain.rs `levels`): the organ's tune and the kick, then hats, bass and
-// chords as ships fill the sky, and the squelching acid line as the run of whole swirls grows. The tune and its reply take
-// turns. Every set sits in the keys round E minor, whose five notes the hits and the chains play.
+// ---- in flight: drums in layers, a set to a stop --------------------------------------------------------------------
+// The game mixes each set's loops as it plays (chain.rs `levels`): the kick, then hats, toms and bass as ships fill the
+// sky. The squelching acid line is the figure to remember, its filter opening and closing over each loop; the organ's few
+// long notes lie far under it, every other loop. Every set sits in the keys round E minor, whose five notes the hits and
+// the chains play.
 
-pub const LAYERS: [&str; 7] = ["KICK", "HATS", "BASS", "CHORDS", "ACID", "TUNE", "REPLY"];
-/// Bars of a tune; the other layers play their four twice.
-pub const BARS: usize = 8;
+pub const LAYERS: [&str; 5] = ["KICK", "HATS", "TOMS", "ACID", "TUNE"];
+/// Bars of a loop: one bar three times, and the bar that turns it round.
+pub const BARS: usize = 4;
 const STEPS: usize = 16;
 
 /// A chord: its bass note, and its three notes from the bottom, about middle C.
@@ -63,205 +64,105 @@ const D: Chord = chord(38, 54, 57, 62);
 const F: Chord = chord(41, 53, 57, 60);
 const G: Chord = chord(43, 55, 59, 62);
 
-/// Drums are a step to a character: `x` a hit, `o` a kick with a clap or an open hat, `c` a clap, `t` a tom, `-` soft.
+/// A step to a character, a bar to a string; where there are two, the second is the bar that turns the loop round.
 pub struct Set {
     pub name: &'static str,
     pub bpm: f32,
-    pub chords: [Chord; 4],
-    pub kick: [&'static str; 4],
-    pub hats: [&'static str; 4],
-    /// A bar of bass in semitones over the chord's root, and the bar that turns the four round.
-    bass: [i32; STEPS],
-    turn: [i32; STEPS],
-    /// A bar of plucks: which of the chord's notes, from 3 an octave up.
-    pluck: (Voice, [i32; STEPS]),
-    /// A bar of acid, over the root.
-    acid: [i32; STEPS],
-    /// The organ's tune and its reply: MIDI notes, in eighths.
-    pub tune: [[i32; 8]; BARS],
-    pub reply: [[i32; 8]; BARS],
+    /// The acid's root, a bar each, and the notes the organ starts a bar on.
+    pub chords: [Chord; BARS],
+    /// `x` a kick, `o` a kick with a clap, `c` a clap.
+    pub kick: [&'static str; 2],
+    /// `x` a closed hat, `-` a soft one, `o` an open one.
+    pub hats: [&'static str; 2],
+    /// `l`, `m` and `h`: low, middle and high, tuned to the set's first chord.
+    pub toms: [&'static str; 2],
+    /// `x` the root, `5` its fifth, `o` its octave.
+    pub acid: &'static str,
+    /// The organ: two notes a bar, `H` holding the one before.
+    pub tune: [[i32; 2]; BARS],
 }
 
 pub const TECHNO: [Set; 9] = [
-    // LAMPS: the plainest. An offbeat bass that bounces against the kick, and a tune that climbs by fourths.
+    // LAMPS: the plainest. Four to the floor, and the acid bouncing over it.
     Set {
-        name: "LAMPS",
-        bpm: 124.0,
-        chords: [EM, EM, C, D],
-        kick: ["x...x...x...x...", "x...x...x...x..t", "x...o...x...o...", "x...o...x..xo.xt"],
-        hats: ["..o...o...o...o.", "..o.-.o.-.o.-.o.", "x-o-x-o-x-o-x-o-", "x-o-x-o-x-o-xxxx"],
-        bass: [R, R, 0, R, R, R, 0, R, R, R, 0, R, R, R, 0, 12],
-        turn: [R, R, 0, R, R, R, 0, R, R, R, 0, 0, R, 12, 0, 7],
-        pluck: (Voice::Pluck, [0, R, R, 1, R, R, 2, R, R, R, 1, R, R, R, 3, R]),
-        acid: [0, R, 12, 0, R, 0, 7, R, 0, 12, R, 0, R, 7, 12, R],
-        tune: [
-            [71, H, H, 76, H, H, 74, H], [71, H, H, H, 67, H, 69, H], [72, H, H, 71, H, H, 67, H], [69, H, 74, H, H, H, R, R],
-            [71, H, H, 76, H, H, 78, H], [79, H, H, 78, H, 76, 74, H], [76, H, H, 72, H, H, 67, H], [66, H, 69, H, H, H, R, R],
-        ],
-        reply: [
-            [64, H, 67, 71, H, 69, 67, H], [64, H, 67, 71, H, 74, 71, H], [72, H, 71, 67, H, 64, 67, H], [69, H, H, 66, H, H, 62, H],
-            [64, H, 67, 71, H, 69, 67, H], [76, H, 74, 71, H, 67, 71, H], [72, H, 76, 79, H, 76, 72, H], [74, H, H, 69, H, H, R, R],
-        ],
+        name: "LAMPS", bpm: 124.0, chords: [EM, EM, C, D],
+        kick: ["x...x...x...x...", "x...x...x...o.x."],
+        hats: ["..o...o...o...o.", "..o...o...o...oo"],
+        toms: ["......l.....l.m.", "......l...m.l.mh"],
+        acid: "x.ox.x5.xo.x.5o.",
+        tune: [[71, 76], [71, 67], [72, 67], [69, 74]],
     },
-    // GRAVEL: stones and wood. Drums tumble over a marimba in A minor.
+    // GRAVEL: stones tumbling down a slope.
     Set {
-        name: "GRAVEL",
-        bpm: 126.0,
-        chords: [AM, F, C, G],
-        kick: ["x..tx...x.t.x...", "x..tx..tx.t.x.t.", "x..to...x.t.o...", "x..to..tx.t.o.tt"],
-        hats: ["-.o.-.o.-.o.-.o.", "-.o.-.o.-.o.-xo.", "x-ox--o-x-ox--o-", "x-ox--o-x-oxxxo-"],
-        bass: [0, R, R, 0, R, R, 12, R, 0, R, R, 0, R, 7, 12, R],
-        turn: [0, R, R, 0, R, R, 12, R, 0, R, 7, 0, 12, 7, 0, -5],
-        pluck: (Voice::Marimba, [0, R, 2, R, R, 1, R, 3, R, R, 2, R, 1, R, R, R]),
-        acid: [0, 0, R, 12, 0, R, 0, 0, R, 12, 0, R, 7, R, 12, R],
-        tune: [
-            [69, H, 69, 72, H, 74, 76, H], [77, H, 76, H, 72, H, 69, H], [72, H, 76, H, 79, H, 76, H], [74, H, H, 71, H, H, 67, H],
-            [69, H, 69, 72, H, 74, 76, H], [81, H, 79, H, 77, H, 76, H], [79, H, 76, H, 72, H, 74, H], [71, H, 74, H, 67, H, R, R],
-        ],
-        reply: [
-            [76, H, H, H, 74, H, 72, H], [69, H, H, H, H, H, R, R], [67, H, 72, H, 76, H, 74, H], [71, H, H, H, H, H, R, R],
-            [76, H, H, H, 79, H, 76, H], [77, H, H, H, 72, H, H, R], [76, H, 74, H, 72, H, 67, H], [74, H, H, 71, H, H, R, R],
-        ],
+        name: "GRAVEL", bpm: 126.0, chords: [AM, F, C, G],
+        kick: ["x...o...x...o...", "x...o...x.x.o..."],
+        hats: ["-.-.-.-.-.-.-.-.", "-.-.-.-.-.-.x.x."],
+        toms: ["l..m..l.m..l..h.", "l..m..l.m.hhm.l."],
+        acid: "xx.ox.xx.ox.5.o.",
+        tune: [[69, 74], [77, 72], [72, 79], [74, 71]],
     },
-    // GATES: a rolling bass under an arpeggio three steps long, which never lands twice on the same beat.
+    // GATES: threes over the four, like passing under arches.
     Set {
-        name: "GATES",
-        bpm: 128.0,
-        chords: [AM, AM, F, G],
-        kick: ["x...o...x...o...", "x...o...x...o.x.", "x...o...x...o...", "x...o...x.x.oxxx"],
-        hats: ["--x---x---x---x-", "--x---x---x-o---", "--o-x-o---o-x-o-", "x-o-x-o-x-o-xxxx"],
-        bass: [R, 0, 0, 12, R, 0, 0, 12, R, 0, 0, 12, R, 0, 10, 12],
-        turn: [R, 0, 0, 12, R, 0, 0, 12, R, 0, 0, 12, R, 12, 7, 0],
-        pluck: (Voice::Keys, [0, R, R, 1, R, R, 2, R, R, 0, R, R, 1, R, R, 3]),
-        acid: [R, 0, 12, R, 0, 0, R, 12, R, 0, 12, R, 0, 7, R, 12],
-        tune: [
-            [76, H, H, H, 74, 72, 71, H], [72, H, H, H, 69, H, H, R], [77, H, H, H, 76, 74, 72, H], [74, H, 71, H, 67, H, 71, H],
-            [72, H, 76, H, 81, H, H, H], [76, H, 79, H, 76, H, 74, H], [77, H, 76, H, 72, H, 69, H], [71, H, 74, H, 67, H, H, R],
-        ],
-        reply: [
-            [69, 72, 76, H, R, 76, 74, 72], [76, H, 72, H, 69, H, R, R], [69, 72, 77, H, R, 77, 76, 74], [74, H, 71, H, 67, H, R, R],
-            [69, 72, 76, H, R, 79, 76, 72], [81, H, 79, H, 76, H, R, R], [77, H, 76, 74, 72, H, 69, H], [67, H, 71, H, 74, H, H, R],
-        ],
+        name: "GATES", bpm: 128.0, chords: [AM, AM, F, G],
+        kick: ["x...o...x...o...", "x...o...x...o.xx"],
+        hats: ["..x...x...x...x.", "..x...x...x...o."],
+        toms: ["l..l..l..l..m.m.", "l..l..l..l..m.h."],
+        acid: ".xo.xx.o.xo.x5.o",
+        tune: [[76, 74], [72, 69], [77, 76], [74, 67]],
     },
-    // LAKE: still water in C. The reply is the tune turned over.
+    // LAKE: still water. Few drums, each with room round it.
     Set {
-        name: "LAKE",
-        bpm: 122.0,
-        chords: [C, G, AM, EM],
-        kick: ["x...x...x...x...", "x...x...x...x.x.", "x...o...x...o...", "x...o...x...o..x"],
-        hats: ["..-...-...-...-.", "..-.-.-...-.-.-.", "..o.-.o.-.o.-.o.", "..o.-.o.-.o.x.o."],
-        bass: [0, H, H, H, R, R, 0, H, R, R, 12, H, R, R, 7, H],
-        turn: [0, H, H, H, R, R, 0, H, 12, H, 7, H, 0, H, -5, H],
-        pluck: (Voice::Glass, [0, R, R, R, 2, R, R, 3, R, R, R, R, 1, R, R, R]),
-        acid: [0, R, R, 7, R, R, 12, R, R, 7, R, R, 0, R, 12, R],
-        tune: [
-            [76, H, H, H, 79, H, H, H], [74, H, H, H, H, H, 71, H], [72, H, H, H, 76, H, H, H], [71, H, H, H, H, H, R, R],
-            [72, H, H, 74, H, H, 76, H], [79, H, H, H, 74, H, H, H], [76, H, 74, H, 72, H, 69, H], [67, H, H, H, 64, H, R, R],
-        ],
-        reply: [
-            [67, H, H, H, 64, H, H, H], [67, H, H, H, H, H, 71, H], [69, H, H, H, 64, H, H, H], [67, H, H, H, H, H, R, R],
-            [72, H, H, 71, H, H, 67, H], [62, H, H, H, 67, H, H, H], [64, H, 69, H, 72, H, 76, H], [71, H, H, H, 76, H, R, R],
-        ],
+        name: "LAKE", bpm: 122.0, chords: [C, G, AM, EM],
+        kick: ["x...x...x...x...", "x...x...x...x..x"],
+        hats: ["..-...-...-...o.", "..-...-...-.-.o."],
+        toms: ["....m.......l...", "....m.....h.l..."],
+        acid: "x..5..o..5..x.o.",
+        tune: [[76, 79], [74, H], [72, 76], [71, H]],
     },
-    // NARROWS: the walls close in. Sixteenths of bass, and a half step between the chords.
+    // NARROWS: the walls close in, and the toms run.
     Set {
-        name: "NARROWS",
-        bpm: 130.0,
-        chords: [EM, F, EM, D],
-        kick: ["x...x...x...x.x.", "x...x..xx...x.x.", "x...o...x...o.x.", "x..xo..xx.x.oxxx"],
-        hats: ["-.x.-.x.-.x.-.x.", "-.x.-.x.-.x.-xx.", "x-x-x-o-x-x-x-o-", "xxx-x-o-xxx-xxo-"],
-        bass: [R, 0, 0, 0, R, 0, 0, 0, R, 0, 0, 12, R, 0, 7, 0],
-        turn: [R, 0, 0, 0, R, 0, 12, 0, R, 0, 0, 12, 0, 12, 7, 12],
-        pluck: (Voice::Keys, [R, R, 2, R, R, R, 2, R, R, 3, R, R, R, R, 1, R]),
-        acid: [0, 0, 12, 0, R, 0, 0, 12, 0, R, 0, 12, 0, 0, 7, 12],
-        tune: [
-            [64, H, 67, H, 65, H, 64, H], [65, H, H, 69, H, H, 65, H], [64, H, 67, H, 71, H, 67, H], [66, H, H, 62, H, H, R, R],
-            [71, H, H, H, 72, H, 71, H], [72, H, H, 69, H, H, 65, H], [67, H, 71, H, 76, H, 74, H], [74, H, H, 69, H, H, R, R],
-        ],
-        reply: [
-            [76, H, R, 76, 74, H, 71, H], [72, H, R, 72, 69, H, 65, H], [71, H, R, 71, 67, H, 64, H], [66, H, 69, H, 74, H, R, R],
-            [79, H, R, 79, 76, H, 71, H], [77, H, R, 77, 72, H, 69, H], [76, H, 74, H, 71, H, 67, H], [69, H, H, H, 66, H, R, R],
-        ],
+        name: "NARROWS", bpm: 130.0, chords: [EM, F, EM, D],
+        kick: ["x...o...x...o...", "x...o...x.x.o.x."],
+        hats: ["x.x.x.x.x.x.x.x.", "x.x.x.x.x.x.xxxx"],
+        toms: ["l.lm..l.l.lm..h.", "l.lm..l.l.lmm.hh"],
+        acid: "xxox.xxox.xoxx5o",
+        tune: [[64, 65], [65, 69], [64, 71], [66, 62]],
     },
-    // DUST: broken, slow and wide. The kick leaves holes, and the tune is lonely with long notes.
+    // DUST: broken and slow. The kick leaves holes.
     Set {
-        name: "DUST",
-        bpm: 120.0,
-        chords: [EM, EM, AM, BM],
-        kick: ["x.....x...x.....", "x.....x...x..t..", "x...c.x...x.c...", "x..xc.x.x.x.c.tt"],
-        hats: ["....-.......-...", "..-.x...-...x.-.", "x.-.x.-.x.-.x.o.", "x.-.x.-.xx-xxxo."],
-        bass: [0, H, H, H, H, H, R, R, R, R, 12, H, R, R, 7, H],
-        turn: [0, H, H, H, H, H, R, R, 0, H, 12, H, 7, H, 0, H],
-        pluck: (Voice::Kalimba, [R, R, R, R, 2, R, R, 3, R, R, R, R, R, R, 1, R]),
-        acid: [0, R, R, R, 12, R, 0, R, R, 0, R, R, 7, R, 12, R],
-        tune: [
-            [R, R, 71, H, H, H, H, H], [79, H, H, H, 78, H, 76, H], [76, H, H, H, H, H, 72, H], [74, H, H, H, 71, H, H, H],
-            [R, R, 71, H, H, H, 76, H], [79, H, H, H, 83, H, H, H], [81, H, H, 79, H, H, 76, H], [78, H, H, H, 74, H, H, R],
-        ],
-        reply: [
-            [64, H, H, H, H, 66, 67, H], [71, H, H, H, H, H, R, R], [69, H, H, H, H, 71, 72, H], [71, H, H, H, 66, H, R, R],
-            [67, H, H, H, H, 69, 71, H], [76, H, H, H, 74, H, 71, H], [72, H, H, H, 76, H, 72, H], [71, H, H, H, 62, H, 66, H],
-        ],
+        name: "DUST", bpm: 120.0, chords: [EM, EM, AM, BM],
+        kick: ["x...c.x...x.c...", "x...c.x...x.c..x"],
+        hats: ["-.x.-.x.-.x.-.x.", "-.x.-.x.-.x.-.o."],
+        toms: ["..l..m....h..l..", "..l..m....h..lmh"],
+        acid: "x...o.x..x..5.o.",
+        tune: [[71, H], [79, 78], [76, H], [74, 71]],
     },
-    // ROUND: four chords that fall by fifths and come round again, with an arpeggio that never stops.
+    // ROUND: up the toms and down again, a wheel.
     Set {
-        name: "ROUND",
-        bpm: 132.0,
-        chords: [EM, AM, D, G],
-        kick: ["x...o...x...o...", "x...o...x...o..x", "x...o...x...o...", "x...o...x.x.o.xx"],
-        hats: ["..o...o...o...o.", "x-o-x-o-x-o-x-o-", "x-oxx-oxx-oxx-ox", "x-oxx-oxxxoxxxxx"],
-        bass: [0, R, 12, 0, R, 12, 0, R, 0, R, 12, 0, R, 12, 7, 12],
-        turn: [0, R, 12, 0, R, 12, 0, R, 0, R, 12, 0, 12, 7, 0, 7],
-        pluck: (Voice::Pluck, [0, 1, 2, 3, 1, 2, 3, 4, 0, 1, 2, 3, 4, 3, 2, 1]),
-        acid: [0, 12, R, 0, 12, R, 0, 12, R, 0, 12, R, 0, 12, 7, 12],
-        tune: [
-            [71, H, 76, H, 79, H, 76, H], [72, H, 76, H, 81, H, 76, H], [74, H, 78, H, 81, H, 78, H], [79, H, H, H, 74, H, 71, H],
-            [71, H, 76, H, 79, H, 83, H], [84, H, H, 81, H, H, 76, H], [78, H, 81, H, 78, H, 74, H], [79, H, H, H, H, H, R, R],
-        ],
-        reply: [
-            [79, H, H, 78, H, H, 76, H], [76, H, H, 74, H, H, 72, H], [74, H, H, 72, H, H, 69, H], [71, H, H, H, 67, H, R, R],
-            [64, 67, 71, H, 76, H, 71, H], [69, 72, 76, H, 81, H, 76, H], [66, 69, 74, H, 78, H, 74, H], [71, H, 74, H, 79, H, R, R],
-        ],
+        name: "ROUND", bpm: 132.0, chords: [EM, AM, D, G],
+        kick: ["x...o...x...o...", "x...o...x...o.xx"],
+        hats: ["..o...o...o...o.", "..o...o...o.x.o."],
+        toms: ["l.m.h.m.l.m.h.m.", "l.m.h.m.l.m.hhmm"],
+        acid: "xo.xo.xo.xo.xo5o",
+        tune: [[71, 79], [72, 81], [74, 81], [79, 74]],
     },
-    // HOMEWARD: G major, the bass in octaves and a tune to sing on the way.
+    // HOMEWARD: the quickest stride, open and sure.
     Set {
-        name: "HOMEWARD",
-        bpm: 136.0,
-        chords: [G, EM, C, D],
-        kick: ["x...o...x...o...", "x...o...x...o.xx", "x...o...x...o...", "x.x.o.x.x.xxoxxx"],
-        hats: ["x-o-x-o-x-o-x-o-", "x-ox--o-x-ox--o-", "x-oxx-o-x-oxx-o-", "x-oxx-oxxxoxxxxx"],
-        bass: [0, R, 12, 0, R, 0, 12, R, 0, R, 12, 0, R, 0, 12, 7],
-        turn: [0, R, 12, 0, R, 0, 12, R, 0, R, 12, 0, 7, 12, 7, 0],
-        pluck: (Voice::Pluck, [2, R, 1, 2, R, 1, 3, R, 2, R, 1, 2, R, 3, 4, R]),
-        acid: [0, R, 12, R, 7, 12, R, 0, R, 12, 0, R, 7, R, 12, 0],
-        tune: [
-            [74, H, H, 71, H, H, 74, H], [76, H, H, 74, H, H, 71, H], [72, H, H, 76, H, H, 79, H], [78, H, H, 76, H, H, 74, H],
-            [79, H, H, 74, H, H, 79, H], [83, H, H, 81, H, 79, 78, H], [79, H, H, 76, H, H, 72, H], [74, H, 78, H, 81, H, R, R],
-        ],
-        reply: [
-            [67, 69, 71, H, 74, H, 71, H], [67, 69, 71, H, 76, H, 74, H], [72, H, 71, H, 67, H, 64, H], [66, H, 69, H, 74, H, R, R],
-            [79, H, 78, H, 74, H, 71, H], [76, H, 74, H, 71, H, 67, H], [72, 74, 76, H, 79, H, 76, H], [74, H, H, H, H, H, R, R],
-        ],
+        name: "HOMEWARD", bpm: 136.0, chords: [G, EM, C, D],
+        kick: ["x...o...x...o...", "x...o...x.x.o.x."],
+        hats: ["x.o.x.o.x.o.x.o.", "x.o.x.o.x.o.xxo."],
+        toms: ["..m...m...m.l.h.", "..m...m...m.lmhh"],
+        acid: "x.o.5o.x.ox.5.ox",
+        tune: [[74, 71], [76, 74], [72, 76], [78, 76]],
     },
-    // FAIR, the bonus round: the fairground comes to the rave. In C, its eight bars are the round's four flights.
+    // FAIR, the bonus round: a drum line on parade.
     Set {
-        name: "FAIR",
-        bpm: 150.0,
-        chords: [C, F, G, C],
-        kick: ["x...o...x...o...", "x...o...x...o...", "x...o...x...o...", "x...o...x.x.oxxx"],
-        hats: ["..o...o...o...o.", "x-o-x-o-x-o-x-o-", "..o...o...o...o.", "x-o-x-o-x-oxxxxx"],
-        bass: [0, R, R, R, 7, R, R, R, 12, R, R, R, 7, R, 0, R],
-        turn: [0, R, R, R, 7, R, R, R, 12, R, 7, R, 4, R, 2, R],
-        pluck: (Voice::Glock, [R, R, 1, R, R, R, 2, R, R, R, 1, R, R, R, 3, R]),
-        acid: [0, R, 12, 12, R, 12, 0, R, 12, R, 0, 12, R, 12, 7, 12],
-        tune: [
-            [67, H, 64, 67, 72, H, 67, H], [69, H, 65, 69, 77, H, 72, H], [71, H, 67, 71, 74, H, 71, H], [72, 71, 69, 67, 64, H, R, R],
-            [67, H, 64, 67, 72, H, 76, H], [77, 76, 74, 72, 69, H, 72, H], [74, H, 71, 74, 79, H, 77, H], [76, H, 74, H, 72, H, R, R],
-        ],
-        reply: [
-            [76, H, 76, 74, 72, H, 67, H], [77, H, 77, 76, 72, H, 69, H], [74, H, 74, 72, 71, H, 67, H], [72, H, 76, H, 79, H, R, R],
-            [79, H, 76, 79, 84, H, 79, H], [81, H, 77, 81, 84, H, 81, H], [79, 77, 74, 77, 71, H, 74, H], [72, H, 67, H, 72, H, R, R],
-        ],
+        name: "FAIR", bpm: 150.0, chords: [C, F, G, C],
+        kick: ["x...o...x...o...", "x...o...x...o.o."],
+        hats: ["..x...x...x...x.", "..x...x...x.x.x."],
+        toms: ["h.l.h.l.h.l.hhl.", "h.l.h.l.hhl.hhll"],
+        acid: "x.oo.ox.o.xo.o5o",
+        tune: [[67, 72], [69, 77], [71, 74], [72, 64]],
     },
 ];
 
@@ -269,63 +170,51 @@ pub const TECHNO: [Set; 9] = [
 fn techno_layer(set: &Set, l: usize, seed: u32) -> Vec<u8> {
     use blip::techno as t;
     let (step_ms, step) = t::sixteenth(set.bpm);
-    let body = step * STEPS * if l < 5 { 4 } else { BARS };
+    let body = step * STEPS * BARS;
     let mut buf = vec![0f32; body + step * 16];
     let mut rng = Rng(seed);
-    let hits = |rows: &[&'static str; 4]| -> Vec<(usize, u8)> { rows.concat().bytes().enumerate().map(|(s, c)| (s * step, c)).collect() };
-    // A note, where it starts and the steps it is held for; `each` is a written note's length in steps. -5 is a note.
-    let notes = |all: Vec<i32>, each: usize| -> Vec<(usize, i32, usize)> {
-        (0..all.len()).filter(|&i| all[i] != R && all[i] != H)
-            .map(|i| (i * each * step, all[i], each * (1 + all[i + 1..].iter().take_while(|&&n| n == H).count()))).collect()
+    // Where each hit starts, its bar and its character.
+    let loop_of = |bar: &str, turn: &str| -> Vec<(usize, usize, u8)> {
+        (0..BARS).flat_map(|b| (if b + 1 == BARS { turn } else { bar }).bytes().enumerate().map(move |(s, c)| ((b * STEPS + s) * step, b, c)).collect::<Vec<_>>())
+            .filter(|h| h.2 != b'.').collect()
     };
-    let over = |bar: usize, n: i32| if n == R || n == H { n } else { set.chords[bar].root + n };
     let duck = |buf: &mut [f32], depth: f32| {
-        let kicks: Vec<usize> = hits(&set.kick).into_iter().filter(|h| b"xo".contains(&h.1)).map(|h| h.0).collect();
-        let loops = buf.len() / (step * STEPS * 4);
-        let kicks: Vec<usize> = (0..loops.max(1)).flat_map(|k| kicks.iter().map(move |o| o + k * step * STEPS * 4)).collect();
+        let kicks: Vec<usize> = loop_of(set.kick[0], set.kick[1]).into_iter().filter(|h| h.2 != b'c').map(|h| h.0).collect();
         t::sidechain_duck(buf, &kicks, depth, step_ms * 2.0);
     };
-    // The drums, bass and acid are written in 16-bit samples, `cosy`'s notes in whole ones.
-    const TUNE: f32 = 8300.0;
-    const PLUCK: f32 = 5600.0;
     match LAYERS[l] {
-        "KICK" => for (i, (off, c)) in hits(&set.kick).into_iter().enumerate() {
-            if c == b'x' || c == b'o' { t::kick(&mut buf, off, 0.9); }
-            if c == b'o' || c == b'c' { t::clap(&mut buf, off, &mut rng, 0.6); }
-            if c == b't' { t::tom(&mut buf, off, if i % 4 == 2 { 98.0 } else { 131.0 }, 0.5); }
+        "KICK" => for (off, _, c) in loop_of(set.kick[0], set.kick[1]) {
+            if c != b'c' { t::kick(&mut buf, off, 1.0); }
+            if c != b'x' { t::clap(&mut buf, off, &mut rng, 0.6); }
         },
-        "HATS" => for (off, c) in hits(&set.hats) {
-            match c { b'x' => t::hat(&mut buf, off, &mut rng, 1.7), b'-' => t::hat(&mut buf, off, &mut rng, 0.8), b'o' => t::open_hat(&mut buf, off, &mut rng, 1.9), _ => {} }
+        "HATS" => for (off, _, c) in loop_of(set.hats[0], set.hats[1]) {
+            match c { b'o' => t::open_hat(&mut buf, off, &mut rng, 1.9), b'x' => t::hat(&mut buf, off, &mut rng, 1.7), _ => t::hat(&mut buf, off, &mut rng, 0.8) }
         },
-        "BASS" => {
-            let line = (0..4).flat_map(|b| (if b == 3 { set.turn } else { set.bass }).map(|n| over(b, n))).collect();
-            for (off, n, held) in notes(line, 1) { t::bass_note(&mut buf, off, cosy::midi_hz(n), step_ms * (held as f32 - 0.15), 0.5); }
-            duck(&mut buf, 0.7);
-        }
-        "CHORDS" => {
-            // A wide pad a bar long that pumps against the kick, and the plucks over it with their echoes.
-            for (b, ch) in set.chords.iter().enumerate() {
-                for n in ch.tones { t::supersaw(&mut buf, b * STEPS * step, cosy::midi_hz(n), step_ms * 17.0, 0.13, 60.0, 0.008); }
-            }
-            duck(&mut buf, 0.75);
-            let (voice, line) = set.pluck;
-            for (off, n, b) in (0..4 * STEPS).filter(|i| line[i % STEPS] != R).map(|i| (i * step, line[i % STEPS] as usize, i / STEPS)) {
-                let n = set.chords[b].tones[n % 3] + 12 * (n / 3) as i32;
-                for (k, vol) in [(0, 1.0), (3, 0.42), (6, 0.18)] { cosy::note(&mut buf, off + k * step, step, n, PLUCK * vol, voice); }
+        "TOMS" => {
+            // The root between 82 and 131 Hz, the fifth and the octave over it.
+            let root = set.chords[0].root + if set.chords[0].root < 40 { 12 } else { 0 };
+            for (off, _, c) in loop_of(set.toms[0], set.toms[1]) {
+                let up = match c { b'l' => 0, b'm' => 7, _ => 12 };
+                t::tom(&mut buf, off, cosy::midi_hz(root + up), 0.9);
             }
         }
         "ACID" => {
-            for (i, n) in (0..4 * STEPS).map(|i| (i, over(i / STEPS, set.acid[i % STEPS]))).filter(|p| p.1 != R) {
-                for (k, vol) in [(0, 0.5), (3, 0.16)] { t::acid(&mut buf, (i + k) * step, cosy::midi_hz(n + 12), step_ms * 0.9, i % 8 % 3 == 0, vol); }
+            for (off, b, c) in loop_of(set.acid, set.acid) {
+                let n = set.chords[b].root + match c { b'5' => 7, b'o' => 12, _ => 0 };
+                // The filter opens wide by the middle of the loop and closes again; every third step stands out.
+                let sweep = (off as f32 / body as f32 * std::f32::consts::PI).sin();
+                let accent = if off / step % 8 % 3 == 0 { 1.5 } else { 1.0 };
+                t::acid(&mut buf, off, cosy::midi_hz(n + 12), step_ms * 0.95, (700.0 + 2000.0 * sweep) * accent, 0.55 * accent.sqrt());
             }
-            duck(&mut buf, 0.4);
+            // Its floor: the root, between the kicks.
+            for (off, b) in (0..BARS * 4).map(|k| ((k * 4 + 2) * step, k / 4)) { t::bass_note(&mut buf, off, cosy::midi_hz(set.chords[b].root), step_ms * 1.7, 0.3); }
+            duck(&mut buf, 0.6);
         }
-        // The tune sings: notes run into each other, breathe a little with the kick, and come back softly.
-        name => {
-            let tune = if name == "TUNE" { &set.tune } else { &set.reply };
-            for (off, n, held) in notes(tune.concat(), 2) {
-                let len = (step as f32 * (held as f32 - 0.2)) as usize;
-                for (k, vol) in [(0, TUNE), (3, TUNE * 0.3)] { cosy::note(&mut buf, off + k * step, len, n, vol, Voice::Organ); }
+        _ => {
+            let line = set.tune.concat();
+            for (k, &n) in line.iter().enumerate().filter(|p| *p.1 != H) {
+                let held = 1 + line[k + 1..].iter().take_while(|&&n| n == H).count();
+                cosy::note(&mut buf, k * 8 * step, (step as f32 * (held * 8) as f32 * 0.95) as usize, n, 8300.0, Voice::Organ);
             }
             duck(&mut buf, 0.25);
         }
