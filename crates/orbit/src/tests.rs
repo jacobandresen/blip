@@ -1,23 +1,11 @@
 use super::*;
 use blip::angle_diff;
-use blip::testing::{climbs, never_falls, never_rises};
+use blip::testing::never_falls;
 
 fn held(s: &mut Ship, stick: (i32, i32), secs: f32) { for _ in 0..(secs * 60.0) as i32 { s.fly(stick, 1.0 / 60.0); } }
 
 #[path = "tunes.rs"]
 mod tunes;
-
-#[test]
-fn the_ship_flies_the_short_way_to_where_the_stick_points_and_stops_there() {
-    let mut s = Ship::new(TAU * 0.25);
-    held(&mut s, (1, 0), 1.5);
-    assert!(angle_diff(s.a, 0.0).abs() < 0.05, "right is three o'clock: {}", s.a);
-    held(&mut s, (1, -1), 1.0);
-    assert!(angle_diff(s.a, -TAU / 8.0).abs() < 0.05, "up and right is half past one: {}", s.a);
-    let at = s.a;
-    held(&mut s, (0, 0), 0.5);
-    assert!(angle_diff(s.a, at).abs() < 0.05, "let go, it stays");
-}
 
 #[test]
 fn left_and_right_alone_go_all_the_way_round() {
@@ -27,14 +15,6 @@ fn left_and_right_alone_go_all_the_way_round() {
     // Pushed again from three o'clock, the ship carries on up and over.
     held(&mut s, (1, 0), 0.6);
     assert!(angle_diff(s.a, -TAU * 0.25).abs() < 0.7, "near twelve o'clock: {}", s.a);
-}
-
-#[test]
-fn the_press_grows_on_the_way_home() {
-    climbs("speed", 0..WAVES, |w| press(w).speed);
-    never_rises("dive_every", 0..WAVES, |w| press(w).dive_every);
-    never_falls("divers", 0..WAVES, |w| press(w).divers);
-    never_falls("shots", 0..WAVES, |w| press(w).shots);
 }
 
 #[test]
@@ -69,31 +49,6 @@ fn every_danger_gives_time_to_get_out_of_its_way() {
     assert!(hazards::LANE_BEATS * beat + secs(hazards::ROCK_V * last.min(1.2), 0.05) > 1.5);
     // A diver glows, then flies.
     assert!(foes::TELL_BEATS * beat + foes::DIVE_SECS / last * 0.75 > 1.5);
-}
-
-#[test]
-fn a_call_is_answered_by_its_aim() {
-    let mut log = Log::default();
-    assert!(!log.answered(0));
-    log.swirls = 1;
-    assert!(log.answered(0));
-    assert!(log.answered(1), "no rock has been hit");
-    log.rocks = 99;
-    assert!(!log.answered(1));
-    assert!(log.answered(3), "no ship lost");
-    log.lost = 1;
-    assert!(!log.answered(3));
-}
-
-#[test]
-fn far_hits_pay_more_and_the_trip_runs_from_a_hundred_to_home() {
-    assert!(shots::points(0.1) > shots::points(0.4) && shots::points(0.4) > shots::points(0.8));
-    let mut g = Game::new();
-    g.start_game(false);
-    assert_eq!(g.light_hours(), 100);
-    never_rises("light-hours", 0..WAVES, |w| { let mut g = Game::new(); g.start_game(false); g.load_wave(w); g.light_hours() });
-    g.set(State::Home);
-    assert_eq!(g.light_hours(), 0);
 }
 
 #[test]

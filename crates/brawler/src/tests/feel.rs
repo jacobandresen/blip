@@ -5,45 +5,6 @@ use super::*;
 // ---- feel ----------------------------------------------------------------
 
 #[test]
-pub(crate) fn an_attack_pressed_during_recovery_comes_out_when_recovery_ends() {
-    // The difference between "I was a frame early" and "this game
-    // ignored me". A player pressing punch at the end of a sweep is
-    // asking for a punch, and should get one.
-    let mut f = at(0, 200.0, 1.0);
-    f.start_attack(MoveId::Sweep);
-    let sweep = f.scaled(move_data(MoveId::Sweep));
-    let total = (sweep.startup + sweep.active + sweep.recovery) * F;
-
-    let punch = Input { punch_low: true, ..Default::default() };
-    // Press with a few frames of recovery still to run.
-    f.t = total - 4.0 * F;
-    apply_input(&mut f, punch, false, F);
-    assert_eq!(f.mv, MoveId::Sweep, "the press interrupted the sweep");
-    assert_eq!(f.buffered, Some(MoveId::LowPunch), "the press was thrown away");
-
-    // Let the sweep finish, then hold nothing at all.
-    for _ in 0..5 { advance(&mut f, F); }
-    apply_input(&mut f, Input::default(), false, F);
-    assert_eq!(f.act, Act::Attack, "the buffered punch never came out");
-    assert_eq!(f.mv, MoveId::LowPunch);
-}
-
-#[test]
-pub(crate) fn a_buffered_attack_is_forgotten_if_it_waits_too_long() {
-    // A buffer that never expires fires attacks the player asked for
-    // seconds ago, which is its own kind of not listening.
-    let mut f = at(0, 200.0, 1.0);
-    f.act = Act::Hitstun;
-    f.stun = 1.0;
-    let punch = Input { punch_low: true, ..Default::default() };
-    apply_input(&mut f, punch, false, F);
-    assert!(f.buffered.is_some());
-
-    for _ in 0..20 { apply_input(&mut f, Input::default(), false, F); }
-    assert_eq!(f.buffered, None, "the buffer held an input far past its welcome");
-}
-
-#[test]
 pub(crate) fn a_buffered_move_remembers_the_stance_it_was_asked_for_in() {
     // Down+kick pressed in recovery is a sweep when it comes out, whatever
     // the stick does meanwhile.

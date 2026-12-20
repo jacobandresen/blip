@@ -2,9 +2,9 @@
 
 Fourteen arcade games in the browser, written in Rust on the small `blip` engine and compiled to WebAssembly.
 
-**[Play →](https://jacobandresen.github.io/blip/)** · [Home Screen](https://jacobandresen.github.io/blip/home.html) · [Play with a friend](https://jacobandresen.github.io/blip/lobby.html) · [Manual](https://jacobandresen.github.io/blip/book/) · [API](https://jacobandresen.github.io/blip/api.html) · **[Contribute](CONTRIBUTING.md)**
+**[Play →](https://jacobandresen.github.io/blip/)** · [Home Screen](https://jacobandresen.github.io/blip/home.html) · [Play with a friend](https://jacobandresen.github.io/blip/lobby.html) · [Rules](https://github.com/jacobandresen/blip-spec) · **[Contribute](CONTRIBUTING.md)**
 
-[![The Blip arcade: Rally between Rounds and Bouncer, the manual in its holder on the top bar](docs/screenshots/arcade-front.png)](https://jacobandresen.github.io/blip/)
+[![The Blip arcade: Adder between Brawler and Warlock](docs/screenshots/arcade-front.png)](https://jacobandresen.github.io/blip/)
 
 ## Games
 
@@ -35,14 +35,6 @@ Nine games (**Adder**, **Brawler**, **Bubbler**, **Kubo**, **Orbit**, **Raider**
 
 [![Rally lobby showing a 4-letter code to share with a friend](docs/screenshots/play-with-a-friend.png)](https://jacobandresen.github.io/blip/lobby.html)
 
-## The manual
-
-Lift the manual from its holder on the top bar. It covers how to play each game, the history of the game it pays tribute to (the people, the studios and a few true stories, with sources and freely licensed photographs), and how to make a game of your own with Blip, by hand or with a coding agent.
-
-[![The manual open at Rally's chapter: the story of Pong](docs/screenshots/manual.png)](https://jacobandresen.github.io/blip/history.html)
-
-Its chapters are plain pages in `web/` (`controls.html`, `games.html`, `history.html`, `make.html`, `about.html`); the arcade sets them as a book and the Home Screen's Guide reads the same text.
-
 ## Build
 
 ```sh
@@ -53,7 +45,8 @@ npm run build:web                         # every game to web/<game>/
 node tools/serve_web.mjs                  # serve web/ locally
 ```
 
-[docs/blip.md](docs/blip.md) explains the engine; [AGENTS.md](AGENTS.md) covers layout, tests and conventions.
+[AGENTS.md](AGENTS.md) covers layout, tests and conventions. What each game does is written in
+[blip-spec](https://github.com/jacobandresen/blip-spec), and the tests hold the games to it.
 
 ## Test
 

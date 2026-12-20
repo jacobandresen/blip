@@ -362,4 +362,6 @@ fn draw_over(blip: &Blip, g: &Game) {
 }
 
 #[cfg(test)]
+mod spec;
+#[cfg(test)]
 mod tests;

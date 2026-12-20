@@ -1208,4 +1208,6 @@ fn update_clear(g: &mut Game, dt: f32, inp: [Input; 2], sfx: &Sounds) {
 }
 
 #[cfg(test)]
+mod spec;
+#[cfg(test)]
 mod tests;

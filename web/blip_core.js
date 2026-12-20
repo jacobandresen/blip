@@ -464,7 +464,6 @@ function blipFreePlay() {
   if (blipAppMode()) return true;
   var q = new URLSearchParams(location.search);
   if (q.get('cabinet') === '1') return false;
-  if (q.get('from') === 'api') return true;
   if (q.has('app')) return true;
   var session = null;
   try { session = sessionStorage.getItem('blip-freeplay'); } catch (e) {}
@@ -475,7 +474,6 @@ function blipFreePlay() {
 /** Where a game page goes back to, relative to the game's directory. */
 function blipFrontendUrl() {
   if (blipAppMode()) return './?app';
-  if (blipGameFromPath(location.pathname) && new URLSearchParams(location.search).get('from') === 'api') return '../api.html';
   if (!blipFreePlay()) return '../index.html';
   return '../home.html';
 }

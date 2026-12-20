@@ -89,7 +89,7 @@ pub(crate) fn local_touch(slot: usize) -> Option<(f32, f32, bool)> {
     {
         use macroquad::input::{is_mouse_button_down, mouse_position, MouseButton};
         use macroquad::window::{screen_height, screen_width};
-        if slot != 0 || !is_mouse_button_down(MouseButton::Left) { return None; }
+        if crate::testing::clock().is_some() || slot != 0 || !is_mouse_button_down(MouseButton::Left) { return None; }
         let (x, y) = mouse_position();
         Some((x / screen_width(), y / screen_height(), true))
     }

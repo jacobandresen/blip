@@ -146,7 +146,7 @@ test('a game that traps says so and goes back to the cabinet; a lost picture loa
 
 test('no page is wider than a 360px phone', async (t) => {
   const { page, open } = await shell(t, { width: 360, height: 760 }, true);
-  for (const path of ['index.html', 'controls.html', 'about.html', 'history.html', 'api.html']) {
+  for (const path of ['index.html', 'home.html', 'lobby.html']) {
     await open(path);
     // A page that overflows makes a phone lay it out wider and zoom out.
     assert.deepEqual(await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth]), [360, 360], path);

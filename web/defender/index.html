@@ -23,7 +23,7 @@
   <meta name="twitter:title" content="Defender – Space shooter, free online | BLIP Arcade">
   <meta name="twitter:description" content="Defender, a free space shooter and a tribute to Space Invaders: hold the line under crumbling shields against divers, death-ray saucers and motherships.">
   <meta name="twitter:image" content="https://jacobandresen.github.io/blip/defender/share.jpg">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Defender","url":"https://jacobandresen.github.io/blip/defender/","image":"https://jacobandresen.github.io/blip/defender/share.jpg","description":"A tribute to Space Invaders (Taito, 1978), with tricks of its own. Rows of aliens step down the screen, shields crumble under fire, and a saucer drifts across the top for bonus points. Some saucers stop and charge a death ray, a lone diver breaks from the ranks, and every fifth wave ends with a mothership.","genre":"Space shooter","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","playMode":"SinglePlayer","numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":1},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Defender","url":"https://jacobandresen.github.io/blip/defender/","image":"https://jacobandresen.github.io/blip/defender/share.jpg","description":"Defender, a free space shooter and a tribute to Space Invaders: hold the line under crumbling shields against divers, death-ray saucers and motherships.","genre":"Space shooter","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","playMode":"SinglePlayer","numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":1},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"BLIP Arcade","item":"https://jacobandresen.github.io/blip/"},{"@type":"ListItem","position":2,"name":"Defender","item":"https://jacobandresen.github.io/blip/defender/"}]}</script>
   <!-- /page-info -->
   <!-- The game's own folder: saved to a home screen, it is its own app. -->
@@ -52,7 +52,7 @@
   </script>
   <style>:root[data-launching] body{visibility:hidden}</style>
   <script src="../howler.min.js"></script>
-  <script src="../blip_core.js?v=37"></script>
+  <script src="../blip_core.js?v=38"></script>
   <script>(function () {
     var g = blipGameFromPath(location.pathname);
     if (!g) return;
@@ -61,10 +61,10 @@
     var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
-  <script src="../cabinet.js?v=123"></script>
-  <link rel="stylesheet" href="../blip.css?v=222">
+  <script src="../cabinet.js?v=124"></script>
+  <link rel="stylesheet" href="../blip.css?v=223">
   <script src="../controller.js?v=4" defer></script>
-  <script src="../game.js?v=46" defer blocking="render"></script>
+  <script src="../game.js?v=47" defer blocking="render"></script>
   <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.4.0/dist/blip-net.js" defer></script>
   <script src="../blip_net.js?v=21" defer></script>
 </head>
@@ -72,9 +72,8 @@
   <!-- page-intro -->
   <header class="page-intro">
     <h1>Defender: space shooter, free to play online</h1>
-    <p>A tribute to Space Invaders (Taito, 1978), with tricks of its own. Rows of aliens step down the screen, shields crumble under fire, and a saucer drifts across the top for bonus points. Some saucers stop and charge a death ray, a lone diver breaks from the ranks, and every fifth wave ends with a mothership. A tribute to Space Invaders (Taito · arcade · July 1978 · designed by Tomohiro Nishikado), with its own name, rules and look.</p>
+    <p>Defender, a free space shooter and a tribute to Space Invaders: hold the line under crumbling shields against divers, death-ray saucers and motherships. It has its own name, rules and look.</p>
     <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, for one player. No download or sign-up. Controls: Move: ← → or A D; Fire: SPACE.</p>
-    <p><a href="../book/defender.html" tabindex="-1">How to play Defender, with tips and the story of Space Invaders</a></p>
     <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a>: <a href="../serpent/" tabindex="-1">Serpent</a> · <a href="../bouncer/" tabindex="-1">Bouncer</a> · <a href="../rally/" tabindex="-1">Rally</a> · <a href="../meteors/" tabindex="-1">Meteors</a> · <a href="../brawler/" tabindex="-1">Brawler</a> · <a href="../bubbler/" tabindex="-1">Bubbler</a> · <a href="../raider/" tabindex="-1">Raider</a> · <a href="../adder/" tabindex="-1">Adder</a> · <a href="../warlock/" tabindex="-1">Warlock</a> · <a href="../rounds/" tabindex="-1">Rounds</a> · <a href="../kubo/" tabindex="-1">Kubo</a> · <a href="../coast/" tabindex="-1">Coast</a> · <a href="../orbit/" tabindex="-1">Orbit</a></nav>
   </header>
   <!-- /page-intro -->

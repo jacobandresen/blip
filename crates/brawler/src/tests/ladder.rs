@@ -5,26 +5,6 @@ use super::*;
 // ---- the ladder ----------------------------------------------------------
 
 #[test]
-pub(crate) fn the_ladder_is_everybody_else_once() {
-    let boss = FIGHTERS.iter().position(|a| a.boss).unwrap();
-    for (pick, fp) in FIGHTERS[..ROSTER].iter().enumerate() {
-        let ladder = Game { pick, ..Game::new() }.build_ladder();
-        assert_eq!(ladder.len(), ROSTER - 1);
-        let mut met = ladder.to_vec();
-        met.sort();
-        met.dedup();
-        assert_eq!(met.len(), ladder.len(), "{} meets somebody twice", fp.name);
-        assert!(!ladder.contains(&pick), "{} fights themself", fp.name);
-        // The OVERPOWERED boss is last, the giant is before him, and neither
-        // appears in the opening fights.
-        let giant = FIGHTERS.iter().position(|a| a.build == Build::Giant).unwrap();
-        let ends: Vec<usize> = [giant, boss].into_iter().filter(|&w| w != pick).collect();
-        assert_eq!(&ladder[RUNGS - ends.len()..], &ends[..],
-            "{}'s ladder does not end with the giant and the boss", fp.name);
-    }
-}
-
-#[test]
 pub(crate) fn every_fight_is_at_the_opponents_home_and_every_stage_is_somebodys() {
     // No ladder has two fights running in one place, whoever climbs it.
     for (pick, fp) in FIGHTERS[..ROSTER].iter().enumerate() {
@@ -48,16 +28,6 @@ pub(crate) fn every_fight_is_at_the_opponents_home_and_every_stage_is_somebodys(
     let mut g = Game { pick: 0, pick2: 5, ..Game::new() };
     g.start_versus();
     assert_eq!(g.stage, home_of(5));
-}
-
-#[test]
-pub(crate) fn each_opponent_is_fought_somewhere_else() {
-    let mut g = Game::new();
-    g.pick = 0;
-    g.start_match(0);
-    let first = g.stage;
-    g.start_match(1);
-    assert_ne!(first, g.stage, "both opponents were fought on the same stage");
 }
 
 #[test]
@@ -131,18 +101,6 @@ pub(crate) fn beating_the_first_opponent_moves_you_to_the_second_somewhere_else(
 }
 
 #[test]
-pub(crate) fn beating_every_opponent_wins_the_game() {
-    let mut g = Game::new();
-    g.pick = 1;
-    g.start_match(RUNGS - 1); // the last rung
-    g.p[0].rounds = ROUNDS_TO_WIN;
-    g.state = State::MatchEnd;
-    g.phase.start(0.1);
-    run_phase(&mut g, update_match_end);
-    assert_eq!(g.state, State::Won, "clearing the ladder did not end the game");
-}
-
-#[test]
 pub(crate) fn losing_a_match_ends_the_run() {
     let mut g = Game::new();
     g.pick = 2;
@@ -155,37 +113,6 @@ pub(crate) fn losing_a_match_ends_the_run() {
     // Nobody presses: the count runs out and the run is over.
     for _ in 0..(CONTINUE_SECS / F) as usize + 2 { update_continue(&mut g, F, false); }
     assert_eq!(g.state, State::Over, "losing did not end the run");
-}
-
-#[test]
-pub(crate) fn a_continue_is_the_same_fight_again_from_nothing() {
-    let mut g = Game::new();
-    g.pick = 2;
-    g.start_match(4);
-    let foe = g.p[1].who;
-    g.sess.add_score(7000);
-    g.p[1].rounds = ROUNDS_TO_WIN;
-    g.state = State::MatchEnd;
-    g.phase.start(0.1);
-    run_phase(&mut g, update_match_end);
-    // The press that was still down from the fight is not an answer.
-    update_continue(&mut g, F, true);
-    assert_eq!(g.state, State::Continue);
-    for _ in 0..60 { update_continue(&mut g, F, false); }
-    update_continue(&mut g, F, true);
-    assert_eq!(g.state, State::Vs);
-    assert_eq!((g.opponent_index, g.p[1].who), (4, foe), "the ladder moved");
-    assert_eq!(g.sess.score, 0, "the score was carried through a continue");
-    assert_eq!((g.p[0].rounds, g.p[1].rounds), (0, 0));
-    // And a little easier than it was, though only so far.
-    let fair = FIRST_RUNG + (LAST_RUNG - FIRST_RUNG) * 4.0 / (RUNGS - 1) as f32;
-    assert!((g.difficulty - (fair - MERCY)).abs() < 1e-4);
-    g.mercy = MERCY * 3.0;
-    g.state = State::Continue;
-    g.cont.start(CONTINUE_SECS);
-    for _ in 0..60 { update_continue(&mut g, F, false); }
-    update_continue(&mut g, F, true);
-    assert!((g.mercy - MERCY * 3.0).abs() < 1e-4, "mercy without end");
 }
 
 #[test]
@@ -244,15 +171,6 @@ pub(crate) fn after_winning(rung: usize) -> Game {
     g.phase.start(0.1);
     run_phase(&mut g, update_match_end);
     g
-}
-
-#[test]
-pub(crate) fn the_bonus_round_comes_after_the_third_and_sixth_fights_and_nowhere_else() {
-    for rung in 0..RUNGS - 1 {
-        let g = after_winning(rung);
-        let want = if BONUS_AFTER.contains(&rung) { State::Bonus } else { State::Vs };
-        assert_eq!(g.state, want, "after fight {}", rung + 1);
-    }
 }
 
 #[test]

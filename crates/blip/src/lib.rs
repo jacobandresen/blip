@@ -77,6 +77,7 @@ macro_rules! sound {
 macro_rules! sounds {
     ($(#[$doc:meta])* $vis:vis $name:ident { $($(#[$meta:meta])* $field:ident $(= $file:literal)? $(: $ty:ty = $init:expr)?),* $(,)? }) => {
         $(#[$doc])*
+        #[cfg_attr(test, derive(Default))] // silence, for tests
         $vis struct $name { $($(#[$meta])* $vis $field: $crate::sounds!(@type $($ty)?)),* }
         impl $name {
             $vis async fn load() -> Self {
@@ -158,7 +159,7 @@ engine! {
     /// May a second player join on this device? Only as the other half of a match (Play with a friend, or its record
     /// and replay) and in a bot run; two players at one screen are gone.
     pub fn two_players_allowed() -> bool {
-        net::active() || bot::active()
+        net::active() || bot::active() || testing::clock().is_some()
     }
 
     pub mod audio;
@@ -177,6 +178,7 @@ engine! {
     pub mod net;
     pub mod pool;
     pub mod session;
+    pub mod spec;
     pub mod testing;
     pub mod timer;
     pub mod web;

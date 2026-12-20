@@ -66,8 +66,6 @@ register_plugin = function (importObject) {
 
 miniquad_add_plugin({ register_plugin: register_plugin });
 
-blipManualPocket();
-
 (function () {
 'use strict';
 
@@ -81,7 +79,7 @@ blipManualPocket();
 window.alert = function (msg) { try { console.error('[blip] ' + msg); } catch (e) {} };
 
 // ---- Pause ---- The games have no pause of their own. In app mode the
-// controls card and the Guide stop the game as an app's menus do: the
+// controls card stops the game as an app's menus do: the
 // runtime's frame callback (named `animation`) is held back and the sound
 // suspended. The engine caps a frame at 0.1s, so play resumes without a jump.
 (function () {
@@ -107,7 +105,6 @@ window.alert = function (msg) { try { console.error('[blip] ' + msg); } catch (e
 var TOPBAR_H   = 56;
 var MARQUEE_H  = 94;
 var GAME = blipGameFromPath(location.pathname);
-var RETURN_TO_API = new URLSearchParams(location.search).get('from') === 'api';
 var FRAME_PAD  = 14; // matches the cabinet screen's inset below the arcade
 
 var loader    = document.getElementById('loader');
@@ -131,9 +128,7 @@ function returnToCabinet(event) {
   if (returningToCabinet) return;
   returningToCabinet = true;
   var departure = { slug:GAME && GAME.slug, at:Date.now() };
-  if (RETURN_TO_API) {
-    // The API examples return to the page that launched them.
-  } else if (blipAppMode()) {
+  if (blipAppMode()) {
     // The game's own app has nowhere else to go: back to its title.
   } else if (blipFrontend() === 'home' && document.documentElement.hasAttribute('data-appstyle')) {
     try { sessionStorage.setItem('blip-home-return', JSON.stringify(departure)); } catch (e) {}
@@ -173,7 +168,7 @@ function returnToCabinet(event) {
   bar.className = 'jukebox-marquee';
   bar.dataset.machine = game.slug;
   var sign = document.createElement('a');
-  sign.href=blipFrontendUrl();sign.title=blipAppMode()?'Back to the title':RETURN_TO_API?'Return to the BLIP API':'Return to the '+({home:'home screen',cabinet:'cabinet'}[blipFrontend()]);
+  sign.href=blipFrontendUrl();sign.title=blipAppMode()?'Back to the title':'Return to the '+({home:'home screen',cabinet:'cabinet'}[blipFrontend()]);
   sign.id = 'marquee-name';
   sign.setAttribute('aria-label', game.name);
   sign.dataset.title = game.name.charAt(0) + game.name.slice(1).toLowerCase();
@@ -201,7 +196,7 @@ function returnToCabinet(event) {
     var back = document.createElement('a');
     back.className = 'app-back';
     back.href = blipFrontendUrl();
-    back.innerHTML = '<svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' + (RETURN_TO_API ? 'API' : 'Home');
+    back.innerHTML = '<svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' + 'Home';
     back.addEventListener('click', returnToCabinet);
     document.body.appendChild(back);
   }
@@ -305,7 +300,7 @@ function placeFriend() {
   var tb = title && title.getBoundingClientRect();
   if (tb && tb.width && getComputedStyle(bar).display !== 'none' && getComputedStyle(bar).visibility !== 'hidden') {
     tab.classList.add('in-bar');
-    // The nearest control right of the title on the bar's line (a help button, the manual): the pill ends before it.
+    // The nearest control right of the title on the bar's line (a help button): the pill ends before it.
     var limit = innerWidth - 8;
     Array.prototype.forEach.call(document.querySelectorAll('body *'), function (el) {
       if (el === tab || tab.contains(el) || el.contains(title) || title.contains(el)) return;
@@ -510,11 +505,9 @@ var cardApi = (function () {
     }).join('') + '</div>' : '';
   var install = blipStandalone() ? '' : '<button type="button" id="cc-install">' +
     (appStyle ? 'Add to Home Screen' : 'ADD ' + GAME.name + ' TO HOME SCREEN') + '</button>';
-  // The app's Guide, open at this game's page (the cabinet has its book).
-  var guide = appStyle ? '<button type="button" id="cc-guide">Guide</button>' : '';
   // Play with a friend where the card covers the pill (blip.css).
   var friend = GAME.net ? '<button type="button" id="cc-friend">Play with a friend</button>' : '';
-  install = install || guide || friend ? '<p class="cc-install">' + friend + guide + install + '</p>' : '';
+  install = install || friend ? '<p class="cc-install">' + friend + install + '</p>' : '';
   var api = blipControlsCard({
     label: 'HOW TO PLAY', name: GAME.name, html: choices + '<div class="pc-legend">' + cardLegend() + '</div>' + install,
     after: function (open) {
@@ -595,41 +588,12 @@ function showInstallSheet() {
 }
 document.addEventListener('click', function (e) {
   if (e.target.closest && e.target.closest('#cc-install')) showInstallSheet();
-  if (e.target.closest && e.target.closest('#cc-guide')) showGuide();
   if (e.target.closest && e.target.closest('#cc-friend') && window.BlipNet && BlipNet.playWithFriend) {
     if (cardApi) cardApi.set(false);
     BlipNet.playWithFriend(GAME.slug);
   }
 });
 
-// ---- The Guide, as a sheet over the game ---- The game keeps its place
-// underneath; Done (a message from the guide) puts the sheet away.
-function showGuide() {
-  if (!GAME || document.getElementById('guide-sheet')) return;
-  var sheet = document.createElement('div');
-  sheet.id = 'guide-sheet';
-  sheet.setAttribute('role', 'dialog');
-  sheet.setAttribute('aria-modal', 'true');
-  sheet.setAttribute('aria-label', 'Guide');
-  var frame = document.createElement('iframe');
-  frame.title = 'Guide';
-  frame.src = '../guide.html?embed#/t/game-' + GAME.slug;
-  sheet.appendChild(frame);
-  document.body.appendChild(sheet);
-  window.blipPause(true);
-  frame.addEventListener('load', function () { try { frame.contentWindow.focus(); } catch (e) {} });
-}
-window.addEventListener('message', function (e) {
-  if (e.origin !== location.origin || !e.data || e.data.type !== 'blip-guide-close') return;
-  var sheet = document.getElementById('guide-sheet');
-  if (!sheet) return;
-  sheet.classList.add('closing');
-  setTimeout(function () {
-    sheet.remove();
-    if (!document.documentElement.hasAttribute('data-card')) window.blipPause(false);
-    try { canvas.focus({ preventScroll: true }); } catch (err) {}
-  }, 360);
-});
 if (new URLSearchParams(location.search).has('install')) showInstallSheet();
 
 // ---- App mode: the first time, how to play ---- The game's first frame
@@ -660,7 +624,7 @@ document.addEventListener('visibilitychange', function () {
   var root = document.documentElement;
   if (!root.hasAttribute('data-appstyle')) return;
   if (document.hidden) window.blipPause(true);
-  else if (!root.hasAttribute('data-card') && !document.getElementById('guide-sheet')) window.blipPause(false);
+  else if (!root.hasAttribute('data-card')) window.blipPause(false);
 });
 
 // Mirror the overlay onto <body> (body.need-coin lights the coin button).
@@ -1285,7 +1249,7 @@ window.addEventListener('keydown', function (e) {
     }
     function ignored(e) {
       return e.target && e.target.closest &&
-        e.target.closest('a, button, input, textarea, #need-coin-overlay, #net-card, #controls-card, #install-sheet, #guide-sheet');
+        e.target.closest('a, button, input, textarea, #need-coin-overlay, #net-card, #controls-card, #install-sheet');
     }
 
     // A PC plays the trackpad like a laptop's: the pointer moves the paddle

@@ -1,4 +1,4 @@
-// Search engines and link previews: each game page gets its own title, a description from the manual, a canonical
+// Search engines and link previews: each game page gets its own title, a description, a canonical
 // address, Open Graph and Twitter cards, schema.org VideoGame and breadcrumb data, and a heading with the game's
 // story and links to every other game (visually hidden, read by screen readers and crawlers alike: the page itself
 // is a canvas; its links stay out of the Tab order). The arcade gets its description, the list of games and real links to them; web/sitemap.xml lists
@@ -8,13 +8,12 @@
 //
 // No robots.txt: a project site under /blip/ cannot serve one where crawlers look (the domain's root). Submit
 // ${SITE}sitemap.xml in Google Search Console instead.
-// Generated: edit this file, tools/lib/page_info.mjs or the manual's blurbs (web/games.html), not its output.
+// Generated: edit this file, or tools/lib/page_info.mjs, not its output.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { SITE, SITE_NAME, SLUGS, WEB_DIR, esc, gameInfo } from './lib/page_info.mjs';
-import { writeBook } from './lib/book.mjs';
 
 const jsonLd = (data) => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 
@@ -57,7 +56,7 @@ for (const g of games) {
   html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(g.title)}</title>`);
   const data = [{
     '@context': 'https://schema.org', '@type': 'VideoGame', name: g.name, url: g.url, image: g.image,
-    description: g.blurb, genre: g.genre, inLanguage: 'en', gamePlatform: 'Web browser', applicationCategory: 'Game',
+    description: g.description, genre: g.genre, inLanguage: 'en', gamePlatform: 'Web browser', applicationCategory: 'Game',
     operatingSystem: 'Any', playMode: g.two ? ['SinglePlayer', g.coop ? 'CoOp' : 'MultiPlayer'] : 'SinglePlayer',
     numberOfPlayers: { '@type': 'QuantitativeValue', minValue: 1, maxValue: g.two ? 2 : 1 },
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', availability: 'https://schema.org/InStock' },
@@ -72,13 +71,11 @@ for (const g of games) {
     '\n  ' + data.map(jsonLd).join('\n  '), file);
   const others = games.filter((o) => o.slug !== g.slug)
     .map((o) => `<a href="../${o.slug}/" tabindex="-1">${esc(o.name)}</a>`).join(' \u00b7 ');
-  const inspired = g.original ? ` A tribute to ${esc(g.original)}${g.origin ? ' (' + esc(g.origin) + ')' : ''}, with its own name, rules and look.` : '';
   const body = [
     `  <header class="page-intro">`,
     `    <h1>${esc(g.name)}: ${esc(g.genre.toLowerCase())}, free to play online</h1>`,
-    `    <p>${esc(g.blurb)}${inspired}</p>`,
+    `    <p>${esc(g.description)} It has its own name, rules and look.</p>`,
     `    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, ${g.two ? 'alone or with a friend on their own device' : 'for one player'}. No download or sign-up.${g.controls ? ' Controls: ' + esc(g.controls) + '.' : ''}</p>`,
-    `    <p><a href="../book/${g.slug}.html" tabindex="-1">How to play ${esc(g.name)}, with tips and the story of ${esc(g.original || 'the original')}</a></p>`,
     `    <nav aria-label="More games"><a href="../" tabindex="-1">${SITE_NAME}</a>: ${others}</nav>`,
     `  </header>`,
   ].join('\n');
@@ -105,14 +102,10 @@ for (const g of games) {
     `    <h1>${SITE_NAME}: free retro arcade games in your browser</h1>`,
     `    <p>${esc(ARCADE_DESCRIPTION)} Walk the aisle, insert a coin and play; each game is a tribute with its own name, rules and look.</p>`,
     `    <ul>`, list, `    </ul>`,
-    `    <p><a href="book/" tabindex="-1">The manual: how to play every game, and the history behind them</a></p>`,
     `  </header>`,
   ].join('\n'), file);
   writeFileSync(file, html);
 }
-
-// ---- the manual, as pages to read ----
-const book = writeBook(SLUGS);
 
 // ---- the sitemap ----
 const lastmod = (p) => {
@@ -128,8 +121,5 @@ writeFileSync(path.join(WEB_DIR, 'sitemap.xml'), [
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
   entry(SITE, '.', null),
   ...games.map((g) => entry(g.url, g.slug, g.image, `${g.name} \u2013 ${g.genre}`)),
-  // A chapter changes with the manual page it is made from.
-  ...book.map((url) => { const name = url.split('/book/')[1]; return entry(url, ['history.html', 'make.html', 'controls.html', 'about.html'].includes(name) ? name : 'games.html', null); }),
-  entry(`${SITE}guide.html`, 'guide.html', null),
   '</urlset>', ''].join('\n'));
 console.log(`[page info] ${games.length} game pages, the arcade and web/sitemap.xml`);

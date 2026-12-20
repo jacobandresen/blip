@@ -2,7 +2,7 @@
 
 use blip::color::*;
 use blip::input::{coin_start, key_active, play_again, Stick, BLIP_KEY_SPACE};
-use blip::macroquad::audio::{play_sound, set_sound_volume, stop_sound, PlaySoundParams};
+use blip::audio::{play_sound, set_sound_volume, stop_sound, PlaySoundParams};
 use blip::macroquad::math::vec2;
 use blip::macroquad::rand::rand;
 use blip::macroquad::texture::{draw_texture_ex, DrawTextureParams, Texture2D};
@@ -1349,5 +1349,7 @@ fn state_sounds(g: &mut Game, prev: State, sfx: &Sounds) {
     if prev != State::Launch && g.state == State::Launch { play_sfx(&sfx.engine_start); }
 }
 
+#[cfg(test)]
+mod spec;
 #[cfg(test)]
 mod tests;

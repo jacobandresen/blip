@@ -1,327 +1,4 @@
-/* The arcade room (index.html): the manual book, then the aisle of cabinets, coins and launching a game. */
-blipManualPocket();
-(function () {
-  function copyFace(page) {
-    var copy = page.cloneNode(true);
-    copy.removeAttribute('id');
-    // The copy covers its whole leaf: a page sized by its grid shrinks to its text out of it, and the leaf shows through.
-    copy.style.cssText = 'position:absolute;inset:0;margin:0;grid-area:auto;height:auto;';
-    copy.querySelectorAll('[id]').forEach(function (node) { node.removeAttribute('id'); });
-    return copy;
-  }
-
-  // k undoes a transform: scale() on the book, whose rects are scaled but whose children are not.
-  function place(node, box, origin, k) {
-    node.style.cssText = 'position:absolute;margin:0;left:' + (box.left - origin.left) * k + 'px;top:' + (box.top - origin.top) * k + 'px;width:' + box.width * k + 'px;height:' + box.height * k + 'px;';
-  }
-
-  function turn(options) {
-    var book = options.book, forward = options.direction > 0;
-    var lifted = options.lifted, landing = options.landing;
-    var frame = book.getBoundingClientRect(), liftedBox = lifted.getBoundingClientRect(), landingBox = landing.getBoundingClientRect();
-    var k = frame.width ? book.offsetWidth / frame.width : 1;
-    if (Math.abs(k - 1) < .01) k = 1;
-    var cover = document.createElement('div');
-    cover.className = 'manual-flip-cover';
-    place(cover, landingBox, frame, k);
-    cover.appendChild(copyFace(landing));
-    var leaf = document.createElement('div');
-    leaf.className = 'manual-flip';
-    place(leaf, liftedBox, frame, k);
-    leaf.style.transformOrigin = forward ? '-8px 50%' : 'calc(100% + 8px) 50%';
-    var front = document.createElement('div'), back = document.createElement('div');
-    front.className = 'manual-flip-face manual-flip-front';
-    back.className = 'manual-flip-face manual-flip-back';
-    front.appendChild(copyFace(lifted));
-    if (options.update) options.update();
-    back.appendChild(copyFace(options.landingAfter || landing));
-    var frontShade = document.createElement('i'), backShade = document.createElement('i');
-    frontShade.className = backShade.className = 'manual-flip-shade';
-    front.appendChild(frontShade); back.appendChild(backShade);
-    leaf.append(front, back); book.append(cover, leaf);
-    var sign = forward ? -1 : 1, style = options.style;
-    var cast = document.createElement('i');
-    cast.className = 'manual-flip-cast ' + (forward ? 'manual-flip-cast-left' : 'manual-flip-cast-right');
-    cover.appendChild(cast);
-    var animation = leaf.animate(style.frames(sign), { duration: style.ms, fill: 'forwards' });
-    frontShade.animate([{ opacity: 0 }, { opacity: style.shade }], { duration: style.ms, easing: 'ease-in', fill: 'forwards' });
-    backShade.animate([{ opacity: style.shade }, { opacity: 0 }], { duration: style.ms, easing: 'ease-out', fill: 'forwards' });
-    cast.animate([{ opacity: 0 }, { opacity: style.cast, offset: .55 }, { opacity: 0 }], { duration: style.ms, easing: 'ease-in-out', fill: 'forwards' });
-    var finish = function () { leaf.remove(); cover.remove(); if (options.onFinish) options.onFinish(); };
-    animation.onfinish = finish;
-    animation.oncancel = finish;
-    return animation;
-  }
-
-  window.BlipBook = { turn: turn };
-}());
-
-(function () {
-  var moveSimple = async function (overlay, returning) {
-    var source = document.getElementById('manual-book');
-    var spread = overlay.querySelector('.manual-open-book');
-    overlay.inert = true;
-    source.classList.add('manual-away');
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      source.classList.toggle('manual-away', !returning);
-      overlay.inert = false;
-      return;
-    }
-
-    var slot = source.getBoundingClientRect(), lip = source.parentElement.querySelector('.manual-pocket-lip');
-    var lipTop = lip ? lip.getBoundingClientRect().top : slot.bottom;
-    var spreadRect = spread.getBoundingClientRect();
-    var book = document.createElement('div');
-    book.className = 'manual-transit';
-    book.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(book);
-
-    // The whole book at the holder's size, its foot cut off by the lip until it is drawn clear.
-    var tall = slot.width * 140 / 96, rise = Math.min(14, slot.height * .4);
-    var cut = function (top) { return 'inset(-80px -80px ' + Math.max(0, top + tall - lipTop) + 'px -80px)'; };
-    var free = 'inset(-80px -80px -80px -80px)';
-    var seated = { left: slot.left + 'px', top: slot.top + 'px', width: slot.width + 'px', height: tall + 'px', clipPath: cut(slot.top),
-      transform: 'perspective(900px) rotateX(0deg) rotate(0deg)', opacity: 1, boxShadow: '1px 0 0 #fbf4df,2px 1px 0 #b9a77c,0 2px 3px #000c' };
-    var lifted = Object.assign({}, seated, { top: slot.top - rise + 'px', clipPath: cut(slot.top - rise), transform: 'perspective(900px) rotateX(0deg) rotate(-2deg)' });
-    var tipped = Object.assign({}, seated, { left: slot.left - slot.width * .3 + 'px', top: slot.top + 10 + 'px', width: slot.width * 1.6 + 'px', height: tall * 1.6 + 'px',
-      clipPath: free, transform: 'perspective(900px) rotateX(-22deg) rotate(-4deg)', boxShadow: '2px 1px 0 #fbf4df,3px 2px 0 #b9a77c,0 10px 16px #0009' });
-    // Held up to read: the closed book at its own proportions, in the middle of the page it opens into.
-    var heldW = Math.min(spreadRect.width * .66, spreadRect.height * .72 * 96 / 140), heldH = heldW * 140 / 96;
-    var held = { left: spreadRect.left + (spreadRect.width - heldW) / 2 + 'px', top: spreadRect.top + (spreadRect.height - heldH) / 2 + 'px', width: heldW + 'px', height: heldH + 'px', clipPath: free,
-      transform: 'perspective(900px) rotateX(0deg) rotate(0deg)', opacity: 1,
-      boxShadow: '2px 1px 0 #fbf4df,3px 2px 0 #cdbf9a,4px 3px 0 #b9a77c,0 24px 35px #0009' };
-    var expanded = Object.assign({}, held, { left: spreadRect.left + 'px', top: spreadRect.top + 'px', width: spreadRect.width + 'px', height: spreadRect.height + 'px' });
-    var animations = [];
-    try {
-      if (returning) {
-        animations.push(spread.animate([
-          { opacity: 1, transform: 'scale(1) rotateX(0deg)' },
-          { opacity: 0, transform: 'scaleX(.5) rotateX(0deg)' }
-        ], { duration: 650, easing: 'ease-in-out', fill: 'both' }));
-        animations.push(overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1100, delay: 500, fill: 'both' }));
-        await book.animate([
-          Object.assign({}, expanded, { opacity: 0, offset: 0, easing: 'ease-in-out' }),
-          Object.assign({}, held, { offset: 650 / 1850, easing: 'cubic-bezier(.4,0,.25,1)' }),
-          Object.assign({}, tipped, { offset: .78, easing: 'cubic-bezier(.4,0,.6,1)' }),
-          Object.assign({}, lifted, { offset: .9, easing: 'ease-in' }),
-          Object.assign({}, seated, { offset: 1 })
-        ], { duration: 1850, fill: 'forwards' }).finished;
-      } else {
-        animations.push(spread.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1100, fill: 'both' }));
-        animations.push(overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1000, delay: 150, fill: 'both' }));
-        await book.animate([
-          Object.assign({}, seated, { offset: 0, easing: 'ease-in-out' }),
-          Object.assign({}, lifted, { offset: .15, easing: 'cubic-bezier(.4,0,.6,1)' }),
-          Object.assign({}, tipped, { offset: .32, easing: 'cubic-bezier(.3,.1,.3,1)' }),
-          Object.assign({}, held, { offset: 1 })
-        ], { duration: 1100, fill: 'forwards' }).finished;
-        animations[0].cancel();
-        var reveal = spread.animate([
-          { opacity: 0, transform: 'scaleX(.5) rotateX(0deg)' },
-          { opacity: 1, transform: 'scale(1) rotateX(0deg)' }
-        ], { duration: 650, easing: 'ease-in-out', fill: 'both' });
-        animations.push(reveal);
-        animations.push(book.animate([held, Object.assign({}, expanded, { opacity: 0 })],
-          { duration: 650, easing: 'ease-in-out', fill: 'both' }));
-        await reveal.finished;
-      }
-    } finally {
-      animations.forEach(function (animation) { animation.cancel(); });
-      book.remove();
-      source.classList.toggle('manual-away', !returning);
-      overlay.inert = false;
-    }
-  };
-
-  // On a wide screen the book is a book: it leaves its pocket, lands closed over the right-hand page and its cover swings open about the spine
-  // (the inside of the cover is the left-hand page); putting it away is the same in reverse.
-  function strip(node) {
-    node.removeAttribute('id');
-    node.querySelectorAll('[id]').forEach(function (n) { n.removeAttribute('id'); });
-    return node;
-  }
-  var moveWide = async function (overlay, returning) {
-    var source = document.getElementById('manual-book');
-    var spread = overlay.querySelector('.manual-open-book');
-    var leftPage = overlay.querySelector('.manual-open-left'), rightPage = overlay.querySelector('.manual-open-right');
-    overlay.inert = true;
-    source.classList.add('manual-away');
-    var slot = source.getBoundingClientRect(), lip = source.parentElement.querySelector('.manual-pocket-lip');
-    var lipTop = lip ? lip.getBoundingClientRect().top : slot.bottom;
-    var frame = spread.getBoundingClientRect(), box = rightPage.getBoundingClientRect();
-    // The closed book has its printed cover's proportions (96 × 140), its spine at the spread's.
-    var W = box.width, H = box.height, CW = Math.min(W, H * 96 / 140), hx = box.left + CW / 2, hy = box.top + H / 2;
-    // In the holder it is the same book at the holder's scale: its top where the shown top is, its foot behind the lip.
-    var sc = slot.width / CW, sx = slot.left + slot.width / 2, sy = slot.top + H * sc / 2, rise = Math.min(18, slot.height * .45);
-    function pose(x, y, s, rx, rz) {
-      return 'translate(' + (x - hx) + 'px,' + (y - hy) + 'px) perspective(1800px) rotateX(' + rx + 'deg) rotateZ(' + rz + 'deg) scale(' + s + ')';
-    }
-    // What of the book is below the lip, in the book's own pixels; free of the holder, nothing is cut.
-    function behindLip(y, s) { return 'inset(-160px -160px ' + Math.max(0, (y + H * s / 2 - lipTop) / s) + 'px -160px)'; }
-    var free = 'inset(-160px -160px -160px -160px)';
-    // The page block shows at the fore-edge and foot; the shadow beneath grows and softens with the height.
-    var edges = '1px 0 0 #fbf4df,2px 1px 0 #cdbf9a,3px 1px 0 #f7efda,4px 2px 0 #cdbf9a,5px 2px 0 #f7efda,6px 3px 0 #b9a77c';
-    function lift(y, blur, a) { return edges + ',0 ' + y + 'px ' + blur + 'px rgba(0,0,0,' + a + ')'; }
-    // Drawn up from behind the lip, tipped out toward the reader, carried over the table and set down on it.
-    var path = [
-      { offset: 0, transform: pose(sx, sy, sc, 0, 0), clipPath: behindLip(sy, sc), boxShadow: lift(2, 4, .6), opacity: 1, easing: 'cubic-bezier(.35,0,.45,1)' },
-      { offset: .15, transform: pose(sx, sy - rise, sc * 1.02, 0, -1), clipPath: behindLip(sy - rise, sc * 1.02), boxShadow: lift(3, 6, .6), opacity: 1, easing: 'cubic-bezier(.4,0,.6,1)' },
-      // Drawn toward the reader it is soon as large as it will lie on the table, and a little larger while held up.
-      { offset: .3, transform: pose(sx - 30, Math.max(sy + H * sc * .4, 12 + H * .62 / 2), .62, -20, -4), clipPath: free, boxShadow: lift(16, 26, .55), opacity: 1, easing: 'cubic-bezier(.25,.1,.35,1)' },
-      { offset: .62, transform: pose(sx + (hx - sx) * .7, hy - 8, 1.04, 8, -3), clipPath: free, boxShadow: lift(48, 70, .6), opacity: 1, easing: 'cubic-bezier(.4,0,.5,1)' },
-      { offset: .88, transform: pose(hx, hy - 10, 1.03, -2, .5), clipPath: free, boxShadow: lift(40, 60, .62), opacity: 1, easing: 'cubic-bezier(.45,0,.55,1)' },
-      { offset: 1, transform: pose(hx, hy, 1, 0, 0), clipPath: free, boxShadow: lift(6, 14, .6), opacity: 1 }
-    ];
-    var book = document.createElement('div');
-    book.className = 'manual-transit';
-    book.setAttribute('aria-hidden', 'true');
-    book.style.cssText = 'left:' + box.left + 'px;top:' + box.top + 'px;width:' + CW + 'px;height:' + H + 'px;transform-origin:50% 50%;opacity:0';
-    // The cover swings on its own layer over the spread, so the spread can be cut back to what the open
-    // cover uncovers; until then a closed book has no left-hand page.
-    var stage = document.createElement('div');
-    var view = getComputedStyle(spread);
-    stage.style.cssText = 'position:fixed;left:' + frame.left + 'px;top:' + frame.top + 'px;width:' + frame.width + 'px;height:' + frame.height +
-      'px;z-index:12;pointer-events:none;perspective:' + view.perspective + ';perspective-origin:' + view.perspectiveOrigin;
-    overlay.appendChild(stage);
-    var spineX = box.left - frame.left - 8, P = parseFloat(view.perspective) || 2600;
-    function uncovered(angle) {
-      var m = Math.abs(angle) * Math.PI / 180;
-      if (m <= Math.PI / 2) return spineX;
-      return Math.max(0, spineX - W * -Math.cos(m) * P / Math.max(1, P - W * Math.sin(m)));
-    }
-    function clip(left) { return 'inset(-80px -80px -80px ' + left + 'px)'; }
-    var animations = [];
-    var ease = function (t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
-
-    function hinge(closedAngle) {
-      var back = strip(leftPage.cloneNode(true));
-      back.querySelectorAll('.manual-tear').forEach(function (n) { n.remove(); });
-      var cover = document.createElement('div');
-      cover.className = 'manual-cover';
-      cover.style.cssText = 'position:absolute;left:' + (box.left - frame.left) + 'px;top:' + (box.top - frame.top) + 'px;width:' + W +
-        'px;height:' + H + 'px;transform-origin:-8px 50%;transform-style:preserve-3d;pointer-events:none;will-change:transform;transform:rotateY(' + closedAngle + 'deg)';
-      var front = document.createElement('div'), rear = document.createElement('div');
-      front.className = 'manual-cover-face manual-cover-front'; rear.className = 'manual-cover-face manual-cover-back';
-      front.style.right = 'auto'; front.style.width = CW + 'px';
-      cover.style.setProperty('--cw', CW + 'px');
-      var closed = document.createElement('div');
-      closed.className = 'manual-cover-book';
-      closed.style.cssText = 'position:absolute;inset:0';
-      front.appendChild(closed);
-      back.style.cssText = 'position:absolute;inset:0;margin:0;width:100%;height:100%;grid-area:auto;';
-      rear.appendChild(back);
-      var shadeFront = document.createElement('i'), shadeBack = document.createElement('i');
-      shadeFront.className = shadeBack.className = 'manual-flip-shade';
-      front.appendChild(shadeFront); rear.appendChild(shadeBack);
-      cover.append(front, rear);
-      stage.appendChild(cover);
-      return { cover: cover, shadeFront: shadeFront, shadeBack: shadeBack };
-    }
-    // One clock for the cover, its shading and the cut-back spread, sampled so they cannot drift apart.
-    function swing(parts, from, to, ms) {
-      var turn = [], shadeF = [], shadeB = [], cut = [];
-      for (var i = 0; i <= 30; i++) {
-        var t = i / 30, k = ease(t), a = from + (to - from) * k;
-        var lift = Math.sin(Math.PI * k);
-        turn.push({ offset: t, transform: 'rotateY(' + a + 'deg) translateZ(' + (lift * 6) + 'px)' });
-        shadeF.push({ offset: t, opacity: Math.min(.55, Math.abs(a) / 90 * .55) });
-        shadeB.push({ offset: t, opacity: Math.max(0, (180 - Math.abs(a)) / 90 * .45) });
-        cut.push({ offset: t, clipPath: clip(uncovered(a)) });
-      }
-      parts.shadeFront.animate(shadeF, { duration: ms, fill: 'both' });
-      parts.shadeBack.animate(shadeB, { duration: ms, fill: 'both' });
-      animations.push(spread.animate(cut, { duration: ms, fill: 'both' }));
-      return parts.cover.animate(turn, { duration: ms, fill: 'forwards' });
-    }
-    var reading = ready();
-    function coverClosed(cover) {
-      return new Promise(function (resolve) {
-        var close = overlay.querySelector('#manual-close');
-        cover.classList.add('manual-cover-closed');
-        cover.setAttribute('role', 'button'); cover.tabIndex = 0;
-        cover.setAttribute('aria-label', 'Open the BLIP manual');
-        stage.style.pointerEvents = 'none'; cover.style.pointerEvents = 'auto';
-        overlay.inert = false;
-        cover.focus({ preventScroll: true });
-        function done(choice) {
-          cover.removeEventListener('click', onClick); window.removeEventListener('keydown', onKey, true);
-          close.removeEventListener('click', onClose, true);
-          cover.classList.remove('manual-cover-closed'); cover.style.pointerEvents = 'none';
-          overlay.inert = true;
-          resolve(choice);
-        }
-        function onClick() { done('open'); }
-        function onClose() { done('close'); }
-        function onKey(event) {
-          if (event.key === 'Escape') { done('close'); return; }
-          if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowRight') {
-            event.preventDefault(); event.stopPropagation(); done('open');
-          } else if (event.key === 'ArrowLeft') { event.preventDefault(); event.stopPropagation(); }
-        }
-        cover.addEventListener('click', onClick);
-        window.addEventListener('keydown', onKey, true);
-        close.addEventListener('click', onClose, true);
-      });
-    }
-    async function ready() {
-      for (var waited = 0; waited < 1500 && !overlay.querySelector('#manual-page-content .manual-leaf-sheet'); waited += 50)
-        await new Promise(function (r) { setTimeout(r, 50); });
-    }
-    try {
-      leftPage.style.visibility = 'hidden';
-      if (returning) {
-        // Close the cover over the right-hand page (unless it was never opened), pick the book up and put it back.
-        var closing = hinge(overlay.hasAttribute('data-cover-closed') ? 0 : -180);
-        if (!overlay.hasAttribute('data-cover-closed')) await swing(closing, -180, 0, 950).finished;
-        delete overlay.dataset.coverClosed;
-        document.body.appendChild(book);
-        book.style.opacity = '1';
-        book.style.transform = pose(hx, hy, 1, 0, 0);
-        closing.cover.remove();
-        animations.push(spread.animate([{ opacity: 1, clipPath: clip(spineX) }, { opacity: 0, clipPath: clip(spineX) }], { duration: 300, fill: 'both' }));
-        animations.push(overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, delay: 300, fill: 'both' }));
-        var flight = book.animate(path.slice().reverse().map(function (k) { return Object.assign({}, k, { offset: 1 - k.offset }); }),
-          { duration: 1300, easing: 'linear', fill: 'forwards' });
-        await flight.finished;
-        source.classList.remove('manual-away');
-        await new Promise(requestAnimationFrame);
-      } else {
-        document.body.appendChild(book);
-        animations.push(spread.animate([{ opacity: 0, clipPath: clip(spineX) }, { opacity: 0, clipPath: clip(spineX) }], { duration: 1300, fill: 'both' }));
-        animations.push(overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 800, delay: 100, fill: 'both' }));
-        await book.animate(path, { duration: 1300, easing: 'linear', fill: 'forwards' }).finished;
-        await reading;
-        var opening = hinge(0);
-        await new Promise(requestAnimationFrame);
-        book.remove();
-        // It lies closed, its front cover up, until the reader opens it: a click on the cover, or Enter, Space or
-        // the right arrow. Closing it now puts it straight back.
-        // Closed, it is only the book: the open spread around it is hidden until the cover swings.
-        var hidden = spread.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: 'forwards' });
-        animations.push(hidden);
-        var choice = await coverClosed(opening.cover);
-        if (choice === 'open') {
-          hidden.cancel();
-          animations.push(spread.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out', fill: 'both' }));
-          await swing(opening, 0, -180, 1050).finished;
-          leftPage.style.visibility = '';
-          await new Promise(requestAnimationFrame);
-        } else overlay.dataset.coverClosed = '';
-      }
-    } finally {
-      animations.forEach(function (animation) { animation.cancel(); });
-      leftPage.style.visibility = '';
-      stage.remove(); book.remove();
-      source.classList.toggle('manual-away', !returning);
-      overlay.inert = false;
-    }
-  };
-
-  window.blipMoveManual = function (overlay, returning) {
-    var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    return (!calm && matchMedia('(min-width:701px)').matches ? moveWide : moveSimple)(overlay, returning);
-  };
-}());
+/* The arcade room (index.html): the aisle of cabinets, coins and launching a game. */
 
 /* ------------------------------------------------------------------ */
 /* Coin / credits                                                       */
@@ -395,7 +72,7 @@ function updateBestReadouts() {
 }
 function updateCardDimming() {
   var enabled = getCoins() > 0;
-  document.querySelectorAll('.card:not([data-page-card])').forEach(function(card) {
+  document.querySelectorAll('.card').forEach(function(card) {
     card.classList.toggle('no-credit', !enabled);
     card.classList.toggle('card-ready',enabled&&card.classList.contains('card-focused'));
   });
@@ -510,369 +187,10 @@ function rollOutArcade() {
   motionFrame = requestAnimationFrame(move);
   fallback = setTimeout(function () { finish(); }, reduced ? 50 : 1400);
 }
-var manualChapters=['controls.html','games.html','history.html','make.html','about.html'], manualPages=[], manualPageIndex=0, manualLoadPromise=null, manualChapterStarts=[],manualGameStarts={},manualGameNames={},manualGameNumbers={},manualStudioStarts={},manualStudioNames={},manualStudioNumbers={},manualMeasureSize='';
-// A game's or a studio's own sub-chapter: it opens on a fresh page, its name in the running head and the contents.
-var MANUAL_PART='[data-manual-game],[data-manual-studio]';
-var manualOverlay=document.getElementById('manual-overlay');
-// Handwriting is never quite level or quite even: each word sits a hair off the line, with its own tilt and pressure.
-function manualHand(text) {
-  var seed=11;
-  function next(){seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff;}
-  return text.split(' ').map(function(word){
-    return '<span style="--dy:'+((next()-.5)*3.6).toFixed(1)+'px;--r:'+((next()-.5)*3).toFixed(1)+'deg;--o:'+(.84+next()*.15).toFixed(2)+'">'+word+'</span>';
-  }).join(' ');
-}
-// Sizes a page that must stay whole until it fits: its type, and so its photos and cards, shrink half a pixel at a
-// time; on a very short screen the intro and the role lines go too.
-function manualFitWhole(section,sheet,room) {
-  section.style.fontSize='';section.removeAttribute('data-compact');
-  for(var size=16;size>=7&&sheet.scrollHeight>room()+1;size-=.5) {
-    section.style.fontSize=size+'px';
-    if(size<11)section.dataset.compact='';
-  }
-}
-// The measured size can differ from the shown one (a font arriving late), so the shown page is fitted again.
-function manualFitShown() {
-  manualOverlay.querySelectorAll('.manual-operators').forEach(function(section){
-    if(section.closest('.manual-flip,.manual-flip-cover'))return;
-    var sheet=section.closest('.manual-leaf-sheet');
-    if(sheet&&sheet.clientHeight>0)manualFitWhole(section,sheet,function(){return sheet.clientHeight;});
-  });
-}
-if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){if(!manualOverlay.hidden)manualFitShown();});
-function manualAtoms(node,parents,out) {
-  // Written for the app's Guide (guide.js), not this book.
-  if(node.nodeType!==1||node.classList.contains('divider')||node.matches('[data-guide="app"]'))return;
-  if(node.tagName==='TABLE') {
-    Array.from(node.rows).forEach(function(row){var table=node.cloneNode(false);table.appendChild(row.cloneNode(true));out.push({parents:parents,leaf:table});});return;
-  }
-  if(/^(H1|H2|H3|H4|P|IMG|UL|OL|FIGURE|PRE|BLOCKQUOTE)$/.test(node.tagName)||node.matches('.manual-opener,.manual-first-step,[data-manual-sheet],'+MANUAL_PART)) {out.push({parents:parents,leaf:node.cloneNode(true)});return;}
-  if(!node.children.length) {if(node.textContent.trim())out.push({parents:parents,leaf:node.cloneNode(true)});return;}
-  var next=parents.concat(node.cloneNode(false));
-  Array.from(node.children).forEach(function(child){manualAtoms(child,next,out);});
-}
-function prepareManualPages() {
-  var viewport=document.getElementById('manual-page-content'), width=viewport.clientWidth,height=viewport.clientHeight;
-  if(!width||!height)return Promise.resolve([]);
-  var size=width+'x'+height;if(size===manualMeasureSize&&manualLoadPromise)return manualLoadPromise;
-  manualMeasureSize=size;
-  var measure=document.createElement('article');measure.className='manual-page-content manual-measure';measure.style.width=width+'px';measure.style.height=height+'px';document.body.appendChild(measure);
-  manualLoadPromise=Promise.all(manualChapters.map(function(url){return fetch(url).then(function(response){if(!response.ok)throw new Error('Manual page unavailable');return response.text();});})).then(function(markups){
-    // Measured in a fallback face the pages come out short (Warlock's blurb ran 80px past its page at 900x700):
-    // set the text once, without its pictures, so its fonts load, then measure.
-    var warm=document.createElement('div');warm.className='page manual-leaf-sheet';warm.innerHTML=markups.join('').replace(/<img[^>]*>/g,'');measure.appendChild(warm);void warm.offsetHeight;
-    return (document.fonts?document.fonts.ready:Promise.resolve()).then(function(){warm.remove();return markups;});
-  }).then(function(markups){
-    var result=[];
-    markups.unshift(document.getElementById('manual-first-use').innerHTML);
-    markups.forEach(function(markup,chapterIndex){
-      chapterIndex--;
-      var doc=new DOMParser().parseFromString(markup,'text/html'),source=doc.querySelector('.manual-leaf .page');
-      if(!source)return;
-      // A part is named by its first heading: "2.1 Adder".
-      [['manualGame',manualGameNumbers,manualGameNames,'[data-manual-game][data-side="left"]'],['manualStudio',manualStudioNumbers,manualStudioNames,'[data-manual-studio]']].forEach(function(kind){
-        source.querySelectorAll(kind[3]).forEach(function(part){var h3=part.querySelector('h3');if(!h3)return;var heading=h3.textContent,number=heading.match(/^\s*(\d+\.\d+)/),slug=part.dataset[kind[0]];kind[1][slug]=number?number[1]:'';kind[2][slug]=heading.replace(/^\s*\d+\.\d+\s*/, '').trim();});
-      });
-      source.querySelectorAll('a').forEach(function(link){var print=document.createElement('span');print.className=link.className;print.innerHTML=link.innerHTML;link.replaceWith(print);});
-      var titles=['PLAYING THE GAMES','THE GAMES','THE GOLDEN AGE','MAKE YOUR OWN GAME WITH BLIP','ABOUT BLIP'];
-      var title=chapterIndex<0?'FIRST TIME USE':['CONTROLS','THE GAMES','HISTORY','MAKE YOUR OWN','ABOUT BLIP'][chapterIndex], atoms=[];
-      var sourceHead=source.querySelector('h1');
-      if(sourceHead)sourceHead.remove();
-      // A paragraph that follows another is indented, as in a printed book; marked here, before the leaves split them.
-      // A picture is as wide as its own ratio allows (arcade.css .manual-figure img), so it measures the same before it loads.
-      source.querySelectorAll('img[width][height]').forEach(function(img){img.style.setProperty('--ratio',(img.getAttribute('width')/img.getAttribute('height')).toFixed(4));});
-      source.querySelectorAll('p:not([class]) + p:not([class])').forEach(function(p){p.classList.add('manual-p-next');p.previousElementSibling.classList.add('manual-p-before');});
-      var sourceSubhead=source.querySelector('h2');
-      if(sourceSubhead&&chapterIndex>=0){var deck=document.createElement('p');deck.className='manual-chapter-deck';deck.innerHTML=sourceSubhead.innerHTML;sourceSubhead.replaceWith(deck);}
-      var chapter=document.createElement('h1');
-      chapter.className='manual-chapter-number';chapter.textContent='CHAPTER '+(chapterIndex+1);
-      var subchapter=document.createElement('h2');
-      subchapter.className='manual-subchapter-title';subchapter.textContent=titles[chapterIndex];
-      if(chapterIndex>=0){source.insertBefore(subchapter,source.firstChild);source.insertBefore(chapter,subchapter);}
-      source.querySelectorAll('.section-label,.thoughts-label,.impl-label').forEach(function(label){label.textContent=label.textContent.replace(/^[\s►▸→]+/,'').trim();});
-      source.querySelectorAll('h2').forEach(function(heading){if(chapterIndex<0||heading.classList.contains('manual-subchapter-title'))return;var sectionHeading=document.createElement('h3');sectionHeading.className=heading.className;sectionHeading.innerHTML=heading.innerHTML;heading.replaceWith(sectionHeading);});
-      Array.from(source.children).forEach(function(node){manualAtoms(node,[],atoms);});
-      var sheet=document.createElement('div');sheet.className='page manual-leaf-sheet';measure.appendChild(sheet);var count=0,body=0;
-      function appendAtom(atom){var wrapper=sheet;atom.parents.forEach(function(parent){var copy=parent.cloneNode(false);wrapper.appendChild(copy);wrapper=copy;});wrapper.appendChild(atom.leaf);}
-      // Rows of a table split across pages come one wrapper each: on the saved page they rejoin one table.
-      function joinTables(){Array.from(sheet.children).forEach(function(w){var prev=w.previousElementSibling,t=w.firstElementChild,pt=prev&&prev.lastElementChild;
-        if(t&&w.children.length===1&&t.tagName==='TABLE'&&pt&&pt.tagName==='TABLE'&&pt.className===t.className&&w.className===prev.className){var into=pt.tBodies[0]||pt;Array.from(t.rows).forEach(function(r){into.appendChild(r);});w.remove();}});}
-      function saveSheet(){joinTables();if(sheet.childElementCount){var game=sheet.querySelector('[data-manual-game]'),slug=game?game.dataset.manualGame:null,house=sheet.querySelector('[data-manual-studio]'),studio=house?house.dataset.manualStudio:null,sided=sheet.querySelector('[data-side]');result.push({chapter:chapterIndex,game:slug,studio:studio,side:sided?sided.dataset.side||'':'',operators:!!sheet.querySelector('.manual-operators'),title:slug?manualGameNames[slug]:studio?manualStudioNames[studio]:title,chapterTitle:title,html:sheet.innerHTML});}sheet.remove();}
-      function newSheet(){sheet=document.createElement('div');sheet.className='page manual-leaf-sheet';measure.appendChild(sheet);count=0;body=0;}
-      function placeAtom(atom){
-        if(count&&atom.leaf.matches('[data-manual-sheet],'+MANUAL_PART)){saveSheet();newSheet();}
-        appendAtom(atom);var wrapper=sheet.lastElementChild;
-        // A page made to stay whole (the operators) is never split: it is sized to fit.
-        if(atom.leaf.matches('[data-manual-sheet]')) {
-          manualFitWhole(wrapper,sheet,function(){return height;});
-          count++;body++;return;
-        }
-        if(sheet.scrollHeight>height+1){
-          wrapper.remove();
-          // A page holding only headings keeps what follows and splits it there: turning would leave them alone.
-          if(body){saveSheet();newSheet();}
-          appendAtom(atom);wrapper=sheet.lastElementChild;
-          if(sheet.scrollHeight>height+1&&atom.leaf.children.length){
-            wrapper.remove();var parts=[],parents=atom.parents.concat(atom.leaf.cloneNode(false));
-            Array.from(atom.leaf.children).forEach(function(child){manualAtoms(child,parents,parts);});
-            if(parts.length>1){placeAll(parts);return;}
-            appendAtom(atom);
-          }
-          if(sheet.scrollHeight>height+1&&atom.leaf.tagName==='P'){
-            sheet.lastElementChild.remove();
-            var words=atom.leaf.textContent.trim().split(/\s+/),chunks=[],chunk='';
-            words.forEach(function(word){
-              var candidate=chunk?chunk+' '+word:word,probe=atom.leaf.cloneNode(false);probe.textContent=candidate;sheet.appendChild(probe);
-              if(sheet.scrollHeight>height+1&&chunk){probe.remove();chunks.push(chunk);chunk=word;}
-              else {chunk=candidate;probe.remove();}
-            });
-            if(chunk)chunks.push(chunk);
-            // The paragraph runs on over the page: its last line before the turn is set full, and what follows is not indented.
-            chunks.forEach(function(text,i){var paragraph=atom.leaf.cloneNode(false);paragraph.textContent=text;
-              if(i>0){paragraph.classList.remove('manual-p-next');paragraph.classList.add('manual-p-cont');}
-              if(i<chunks.length-1)paragraph.classList.add('manual-p-broken');
-              placeAtom({parents:atom.parents,leaf:paragraph});});
-            return;
-          }
-        }
-        count++;if(!atom.leaf.matches('h1,h2,h3,h4,.section-label,.thoughts-label,.impl-label'))body++;
-      }
-      // A heading never ends a page alone: it moves with what follows unless all of that fits (a paragraph that
-      // overflows moves whole to the next page; it splits only when longer than a page).
-      function placeAll(list){list.forEach(function(atom,i){
-        var after=list[i+1];
-        if(count&&after&&atom.leaf.matches('h1,h2,h3,h4,.section-label,.thoughts-label,.impl-label')&&!after.leaf.matches('[data-manual-sheet],'+MANUAL_PART)) {
-          appendAtom(atom);appendAtom(after);
-          var fits=sheet.scrollHeight<=height+1;
-          sheet.lastElementChild.remove();sheet.lastElementChild.remove();
-          if(!fits){saveSheet();newSheet();}
-        }
-        placeAtom(atom);
-      });}
-      placeAll(atoms);
-      saveSheet();
-    });
-    // Chapters open on a right-hand page and each game's left page lands on a left-hand one,
-    // with a ruled notes page wherever that leaves a gap, as a printed book does.
-    var aligned=[];
-    result.forEach(function(leaf,i){
-      var before=result[i-1],opens=!before||before.chapter!==leaf.chapter;
-      var sideStarts=leaf.side&&(!before||before.game!==leaf.game||before.side!==leaf.side);
-      var odd=aligned.length%2===1;
-      var gap=leaf.side==='left'?sideStarts&&!odd:leaf.side==='right'?sideStarts&&odd:opens&&odd;
-      if(gap) {
-        var jotting=['','coin box emptied Friday','left stool still wobbles','','player 2 button sticks - oiled','','free game if you beat MAX','','cleaned the glass, 3rd time this month',''][aligned.length%10];
-        var letter=aligned.filter(function(page){return page.filler;}).length===1;
-        aligned.push({chapter:-9,game:null,side:'',filler:true,note:letter,title:'',html:letter?
-          '<div class="manual-notes"><p>NOTES</p><figure class="manual-note-card"><i class="manual-doodle" aria-hidden="true"></i>'+
-          '<div class="manual-note-body">'+manualHand('Blip Arcade is a tribute to the golden age of arcade games. I hope you enjoy this as much as I enjoyed playing the old games.')+'</div>'+
-          '<div class="manual-note-regards">'+manualHand('Kind regards,')+'</div>'+
-          '<span class="manual-signature">Jacob Andresen</span><i class="manual-heart" aria-hidden="true"></i></figure></div>':
-          '<div class="manual-notes" aria-hidden="true"><p>NOTES</p>'+(jotting?'<q>'+jotting+'</q>':'')+'</div>'});
-      }
-      aligned.push(leaf);
-    });
-    // One leaf has lost its outer corner at the foot, as a well-read leaf will.
-    // Its back is the next page, torn at the same place: the other foot corner as the leaf turns over.
-    // A right-hand leaf whose back is a blank notes page, so the tear takes no words with it.
-    // (A narrow screen skips the blank ones and shows one leaf at a time: there its back is the handwritten note.)
-    var wideBook=manualWide(),tornAt=aligned.findIndex(function(leaf,i){var back=aligned[i+1];return !leaf.filler&&back&&back.filler&&(wideBook?i%2===0&&!back.note:back.note);}),torn=aligned[tornAt];
-    if(torn){torn.torn='br';if(aligned[tornAt+1])aligned[tornAt+1].torn='bl';}
-    result=aligned;
-    var operatorsAt=result.findIndex(function(page){return page.operators;}),operatorsEntry=document.querySelector('[data-chapter="operators"]');
-    if(operatorsAt>=0){operatorsEntry.disabled=false;operatorsEntry.dataset.page=operatorsAt;operatorsEntry.querySelector('b').textContent=String(operatorsAt+1).padStart(2,'0');}
-    var firstUse=document.querySelector('[data-chapter="first-use"]');firstUse.disabled=false;firstUse.dataset.page=0;firstUse.querySelector('b').textContent='01';
-    var starts={};result.forEach(function(page,index){if(starts[page.chapter]===undefined)starts[page.chapter]=index;});
-    manualChapterStarts=manualChapters.map(function(_,index){return starts[index]===undefined?0:starts[index];});
-    ['controls','games','history','make','about'].forEach(function(key,index){
-      var entry=document.querySelector('.manual-contents [data-chapter="'+key+'"]');entry.disabled=false;entry.dataset.page=manualChapterStarts[index];
-      entry.querySelector('b').textContent=String(manualChapterStarts[index]+1).padStart(2,'0');
-    });
-    // The game and studio indexes: each part's first page, listed by name.
-    manualGameStarts={};manualStudioStarts={};
-    result.forEach(function(page,index){
-      if(page.game&&manualGameStarts[page.game]===undefined)manualGameStarts[page.game]=index;
-      if(page.studio&&manualStudioStarts[page.studio]===undefined)manualStudioStarts[page.studio]=index;
-    });
-    [['manual-game-contents',manualGameStarts,manualGameNames,manualGameNumbers,'game'],['manual-studio-contents',manualStudioStarts,manualStudioNames,manualStudioNumbers,'studio']].forEach(function(kind){
-      var contents=document.getElementById(kind[0]);if(!contents)return;contents.replaceChildren();
-      Object.keys(kind[1]).sort(function(a,b){return kind[3][a].localeCompare(kind[3][b],undefined,{numeric:true});}).forEach(function(slug){
-        var row=document.createElement('li'),button=document.createElement('button'),name=document.createElement('span'),leader=document.createElement('i'),number=document.createElement('b');
-        button.type='button';button.dataset[kind[4]]=slug;button.dataset.page=kind[1][slug];
-        name.textContent=kind[3][slug]+'  '+kind[2][slug];name.appendChild(leader);number.textContent=String(kind[1][slug]+1).padStart(2,'0');
-        button.append(name,number);row.appendChild(button);contents.appendChild(row);
-      });
-    });
-    return result;
-  }).catch(function(error){manualMeasureSize='';manualLoadPromise=null;throw error;}).finally(function(){measure.remove();});
-  return manualLoadPromise;
-}
-function manualWide() {return matchMedia('(min-width:701px)').matches;}
-function manualSheet(leaf) {return '<div class="page manual-leaf-sheet'+(leaf?'':' manual-endpaper')+'">'+(leaf?leaf.html:'')+'</div>';}
-// Which pages the book shows for a spread whose right-hand leaf is `right`; the first spread has the contents on its left.
-function manualFill(pages,right) {
-  var wide=manualWide(),left=wide&&right>0?pages[right-1]:null,leaf=pages[right]||null;
-  var leftPage=manualOverlay.querySelector('.manual-open-left');
-  leftPage.dataset.face=left?'leaf':'contents';
-  [[leftPage,left],[manualOverlay.querySelector('.manual-open-right'),leaf]].forEach(function(entry){
-    if(entry[1]&&entry[1].torn)entry[0].setAttribute('data-torn',entry[1].torn);else entry[0].removeAttribute('data-torn');
-  });
-  document.getElementById('manual-left-content').innerHTML=left?manualSheet(left):'';
-  // As in a printed book, the left page's running head names the chapter and the right page's the section.
-  document.getElementById('manual-left-title').textContent=left&&!left.filler?(left.chapterTitle||left.title).toUpperCase():'';
-  document.getElementById('manual-left-folio').textContent=left?String(right):'';
-  document.getElementById('manual-page-content').innerHTML=manualSheet(leaf);
-  document.getElementById('manual-book-title').textContent=leaf&&!leaf.filler?leaf.title.toUpperCase():'';
-  document.getElementById('manual-right-folio').textContent=leaf?String(right+1):'';
-  document.getElementById('manual-page-count').textContent=String(right+1).padStart(2,'0')+' / '+String(pages.length).padStart(2,'0');
-  var last=pages.length-1;
-  document.getElementById('manual-prev').disabled=right===0;
-  document.getElementById('manual-next').disabled=right>=(wide&&last%2?last+1:last);
-  manualOverlay.querySelector('.manual-open-book').style.setProperty('--read',String(last?right/last:0));
-  manualOverlay.querySelector('.manual-open-book').dataset.smudge=String((wide?right/2:right)%4);
-  manualFitShown();
-  manualOverlay.querySelectorAll('.manual-contents button').forEach(function(entry){
-    var shown=[leaf,left].filter(Boolean),current=shown.some(function(page){return entry.dataset.game?entry.dataset.game===page.game:entry.dataset.studio?entry.dataset.studio===page.studio:Number(entry.dataset.page)===pages.indexOf(page);});
-    entry.toggleAttribute('aria-current',current);if(current)entry.setAttribute('aria-current','page');
-  });
-}
-// The lifted page turns about the spine: its front is the page it was, its back the page it becomes.
-var manualFlipping=null;
-// Three ways a page is turned, never the same twice running: a plain sweep, a lazy curl that lifts off the page, a quick flick that overshoots and settles.
-var manualFlipLast=-1,manualFlipUsed=[],manualFlipTurns=0;
-var MANUAL_FLIPS=[
-  {ms:720,shade:.45,cast:.3,frames:function(s){return [{transform:'rotateY(0deg)',easing:'cubic-bezier(.45,.05,.25,1)'},{transform:'rotateY('+s*180+'deg)'}];}},
-  {ms:920,shade:.55,cast:.38,frames:function(s){return [
-    {transform:'translateZ(0) rotateX(0deg) rotateY(0deg) skewY(0deg)',offset:0,easing:'cubic-bezier(.3,0,.55,1)'},
-    {transform:'translateZ(12px) rotateX(-1.5deg) rotateY('+s*62+'deg) skewY('+s*-2+'deg)',offset:.36,easing:'linear'},
-    {transform:'translateZ(16px) rotateX(-1deg) rotateY('+s*128+'deg) skewY('+s*1.5+'deg)',offset:.7,easing:'cubic-bezier(.2,.6,.3,1)'},
-    {transform:'translateZ(0) rotateX(0deg) rotateY('+s*180+'deg) skewY(0deg)',offset:1}];}},
-  {ms:540,shade:.35,cast:.22,frames:function(s){return [
-    {transform:'rotateY(0deg) rotateX(0deg)',offset:0,easing:'cubic-bezier(.25,.7,.3,1)'},
-    {transform:'rotateY('+s*187+'deg) rotateX(1.6deg)',offset:.78,easing:'ease-in-out'},
-    {transform:'rotateY('+s*180+'deg) rotateX(0deg)',offset:1}];}}
-];
-function manualFlipStyle() {
-  // The style used longest ago, with ties settled at random: every style comes round before any repeats.
-  manualFlipUsed.length||MANUAL_FLIPS.forEach(function(){manualFlipUsed.push(-1);});
-  var oldest=Math.min.apply(null,manualFlipUsed.filter(function(_,i){return i!==manualFlipLast;}));
-  var choices=MANUAL_FLIPS.map(function(_,i){return i;}).filter(function(i){return i!==manualFlipLast&&manualFlipUsed[i]===oldest;});
-  var pick=manualFlipLast<0?0:choices[Math.floor(Math.random()*choices.length)];
-  manualFlipUsed[pick]=++manualFlipTurns;manualFlipLast=pick;return MANUAL_FLIPS[pick];
-}
-function manualFlip(pages,right,direction) {
-  if(manualFlipping)manualFlipping.finish();
-  var book=manualOverlay.querySelector('.manual-open-book'),leftPage=book.querySelector('.manual-open-left'),rightPage=book.querySelector('.manual-open-right');
-  var forward=direction>0,lifted=forward?rightPage:leftPage,landing=forward?leftPage:rightPage;
-  manualFlipping=window.BlipBook.turn({
-    book:book,lifted:lifted,landing:landing,direction:direction,style:manualFlipStyle(),
-    update:function(){manualFill(pages,right);},
-    onFinish:function(){manualFlipping=null;}
-  });
-}
-var manualShown=false;
-function showManualPage(index,direction) {
-  prepareManualPages().then(function(pages){
-    if(!pages.length)return;
-    var wide=manualWide(),last=pages.length-1,limit=wide&&last%2?last+1:last;
-    var right=Math.max(0,Math.min(index,limit));
-    if(wide&&right%2)right=Math.min(right+1,limit);
-    if(!wide&&pages[right]&&pages[right].filler&&!pages[right].note) {
-      var step=direction<0?-1:1,probe=right;
-      while(pages[probe]&&pages[probe].filler&&!pages[probe].note)probe+=step;
-      if(!pages[probe]){probe=right;while(pages[probe]&&pages[probe].filler&&!pages[probe].note)probe-=step;}
-      right=Math.max(0,probe);
-    }
-    var turning=direction&&manualShown&&wide&&right!==manualPageIndex&&Math.abs(right-manualPageIndex)===2&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
-    manualPages=pages;
-    if(turning){manualPageIndex=right;manualFlip(pages,right,direction);}
-    else {manualPageIndex=right;if(manualFlipping)manualFlipping.finish();manualFill(pages,right);}
-    manualShown=true;
-    if(direction)playManualPaper(false);
-  }).catch(function(){document.getElementById('manual-page-content').innerHTML='<div class="page manual-leaf-sheet"><h1>PAGE MISSING</h1><p>This leaf could not be read. Please turn back and try again.</p></div>';});
-}
-function turnManualPage(direction) {showManualPage(manualPageIndex+direction*(manualWide()?2:1),direction);}
-var manualMoving=false, manualCloseRequested=false, manualPreviousOverflow='';
-async function openFieldManual(chapterIndex,gameSlug) {
-  if(manualMoving||!manualOverlay.hidden)return;
-  manualMoving=true;manualCloseRequested=false;
-  manualPreviousOverflow=document.documentElement.style.overflow;
-  manualPageIndex=0;manualShown=false;manualFlipLast=-1;manualFlipUsed=[];manualFlipTurns=0;
-  manualOverlay.hidden=false;
-  document.body.classList.add('manual-open');
-  document.documentElement.style.overflow='hidden';
-  playManualPaper(true);
-  setManualContents(false);
-  prepareManualPages().then(function(){showManualPage(manualGameStarts[gameSlug]===undefined?(chapterIndex===undefined?0:manualChapterStarts[chapterIndex]||0):manualGameStarts[gameSlug],false);});
-  await window.blipMoveManual(manualOverlay,false);
-  manualMoving=false;
-  if(manualCloseRequested){closeFieldManual();return;}
-  document.getElementById('manual-close').focus({preventScroll:true});
-}
-async function closeFieldManual() {
-  if(manualOverlay.hidden)return;
-  if(manualMoving){manualCloseRequested=true;return;}
-  manualMoving=true;manualCloseRequested=false;
-  playManualPaper(true);
-  await window.blipMoveManual(manualOverlay,true);
-  manualOverlay.hidden=true;
-  document.body.classList.remove('manual-open');
-  document.documentElement.style.overflow=manualPreviousOverflow;
-  manualMoving=false;
-  cardInFlight=false;
-  if(new URLSearchParams(location.search).has('manual'))history.replaceState(null,'',location.pathname);
-  document.getElementById('manual-book').focus({preventScroll:true});
-}
-function setManualContents(show) {
-  manualOverlay.querySelector('.manual-open-book').toggleAttribute('data-show-contents',show);
-  var tab=document.getElementById('manual-contents-tab');tab.setAttribute('aria-expanded',String(show));tab.textContent=show?'Read page':'Contents';
-}
-document.getElementById('manual-contents-tab').addEventListener('click',function(){
-  if(manualWide()){showManualPage(0,-1);return;}
-  setManualContents(!manualOverlay.querySelector('.manual-open-book').hasAttribute('data-show-contents'));
-});
-manualOverlay.querySelector('.manual-open-left').addEventListener('click',function(event){
-  var entry=event.target.closest('button[data-page]');if(!entry)return;
-  setManualContents(false);showManualPage(Number(entry.dataset.page),Number(entry.dataset.page)>=manualPageIndex?1:-1);document.getElementById('manual-page-content').focus({preventScroll:true});
-});
-new ResizeObserver(function(){
-  if(manualOverlay.hidden)return;
-  var viewport=document.getElementById('manual-page-content'),size=viewport.clientWidth+'x'+viewport.clientHeight;
-  if(viewport.clientWidth&&size!==manualMeasureSize){var current=manualPages[manualPageIndex];if(current&&current.filler)current=manualPages[manualPageIndex+1]||manualPages[manualPageIndex-1];prepareManualPages().then(function(){showManualPage(current&&current.game?manualGameStarts[current.game]||0:current&&current.studio?manualStudioStarts[current.studio]||0:manualChapterStarts[current&&current.chapter>=-1?current.chapter:0]||0,false);});}
-}).observe(document.getElementById('manual-page-content'));
-document.getElementById('manual-prev').addEventListener('click',function(){turnManualPage(-1);});
-document.getElementById('manual-next').addEventListener('click',function(){turnManualPage(1);});
-document.getElementById('manual-close').addEventListener('click',closeFieldManual);
-document.addEventListener('keydown',function(event){
-  if(manualOverlay.hidden)return;
-  if(event.key==='Tab') {
-    var stops=Array.from(manualOverlay.querySelectorAll('button:not(:disabled),[tabindex="0"]')).filter(function(node){return node.offsetWidth&&node.offsetHeight&&getComputedStyle(node).visibility!=='hidden';});
-    var index=stops.indexOf(document.activeElement),next=(index+(event.shiftKey?-1:1)+stops.length)%stops.length;
-    event.preventDefault();event.stopImmediatePropagation();if(stops[next])stops[next].focus();return;
-  }
-  if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closeFieldManual();return;}
-  if(event.key==='ArrowRight'||event.key==='PageDown'){event.preventDefault();event.stopImmediatePropagation();var contents=manualOverlay.querySelector('.manual-open-book').hasAttribute('data-show-contents')&&matchMedia('(max-width:700px)').matches;setManualContents(false);if(manualWide())turnManualPage(1);else showManualPage(manualPageIndex+(contents?0:1),1);}
-  else if(event.key==='ArrowLeft'||event.key==='PageUp'){event.preventDefault();event.stopImmediatePropagation();setManualContents(false);turnManualPage(-1);}
-  else event.stopImmediatePropagation();
-},true);
-// A swipe across the open book turns the page, as the arrow keys do.
-(function(){
-  var book=manualOverlay.querySelector('.manual-open-book'),start=null;
-  book.addEventListener('pointerdown',function(e){start=e.pointerType==='mouse'?null:{id:e.pointerId,x:e.clientX,y:e.clientY};});
-  book.addEventListener('pointercancel',function(){start=null;});
-  book.addEventListener('pointerup',function(e){
-    var s=start;start=null;
-    if(!s||s.id!==e.pointerId)return;
-    var dx=e.clientX-s.x,dy=e.clientY-s.y;
-    if(Math.abs(dx)<48||Math.abs(dx)<Math.abs(dy)*1.5)return;
-    document.dispatchEvent(new KeyboardEvent('keydown',{key:dx<0?'ArrowRight':'ArrowLeft',bubbles:true,cancelable:true}));
-  });
-}());
 function gameCardUrl(card) {return card.getAttribute('data-game-url')||'';}
 function attemptStart(card) {
   if (!card || cardInFlight) return;
   if (document.body.classList.contains('cabinet-return')) { pendingCard=card; return; }
-  if (card.id==='manual-book') { openFieldManual(); return; }
   if (!card.classList.contains('card')) return;
   var machineSlug=(gameCardUrl(card)||'').split('/')[0];
   if (!machineSlug) return;
@@ -1030,8 +348,6 @@ fitRoom();
     if (el) el.classList.add('card-active');
   } catch (e) {}
 }());
-
-document.getElementById('manual-book').addEventListener('click',function(event){event.preventDefault();attemptStart(this);});
 
 
 // ---- Card navigation: keyboard arrows + joystick/gamepad ----
@@ -1273,7 +589,7 @@ document.getElementById('manual-book').addEventListener('click',function(event){
   cards[idx].focus({preventScroll:true});
 
   function canWalk() {
-    return !(cardInFlight||!manualOverlay.hidden||document.body.classList.contains('cabinet-return'));
+    return !(cardInFlight||document.body.classList.contains('cabinet-return'));
   }
   // Who is holding the aisle (a key, the deck's stick, a gamepad) and which way; the latest press leads.
   function hold(source,dir) {
@@ -1361,7 +677,7 @@ document.getElementById('manual-book').addEventListener('click',function(event){
     if(!walking)walkNext();
   }
   function walkNext() {
-    if(cardInFlight||!manualOverlay.hidden) {
+    if(cardInFlight) {
       walkQueue.length=0;walking=false;return;
     }
     if(!walkQueue.length){walking=false;return;}
@@ -1384,7 +700,7 @@ document.getElementById('manual-book').addEventListener('click',function(event){
   // than being lost: two presses always step up and play.
   var queuedUps=0,upTimer=0;
   function stepUp() {
-    if(cardInFlight||!manualOverlay.hidden)return;
+    if(cardInFlight)return;
     if(!canWalk()||!aisle.settled){queuedUps=Math.min(2,queuedUps+1);if(!upTimer)upTimer=setTimeout(retryUp,100);return;}
     if(steppedUp){activate();return;}
     setStepped(true);
@@ -1437,7 +753,7 @@ document.getElementById('manual-book').addEventListener('click',function(event){
   }
   // The name as large and where the game page draws it (cabinet.js fitName remembers it), so the hand-over keeps its
   // size. Before that page has been seen at this width: a phone's name fits between the home switch and the game
-  // page's ? button (32px left of the manual), in whole pixels, 16px at most, centred on the 60px fascia; wider screens centre it at 20px.
+  // page's ? button (its left edge 64px from the right), in whole pixels, 16px at most, centred on the 60px fascia; wider screens centre it at 20px.
   function placeWalkName(words,name){
     words.removeAttribute('style');
     var bar=walkMarquee.getBoundingClientRect(),fit=null;
@@ -1445,10 +761,10 @@ document.getElementById('manual-book').addEventListener('click',function(event){
     if(!(fit&&fit.w===innerWidth)){
       // A phone on its side has no name on the game page's bar (blip.css).
       if(matchMedia('(pointer:coarse) and (min-width:621px) and (max-width:950px) and (max-height:520px)').matches){words.style.visibility='hidden';return;}
-      var logo=document.querySelector('.blip-logo'),home=document.getElementById('home-switch-btn'),manual=document.querySelector('.manual-pocket');
-      if(innerWidth>520||!logo||!home||!manual)return;
+      var logo=document.querySelector('.blip-logo'),home=document.getElementById('home-switch-btn');
+      if(innerWidth>520||!logo||!home)return;
       // The game page squeezes the switch 12px right of the logo and pads the name 4px past it, 4px inside each end.
-      var from=logo.getBoundingClientRect().right+12+home.offsetWidth+10,to=manual.getBoundingClientRect().left-38,size=16;
+      var from=logo.getBoundingClientRect().right+12+home.offsetWidth+10,to=innerWidth-70,size=16;
       words.style.fontSize=size+'px';
       while(size>7&&words.scrollWidth>to-from-4){size--;words.style.fontSize=size+'px';}
       fit={x:from+(to-from-words.scrollWidth)/2,y:bar.bottom-30-size/2,size:size,hidden:words.scrollWidth>to-from-3};
@@ -1498,7 +814,7 @@ document.getElementById('manual-book').addEventListener('click',function(event){
   }
 
   function activate() {
-    if(cardInFlight||!manualOverlay.hidden)return;
+    if(cardInFlight)return;
     if(aisleFrame){pendingStart=true;return;}
     if (!navActive) { navActive = true; highlight(); }
     attemptStart(cards[idx]);
@@ -1527,7 +843,7 @@ document.getElementById('manual-book').addEventListener('click',function(event){
     return !!r&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
   }
   function selectByTouch(card) {
-    if(!card || cardInFlight || !manualOverlay.hidden)return;
+    if(!card || cardInFlight)return;
     var selected=cards.indexOf(card);
     if(selected<0)return;
     walkTo(selected);
@@ -1582,7 +898,7 @@ document.getElementById('manual-book').addEventListener('click',function(event){
     touchStart=null;
     if(!start || start.id!==e.pointerId)return;
     if(start.dragging){endDrag(start,e);e.preventDefault();return;}
-    if(cardInFlight || !manualOverlay.hidden)return;
+    if(cardInFlight)return;
     var dx=e.clientX-start.x,dy=e.clientY-start.y;
     if(stepSwipe(start,dx,dy)){e.preventDefault();return;}
     if(Math.hypot(dx,dy)>12 || e.pointerType!=='touch')return;
@@ -1597,7 +913,7 @@ document.getElementById('manual-book').addEventListener('click',function(event){
     touchStart=null;
     if(!start || start.id!==e.pointerId)return;
     if(start.dragging){endDrag(start,e);return;}
-    if(e.pointerType!=='touch' || cardInFlight || !manualOverlay.hidden)return;
+    if(e.pointerType!=='touch' || cardInFlight)return;
     stepSwipe(start,e.clientX-start.x,e.clientY-start.y);
   });
   track.addEventListener('click',function(e){
@@ -1669,7 +985,7 @@ document.getElementById('manual-book').addEventListener('click',function(event){
 }());
 
 function insertFocusedCoin() {
-  if(cardInFlight || !manualOverlay.hidden || document.body.classList.contains('cabinet-return'))return;
+  if(cardInFlight || document.body.classList.contains('cabinet-return'))return;
   var coinbox=document.querySelector('.card-focused .machine-coinbox');
   if(coinbox)coinbox.click();
 }
@@ -1707,9 +1023,6 @@ function konamiActivate() {
     document.body.classList.remove('konami-shake');
   }, { once: true });
 }
-
-var directManualChapter=new URLSearchParams(location.search).get('manual');
-if(directManualChapter){var directIndex=manualChapters.indexOf(directManualChapter+'.html');if(directIndex>=0)requestAnimationFrame(function(){openFieldManual(directIndex,new URLSearchParams(location.search).get('game'));});}
 
 // Reveal the assembled rack once the machines in view have their pictures, or after 2 s without: a first visit on a
 // 4 Mbit/s line was a blank page for 8.5 s while all fourteen came.

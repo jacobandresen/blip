@@ -42,7 +42,6 @@ const TWO_SEATS = GAMES.filter((game) => game.players === 2 || game.slug === 'ra
 const PIECES = {
   logo: '.blip-logo',
   title: '#marquee-name',
-  manual: '.manual-pocket',
   cardButton: '#card-button',
   pick: '.card-pick',
   // the deck's documented parts, inside its shadow root (__all reaches them)
@@ -280,52 +279,6 @@ for (const device of mine) {
     const icons = result.boxes.filter((b) => b.key === 'icon');
     if (icons.length !== GAME_SLUGS.length) failures.push(`${icons.length} icons show, not ${GAME_SLUGS.length}`);
     if (!device.desktop) for (const i of icons) if (i.right - i.left < 44) failures.push(`${i.name} is ${Math.round(i.right - i.left)}px, too small for a thumb`);
-    assert.deepEqual(failures, []);
-  });
-}
-
-for (const device of mine) {
-  test(`the manual sits inside the screen and its buttons are clear on ${device.name} (${device.w}x${device.h})`, async (t) => {
-    const { page, origin, insets } = await open(t, device);
-    const failures = [];
-    for (const chapter of ['about', 'controls']) {
-      await page.goto(`${origin}/index.html?manual=${chapter}`);
-      await page.waitForFunction(() => !document.getElementById('manual-overlay').inert && document.querySelector('.manual-page-content .manual-leaf-sheet'), null, { timeout: 30000 });
-      // A wide screen lands the book closed; open it.
-      if (await page.locator('.manual-cover-closed').count()) {
-        await page.locator('.manual-cover-closed').click();
-        await page.waitForFunction(() => !document.querySelector('.manual-cover') && !document.getElementById('manual-overlay').inert);
-      }
-      await page.waitForTimeout(700);
-      const shown = await page.evaluate(() => {
-        const box = (selector) => [...document.querySelectorAll(selector)].filter((el) => {
-          const style = getComputedStyle(el), r = el.getBoundingClientRect();
-          return r.width > 2 && r.height > 2 && style.display !== 'none' && style.visibility !== 'hidden' && !el.closest('.manual-flip, .manual-flip-cover');
-        }).map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; });
-        return {
-          book: box('.manual-open-book')[0], close: box('.manual-close')[0], tab: box('.manual-contents-tab')[0],
-          prev: box('.manual-turn-prev')[0], next: box('.manual-turn-next')[0], pages: box('.manual-open-page').length,
-        };
-      });
-      const label = `manual (${chapter})`;
-      const inside = (name, b) => {
-        if (!b) return;
-        if (b.left < insets.left - 1 || b.right > device.w - insets.right + 1 || b.top < insets.top - 1 || b.bottom > device.h - insets.bottom + 1) {
-          failures.push(`${label}: ${name} leaves the screen (${Math.round(b.left)},${Math.round(b.top)} to ${Math.round(b.right)},${Math.round(b.bottom)})`);
-        }
-      };
-      for (const name of ['book', 'close', 'tab', 'prev', 'next']) inside(name, shown[name]);
-      const apart = (a, b, names) => {
-        if (!a || !b) return;
-        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) failures.push(`${label}: ${names} overlap`);
-      };
-      apart(shown.close, shown.tab, 'the close and contents tabs');
-      apart(shown.prev, shown.next, 'the turn buttons');
-      if (device.w > 700 && shown.pages !== 2) failures.push(`${label}: a wide book shows ${shown.pages} pages, not two`);
-      if (device.w <= 700 && shown.pages !== 1) failures.push(`${label}: a narrow book shows ${shown.pages} pages, not one`);
-      const sideways = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      if (sideways > 0) failures.push(`${label}: the page is ${sideways}px wider than the screen`);
-    }
     assert.deepEqual(failures, []);
   });
 }

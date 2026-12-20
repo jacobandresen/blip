@@ -1329,15 +1329,6 @@ pub(crate) fn grounded_high_kicks_alternate_legs_and_a_whiff_can_stumble() {
 }
 
 #[test]
-pub(crate) fn a_round_won_quickly_and_unhurt_is_worth_the_most() {
-    assert_eq!(round_bonus(30.9, 100, 100), [3000, 3000]);
-    assert_eq!(round_bonus(0.0, 1, 100), [0, 0]);
-    assert_eq!(round_bonus(12.0, 50, 100), [1200, 1500]);
-    // A bigger fighter is not paid more for the same share of health.
-    assert_eq!(round_bonus(0.0, 65, 130)[1], round_bonus(0.0, 50, 100)[1]);
-}
-
-#[test]
 pub(crate) fn no_leg_is_curled_up_behind_the_back() {
     // A foot far behind the hip and far above the floor is a heel pulled to
     // the backside, which balls up the figure. Each alone is real (a trailing
@@ -1359,46 +1350,6 @@ pub(crate) fn no_leg_is_curled_up_behind_the_back() {
     bad.dedup();
     assert!(bad.is_empty(), "legs folded up behind the back:\n  {}",
         bad.iter().take(6).cloned().collect::<Vec<_>>().join("\n  "));
-}
-
-#[test]
-pub(crate) fn a_run_of_punches_ends_in_a_hook_and_two_quick_kicks_in_a_roundhouse() {
-    let mut f = at(0, 300.0, 1.0);
-    let quick = |f: &mut Fighter| for _ in 0..12 { advance(f, F); };
-    for (n, want) in [MoveId::LowPunch, MoveId::LowPunch, MoveId::Hook, MoveId::LowPunch].into_iter().enumerate() {
-        f.act = Act::Idle;
-        f.start_attack(MoveId::LowPunch);
-        assert_eq!(f.mv, want, "punch {} of a quick run", n + 1);
-        quick(&mut f);
-    }
-    // A pause starts the run again.
-    for _ in 0..(CHAIN_PUNCH / F) as usize + 2 { advance(&mut f, F); }
-    f.act = Act::Idle;
-    f.start_attack(MoveId::LowPunch);
-    f.act = Act::Idle;
-    f.start_attack(MoveId::LowPunch);
-    assert_eq!(f.mv, MoveId::LowPunch, "two punches after a pause are not yet a hook");
-
-    let mut f = at(0, 300.0, 1.0);
-    f.start_attack(MoveId::LowKick);
-    assert_eq!(f.mv, MoveId::LowKick);
-    quick(&mut f);
-    f.act = Act::Idle;
-    let front = f.far_leads;
-    f.start_attack(MoveId::LowKick);
-    assert_eq!(f.mv, MoveId::Roundhouse, "a second quick low kick comes round");
-    let m = f.scaled(move_data(MoveId::Roundhouse));
-    for _ in 0..((m.startup + m.active + m.recovery) as usize + 2) { advance(&mut f, F); }
-    assert_eq!(f.act, Act::Idle);
-    assert_ne!(f.far_leads, front, "the roundhouse lands in the other stance");
-    f.start_attack(MoveId::LowKick);
-    assert_eq!(f.mv, MoveId::Roundkick, "a third goes all the way round");
-    f.t = move_data(f.mv).startup * F * 0.5;
-    assert!(draw::spin_turn(&f) > 0.5, "no turn in the roundkick: {}", draw::spin_turn(&f));
-    quick(&mut f);
-    f.act = Act::Idle;
-    f.start_attack(MoveId::LowKick);
-    assert_eq!(f.mv, MoveId::LowKick, "and the next kick starts a new run");
 }
 
 #[test]

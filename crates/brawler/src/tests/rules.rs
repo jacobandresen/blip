@@ -17,50 +17,12 @@ fn overheads_reach_a_real_crouching_body() {
 // ---- blocking is a choice ------------------------------------------------
 
 #[test]
-pub(crate) fn a_standing_block_stops_a_mid_and_a_jump_in_but_not_a_sweep() {
-    // The whole reason attacks have heights. If standing block covered
-    // everything, there would be no reason to ever do anything else, and
-    // no reason for the attacker to pick one move over another.
-    assert!(blocks(Level::Mid, false), "a mid should be blockable standing");
-    assert!(blocks(Level::Overhead, false), "a jump-in should be blockable standing");
-    assert!(!blocks(Level::Low, false), "a sweep must beat a standing block");
-}
-
-#[test]
-pub(crate) fn a_crouching_block_stops_a_sweep_but_not_a_jump_in() {
-    assert!(blocks(Level::Low, true));
-    assert!(blocks(Level::Mid, true));
-    assert!(!blocks(Level::Overhead, true), "a jump-in must beat a crouching block");
-}
-
-#[test]
 pub(crate) fn blocking_requires_holding_away_from_the_opponent() {
     // Holding toward them is walking into it. This is what makes a
     // player commit: you cannot advance and be safe at the same time.
     assert!(holding_back(back_input(1.0, false), 1.0));
     let forward = Input { right: true, ..Default::default() };
     assert!(!holding_back(forward, 1.0), "holding forward is not a block");
-}
-
-#[test]
-pub(crate) fn a_sweep_goes_through_a_standing_block_and_knocks_down() {
-    let mut atk = at(0, 200.0, 1.0);
-    let mut def = at(1, 240.0, -1.0);
-    wind_to_active(&mut atk, MoveId::Sweep);
-    let (dmg, blocked, knocked) = resolve_hit(&mut atk, &mut def, back_input(-1.0, false));
-    assert!(!blocked, "a standing block stopped a low attack");
-    assert!(dmg > 0);
-    assert!(knocked && def.act == Act::Knockdown, "a sweep should put them on the floor");
-}
-
-#[test]
-pub(crate) fn the_same_sweep_is_blocked_by_crouching() {
-    let mut atk = at(0, 200.0, 1.0);
-    let mut def = at(1, 240.0, -1.0);
-    wind_to_active(&mut atk, MoveId::Sweep);
-    let (dmg, blocked, _) = resolve_hit(&mut atk, &mut def, back_input(-1.0, true));
-    assert!(blocked && dmg == 0, "crouch-blocking should stop a sweep");
-    assert_eq!(def.health, FIGHTERS[def.who].health, "a blocked sweep should do no damage");
 }
 
 #[test]
@@ -169,34 +131,6 @@ pub(crate) fn you_cannot_act_while_you_are_busy() {
 }
 
 #[test]
-pub(crate) fn a_knockdown_ends_with_a_moment_of_invulnerability() {
-    // A knockdown that could be hit again on the way up is not a
-    // knockdown, it is a loop — one sweep and the round is over.
-    let mut f = at(0, 200.0, 1.0);
-    f.act = Act::Knockdown;
-    f.t = 0.2;
-    assert!(!invulnerable(&f), "a fighter lying down should still be a target early");
-    f.t = 1.0;
-    assert!(invulnerable(&f), "there is no safe wakeup");
-
-    // And it ends: the state cannot be held forever.
-    f.t = 1.2;
-    advance(&mut f, F);
-    assert_eq!(f.act, Act::Idle, "a knockdown never got up");
-}
-
-#[test]
-pub(crate) fn an_invulnerable_wakeup_cannot_be_hit() {
-    let mut atk = at(0, 200.0, 1.0);
-    let mut def = at(1, 240.0, -1.0);
-    def.act = Act::Knockdown;
-    def.t = 1.0;
-    wind_to_active(&mut atk, MoveId::HighKick);
-    let (dmg, _, _) = resolve_hit(&mut atk, &mut def, Input::default());
-    assert_eq!(dmg, 0, "a waking fighter was hit through their invulnerability");
-}
-
-#[test]
 pub(crate) fn health_stops_at_zero() {
     let mut atk = at(1, 200.0, 1.0); // Brutus, the hardest hitter
     let mut def = at(2, 236.0, -1.0);
@@ -219,19 +153,6 @@ pub(crate) fn nobody_leaves_the_stage() {
 }
 
 #[test]
-pub(crate) fn a_cornered_fighter_pushes_the_attacker_back_instead() {
-    // Corner pressure only exists because the pushback has to go
-    // somewhere. Without this the corner is not a place, and half the
-    // reason to advance disappears.
-    let corner = WIN_W as f32 - WALL_MARGIN;
-    let mut p = [at(0, corner - 40.0, 1.0), at(1, corner, -1.0)];
-    let attacker_before = p[0].x;
-    push_apart(&mut p, 12.0);
-    assert!((p[1].x - corner).abs() < 0.01, "the cornered fighter slid out of the corner");
-    assert!(p[0].x < attacker_before, "the attacker was not pushed back by the corner");
-}
-
-#[test]
 pub(crate) fn fighters_cannot_stand_inside_each_other() {
     let mut p = [at(0, 300.0, 1.0), at(1, 302.0, -1.0)];
     separate(&mut p);
@@ -240,38 +161,6 @@ pub(crate) fn fighters_cannot_stand_inside_each_other() {
 }
 
 // ---- combos --------------------------------------------------------------
-
-#[test]
-pub(crate) fn a_landed_jab_can_be_cancelled_into_something_heavier() {
-    // The reward for seeing your own hit land. Without it a jab is six
-    // damage and a shrug, and there is no reason to ever throw the fast
-    // move rather than the big one.
-    let mut atk = at(0, 280.0, 1.0);
-    let mut def = at(1, 320.0, -1.0);
-    wind_to_active(&mut atk, MoveId::LowPunch);
-    let (dmg, _, _) = resolve_hit(&mut atk, &mut def, Input::default());
-    assert!(dmg > 0);
-    assert!(atk.can_cancel(), "a landed jab opened no follow-up window");
-
-    let kick = Input { kick_high: true, ..Default::default() };
-    apply_input(&mut atk, kick, false, F);
-    assert_eq!(atk.mv, MoveId::HighKick, "the follow-up never came out");
-    assert_eq!(atk.keys_n, 2, "the follow-up was not counted into the combo");
-}
-
-#[test]
-pub(crate) fn a_blocked_poke_buys_nothing() {
-    // Pressing buttons into a guard must not be a combo. If it were,
-    // blocking would be the losing option at every range.
-    let mut atk = at(0, 280.0, 1.0);
-    let mut def = at(1, 320.0, -1.0);
-    wind_to_active(&mut atk, MoveId::LowPunch);
-    // Away from the attacker on the left, and low, because the low punch is low.
-    let back = Input { right: true, down: true, ..Default::default() };
-    let (_, blocked, _) = resolve_hit(&mut atk, &mut def, back);
-    assert!(blocked);
-    assert!(!atk.can_cancel(), "a blocked poke opened a follow-up window");
-}
 
 #[test]
 pub(crate) fn a_combo_is_three_blows_and_no_more() {
@@ -313,23 +202,6 @@ fn each_fighters_own_combo_ends_in_a_roundkick_or_a_haymaker() {
 }
 
 #[test]
-pub(crate) fn the_second_hit_of_a_combo_is_worth_less_than_the_first() {
-    // Otherwise the reward for one read is the whole round.
-    assert!(combo_scale(1) < combo_scale(0));
-    assert!(combo_scale(2) < combo_scale(1));
-    assert!(combo_scale(9) > 0.0, "a long combo should still do something");
-
-    let mut atk = at(0, 280.0, 1.0);
-    let mut def = at(1, 320.0, -1.0);
-    wind_to_active(&mut atk, MoveId::HighKick);
-    let (first, _, _) = resolve_hit(&mut atk, &mut def, Input::default());
-    let mut atk2 = at(0, 280.0, 1.0);
-    wind_to_active(&mut atk2, MoveId::HighKick);
-    let (second, _, _) = resolve_hit(&mut atk2, &mut def, Input::default());
-    assert!(second < first, "the second hit landed for full value ({second} vs {first})");
-}
-
-#[test]
 pub(crate) fn getting_out_of_a_combo_resets_it() {
     let mut f = at(0, 280.0, 1.0);
     f.combo = 3;
@@ -343,50 +215,6 @@ pub(crate) fn getting_out_of_a_combo_resets_it() {
 // ---- throws --------------------------------------------------------------
 
 #[test]
-pub(crate) fn a_throw_goes_through_any_guard() {
-    // The third corner. Block beats attack, throw beats block, attack
-    // beats throw — without this the game has a stalemate in it, and it
-    // had a measurable one.
-    for crouch in [false, true] {
-        let mut atk = at(0, 300.0, 1.0);
-        let mut def = at(1, 330.0, -1.0);
-        wind_to_active(&mut atk, MoveId::Throw);
-        let (dmg, blocked, knock) = resolve_hit(&mut atk, &mut def, back_input(-1.0, crouch));
-        assert!(!blocked, "a throw was blocked (crouching: {crouch})");
-        assert!(dmg > 0 && knock, "a throw should land hard and put them down");
-    }
-}
-
-#[test]
-pub(crate) fn a_throw_cannot_catch_someone_in_the_air() {
-    // Jumping is an answer to a throw, as attacking is. Without that the
-    // triangle collapses into "walk in and throw".
-    let mut atk = at(0, 300.0, 1.0);
-    let mut def = at(1, 330.0, -1.0);
-    def.y = FLOOR_Y - 50.0;
-    wind_to_active(&mut atk, MoveId::Throw);
-    let (dmg, _, _) = resolve_hit(&mut atk, &mut def, Input::default());
-    assert_eq!(dmg, 0, "a throw plucked someone out of the air");
-}
-
-#[test]
-pub(crate) fn a_throw_only_comes_out_from_throw_range() {
-    // Punch is punch at arm's length and a throw up close; at range the
-    // player must still get the move they expect.
-    let f = at(0, 300.0, 1.0);
-    let mut punch = Input { punch_low: true, ..Default::default() };
-    assert_eq!(pressed_move(&f, punch, true), Some(MoveId::Throw));
-    assert_eq!(pressed_move(&f, punch, false), Some(MoveId::LowPunch));
-    // And crouching punch is never a throw — you cannot throw from
-    // down. Holding down asks for the uppercut whichever punch button
-    // found it, the same way it asks for the sweep.
-    punch.down = true;
-    assert_eq!(pressed_move(&f, punch, true), Some(MoveId::Uppercut));
-    let high = Input { punch_high: true, down: true, ..Default::default() };
-    assert_eq!(pressed_move(&f, high, false), Some(MoveId::Uppercut));
-}
-
-#[test]
 pub(crate) fn a_whiffed_throw_is_the_worst_thing_you_can_do() {
     // It has to be, or throwing would simply be correct at close range.
     let throw = move_data(MoveId::Throw);
@@ -397,53 +225,6 @@ pub(crate) fn a_whiffed_throw_is_the_worst_thing_you_can_do() {
 }
 
 // ---- seeing stars -----------------------------------------------------------
-
-#[test]
-pub(crate) fn a_flurry_leaves_a_fighter_dizzy_once_a_round_and_a_jab_now_and_then_never_does() {
-    let land = |p: &mut [Fighter; 2], id: MoveId| {
-        p[1].act = Act::Idle;
-        p[1].x = p[0].x + 40.0;
-        wind_to_active(&mut p[0], id);
-        let [atk, def] = p;
-        resolve_hit(atk, def, Input::default()).0
-    };
-    // Heavy blows one after another.
-    let mut p = [at(0, 300.0, 1.0), at(1, 340.0, -1.0)];
-    face_off(&mut p);
-    let mut blows = 0;
-    while p[1].dizzy <= 0.0 && blows < 8 {
-        assert!(land(&mut p, MoveId::HighKick) > 0);
-        blows += 1;
-    }
-    assert!((2..=4).contains(&blows), "dizzy after {blows} heavy blows");
-    assert!(p[1].stun >= DIZZY_SECS, "a dizzy fighter could act at once");
-    // The next blow wakes them, and there is no second spell this round.
-    land(&mut p, MoveId::LowPunch);
-    assert_eq!(p[1].dizzy, 0.0);
-    for _ in 0..20 {
-        land(&mut p, MoveId::HighKick);
-        if p[1].dizzy > 0.0 { break; }
-    }
-    assert_eq!(p[1].dizzy, 0.0, "dizzy twice in a round");
-
-    // A jab a second never adds up.
-    let mut p = [at(0, 300.0, 1.0), at(1, 340.0, -1.0)];
-    face_off(&mut p);
-    for _ in 0..12 {
-        land(&mut p, MoveId::LowPunch);
-        for _ in 0..60 { advance(&mut p[1], F); }
-        assert_eq!(p[1].dizzy, 0.0);
-    }
-    // The boss can be dizzied too; the high stats make him hard, not immune.
-    let boss = FIGHTERS.iter().position(|a| a.boss).unwrap();
-    let mut p = [at(5, 300.0, 1.0), at(boss, 340.0, -1.0)];
-    face_off(&mut p);
-    for _ in 0..8 {
-        land(&mut p, MoveId::HighKick);
-        if p[1].dizzy > 0.0 { break; }
-    }
-    assert!(p[1].dizzy > 0.0, "the boss cannot be dizzied");
-}
 
 // ---- the uppercut ------------------------------------------------------------
 
@@ -474,40 +255,4 @@ pub(crate) fn down_and_punch_is_the_uppercut_and_it_is_for_whoever_jumps_in() {
     for other in [MoveId::LowPunch, MoveId::HighPunch, MoveId::LowKick, MoveId::HighKick, MoveId::Sweep] {
         assert!(u.recovery > move_data(other).recovery, "{other:?} recovers slower");
     }
-}
-
-#[test]
-pub(crate) fn a_heavy_clean_blow_leaves_a_fighter_staggering_for_a_while() {
-    let blow = |mv: MoveId, guard: bool| {
-        let mut p = [at(0, 200.0, 1.0), at(1, 300.0, -1.0)];
-        face_off(&mut p);
-        p[1].x = p[0].x + attack_range(&p[0], mv) - 3.0;
-        wind_to_active(&mut p[0], mv);
-        let [atk, def] = &mut p;
-        let hold = if guard { back_input(def.facing, mv == MoveId::LowKick) } else { Input::default() };
-        resolve_hit(atk, def, hold);
-        p[1]
-    };
-    assert!(blow(MoveId::HighKick, false).stagger > 0.0, "a clean high kick staggers");
-    assert_eq!(blow(MoveId::LowPunch, false).stagger, 0.0, "a jab does not");
-    assert_eq!(blow(MoveId::HighKick, true).stagger, 0.0, "nor does a blow that was guarded");
-
-    // Staggering, the fighter walks slower, and it wears off after the hitstun.
-    let mut f = blow(MoveId::HighKick, false);
-    while f.act == Act::Hitstun { advance(&mut f, F); }
-    assert!(f.stagger > STAGGER_SECS - 0.1, "the stagger waits for the hitstun to end");
-    let walk = |f: &mut Fighter| { let x = f.x; apply_input(f, Input { right: f.facing > 0.0, left: f.facing < 0.0, ..Input::default() }, false, F); f.x - x };
-    let slow = walk(&mut f).abs();
-    for _ in 0..((STAGGER_SECS / F) as usize + 2) { advance(&mut f, F); }
-    assert_eq!(f.stagger, 0.0);
-    let steady = walk(&mut f).abs();
-    assert!(slow < steady * 0.7, "staggering walks {slow:.2}px a frame, steady {steady:.2}px");
-
-    // And it shows: the staggering pose is not the steady one.
-    let mut s = at(0, 300.0, 1.0);
-    let steady = draw::pose_now(1.0, &s, 0);
-    s.stagger = 1.0;
-    let rocked = draw::pose_now(1.0, &s, 0);
-    assert!((rocked.head.f - steady.head.f).abs() + (rocked.lead_hand.u - steady.lead_hand.u).abs() > 8.0,
-        "a staggering fighter looks no different");
 }

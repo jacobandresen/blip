@@ -29,32 +29,6 @@ fn drive_trip(plan: [i8; 4]) -> Game {
 }
 
 #[test]
-fn the_route_graph_is_a_pyramid_of_five_columns() {
-    assert_eq!(STAGES.len(), stage_id(COLUMNS, 0));
-    for id in 0..STAGES.len() {
-        let (c, r) = place(id);
-        assert_eq!(stage_id(c, r), id);
-        assert!(r <= c);
-        match next(id) {
-            Some((l, rr)) => { assert_eq!(place(l), (c + 1, r)); assert_eq!(place(rr), (c + 1, r + 1)); }
-            None => assert_eq!(c, COLUMNS - 1, "only the last column ends the trip"),
-        }
-    }
-    // Every stage is on some route, and there are sixteen routes.
-    let mut seen = vec![false; STAGES.len()];
-    let mut routes = 0;
-    for bits in 0..16u32 {
-        let mut id = 0;
-        seen[0] = true;
-        for k in 0..4 { let (l, r) = next(id).unwrap(); id = if bits >> k & 1 == 0 { l } else { r }; seen[id] = true; }
-        assert!(next(id).is_none());
-        routes += 1;
-    }
-    assert_eq!(routes, 16);
-    assert!(seen.iter().all(|&s| s), "every stage reachable");
-}
-
-#[test]
 fn stages_are_long_enough_and_named_once() {
     for (k, st) in STAGES.iter().enumerate() {
         let len: usize = st.sections.iter().map(|s| s.len as usize).sum();
@@ -65,50 +39,6 @@ fn stages_are_long_enough_and_named_once() {
         // The bends of a stage stay within what a driver can take with the brake.
         assert!(st.sections.iter().all(|s| s.curve.abs() <= 6.5), "{}", st.name);
     }
-}
-
-#[test]
-fn the_stick_steers_more_at_speed() {
-    let mut g = trip();
-    g.car.speed = MAX_SPEED * 0.15;
-    let x0 = g.car.x;
-    hold(&mut g, Controls { steer: 1.0, gas: true, brake: false }, 0.3);
-    let slow = g.car.x - x0;
-    let mut g = trip();
-    g.car.speed = MAX_SPEED * 0.9;
-    let x0 = g.car.x;
-    hold(&mut g, Controls { steer: 1.0, gas: true, brake: false }, 0.3);
-    let fast = g.car.x - x0;
-    assert!(slow > 0.0 && fast > slow * 1.5, "slow {slow} fast {fast}");
-}
-
-#[test]
-fn the_brake_wins_over_the_gas() {
-    let mut g = trip();
-    g.car.speed = MAX_SPEED * 0.8;
-    hold(&mut g, Controls { steer: 0.0, gas: true, brake: true }, 0.5);
-    assert!(g.car.pct() < 0.6, "{}", g.car.pct());
-    let mut g = trip();
-    hold(&mut g, GAS, 3.0);
-    assert!(g.car.pct() > 0.5, "the gas pulls from rest: {}", g.car.pct());
-}
-
-/// A road with one long bend of `curve` ahead of the car: the car at the start of LANTERN BAY's sharpest.
-fn at_bend(curve: f32) -> Game {
-    let mut g = trip();
-    let i = g.road.segs.iter().position(|s| (s.curve - curve).abs() < 0.5).expect("a bend");
-    g.car.z = (i as f32 - 40.0) * SEG;
-    g
-}
-
-#[test]
-fn a_bend_pushes_the_car_to_its_outside() {
-    let mut g = at_bend(3.0);
-    g.car.speed = MAX_SPEED;
-    let i = g.road.segs.iter().position(|s| s.curve > 2.5).unwrap();
-    g.car.z = i as f32 * SEG;
-    hold(&mut g, GAS, 0.5);
-    assert!(g.car.x < -0.3, "a right bend pushes left: {}", g.car.x);
 }
 
 #[test]
@@ -168,62 +98,6 @@ fn nothing_tall_stands_on_the_inside_of_a_bend() {
             }
         }
     }
-}
-
-#[test]
-fn the_side_at_the_split_picks_the_next_stage() {
-    for (x, want) in [(-0.6, 1), (0.6, 2)] {
-        let mut g = trip();
-        let split = g.road.split[0].unwrap();
-        g.car.z = (split as f32 - 2.0) * SEG;
-        g.car.x = x;
-        g.car.speed = MAX_SPEED * 0.5;
-        for _ in 0..240 {
-            g.update(Input { ctl: GAS, ..Input::default() }, STEP);
-            if g.cues.contains(&Cue::Fork) { break; }
-        }
-        assert_eq!(g.road.route, vec![0, want]);
-        assert!(g.car.x.abs() < 0.7, "the car is on its branch: {}", g.car.x);
-    }
-}
-
-#[test]
-fn a_checkpoint_adds_the_stage_time_and_its_bonus() {
-    let mut g = trip();
-    let split = g.road.split[0].unwrap();
-    g.car.z = (split as f32 - 2.0) * SEG;
-    g.car.x = -0.5;
-    g.car.speed = MAX_SPEED * 0.6;
-    g.time = 30.0;
-    let score = g.sess.score;
-    for _ in 0..(8.0 / STEP) as usize {
-        let c = bot::autopilot(&g);
-        g.update(Input { ctl: c, ..Input::default() }, STEP);
-        if g.leg == 1 { break; }
-    }
-    assert_eq!(g.leg, 1, "the checkpoint was reached");
-    assert!(g.time > 30.0 + STAGES[1].time - 9.0, "{}", g.time);
-    assert!(g.sess.score >= score + STAGE_BONUS, "{} after {score}", g.sess.score);
-}
-
-#[test]
-fn a_knock_slows_the_car_then_control_returns_with_a_moment_of_protection() {
-    let mut g = trip();
-    g.car.speed = MAX_SPEED;
-    g.car.bump(MAX_SPEED * 0.4, 1.0);
-    assert_eq!(g.car.mode, Mode::Bump);
-    assert!(g.car.pct() <= 0.31);
-    hold(&mut g, GAS, BUMP_SECS + 0.05);
-    assert_eq!(g.car.mode, Mode::Drive);
-    assert!(g.car.safe > 0.0, "protected while it gets going");
-    // A car right on top of it does nothing while protected.
-    g.state = State::Play;
-    g.cars.clear();
-    g.cars.push(Car::new(g.car.z, 1, 0.0, Model::Hatch, 0, 1));
-    g.car.x = 0.0;
-    let bumps = g.bumps;
-    g.update(Input { ctl: GAS, ..Input::default() }, STEP * 2.0);
-    assert_eq!(g.bumps, bumps);
 }
 
 #[test]
@@ -304,17 +178,6 @@ fn bump_report() {
         }
         let _ = last;
     }
-}
-
-#[test]
-fn the_score_is_distance_stages_and_time_left() {
-    let g = drive_trip([-1, -1, -1, -1]);
-    let distance = (g.metres * POINTS_PER_METRE) as i32;
-    let stages: i32 = (1..5).map(|c| STAGE_BONUS * c).sum();
-    let extra = g.cards * CARD_POINTS;
-    let rest = g.sess.score - distance - stages - g.time_bonus - extra;
-    assert!(rest >= -(distance / 50) && rest <= g.closes * CLOSE_POINTS * CLOSE_MAX + distance / 50, "score {} rest {rest}", g.sess.score);
-    assert_eq!(g.time_bonus, g.time.ceil() as i32 * TIME_BONUS);
 }
 
 #[test]
@@ -414,25 +277,6 @@ fn the_car_points_where_it_steers_and_its_body_rolls_away() {
     assert!(p.yaw() < most * 0.5, "the chase camera comes round after it: {} of {}", p.yaw(), most);
 }
 
-#[test]
-fn nitrous_doubles_the_top_speed_for_its_shot_then_the_car_eases_back() {
-    let road = Road::new(0);
-    let mut p = Player::new(start_z());
-    p.speed = MAX_SPEED;
-    p.nitro = 1;
-    assert!(p.fire_nitro());
-    assert!(!p.fire_nitro(), "one shot at a time");
-    let mut top = 0.0f32;
-    for _ in 0..(BOOST_SECS / STEP) as usize {
-        p.step(&road, Controls { steer: 0.0, gas: true, brake: false }, STEP);
-        p.x = 0.0;
-        top = top.max(p.pct());
-    }
-    assert!(top > 1.8, "the shot nearly doubles the speed: {top}");
-    for _ in 0..(3.0 / STEP) as usize { p.step(&road, Controls { steer: 0.0, gas: true, brake: false }, STEP); p.x = 0.0; }
-    assert!(p.pct() < top - 0.5 && p.pct() >= 1.0, "then it eases back toward its top: {}", p.pct());
-}
-
 /// The car's heading as seen, in a lane change and through a bend: `cargo test --release -p coast yaw_trace -- --ignored
 /// --nocapture`.
 #[test]
@@ -509,36 +353,6 @@ fn the_engine_revs_at_every_start_light_higher_each_time() {
         peaks.push(top);
     }
     assert!(peaks.windows(2).all(|w| w[1] > w[0] + 500.0) && peaks[2] < RED_RPM, "{peaks:?}");
-}
-
-#[test]
-fn a_wrecked_car_stops_dead() {
-    let mut g = trip();
-    hold(&mut g, GAS, 6.0);
-    assert!(g.car.pct() > 0.5);
-    g.car.damage = 0.99;
-    g.car.harm(0.1, 1.0);
-    let z = g.car.z;
-    g.update(Input { ctl: GAS, ..Input::default() }, STEP);
-    assert_eq!(g.state, State::TimeUp);
-    for _ in 0..60 { g.update(Input { ctl: GAS, ..Input::default() }, STEP); }
-    assert_eq!(g.car.speed, 0.0);
-    assert!(g.car.z - z < SEG * 0.5, "it rolled {} on", g.car.z - z);
-}
-
-#[test]
-fn the_standing_quarter_mile_is_timed_once_and_nitrous_makes_it_quick() {
-    let run = |nitro: bool| {
-        let mut g = trip();
-        g.cars.clear();
-        while g.quarter.is_none() && g.trip_t < 30.0 {
-            g.cars.clear();
-            g.update(Input { ctl: Controls { gas: true, ..bot::autopilot(&g) }, nitro: nitro && g.car.pct() > TOO_SOON, ..Default::default() }, STEP);
-        }
-        g.quarter.expect("a quarter mile in half a minute")
-    };
-    let (plain, boosted) = (run(false), run(true));
-    assert!(plain > QUICK_SECS && boosted < QUICK_SECS, "{plain} s on the engine, {boosted} s on nitrous");
 }
 
 #[test]

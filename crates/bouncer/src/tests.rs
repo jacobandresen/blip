@@ -19,22 +19,6 @@ fn a_shattered_brick_is_three_to_five_shards_that_make_up_the_whole_brick() {
     }
 }
 
-#[test]
-fn a_continue_plays_on_against_the_bricks_left_with_fresh_lives() {
-    let mut g = Game::new();
-    g.start_game();
-    g.bricks[0].alive = false;
-    g.sess.score = 700;
-    g.sess.lives = 1;
-    assert!(g.sess.lose_life() == LifeResult::GameOver);
-    g.cont.start(CONTINUE_SECS);
-    g.state = State::Over;
-    g.continue_play();
-    assert!(!g.bricks[0].alive, "the bricks already broken stay broken");
-    assert!(g.state == State::Launch);
-    assert_eq!((g.sess.lives, g.sess.score, g.sess.run_best()), (LIVES_START, 0, 700));
-}
-
 fn rot_z(t: f32) -> Mat3 { let (s, c) = t.sin_cos(); [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]] }
 
 #[test]
@@ -114,14 +98,6 @@ fn every_layout_has_bricks_and_can_be_cleared() {
 }
 
 #[test]
-fn steel_and_bombs_arrive_only_at_their_levels() {
-    for _ in 0..20 {
-        assert!(layout(1).bricks.iter().all(|b| b.kind != BRICK_STEEL && b.kind != BRICK_BOMB));
-        assert!(layout(STEEL_MIN_LEVEL - 1).bricks.iter().all(|b| b.kind != BRICK_STEEL));
-    }
-}
-
-#[test]
 fn the_layouts_cycle_after_eight_levels() {
     let shape = |level| layout(level).bricks.iter().map(|b| b.alive).collect::<Vec<_>>();
     assert_eq!(shape(2), shape(10));
@@ -140,33 +116,9 @@ fn the_nearest_brick_is_the_one_closest_to_the_ball() {
 }
 
 #[test]
-fn dash_charge_and_fireball_pierce_and_break_as_designed() {
-    assert_eq!(brick_impact(1, false, false), (false, 1));
-    assert_eq!(brick_impact(2, false, false), (false, 1));
-    assert_eq!(brick_impact(1, true, false), (true, 1));
-    assert_eq!(brick_impact(2, true, false), (false, 2));
-    assert_eq!(brick_impact(1, false, true), (true, 1));
-    assert_eq!(brick_impact(2, false, true), (false, 1));
-}
-
-#[test]
 fn chain_chimes_are_built_for_every_multiplier_step() {
     let names: Vec<&str> = tunes::sounds().into_iter().map(|(n, _)| n).collect();
     for step in 0..4 {
         assert!(names.contains(&format!("sounds/chain_{step}.wav").as_str()));
     }
-}
-
-#[test]
-fn a_ball_lost_soon_after_its_serve_comes_back_once_and_only_on_the_first_level() {
-    let mut g = Game::new();
-    g.start_game();
-    assert!(g.saves_ball());
-    g.saved = true;
-    assert!(!g.saves_ball(), "a ball is saved once");
-    g.new_ball();
-    g.in_play = BALL_SAVER + 0.1;
-    assert!(!g.saves_ball(), "not after a while in play");
-    g.next_level();
-    assert!(!g.saves_ball(), "not after the first level");
 }

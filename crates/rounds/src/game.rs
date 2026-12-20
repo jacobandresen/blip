@@ -717,4 +717,6 @@ impl Game {
 }
 
 #[cfg(test)]
+mod spec;
+#[cfg(test)]
 mod tests;

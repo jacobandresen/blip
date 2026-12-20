@@ -23,7 +23,7 @@
   <meta name="twitter:title" content="Adder – Multiplayer snake arena, free online | BLIP Arcade">
   <meta name="twitter:description" content="Adder, a free multiplayer snake arena and a tribute to the Amiga game Viper: steer freely, thread the gaps in the trails and be the last one moving.">
   <meta name="twitter:image" content="https://jacobandresen.github.io/blip/adder/share.jpg">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Adder","url":"https://jacobandresen.github.io/blip/adder/","image":"https://jacobandresen.github.io/blip/adder/share.jpg","description":"A tribute to Viper, a shareware snake for the Amiga from 1994 that few people ever played. Adder keeps its free movement and crowded pit, computer-controlled vipers included, but leaves thin solid trails with dim gaps. Last alive wins the round.","genre":"Multiplayer snake arena","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","playMode":["SinglePlayer","MultiPlayer"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":2},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Adder","url":"https://jacobandresen.github.io/blip/adder/","image":"https://jacobandresen.github.io/blip/adder/share.jpg","description":"Adder, a free multiplayer snake arena and a tribute to the Amiga game Viper: steer freely, thread the gaps in the trails and be the last one moving.","genre":"Multiplayer snake arena","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","playMode":["SinglePlayer","MultiPlayer"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":2},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"BLIP Arcade","item":"https://jacobandresen.github.io/blip/"},{"@type":"ListItem","position":2,"name":"Adder","item":"https://jacobandresen.github.io/blip/adder/"}]}</script>
   <!-- /page-info -->
   <!-- The game's own folder: saved to a home screen, it is its own app. -->
@@ -52,7 +52,7 @@
   </script>
   <style>:root[data-launching] body{visibility:hidden}</style>
   <script src="../howler.min.js"></script>
-  <script src="../blip_core.js?v=37"></script>
+  <script src="../blip_core.js?v=38"></script>
   <script>(function () {
     var g = blipGameFromPath(location.pathname);
     if (!g) return;
@@ -61,10 +61,10 @@
     var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
-  <script src="../cabinet.js?v=123"></script>
-  <link rel="stylesheet" href="../blip.css?v=222">
+  <script src="../cabinet.js?v=124"></script>
+  <link rel="stylesheet" href="../blip.css?v=223">
   <script src="../controller.js?v=4" defer></script>
-  <script src="../game.js?v=46" defer blocking="render"></script>
+  <script src="../game.js?v=47" defer blocking="render"></script>
   <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.4.0/dist/blip-net.js" defer></script>
   <script src="../blip_net.js?v=21" defer></script>
 </head>
@@ -72,9 +72,8 @@
   <!-- page-intro -->
   <header class="page-intro">
     <h1>Adder: multiplayer snake arena, free to play online</h1>
-    <p>A tribute to Viper, a shareware snake for the Amiga from 1994 that few people ever played. Adder keeps its free movement and crowded pit, computer-controlled vipers included, but leaves thin solid trails with dim gaps. Last alive wins the round. A tribute to Viper (Amiga shareware · October 1994 · Nathaniel Myhre and Robert Drennan), with its own name, rules and look.</p>
+    <p>Adder, a free multiplayer snake arena and a tribute to the Amiga game Viper: steer freely, thread the gaps in the trails and be the last one moving. It has its own name, rules and look.</p>
     <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, alone or with a friend on their own device. No download or sign-up. Controls: Turn: A D or ← →; Start: SPACE.</p>
-    <p><a href="../book/adder.html" tabindex="-1">How to play Adder, with tips and the story of Viper</a></p>
     <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a>: <a href="../serpent/" tabindex="-1">Serpent</a> · <a href="../bouncer/" tabindex="-1">Bouncer</a> · <a href="../defender/" tabindex="-1">Defender</a> · <a href="../rally/" tabindex="-1">Rally</a> · <a href="../meteors/" tabindex="-1">Meteors</a> · <a href="../brawler/" tabindex="-1">Brawler</a> · <a href="../bubbler/" tabindex="-1">Bubbler</a> · <a href="../raider/" tabindex="-1">Raider</a> · <a href="../warlock/" tabindex="-1">Warlock</a> · <a href="../rounds/" tabindex="-1">Rounds</a> · <a href="../kubo/" tabindex="-1">Kubo</a> · <a href="../coast/" tabindex="-1">Coast</a> · <a href="../orbit/" tabindex="-1">Orbit</a></nav>
   </header>
   <!-- /page-intro -->

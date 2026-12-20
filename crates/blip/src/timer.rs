@@ -17,6 +17,7 @@ pub fn blink_at(t: f32, rate: f32) -> bool {
 
 /// A match and a bot run animate by their fixed 60 Hz clocks, so both devices, and a run's frames, repeat exactly.
 fn seconds() -> f64 {
+    if let Some(clock) = crate::testing::clock() { return clock; }
     if crate::net::active() { return crate::net::clock() as f64; }
     if crate::bot::active() { crate::bot::clock() as f64 } else { macroquad::time::get_time() }
 }
