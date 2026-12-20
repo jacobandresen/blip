@@ -1256,5 +1256,5 @@ pub fn title_art() -> Vec<u8> {
             out.set_rgba(x, y, f(c[0]), f(c[1]), f(c[2]), 255);
         }
     }
-    out.encode_png()
+    out.encode_png_256()
 }

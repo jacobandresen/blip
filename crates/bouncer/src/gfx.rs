@@ -122,7 +122,7 @@ fn ball() -> Vec<u8> {
             }
         }
     }
-    img.encode_png()
+    img.encode_png_256()
 }
 
 /// Fixed lighting overlay (shadow + specular) drawn over the rolling pattern.

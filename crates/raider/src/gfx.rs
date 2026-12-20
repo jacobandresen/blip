@@ -1657,8 +1657,11 @@ fn title_backdrop(clouds: &[Vec<u8>; 3], sea: &[u8]) -> Vec<u8> {
             image.blend(x, y, blip::look::rgba(blip::look::INK, 48));
         }
     }
-    image.encode_png()
+    image.encode_png_256()
 }
+
+/// A painted ground in 256 colours.
+fn painted(png: Vec<u8>) -> Vec<u8> { Image::from_png(&png).encode_png_256() }
 
 /// A sprite ringed in the blip look's ink.
 fn inked(png: Vec<u8>) -> Vec<u8> {
@@ -1697,14 +1700,14 @@ pub fn generate() -> Vec<Asset> {
         ("images/carrier.png", inked(carrier_ship())),
         ("images/boat.png", inked(boat())),
         ("images/sea.png", sea),
-        ("images/farm.png", farm_tile()),
-        ("images/city.png", city_tile()),
+        ("images/farm.png", painted(farm_tile())),
+        ("images/city.png", painted(city_tile())),
         ("images/cloud_1.png", cloud1),
         ("images/cloud_2.png", cloud2),
         ("images/cloud_3.png", cloud3),
-        ("images/island_small.png", island_sprite(0, 0x9A17_1DE0)),
-        ("images/island_medium.png", island_sprite(1, 0x9A17_2DE0)),
-        ("images/island_large.png", island_sprite(2, 0x9A17_3DE0)),
+        ("images/island_small.png", painted(island_sprite(0, 0x9A17_1DE0))),
+        ("images/island_medium.png", painted(island_sprite(1, 0x9A17_2DE0))),
+        ("images/island_large.png", painted(island_sprite(2, 0x9A17_3DE0))),
     ]
 }
 

@@ -959,7 +959,7 @@ mod title;
 
 pub fn generate() -> Vec<Asset> {
     vec![
-        ("images/floor.png", flagstones(15 * CELL, 13 * CELL, 7).encode_png()),
+        ("images/floor.png", flagstones(15 * CELL, 13 * CELL, 7).encode_png_256()),
         ("images/title.png", title::title_art()),
         ("images/tiles.png", tiles()),
         ("images/sprites.png", sprites()),

@@ -395,7 +395,7 @@ fn field() -> (Vec<u8>, Vec<u8>) {
             if !on_board(x, y) { wood.set(x, y, r, g, b); }
         }
     }
-    (img.encode_png(), wood.encode_png())
+    (img.encode_png_256(), wood.encode_png_256())
 }
 
 pub fn generate() -> Vec<Asset> {
