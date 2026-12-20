@@ -1080,7 +1080,7 @@ async fn main() {
             music.stop();
         }
 
-        draw(&blip, &art, &g, hi);
+        if !blip::bot::unseen() { draw(&blip, &art, &g, hi); }
         blip.next_frame().await;
     }
 }

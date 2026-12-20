@@ -46,7 +46,9 @@ if (typeof Howler !== 'undefined') {
 
   function audio_source_is_loaded(id) {
     var h = sounds.get(id);
-    return h ? h.state() === 'loaded' : false;
+    // Before the first frame, the effects: the game waits a frame or more for each in turn, up to 2 s in all on a phone,
+    // so let it go on (Howler holds a play until its sound is decoded). Later, music, which must start on its beat.
+    return !!h && (h.state() === 'loaded' || !document.documentElement.hasAttribute('data-game-ready'));
   }
 
   function audio_play_buffer(soundId, volume, loop) {
