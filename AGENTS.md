@@ -51,7 +51,7 @@ Never edit these by hand; regenerate them:
   `web/index.html`, `web/sitemap.xml`, and the manual as pages to read (`web/book/`, from the manual pages):
   `node tools/make_page_info.mjs` (run by `build:web`); a game's description is
   in `tools/lib/page_info.mjs`, its story in its manual blurb (`web/games.html`)
-- `web/<game>/music/*.blp`: packed sound (`crates/blip/src/pack.rs`), built from `tunes.rs` by the game's `build.rs` — do not read, inspect, or analyze sound files; work in `tunes.rs` instead
+- `web/<game>/music/*.blp`: packed sound (`crates/blip/src/pack.rs`), built from `tunes.rs` by the game's `build.rs`; a background loop too big for the download goes there too (`blip::LateSound`, as in Coast) — do not read, inspect, or analyze sound files; work in `tunes.rs` instead
 - `web/<game>/icon-*`, `manifest.json`, guide icons: `node tools/make_game_icons.mjs`
 - `web/<game>/share.jpg`, `web/share.jpg` (what a shared link shows): `node tools/make_share_images.mjs [game]`
 - `web/<game>/attract.webp`: `node tools/make_attract_strips.mjs <game>`

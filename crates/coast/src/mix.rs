@@ -66,7 +66,7 @@ impl Mix {
         let pct = if driving { car.pct() } else { 0.0 };
         // Under the rush the rest of the drive is heard as through cotton: everything else dips.
         let dull = 1.0 - 0.45 * g.rush;
-        if driving && g.push > 0.01 { self.rush.set(0, &sfx.rush, 0.12 * g.push + 0.4 * g.rush); } else { self.rush.stop(); }
+        if driving && g.push > 0.01 { self.rush.set_late(0, &sfx.rush, 0.12 * g.push + 0.4 * g.rush); } else { self.rush.stop(); }
         if driving && g.rush > 0.3 && g.pulse.floor() > self.beat { play_sfx_volume(&sfx.heart, 0.2 + 0.6 * g.rush); }
         self.beat = g.pulse.floor();
         // The engine at its revs, crossfaded between the two nearest bands so the pitch glides with them, and between
@@ -107,14 +107,14 @@ impl Mix {
         self.was_pct = pct;
         // The wind round the open car: the roar and buffeting rising with the speed, the rush of air with its square,
         // the whistle round the screen's frame from about half speed; a breath of it at rest.
-        self.wind_low.set(0, &sfx.wind_low, (0.03 + 0.22 * pct) * dull);
-        self.wind_high.set(0, &sfx.wind_high, 0.24 * pct * pct * dull);
-        self.wind_whistle.set(0, &sfx.wind_whistle, 0.1 * ((pct - 0.45) / 0.55).max(0.0));
+        self.wind_low.set_late(0, &sfx.wind_low, (0.03 + 0.22 * pct) * dull);
+        self.wind_high.set_late(0, &sfx.wind_high, 0.24 * pct * pct * dull);
+        self.wind_whistle.set_late(0, &sfx.wind_whistle, 0.1 * ((pct - 0.45) / 0.55).max(0.0));
         // The sea, on whichever side, faded between stages as the look is.
         let (from, to, t) = g.road.look(car.seg());
         let wet = |l: &levels::Look| if l.water != 0 { 1.0 } else { 0.0 };
         let sea = wet(from) + (wet(to) - wet(from)) * t;
-        if matches!(g.state, State::Radio | State::Results) { self.surf.stop(); } else { self.surf.set(0, &sfx.surf, 0.22 * sea); }
+        if matches!(g.state, State::Radio | State::Results) { self.surf.stop(); } else { self.surf.set_late(0, &sfx.surf, 0.22 * sea); }
         // The nearest car of the traffic, ahead or behind, its pitch raised as it closes in and lowered as it falls
         // away (the Doppler shift), and the air torn past as one goes by close alongside.
         let nearest = g.cars.iter().enumerate().min_by(|a, b| (a.1.z - car.z).abs().total_cmp(&(b.1.z - car.z).abs()));
@@ -145,8 +145,8 @@ impl Mix {
             let n = self.gulls;
             let h = |salt: i32| blip::math::hash(n, salt, 41);
             if sea > 0.5 && matches!(g.state, State::Play | State::Title | State::Count | State::Goal) {
-                let call = [&sfx.gull, &sfx.gull2, &sfx.gull3][(h(5) * 3.0) as usize % 3];
-                play_sfx_volume(call, 0.14 + 0.22 * h(7));
+                let call = &sfx.gulls[(h(5) * 3.0) as usize % 3];
+                if let Some(s) = call.get() { play_sfx_volume(&s, 0.14 + 0.22 * h(7)); }
             }
             self.gulls += 1;
             self.gull_t = 5.0 + h(3) * 7.0;

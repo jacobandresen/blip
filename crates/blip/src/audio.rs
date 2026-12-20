@@ -115,6 +115,11 @@ impl LoopVoice {
         }
     }
 
+    /// As `set`, to a loop that may not have arrived yet: silent until it has.
+    pub fn set_late(&mut self, key: usize, s: &LateSound, volume: f32) {
+        match s.get() { Some(s) => self.set(key, &s, volume), None => self.stop() }
+    }
+
     pub fn stop(&mut self) {
         if let Some((_, s)) = self.on.take() { stop_sound(&s); }
     }
@@ -150,6 +155,22 @@ impl Track {
         if let Some(done) = c.retrieve() {
             *self = match done { Some((s, secs, gain)) => Track::Ready(s, secs, gain), None => Track::Missing };
         }
+    }
+}
+
+/// A background sound kept beside the music and fetched once the game is up, so that the game does not wait for it: an
+/// ambient loop, a bird. An effect that answers the player belongs in `Sounds`.
+pub struct LateSound(std::cell::RefCell<Track>);
+
+impl LateSound {
+    /// Start fetching `web/<game>/music/<name>.blp`.
+    pub fn fetch(game: &str, name: &str) -> Self { Self(Track::load(&music_file(game, name)).into()) }
+
+    /// The sound, once it is here.
+    pub fn get(&self) -> Option<BlipSound> {
+        let mut track = self.0.borrow_mut();
+        track.settle();
+        if let Track::Ready(s, ..) = &*track { Some(s.clone()) } else { None }
     }
 }
 

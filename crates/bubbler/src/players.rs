@@ -184,9 +184,18 @@ pub(super) fn hurt_players(
             blip::sweep_hits(from, (px, py), (tx, ty), (tx, ty), (-rx, -ry, 2.0 * rx, 2.0 * ry))
         });
         if killer.is_some() || hit_shot || hit_skull || hit_trap {
-            knock_out(g, pi, sfx, killer, hit_skull, hit_trap);
+            if g.p[pi].coat_takes_it() { coat_pops(g, pi, sfx); } else { knock_out(g, pi, sfx, killer, hit_skull, hit_trap); }
         }
     }
+}
+
+/// What player `pi`'s popped coat looks and sounds like.
+fn coat_pops(g: &mut Game, pi: usize, sfx: &Sounds) {
+    if pi == 0 { blip::bot::add("hit_coat", 1.0); }
+    let (x, y) = (g.p[pi].cx(), g.p[pi].cy());
+    g.ring(x, y, rgba(0.8, 0.95, 1.0, 1.0), 14.0);
+    g.burst(x, y, 12, rgba(0.75, 0.95, 1.0, 1.0), 110.0, true);
+    play_sfx(&sfx.pop);
 }
 
 /// Player `pi` is caught (by a monster `killer`, a shot, a pin trap, or the skull): counted, and knocked up out of the room.

@@ -1512,18 +1512,11 @@ pub fn sounds() -> Vec<Asset> {
         ("sounds/tick.wav", tick_sfx()),
         ("sounds/nitro.wav", nitro_sfx()),
         ("sounds/shift.wav", shift_sfx()),
-        ("sounds/gull.wav", gull_sfx(0)),
-        ("sounds/gull2.wav", gull_sfx(1)),
-        ("sounds/gull3.wav", gull_sfx(2)),
         ("sounds/static.wav", static_sfx()),
         ("sounds/squeal.wav", loop_wav(squeal_wave())),
         ("sounds/brake.wav", loop_wav(brake_wave())),
         ("sounds/squeak.wav", loop_wav(squeak_wave())),
         ("sounds/gravel.wav", loop_wav(gravel_wave())),
-        ("sounds/wind_low.wav", loop_wav(wind_low_wave())),
-        ("sounds/wind_high.wav", loop_wav(wind_high_wave())),
-        ("sounds/wind_whistle.wav", loop_wav(wind_whistle_wave())),
-        ("sounds/surf.wav", loop_wav(surf_wave())),
         ("sounds/traffic_far.wav", loop_wav(engine_wave(2700.0, 1.0))),
     ];
     for (k, name) in ENGINES.iter().enumerate() { out.push((name, loop_wav(v8(band_rpm(k), 1.0)))); }
@@ -1533,15 +1526,28 @@ pub fn sounds() -> Vec<Asset> {
     out.push(("sounds/pass.wav", pass_sfx()));
     out.push(("sounds/horn.wav", horn_sfx()));
     out.extend([("sounds/plutt.wav", plutt_sfx()), ("sounds/prrt.wav", prrt_sfx()), ("sounds/clutch.wav", clutch_sfx()), ("sounds/blast.wav", blast_sfx())]);
-    out.push(("sounds/rush.wav", loop_wav(rush_wave())));
     out.push(("sounds/heart.wav", heart_sfx()));
     for (k, name) in OVERRUNS.iter().enumerate() { out.push((name, loop_wav(v8(band_rpm(k), 0.0)))); }
     out
 }
 
-/// The music: each tune as a WAV to play.
-pub fn music() -> Vec<(String, Vec<u8>)> {
+/// The background sounds the game fetches once it is up (`blip::LateSound`), beside the music.
+fn late() -> Vec<(String, Vec<u8>)> {
     blip::wav::tunes(&[
+        ("wind_low", &|| loop_wav(wind_low_wave())),
+        ("wind_high", &|| loop_wav(wind_high_wave())),
+        ("wind_whistle", &|| loop_wav(wind_whistle_wave())),
+        ("surf", &|| loop_wav(surf_wave())),
+        ("rush", &|| loop_wav(rush_wave())),
+        ("gull", &|| gull_sfx(0)),
+        ("gull2", &|| gull_sfx(1)),
+        ("gull3", &|| gull_sfx(2)),
+    ])
+}
+
+/// The music: each tune as a WAV to play, and the late sounds.
+pub fn music() -> Vec<(String, Vec<u8>)> {
+    let mut out = blip::wav::tunes(&[
         ("SEA_BREEZE", &|| SEA_BREEZE.render()),
         ("HIGH_TIDE", &|| HIGH_TIDE.render()),
         ("SUNNY_SIDE", &|| SUNNY_SIDE.render()),
@@ -1558,7 +1564,9 @@ pub fn music() -> Vec<(String, Vec<u8>)> {
         ("AFTER_HOURS", &|| songs::AFTER_HOURS.render()),
         ("CURL", &|| songs::CURL.render()),
         ("TWIST", &|| songs::TWIST.render()),
-    ])
+    ]);
+    out.extend(late());
+    out
 }
 
 #[cfg(test)]
@@ -1569,9 +1577,10 @@ mod tests {
 
     #[test]
     fn every_loop_runs_on_into_its_start_without_a_click() {
-        for (name, wav) in sounds().iter().filter(|(n, _)| n.contains("engine") || n.contains("overrun") || n.contains("wind") || n.contains("surf")
+        let all = sounds().into_iter().map(|(n, wav)| (n.to_string(), wav)).chain(late());
+        for (name, wav) in all.filter(|(n, _)| n.contains("engine") || n.contains("overrun") || n.contains("wind") || n.contains("surf")
             || n.contains("squeal") || n.contains("brake") || n.contains("squeak") || n.contains("gravel") || n.contains("traffic") || n.contains("rush")) {
-            let s = pcm(wav);
+            let s = pcm(&wav);
             let step = |a: i16, b: i16| (a as f32 - b as f32).abs();
             let typical = s.windows(2).map(|w| step(w[0], w[1])).sum::<f32>() / s.len() as f32;
             let seam = step(*s.last().unwrap(), s[0]);
