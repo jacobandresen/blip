@@ -333,9 +333,10 @@ pub fn arena(x: f32, y: f32, w: f32, h: f32) {
 }
 
 /// Is this frame one nobody will see? A bot run draws one frame in `BLIP_BOT_DRAW` (30 by default; 1 draws every
-/// frame), unless it saves frames. The game still runs all its drawing code (so its random numbers are drawn the same
-/// way), but onto a one-pixel viewport, and the frame is not shown: software rendering is most of a run's time.
-pub(crate) fn unseen() -> bool {
+/// frame), unless it saves frames. The game still runs its drawing code (so its random numbers are drawn the same
+/// way), but onto a one-pixel viewport, and the frame is not shown: software rendering is most of a run's time. A game
+/// whose drawing draws no random numbers can skip it.
+pub fn unseen() -> bool {
     with(|r| r.on && r.every > 1 && r.shots.is_none() && !r.fun.saving() && !((r.clock * 60.0).round() as u64).is_multiple_of(r.every))
 }
 

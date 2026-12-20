@@ -151,7 +151,7 @@ async fn main() {
 
         if g.fade > 0.0 { g.fade -= dt; }
         blip.clear(BLIP_BLACK);
-        draw::draw(&blip, &g);
+        if !blip::bot::unseen() { draw::draw(&blip, &g); }
         blip.next_frame().await;
     }
 }

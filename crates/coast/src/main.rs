@@ -716,7 +716,7 @@ async fn main() {
         on_air = if music.playing() == on_air.0 && !tuned { (on_air.0, on_air.1 + dt) } else { (music.playing(), 0.0) };
 
         blip.clear(BLIP_BLACK);
-        blip.shaken(&g.shake, || draw::draw(&blip, &g, &art, &hair));
+        if !blip::bot::unseen() { blip.shaken(&g.shake, || draw::draw(&blip, &g, &art, &hair)); }
         if let (Some(i), false) = (on_air.0, matches!(g.state, State::Title | State::Radio | State::Results)) { draw::on_air(&blip, songs[i], on_air.1); }
         blip.next_frame().await;
     }
