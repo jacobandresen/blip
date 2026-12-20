@@ -200,6 +200,15 @@ body {
 :root[data-editing] .app:nth-child(odd) { animation-direction: alternate-reverse; }
 @keyframes jiggle { from { rotate: -1.6deg; } to { rotate: 1.6deg; } }
 .app-badge.today { background: #ffcc33; color: #2a1c05; }
+/* The medals won, on the corner the badge leaves free (the icon's name is along its foot). */
+.medal-dots {
+  position: absolute; top: -5px; left: -5px;
+  display: flex; gap: 3px; padding: 3px 5px; border-radius: 7px; background: rgba(20, 18, 28, .86); pointer-events: none;
+}
+.medal-dots i { width: 7px; height: 7px; border-radius: 50%; background: #57516a; }
+.medal-dots i:nth-child(1) { background: #d0813f; }
+.medal-dots:not([data-won="1"]) i:nth-child(2) { background: #dfe6ee; }
+.medal-dots[data-won="3"] i:nth-child(3) { background: #ffcc33; }
 :root[data-editing] .app-badge { display: none; }
 :root[data-editing] .app-button { cursor: grab; touch-action: none; }
 .app.dragging { z-index: 5; animation: none !important; }

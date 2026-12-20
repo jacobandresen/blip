@@ -33,6 +33,26 @@ const STANDALONE = () => {
 
 const coinWall = (page) => page.evaluate(() => document.getElementById('need-coin-overlay').classList.contains('visible'));
 
+test('the medals won show wherever a game is picked: on its icon and on its cabinet', async (t) => {
+  const { page, origin } = await phone(t);
+  await page.goto(`${origin}/home.html`);
+  await page.evaluate(() => {
+    const m = BLIP_GAMES.serpent.medals;
+    [['serpent', m[0] - 1], ['bouncer', BLIP_GAMES.bouncer.medals[0]], ['orbit', BLIP_GAMES.orbit.medals[2]], ['rally', 7]]
+      .forEach(([slug, best]) => localStorage.setItem('blip-best-' + slug, best));
+  });
+  await page.reload();
+  const icons = await page.evaluate(() => [...document.querySelectorAll('#app-grid .medal-dots')].map((d) => [d.parentElement.dataset.slug, d.dataset.won]));
+  assert.deepEqual(icons, [['bouncer', '1'], ['orbit', '3']]);
+  assert.match(await page.getAttribute('#app-grid [data-slug="orbit"]', 'aria-label'), /, gold medal$/);
+  await page.goto(`${origin}/index.html`);
+  const machines = await page.evaluate(() => [...document.querySelectorAll('.card')].map((c) => [c.dataset.machine, c.querySelector('.machine-best')])
+    .filter(([, best]) => best && !best.hidden).map(([slug, best]) => [slug, best.textContent, (best.querySelector('.medal-dots') || { dataset: {} }).dataset.won]));
+  assert.equal(machines.length, 4);
+  assert.deepEqual(machines.find(([s]) => s === 'serpent'), ['serpent', 'HI 299', undefined]);
+  assert.deepEqual(machines.find(([s]) => s === 'bouncer'), ['bouncer', 'HI 1000', '1']);
+});
+
 test('the home screen shows every game as an app with its own icon, and nothing from the cabinet', async (t) => {
   const { page, origin } = await phone(t);
   const requested = [];

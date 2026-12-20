@@ -89,6 +89,11 @@ const CONTINUE_SECS: f32 = 9.0;
 // Per brick. At 18 the ball hit its cap after 10 of 60 bricks and stayed
 // there for the rest of the game; at 7 the cap arrives about halfway through.
 const SPEED_INC: f32 = 7.0;
+/// Seconds after a serve in which a lost ball is given back on level 1: at a person's reaction time the first level cost
+/// 4.3 balls a minute, as many as level 5, and a first game was over in 44 s.
+const BALL_SAVER: f32 = 10.0;
+/// Saved balls a game. Without a limit random play was saved every time (fun -5.1; with two, -2.2).
+const BALL_SAVES: i32 = 2;
 // Taken off the ramp when a life is lost, so the new ball is catchable.
 const SPEED_LIFE_RELIEF: f32 = 60.0;
 
@@ -205,6 +210,11 @@ struct Game {
     state: State,
     /// Seconds since a brick last broke (see SEEK_AFTER).
     since_break: f32,
+    /// How long the ball in hand has been in play, and whether it was given back once (BALL_SAVER).
+    in_play: f32,
+    saved: bool,
+    /// Balls given back this game.
+    saves: i32,
     /// Bricks broken since the ball last left the paddle (see CHAIN_MAX).
     chain: i32,
     shake: Shake,
@@ -241,6 +251,9 @@ impl Game {
             cont: blip::Continue::default(),
             state: State::Title,
             since_break: 0.0,
+            in_play: 0.0,
+            saved: false,
+            saves: 0,
             chain: 0,
             shake: Shake::default(),
             fx: Fx::new(),
@@ -347,9 +360,14 @@ impl Game {
         }
     }
 
+    /// On the first level a ball lost soon after its serve comes back, once, as on a pinball table.
+    fn saves_ball(&self) -> bool { self.sess.level == 1 && !self.saved && self.saves < BALL_SAVES && self.in_play < BALL_SAVER }
+
     fn new_ball(&mut self) {
         self.extra.clear();
         self.since_break = 0.0;
+        self.in_play = 0.0;
+        self.saved = false;
         self.ball_x = self.pad_x + (self.pad_w / 2.0 - BALL_W as f32 / 2.0);
         self.ball_y = (PAD_Y - BALL_H - 2) as f32;
         let r01 = rand_range_f32(0.0, 1.0);
@@ -367,6 +385,7 @@ impl Game {
 
     fn start_game(&mut self) {
         self.sess.reset(LIVES_START);
+        self.saves = 0;
         blip::bot::levels(LAYOUTS as usize);
         self.ball_speed = BALL_SPEED_0;
         self.reset_drops();
@@ -476,6 +495,7 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
     g.fx.update(dt);
     shake_and_tumble(g, dt);
     g.since_break += dt;
+    g.in_play += dt;
 
     let active_speed = if g.slow_timer.active() {
         g.ball_speed * BALL_SLOW_FACTOR
@@ -509,6 +529,17 @@ fn fly_balls(g: &mut Game, dt: f32, speed: f32, sfx: &Sounds) -> bool {
 
 /// The last ball is lost: a life goes, and the ball waits on the paddle again, or the game is over.
 fn ball_lost(g: &mut Game, sfx: &Sounds) {
+    if g.saves_ball() {
+        g.reset_drops();
+        g.new_ball();
+        g.saved = true;
+        g.saves += 1;
+        g.fx.popup(WIN_W as f32 / 2.0, PAD_Y as f32 - 60.0, "BALL SAVED", BLIP_CYAN);
+        play_sfx(&sfx.pickup_good);
+        blip::bot::add("balls_saved", 1.0);
+        g.state = State::Launch;
+        return;
+    }
     blip::bot::add(&format!("lost_at_speed{}", (g.ball_vx.hypot(g.ball_vy) / 50.0) as i32 * 50), 1.0);
     play_sfx(&sfx.life_lost);
     g.trigger_shake(LOSS_SHAKE);

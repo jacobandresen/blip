@@ -1048,6 +1048,11 @@ body.konami-shake { animation: konami-shake 0.55s ease; }
   color:var(--blip-gold);font:400 7px/1 var(--blip-pixel);letter-spacing:.06em;text-shadow:none;white-space:nowrap}
 .machine-best {color:var(--blip-cream)}
 .machine-best[hidden] {display:none}
+.medal-dots {display:inline-flex;gap:2px;margin-left:5px}
+.medal-dots i {width:5px;height:5px;border-radius:50%;background:#4a4458}
+.medal-dots i:nth-child(1) {background:#d0813f}
+.medal-dots:not([data-won="1"]) i:nth-child(2) {background:#dfe6ee}
+.medal-dots[data-won="3"] i:nth-child(3) {background:var(--blip-gold)}
 
 .card-pick {left:calc(14px + env(safe-area-inset-left,0px));right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:70;width:auto;max-width:none;justify-content:space-between;transform:none;
   padding:0;border:0;background:none;box-shadow:none;pointer-events:none;}

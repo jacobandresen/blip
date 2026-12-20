@@ -29,6 +29,7 @@ function remember(slug) {
 }
 
 /* ---- Icons ---- */
+function medalWords(slug) { return ['', ', bronze medal', ', silver medal', ', gold medal'][blipMedalsWon(slug)]; }
 function gameApp(slug, inDock) {
   var game = BLIP_GAMES[slug], name = blipTitleCase(game.name);
   var li = document.createElement('li');
@@ -38,9 +39,9 @@ function gameApp(slug, inDock) {
   button.className = 'app-button';
   button.dataset.slug = slug;
   var today = blipToday(), isToday = today.slug === slug;
-  button.setAttribute('aria-label', name + (blipTwoPlayer(slug) ? ', 1 or 2 players' : '') + (isToday ? ", today's game" : ''));
+  button.setAttribute('aria-label', name + (blipTwoPlayer(slug) ? ', 1 or 2 players' : '') + (isToday ? ", today's game" : '') + medalWords(slug));
   button.innerHTML = '<span class="app-icon"><img src="' + slug + '/icon-192.png?v=31" alt="" draggable="false" decoding="sync"></span>' +
-    '<span class="app-label">' + name + '</span>';
+    '<span class="app-label">' + name + '</span>' + (inDock ? '' : blipMedalDots(slug));
   if ((isToday || blipTwoPlayer(slug)) && !inDock) {
     var badge = document.createElement('span');
     badge.className = 'app-badge' + (isToday ? ' today' : '');
