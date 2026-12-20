@@ -14,6 +14,7 @@ mod balance;
 mod anatomy;
 mod versus;
 mod sound;
+mod tricks;
 
 pub(crate) use ladder::*;
 pub(crate) use anatomy::*;
@@ -25,6 +26,7 @@ pub(crate) fn timed_cpu(g: &mut Game) -> Input {
     g.cpu_delay -= F;
     if g.cpu_delay <= 0.0 {
         g.cpu_plan = cpu_think(g);
+        with_the_stick(g);
         g.cpu_delay = 0.38 - 0.18 * g.difficulty;
     }
     cpu_input(g)

@@ -136,34 +136,15 @@ pub(crate) fn a_turtles_first_special_of_the_round_calls_the_other_three() {
 }
 
 #[test]
-pub(crate) fn the_helpers_are_three_different_turtles_and_never_the_caller() {
-    for turtle in (0..FIGHTERS.len()).filter(|&w| FIGHTERS[w].build == Build::Turtle) {
-        let mut g = Game::new();
-        g.p[0] = at(turtle, 200.0, 1.0);
-        g.call_turtles(0);
-        let mut who: Vec<usize> = g.helpers.iter().flatten().map(|h| h.f.who).collect();
-        who.sort();
-        who.dedup();
-        assert_eq!(who.len(), 3);
-        assert!(!who.contains(&turtle));
-        assert!(who.iter().all(|&w| FIGHTERS[w].build == Build::Turtle));
-    }
-}
-
-#[test]
-pub(crate) fn against_a_turtle_only_the_two_not_fighting_answer_the_call() {
+pub(crate) fn one_turtle_to_pick_and_his_three_brothers_to_call() {
     let turtles: Vec<usize> = (0..FIGHTERS.len()).filter(|&w| FIGHTERS[w].build == Build::Turtle).collect();
+    assert_eq!(turtles.iter().filter(|&&w| w < ROSTER).count(), 1, "one turtle on the roster");
     let mut g = Game::new();
-    g.p = [at(turtles[0], 200.0, 1.0), at(turtles[1], 420.0, -1.0)];
-    // Both call: neither set of helpers takes the other's place.
+    g.p[0] = at(turtles[0], 200.0, 1.0);
     g.call_turtles(0);
-    g.call_turtles(1);
-    for side in 0..2 {
-        let mine: Vec<Helper> = g.helpers.iter().flatten().filter(|h| h.side == side).copied().collect();
-        let who: Vec<usize> = mine.iter().map(|h| h.f.who).collect();
-        assert_eq!(who, [turtles[2], turtles[3]], "side {side} called the wrong turtles");
-        assert!(mine.last().unwrap().mv == MoveId::Sweep, "the last one in does not sweep");
-    }
+    let came: Vec<Helper> = g.helpers.iter().flatten().copied().collect();
+    assert_eq!(came.iter().map(|h| h.f.who).collect::<Vec<_>>(), turtles[1..]);
+    assert!(came.last().unwrap().mv == MoveId::Sweep, "the last one in does not sweep");
 }
 
 #[test]
@@ -222,6 +203,28 @@ pub(crate) fn hitting_someone_out_of_their_attack_is_a_counter() {
     d.t = 0.5;
     let (dmg, _, _) = resolve_hit(&mut a, &mut d, Input::default());
     assert!(!a.countered && dmg == plain);
+}
+
+#[test]
+fn a_special_straight_after_another_is_tired() {
+    let mut f = at(0, 200.0, 1.0);
+    let special = move_data(MoveId::Special);
+    f.start_attack(MoveId::Trick(0));
+    let fresh = f.scaled(special).damage;
+    f.act = Act::Idle;
+    f.start_attack(MoveId::Trick(0));
+    assert!(f.tired && f.scaled(special).damage <= fresh / 2 + 1);
+    // Other blows are as strong as ever, and a rest brings it back.
+    assert!(f.scaled(move_data(MoveId::HighKick)) == at(0, 200.0, 1.0).scaled(move_data(MoveId::HighKick)));
+    f.act = Act::Idle;
+    for _ in 0..(SPECIAL_REST / F) as usize + 2 { advance(&mut f, F); }
+    f.start_attack(MoveId::Trick(0));
+    assert!(!f.tired && f.scaled(special).damage == fresh);
+    // Both buttons are the easy way to it, at half strength.
+    f.act = Act::Idle;
+    f.special_rest = 0.0;
+    f.start_attack(MoveId::Special);
+    assert!(f.scaled(special).damage <= fresh / 2 + 1);
 }
 
 #[test]

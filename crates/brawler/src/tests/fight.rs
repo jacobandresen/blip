@@ -82,7 +82,7 @@ fn ten_mack_circuits_run_every_rung_through_the_fight_loop() {
             while g.p[0].rounds < 2 && g.p[1].rounds < 2 && frames < 8100 {
                 let before = g.p[0].rounds + g.p[1].rounds;
                 let p = bot::fight(&g, F);
-                if p.special { specials += 1; }
+                if p.special || p.trick.is_some() { specials += 1; }
                 let cpu = cpu_turn(&mut g, 1, F);
                 step_fight(&mut g, F, p, cpu);
                 frames += 1;
@@ -385,7 +385,7 @@ pub(crate) fn the_demo_is_a_round_between_two_different_fair_fighters_and_both_o
         assert_eq!((g.p[0].who, g.p[1].who), (a, b));
         for side in 0..2 {
             let i = ins[side];
-            pressed[side] |= i.punch_low || i.punch_high || i.kick_low || i.kick_high || i.special;
+            pressed[side] |= i.punch_low || i.punch_high || i.kick_low || i.kick_high || i.special || i.trick.is_some();
         }
         step_fight(&mut g, F, ins[0], ins[1]);
     }
@@ -419,7 +419,7 @@ pub(crate) fn nobody_on_the_roster_is_hopeless_or_unbeatable() {
     // is the ladder's second-to-last fight and is meant to be the strongest;
     // even he has to lose sometimes.
     let _sim = simulating(0xBA1A);
-    let fair: Vec<usize> = (0..FIGHTERS.len()).filter(|&w| !FIGHTERS[w].boss).collect();
+    let fair: Vec<usize> = (0..ROSTER).filter(|&w| !FIGHTERS[w].boss).collect();
     const N: usize = 10;
     for &a in &fair {
         let mut won = 0.0;
@@ -616,7 +616,7 @@ fn foe_strength() {
     let _sim = simulating(7);
     let win_rate = |foe: usize, dial: f32| {
         let (mut won, mut fought) = (0, 0);
-        for pick in (0..FIGHTERS.len()).filter(|&p| p != foe) {
+        for pick in (0..ROSTER).filter(|&p| p != foe) {
             for _ in 0..8 {
                 let mut g = Game::new();
                 g.pick = pick;
@@ -629,7 +629,7 @@ fn foe_strength() {
         }
         won as f32 / fought as f32
     };
-    for (foe, fighter) in FIGHTERS.iter().enumerate() {
+    for (foe, fighter) in FIGHTERS[..ROSTER].iter().enumerate() {
         let (mut lo, mut hi) = (-1.5f32, 1.5f32);
         for _ in 0..6 {
             let mid = (lo + hi) / 2.0;
@@ -645,4 +645,73 @@ fn foe_at(pick: usize, rung: usize) -> usize {
     g.pick = pick;
     g.start_match(rung);
     g.p[1].who
+}
+
+/// Key-mashing as `Input`: `BLIP_BOT_FUZZ`'s chords every four frames (`Frantic`), or a child's, one button about
+/// six times a second while leaning on the stick (`Child`), or the special over and over (`Special`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Masher { Frantic, NoParry, NoSpecial, Child, Special }
+
+fn mash(style: Masher, frame: usize, was: &mut Input, me: &Fighter) -> Input {
+    use blip::rand_int;
+    let toward_right = me.facing > 0.0;
+    let mut i = Input { punch_low: false, punch_high: false, kick_low: false, kick_high: false, special: false, ..*was };
+    if style == Masher::Special {
+        (i.left, i.right) = (!toward_right, toward_right);
+        i.special = frame.is_multiple_of(12);
+        *was = i;
+        return i;
+    }
+    let buttons = if style == Masher::Child {
+        if frame.is_multiple_of(30) {
+            let lean = rand_int(0, 9);
+            (i.left, i.right) = if lean < 6 { (!toward_right, toward_right) } else if lean < 8 { (false, false) } else { (toward_right, !toward_right) };
+            i.up = rand_int(0, 9) == 0;
+            i.down = !i.up && rand_int(0, 5) == 0;
+        }
+        if frame.is_multiple_of(10) { let k = rand_int(0, 1) == 0; (k, !k) } else { (false, false) }
+    } else if frame.is_multiple_of(4) {
+        let any = |n: i32| (0..n).any(|_| rand_int(0, 3) == 0);
+        (i.left, i.right, i.up, i.down) = (any(2), any(2), any(2), any(2));
+        if style == Masher::NoParry { if toward_right { i.right = false; } else { i.left = false; } }
+        (any(2), any(1))
+    } else { (false, false) };
+    let toward = if toward_right { i.right } else { i.left };
+    match buttons {
+        (true, true) if style != Masher::NoSpecial => i.special = true,
+        (true, _) => if toward { i.punch_high = true } else { i.punch_low = true },
+        (_, true) => if toward { i.kick_high = true } else { i.kick_low = true },
+        _ => {}
+    }
+    *was = i;
+    i
+}
+
+#[test]
+#[ignore = "a measurement, printed: cargo test --release -p brawler mashing_up_the_ladder -- --ignored --nocapture"]
+fn mashing_up_the_ladder() {
+    let _sim = simulating(7);
+    for style in [None, Some(Masher::Frantic), Some(Masher::NoParry), Some(Masher::NoSpecial), Some(Masher::Child), Some(Masher::Special)] {
+        let mut wins = vec![];
+        for rung in 0..RUNGS {
+            let mut won = 0;
+            for n in 0..200 {
+                let mut g = Game::new();
+                g.pick = n % ROSTER;
+                g.start_match(rung);
+                let Some(style) = style else { won += bot_takes_a_round(&mut g) as i32; continue };
+                g.state = State::Fight;
+                let (mut was, mut frame) = (Input::default(), 0);
+                while g.p[0].rounds + g.p[1].rounds == 0 && frame < 8100 {
+                    let p = mash(style, frame, &mut was, &g.p[0]);
+                    let cpu = cpu_turn(&mut g, 1, F);
+                    step_fight(&mut g, F, p, cpu);
+                    frame += 1;
+                }
+                won += (g.p[0].rounds > 0) as i32;
+            }
+            wins.push(won * 100 / 200);
+        }
+        eprintln!("{:>9}: {wins:?} mean {}", style.map_or("bot".into(), |s| format!("{s:?}")), wins.iter().sum::<i32>() / RUNGS as i32);
+    }
 }

@@ -195,6 +195,7 @@ pub(crate) enum State {
     Vs,
     RoundIntro,
     Fight,
+    Training,
     RoundEnd,
     MatchEnd,
     Bonus,
@@ -308,6 +309,12 @@ pub(crate) struct Game {
     /// each player's punch armed the other player's special.
     pub(crate) punch_at: [f32; 2],
     pub(crate) kick_at: [f32; 2],
+    /// The last pushes of each stick, for the tricks.
+    pub(crate) motion: [Motion; 2],
+    /// Punch and kick pressed while a blow held the frame.
+    pub(crate) frozen: [(bool, bool); 2],
+    /// Training, chosen at the title: how far it has got.
+    pub(crate) lesson: Option<Lesson>,
     pub(crate) now: f32,
     /// Menu edge detection, per player and per direction. A menu step
     /// and a punch are not the same event, and sharing the slots made
@@ -332,7 +339,7 @@ pub(crate) struct Game {
 }
 
 /// How many fights a solo run is: everybody else, once.
-pub(crate) const RUNGS: usize = FIGHTERS.len() - 1;
+pub(crate) const RUNGS: usize = ROSTER - 1;
 /// The difficulty dial for the first and the last opponent on the ladder.
 pub(crate) const FIRST_RUNG: f32 = -0.45;
 pub(crate) const LAST_RUNG: f32 = 0.8;
@@ -412,6 +419,9 @@ impl Game {
             cpu_style: Plan::Pressure,
             punch_at: [-1.0; 2],
             kick_at: [-1.0; 2],
+            motion: [Motion::default(); 2],
+            frozen: [(false, false); 2],
+            lesson: None,
             now: 0.0,
             sel_held: [[false; 2]; 2],
             sel_fire: [false; 2],
@@ -452,8 +462,8 @@ impl Game {
     /// reordered so no two fights running are at the same home stage, with
     /// the giant and then the OVERPOWERED boss kept for the end.
     pub(crate) fn build_ladder(&self) -> [usize; RUNGS] {
-        let n = FIGHTERS.len();
-        let homes: [usize; FIGHTERS.len()] = std::array::from_fn(home_of);
+        let n = ROSTER;
+        let homes: [usize; ROSTER] = std::array::from_fn(home_of);
         let mut ends: Vec<usize> =
             (0..n).filter(|&w| FIGHTERS[w].boss || FIGHTERS[w].build == Build::Giant).collect();
         ends.sort_by_key(|&w| FIGHTERS[w].boss);
@@ -523,7 +533,7 @@ impl Game {
     /// The attract mode: a round between two fighters drawn by lot, on the
     /// second one's stage. Nothing is scored and nothing is spent.
     pub(crate) fn start_demo(&mut self) {
-        let fair: Vec<usize> = (0..FIGHTERS.len()).filter(|&w| !FIGHTERS[w].boss).collect();
+        let fair: Vec<usize> = (0..ROSTER).filter(|&w| !FIGHTERS[w].boss).collect();
         let a = fair[rand_int(0, fair.len() as i32 - 1) as usize];
         let b = fair
             [(fair.iter().position(|&w| w == a).unwrap() + rand_int(1, fair.len() as i32 - 1) as usize) % fair.len()];
@@ -605,23 +615,17 @@ impl Game {
         self.demo_style = Plan::pick_by(&self.p[0], salt ^ 0x5A5A);
     }
 
-    /// The other turtles come in from behind whoever called, one after
-    /// another: three of them, or two when the fourth is the opponent. Each
-    /// side has three slots of its own, and the sweep always comes last.
+    /// GIOTTO's three brothers come in from behind him, one after another. Each side has three slots of its own,
+    /// and the sweep comes last.
     pub(crate) fn call_turtles(&mut self, side: usize) {
-        let (caller, foe) = (self.p[side], self.p[1 - side].who);
+        let caller = self.p[side];
         let from = if caller.facing > 0.0 { -30.0 } else { WIN_W as f32 + 30.0 };
-        let others: Vec<usize> = (0..FIGHTERS.len())
-            .filter(|&w| FIGHTERS[w].build == Build::Turtle && w != caller.who && w != foe)
-            .take(3)
-            .collect();
-        let first = HELPER_MOVES.len() - others.len();
-        for (k, &who) in others.iter().enumerate() {
+        for (k, who) in (ROSTER..FIGHTERS.len()).enumerate() {
             self.helpers[side * 3 + k] = Some(Helper {
                 f: Fighter::new(who, from, caller.facing),
                 side,
                 wait: k as f32 * HELPER_GAP,
-                mv: HELPER_MOVES[first + k],
+                mv: HELPER_MOVES[k],
                 struck: false,
             });
         }

@@ -178,9 +178,10 @@ pub(crate) enum Art {
 /// One per fighter, in roster order.
 pub(crate) const ARTS: [Art; FIGHTERS.len()] = {
     use Art::*;
-    // RYUKA BRUTUS KESTREL GIOTTO TITIAN VERMEER BOSCH WEBBER GAMMA ZENITH JADE REGENT KITE AURELIA MACK DRAKE LANCER
-    [Karate, Wrestling, Taekwondo, Karate, Brawling, WingChun, Capoeira, Own, Own, Own, HungGar, Own, MuayThai, Own,
-     Boxing, JeetKuneDo, Karate]
+    // RYUKA BRUTUS KESTREL GIOTTO WEBBER GAMMA ZENITH JADE REGENT KITE AURELIA MACK DRAKE LANCER, then the called turtles
+    // TITIAN VERMEER BOSCH
+    [Karate, Wrestling, Taekwondo, Karate, Own, Own, Own, HungGar, Own,
+     MuayThai, Own, Boxing, JeetKuneDo, Karate, Brawling, WingChun, Capoeira]
 };
 
 /// One per fighter, in roster order.
@@ -193,12 +194,6 @@ pub(crate) const STYLES: [Style; FIGHTERS.len()] = [
     style(6.5, 1.6, 0.0, -3.0, -2.0, p(4.0, -10.0), p(-4.0, -13.0), false, Win::Hop),
     // GIOTTO: the disciplined one, rear fist by the chin.
     style(4.0, 0.9, 1.0, 0.0, 0.0, p(2.0, -2.0), p(3.0, -4.0), false, Win::Fist),
-    // TITIAN: the hothead, hunched with the fists low.
-    style(3.6, 1.0, 4.0, 3.0, 7.0, p(-6.0, -6.0), p(-2.0, -10.0), false, Win::Pump),
-    // VERMEER: wing chun, narrow and upright; the far hand out on the centre line, the near one behind its elbow.
-    style(3.4, 0.6, 2.0, -9.0, -4.0, p(10.0, 2.0), p(10.0, 4.0), true, Win::Salute),
-    // BOSCH: capoeira, never still: the ginga's rocking step (see `stance`).
-    style(3.0, 1.0, 7.0, 0.0, 3.0, p(-2.0, 6.0), p(2.0, 4.0), true, Win::Hop),
     // WEBBER: low to the floor, fingers spread.
     style(5.5, 1.2, 7.0, 8.0, 8.0, p(-2.0, -18.0), p(8.0, -32.0), true, Win::Hop),
     // GAMMA: hunched, the arms hanging heavy.
@@ -221,6 +216,12 @@ pub(crate) const STYLES: [Style; FIGHTERS.len()] = [
     // (Hips level with RYUKA's and feet 3 nearer: higher, the knees locked straight.)
     // (The lead arm reaching well out at shoulder height, the rear fist at the chest, as in the film's stills.)
     style(5.0, 1.2, 0.0, -3.0, -2.0, p(14.0, 8.0), p(0.0, 0.0), false, Win::Rei),
+    // TITIAN: the hothead, hunched with the fists low.
+    style(3.6, 1.0, 4.0, 3.0, 7.0, p(-6.0, -6.0), p(-2.0, -10.0), false, Win::Pump),
+    // VERMEER: wing chun, narrow and upright; the far hand out on the centre line, the near one behind its elbow.
+    style(3.4, 0.6, 2.0, -9.0, -4.0, p(10.0, 2.0), p(10.0, 4.0), true, Win::Salute),
+    // BOSCH: capoeira, never still: the ginga's rocking step (see `stance`).
+    style(3.0, 1.0, 7.0, 0.0, 3.0, p(-2.0, 6.0), p(2.0, 4.0), true, Win::Hop),
 ];
 
 /// The stance: weight back, knees bent, both hands up, side on. Everything
@@ -765,20 +766,39 @@ pub(crate) enum KickStyle {
 /// Each fighter's own high kick, in roster order.
 pub(crate) const KICKS: [KickStyle; FIGHTERS.len()] = {
     use KickStyle::*;
-    // RYUKA BRUTUS KESTREL GIOTTO TITIAN VERMEER BOSCH WEBBER GAMMA ZENITH JADE REGENT KITE AURELIA MACK DRAKE LANCER
-    [Round, Push, Axe, Snap, Push, Side, MeiaLua, Hook, Stomp, Side, Crescent, Side, Thai, Stomp, Snap, Side, Round]
+    // RYUKA BRUTUS KESTREL GIOTTO WEBBER GAMMA ZENITH JADE REGENT KITE AURELIA MACK DRAKE LANCER, then the called turtles
+    // TITIAN VERMEER BOSCH
+    [Round, Push, Axe, Snap, Hook, Stomp, Side, Crescent, Side,
+     Thai, Stomp, Snap, Side, Round, Push, Side, MeiaLua]
+};
+
+/// The high kick each throws off the other leg, so two running are two techniques: in roster order as `KICKS`.
+const OTHER_KICKS: [KickStyle; FIGHTERS.len()] = {
+    use KickStyle::*;
+    [Side, Stomp, Hook, Crescent, Round, Push, Side, Axe, Axe, Push, Round, Round, Side, Crescent,
+     Round, Snap, Round]
 };
 
 /// Jeet kune do has no fixed technique: which one this attack is comes from the fighter's own per-attack
 /// roll (`stumble_roll`, a 16-step cycle that every attack advances), so DRAKE never shows the same answer twice
 /// in a row and a run still plays the same every time.
 pub(crate) fn jkd_pick(f: &Fighter, n: usize) -> usize {
-    (f.stumble_roll as usize + f.mv as usize * 7) % n
+    let m = move_data(f.mv);
+    (f.stumble_roll as usize + (m.startup + m.reach) as usize) % n
 }
 
 /// The kick `f` is throwing.
 pub(crate) fn kick_style(f: &Fighter) -> KickStyle {
-    let own = KICKS[f.who];
+    let own = if f.mv == MoveId::HighKick && !f.alt_kick { OTHER_KICKS[f.who] } else { KICKS[f.who] };
+    // The roundkick: the leg swung right round, as each swings it.
+    if f.mv == MoveId::Roundkick {
+        return match KICKS[f.who] {
+            KickStyle::Hook | KickStyle::Axe => KickStyle::Hook,
+            KickStyle::MeiaLua | KickStyle::Crescent => KickStyle::MeiaLua,
+            KickStyle::Thai => KickStyle::Thai,
+            _ => KickStyle::Round,
+        };
+    }
     // LANCER's special is the spinning heel kick, and every other high kick of his is too.
     if f.arch().build == Build::Duelist {
         match f.mv {
@@ -801,6 +821,12 @@ pub(crate) fn kick_style(f: &Fighter) -> KickStyle {
         };
     }
     match f.mv {
+        // One low kick in two is another: a stamp at the knee from the linear kickers, a snap from the rest.
+        MoveId::LowKick if f.stumble_roll % 2 == 1 => match own {
+            KickStyle::Round | KickStyle::Snap | KickStyle::Crescent => KickStyle::Side,
+            KickStyle::Hook | KickStyle::Side => KickStyle::Round,
+            _ => KickStyle::Snap,
+        },
         // The teep / stomp: heavies and Muay Thai push with heel or ball of the foot.
         MoveId::LowKick if matches!(own, KickStyle::Push | KickStyle::Thai | KickStyle::Stomp) => KickStyle::Push,
         // The low kick by art: taekwondo whips a low round kick, wing chun stamps a side kick at the knee,
@@ -831,9 +857,17 @@ pub(crate) enum PunchStyle {
 /// Each fighter's own punch, in roster order.
 pub(crate) const PUNCHES: [PunchStyle; FIGHTERS.len()] = {
     use PunchStyle::*;
-    // RYUKA BRUTUS KESTREL GIOTTO TITIAN VERMEER BOSCH WEBBER GAMMA ZENITH JADE REGENT KITE AURELIA MACK DRAKE LANCER
-    [Straight, Chop, Backfist, Shuto, Hammer, Palm, Boxer, Whip, Hammer, Straight, Claw, Backhand, Elbow,
-     ShieldBash, Boxer, Straight, Backfist]
+    // RYUKA BRUTUS KESTREL GIOTTO WEBBER GAMMA ZENITH JADE REGENT KITE AURELIA MACK DRAKE LANCER, then the called turtles
+    // TITIAN VERMEER BOSCH
+    [Straight, Chop, Backfist, Shuto, Whip, Hammer, Straight, Claw, Backhand,
+     Elbow, ShieldBash, Boxer, Straight, Backfist, Hammer, Palm, Boxer]
+};
+
+/// The high punch each brings down over a low guard, in roster order.
+const HIGH_PUNCHES: [PunchStyle; FIGHTERS.len()] = {
+    use PunchStyle::*;
+    [Shuto, Hammer, Backfist, Chop, Whip, Hammer, Straight, Claw, Chop, Elbow, Hammer, Hammer, Straight, Chop,
+     Hammer, Palm, Boxer]
 };
 
 /// The punch `f` is throwing: the fighter's own, or for DRAKE whichever of the straight lead, the backfist and
@@ -843,7 +877,7 @@ pub(crate) fn punch_style(f: &Fighter) -> PunchStyle {
         if f.mv == MoveId::Special { return PunchStyle::Straight; }
         return [PunchStyle::Straight, PunchStyle::Backfist, PunchStyle::Palm, PunchStyle::Straight][jkd_pick(f, 4)];
     }
-    PUNCHES[f.who]
+    if f.mv == MoveId::HighPunch { HIGH_PUNCHES[f.who] } else { PUNCHES[f.who] }
 }
 
 /// DRAKE's fourth punch: a lead hook.
@@ -879,20 +913,28 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
     let tip = p(end.f - FIST * bulk, end.u);
     let toe_tip = p(end.f - FOOT * bulk, end.u);
 
-    enum Shape { Punch(bool), Kick(bool, f32), Upper, Fly, Sweep, Throw, Bolt, Laser, Rush, Call, Sticks }
+    enum Shape { Punch(bool), Kick(bool, f32), Upper, Fly, Sweep, Throw, Bolt, Laser, Rush, Call, Sticks, Stance, Slam, Flurry }
     let shape = match f.mv {
-        MoveId::LowPunch | MoveId::HighPunch | MoveId::Hook => Shape::Punch(false),
+        MoveId::LowPunch | MoveId::HighPunch | MoveId::Hook | MoveId::Haymaker => Shape::Punch(false),
         MoveId::JumpPunch => Shape::Punch(true),
         MoveId::Uppercut => Shape::Upper,
         MoveId::LowKick => Shape::Kick(false, 0.7),
         MoveId::HighKick => Shape::Kick(false, 1.25),
         MoveId::Roundhouse => Shape::Kick(false, 0.95),
+        MoveId::Roundkick => Shape::Kick(false, 1.1),
         MoveId::JumpKick => Shape::Kick(true, 1.0),
         MoveId::FlyingKick => Shape::Fly,
         MoveId::Sweep => Shape::Sweep,
         MoveId::Throw => Shape::Throw,
-        MoveId::Special if f.calling => Shape::Call,
-        MoveId::Special => match f.special() {
+        MoveId::Special | MoveId::Trick(_) => match f.special() {
+            Special::Call => Shape::Call,
+            Special::Rise => Shape::Upper,
+            Special::Counter => Shape::Stance,
+            Special::Grab => Shape::Throw,
+            Special::Quake => Shape::Slam,
+            Special::Flurry => Shape::Flurry,
+            Special::Slide => Shape::Sweep,
+            Special::Step => Shape::Punch(false),
             Special::ChiBolt => Shape::Bolt,
             Special::LaserVision => Shape::Laser,
             Special::BullRush => Shape::Rush,
@@ -1152,7 +1194,7 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
             let e = ext.max(0.0);
             let build = f.arch().build;
             let sp_name = f.arch().special_name;
-            if f.arch().special == Special::DriveBy {
+            if f.special() == Special::DriveBy {
                 // MACK ("YO! HOMIES!"): waves his arm high to hail the lowrider, then points straight at the foe.
                 q.open = ext < 0.55;
                 if ext < 0.55 {
@@ -1288,6 +1330,8 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
         // The uppercut: each martial art rises into it their own way — karate drives the front knee and pulls
         // hikite, boxers roll tight behind the chin guard, kung fu drives an open rising palm, heavies coil deep.
         Shape::Upper => {
+            // (The fist that rises ends over the brow, at the top of what it hits.)
+            let tip = if f.mv == MoveId::Special { p(tip.f - 8.0, tip.u + 27.0) } else { tip };
             let wind = (-ext).max(0.0);
             let e = ext.max(0.0);
             let rise = e * e;
@@ -1334,6 +1378,46 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
             q.lead_hand = q.lead_hand.to(p(30.0, 122.0), e);
             q.rear_hand = q.rear_hand.to(p(10.0, 46.0), e);
             q.twist = e;
+        }
+        // Down on the haunches a little, both palms out in front, waiting.
+        Shape::Stance => {
+            let e = ext.max(0.0);
+            q.open = true;
+            q.hip.u -= 7.0 * e;
+            q.head = p(q.head.f - 3.0 * e, q.head.u - 7.0 * e);
+            q.lead_foot.f += 8.0 * e;
+            q.lead_hand = q.lead_hand.to(p(q.hip.f + 37.0, q.hip.u + 33.0), e);
+            q.rear_hand = q.rear_hand.to(p(q.hip.f + 26.0, q.hip.u + 12.0), e);
+            q.twist = 0.35 * e;
+        }
+        // Both fists up in front of the brow, then brought down on the boards with the whole body.
+        Shape::Slam => {
+            let k = (ext.max(0.0) / 0.55).min(1.0);
+            let down = ((ext - 0.6) / 0.4).clamp(0.0, 1.0);
+            let top = p(q.head.f + 25.0, q.head.u + 12.0);
+            q.hip.u -= 16.0 * down * down;
+            q.head = p(q.head.f + 14.0 * down, q.head.u + 2.0 * k - 28.0 * down * down);
+            q.lead_foot.f += 8.0 * down;
+            q.lead_hand = q.lead_hand.to(top, k).to(p(44.0, 12.0), down);
+            q.rear_hand = q.rear_hand.to(p(top.f + 14.0, top.u - 7.0), k).to(p(58.0, 14.0), down);
+            q.rear_heel = 0.7 * down;
+            q.twist = 0.5 * k;
+        }
+        // Blow after blow, one hand and then the other (KESTREL: the one foot, pecking).
+        Shape::Flurry => {
+            let out = f.stick_strike().map_or(0.0, |(k, _)| {
+                let at = (f.t / F - STICK_WHIRL - k as f32 * STICK_EVERY) / STICK_EVERY;
+                1.0 - (at * 2.6 - 0.35).clamp(0.0, 1.0)
+            });
+            if f.arch().build == Build::Suit { return kick_pose(q, f, toe_tip, (0.45 + 0.55 * out) * ext.clamp(0.0, 1.0), false, 0.9); }
+            let odd = f.stick_strike().is_some_and(|(k, _)| k % 2 == 1);
+            let home = p(q.head.f + 17.0, q.head.u - 26.0);
+            (q.hip.f, q.head.f) = (q.hip.f + 4.0 * out, q.head.f + 5.0 * out);
+            q.lead_foot.f += 6.0;
+            let (near, far) = if odd { (0.0, out) } else { (out, 0.0) };
+            q.lead_hand = home.to(tip, near);
+            q.rear_hand = p(home.f - 2.0, home.u - 13.0).to(tip, far);
+            q.twist = if odd { 0.1 } else { out };
         }
         Shape::Rush => {
             let e = ext.max(0.0);
@@ -1401,7 +1485,7 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
 /// A punch thrown from the ground: the fist driven out to `tip` as the move extends (`ext`), the body stepping in behind it.
 fn punch_pose(q: &mut Pose, f: &Fighter, tip: P, ext: f32) {
     let e = ext.max(0.0);
-    let inch = f.mv == MoveId::Special;
+    let inch = f.mv == MoveId::Special && f.special() == Special::OneInch;
     // Step in and sit into it; a low one is reached by sinking at the
     // knees, not by folding over.
     let low = ((60.0 - tip.u) / 30.0).clamp(0.0, 1.0) * e;
@@ -1439,53 +1523,54 @@ fn punch_pose(q: &mut Pose, f: &Fighter, tip: P, ext: f32) {
         // The one-inch punch starts with the fist already an inch off the mark.
         let start = if inch { p(tip.f - 9.0, tip.u) } else { q.lead_hand };
         let pstyle = punch_style(f);
+        let swung = matches!(f.mv, MoveId::Hook | MoveId::Haymaker);
         q.lead_hand = match pstyle {
             // Up over the head and brought down onto the mark, the body bowing into it.
-            PunchStyle::Hammer if f.mv != MoveId::Hook => {
+            PunchStyle::Hammer if !swung => {
                 q.head.f += 4.0 * e;
                 bend(start, p(start.f + 2.0, (tip.u + 30.0).max(start.u + 14.0)), tip, e)
             }
             // Pro-wrestling wide open-hand chest chop: drawn wide and high, then cleaved straight across.
-            PunchStyle::Chop if f.mv != MoveId::Hook => {
+            PunchStyle::Chop if !swung => {
                 q.open = e > 0.25;
                 q.head.f += 3.0 * e;
                 bend(start, p(start.f - 4.0, (tip.u + 22.0).max(start.u + 12.0)), tip, e)
             }
             // Ninja knife-hand (shuto): crisp downward diagonal edge-of-hand slash.
-            PunchStyle::Shuto if f.mv != MoveId::Hook => {
+            PunchStyle::Shuto if !swung => {
                 q.open = e > 0.30;
                 bend(start, p(tip.f - 18.0, tip.u + 16.0), tip, e)
             }
             // Hung Gar tiger claw: lunging upward-then-downward raking claw strike.
-            PunchStyle::Claw if f.mv != MoveId::Hook => {
+            PunchStyle::Claw if !swung => {
                 q.open = e > 0.25;
                 q.hip.u -= 3.0 * e;
                 bend(start, p(tip.f - 14.0, tip.u + 12.0), tip, e)
             }
             // Spider lash: low-coiled springing upward whip from near the hip, fingers spread.
-            PunchStyle::Whip if f.mv != MoveId::Hook => {
+            PunchStyle::Whip if !swung => {
                 q.open = e > 0.35;
                 q.hip.u -= 3.5 * (1.0 - e) * e;
                 bend(start, p(tip.f - 18.0, (tip.u - 12.0).max(24.0)), tip, e)
             }
             // Dictator backhand/psycho-palm: cool upright thrust flicked out disdainfully.
-            PunchStyle::Backhand if f.mv != MoveId::Hook => {
+            PunchStyle::Backhand if !swung => {
                 q.open = e > 0.45;
                 q.head.f -= 3.0 * e;
                 bend(start, p(tip.f - 14.0, tip.u + 8.0), tip, e)
             }
             // Muay Thai slashing elbow/forearm drive: drops low then whips horizontally across.
-            PunchStyle::Elbow if f.mv != MoveId::Hook => {
+            PunchStyle::Elbow if !swung => {
                 q.head.u -= 2.5 * e;
                 bend(start, p(tip.f - 14.0, tip.u + 11.0), tip, e)
             }
             // Gladiator shield-bash ram: braced low behind bronze forearm, driving upward into the mark.
-            PunchStyle::ShieldBash if f.mv != MoveId::Hook => {
+            PunchStyle::ShieldBash if !swung => {
                 q.hip.u -= 2.5 * e;
                 bend(start, p(tip.f - 16.0, (tip.u - 10.0).max(28.0)), tip, e)
             }
             // Flicked out from the chest in a little arc, knuckles first.
-            PunchStyle::Backfist if f.mv != MoveId::Hook =>
+            PunchStyle::Backfist if !swung =>
                 bend(start, p(tip.f - 16.0, tip.u + 9.0), tip, e),
             _ => start.to(tip, ext),
         };
@@ -1529,10 +1614,12 @@ fn punch_pose(q: &mut Pose, f: &Fighter, tip: P, ext: f32) {
         Art::Own if f.arch().build == Build::Gladiator => guard(q, p(q.hip.f + 12.0, q.hip.u + 22.0), false),
         _ => {}
     }
-    if f.mv == MoveId::Hook || ((art == Art::Brawling || jkd_hook(f)) && !f.alt_punch) {
+    // (Below the swing: the two fists met at the end of it.)
+    if f.mv == MoveId::Haymaker { q.rear_hand = p(q.rear_hand.f - 5.0 * e, q.rear_hand.u - 9.0 * e); }
+    if matches!(f.mv, MoveId::Hook | MoveId::Haymaker) || ((art == Art::Brawling || jkd_hook(f)) && !f.alt_punch) {
         // A hook comes round, not straight: the fist swings out and
         // up on its way in, and the body turns hard behind it.
-        let swing = (std::f32::consts::PI * e).sin();
+        let swing = (std::f32::consts::PI * e).sin() * if f.mv == MoveId::Haymaker { 1.5 } else { 1.0 };
         q.lead_hand.u += 10.0 * swing;
         q.lead_hand.f -= 6.0 * swing;
         q.hip.f += 3.0 * e;
@@ -1866,7 +1953,9 @@ pub(crate) fn spin_turn(f: &Fighter) -> f32 {
     if f.act != Act::Attack || f.airborne() { return 0.0; }
     // DRAKE's sweep is as often the spinning one, the heel coming round low.
     let spinning_sweep = f.mv == MoveId::Sweep && formless(f.who) && jkd_pick(f, 2) == 1;
-    if !spinning_sweep && (!matches!(f.mv, MoveId::HighKick | MoveId::Special) || kick_style(f) != KickStyle::Spin) { return 0.0; }
+    let turns = f.mv == MoveId::Roundkick
+        || (matches!(f.mv, MoveId::HighKick | MoveId::Special) && kick_style(f) == KickStyle::Spin);
+    if !spinning_sweep && !turns { return 0.0; }
     let m = f.scaled(move_data(f.mv));
     if spinning_sweep {
         if f.t >= m.startup * F { return 0.0; }
@@ -1917,6 +2006,12 @@ pub(crate) enum Gait {
     Prowl,
     /// Hardly a step at all: the feet skim.
     Glide,
+    /// Up off every step, knees high.
+    Skip,
+    /// On parade: the leg swung up straight, the arms with it, the back like a post.
+    March,
+    /// Short quick steps, the body still above them.
+    Scurry,
 }
 
 impl Gait {
@@ -1927,7 +2022,8 @@ impl Gait {
             Gait::Shuffle => 9.0,
             Gait::Stomp => 22.0,
             Gait::Prowl => 14.0,
-            Gait::Stride | Gait::Glide => STEP,
+            Gait::Scurry => 11.0,
+            Gait::Stride | Gait::Glide | Gait::Skip | Gait::March => STEP,
         }
     }
 }
@@ -1935,10 +2031,11 @@ impl Gait {
 /// One per fighter, in roster order.
 pub(crate) const GAITS: [Gait; FIGHTERS.len()] = {
     use Gait::*;
-    // RYUKA BRUTUS KESTREL GIOTTO TITIAN VERMEER BOSCH WEBBER GAMMA ZENITH JADE REGENT KITE AURELIA MACK
+    // RYUKA BRUTUS KESTREL GIOTTO WEBBER GAMMA ZENITH JADE REGENT KITE AURELIA MACK DRAKE LANCER, then the called turtles
+    // TITIAN VERMEER BOSCH
     // (VERMEER's is wing chun's shuffle, the front foot always leading.)
-    [Stride, Stomp, Shuffle, Stride, Stride, Shuffle, Stride, Prowl, Stomp, Glide, Stride, Stride, Shuffle, Stomp,
-     Shuffle, Shuffle, Shuffle]
+    [Stride, Stomp, Skip, Scurry, Prowl, Stomp, Glide, Glide, March,
+     Shuffle, Stomp, Shuffle, Shuffle, Shuffle, Stride, Shuffle, Skip]
 };
 
 /// Where `f` is in its walk cycle, in radians: two feet down per turn.
@@ -2120,6 +2217,9 @@ fn walk_pose(mut q: Pose, f: &Fighter) -> Pose {
         Gait::Stomp => (15.0, WALK_MID + 2.0, WALK_MID - 2.0),
         Gait::Prowl => (9.0, WALK_MID + 3.0, WALK_MID + 3.0),
         Gait::Glide => (8.0, WALK_MID + 1.0, WALK_MID - 1.0),
+        Gait::Skip => (14.0, WALK_MID, WALK_MID),
+        Gait::March => (17.0, WALK_MID + 1.0, WALK_MID + 1.0),
+        Gait::Scurry => (6.0, WALK_MID, WALK_MID),
         Gait::Stride => (9.0, WALK_MID, WALK_MID),
     };
     let (lf, ll) = gait_foot(gait, ph, lift);
@@ -2140,6 +2240,8 @@ fn walk_pose(mut q: Pose, f: &Fighter) -> Pose {
     let tread = (f.arch().bulk - 0.85).clamp(0.0, 0.4) / 0.4;
     let ride = match gait {
         Gait::Glide => 0.2,
+        Gait::Skip => 2.6,
+        Gait::March | Gait::Scurry => 0.5,
         Gait::Shuffle => 0.8,
         Gait::Stomp => 2.4 + 1.2 * tread,
         _ => 0.9 + 1.6 * tread,
@@ -2149,7 +2251,7 @@ fn walk_pose(mut q: Pose, f: &Fighter) -> Pose {
     q.hip.u -= sink;
     q.head.u -= sink * 0.7;
     // The arms swing against the legs; a heavy swings them wide, a boxer hardly at all.
-    let swing = match gait { Gait::Stomp => 2.0, Gait::Shuffle => 0.3, Gait::Glide => 0.5, _ => 1.0 };
+    let swing = match gait { Gait::Stomp => 2.0, Gait::March => 3.2, Gait::Skip => 1.6, Gait::Shuffle => 0.3, Gait::Glide | Gait::Scurry => 0.5, _ => 1.0 };
     q.hip.f += 1.4 * s;
     q.head.f -= 1.0 * s * swing;
     q.lead_hand.f -= 2.6 * s * swing;
@@ -2166,7 +2268,7 @@ fn walk_pose(mut q: Pose, f: &Fighter) -> Pose {
             q.rear_hand = p(q.rear_hand.f + 10.0, q.rear_hand.u - 18.0);
         }
         // Chest out, upright, as if the floor were optional.
-        Gait::Glide => q.head.f -= 1.0,
+        Gait::Glide | Gait::March => q.head.f -= 1.0,
         _ => q.head.f += 4.0,
     }
     // Art-specific gait character layered subtly onto the stride.
@@ -2776,19 +2878,11 @@ fn finishing_touches(mut q: Pose, f: &Fighter, now: f32, idx: usize, low: bool) 
         q.lead_foot.u = q.lead_foot.u.max(0.0);
         q.rear_foot.u = q.rear_foot.u.max(0.0);
     }
-    if f.stumble > 0.0 && f.act != Act::Attack {
-        let k = (1.0 - f.stumble / 0.34).clamp(0.0, 1.0);
-        let sway = (std::f32::consts::PI * k).sin();
-        q.hip.f -= 7.0 * sway;
-        q.hip.u -= 3.5 * sway;
-        q.head.f += 5.0 * sway;
-        q.head.u += 2.5 * sway;
-        q.lead_hand.f -= 5.0 * sway;
-        q.lead_hand.u += 6.0 * sway;
-        q.rear_hand.f += 5.0 * sway;
-        q.lead_foot.f -= 9.0 * sway;
-        q.rear_foot.f += 6.0 * sway;
+    // (Walking on out of a miss puts them right again; only a trip is made walking.)
+    if f.stumble > 0.0 && !f.airborne() && (f.act == Act::Idle || (f.act == Act::Walk && f.slip == Slip::Trip)) {
+        slip_pose(&mut q, f);
     }
+    if f.act == Act::Idle && f.stumble <= 0.0 && f.stagger <= 0.0 && !f.airborne() { fidget(&mut q, f); }
     // Staggering: rocked off balance. The body sways slowly back and forth
     // over the feet and bobs out of time with it, the guard sags, and the
     // feet shuffle to catch the weight; it all settles as the stagger ends.
@@ -2826,6 +2920,129 @@ fn finishing_touches(mut q: Pose, f: &Fighter, now: f32, idx: usize, low: bool) 
     }
     if f.act == Act::Air { q = spun(q, flip_of(f)); }
     q
+}
+
+/// Losing their footing (`Slip`), eased in and out over whatever they were doing.
+fn slip_pose(q: &mut Pose, f: &Fighter) {
+    use std::f32::consts::{PI, TAU};
+    let k = (1.0 - f.stumble / f.slip.secs()).clamp(0.0, 1.0);
+    let ease = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
+    let on = ease(k / 0.22) * ease((1.0 - k) / 0.28);
+    // Both arms going round, half a turn apart, to keep the balance.
+    let windmill = |q: &mut Pose, turns: f32, on: f32| {
+        let a = k * TAU * turns;
+        // (Out in front: over the head or behind the back an arm this short reads as a hand growing there.)
+        q.lead_hand = q.lead_hand.to(p(q.head.f + 21.0 + 3.0 * a.cos(), q.head.u - 22.0 + 15.0 * a.sin()), on * on);
+        q.rear_hand = q.rear_hand.to(p(q.head.f + 39.0 - 3.0 * a.cos(), q.head.u - 22.0 - 15.0 * a.sin()), on);
+        q.open = on > 0.4;
+    };
+    match f.slip {
+        Slip::Wobble => {
+            let sway = (PI * k).sin();
+            q.hip.f -= 7.0 * sway;
+            q.hip.u -= 3.5 * sway;
+            q.head.f += 5.0 * sway;
+            q.head.u += 2.5 * sway;
+            q.lead_hand.f -= 5.0 * sway;
+            q.lead_hand.u += 6.0 * sway;
+            q.rear_hand.f += 5.0 * sway;
+            q.lead_foot.f -= 9.0 * sway;
+            q.rear_foot.f += 6.0 * sway;
+        }
+        Slip::Trip => {
+            // Down over the front foot by the middle, then up and a touch too far back.
+            let pitch = (PI * (k / 0.7).min(1.0)).sin();
+            let over = (PI * ((k - 0.7) / 0.3).clamp(0.0, 1.0)).sin();
+            q.hip.f += 4.0 * pitch;
+            q.hip.u -= 8.0 * pitch;
+            q.head.f += 18.0 * pitch - 5.0 * over;
+            q.head.u -= 16.0 * pitch;
+            q.lead_foot = q.lead_foot.to(p(22.0 + 9.0 * pitch, 0.0), on);
+            // The foot that caught trails, toes up.
+            q.rear_foot = q.rear_foot.to(p(-18.0, 15.0 * (PI * (k / 0.45).min(1.0)).sin()), on);
+            q.rear_heel += 0.5 * pitch;
+            windmill(q, 1.5, on);
+        }
+        Slip::Topple => {
+            let teeter = (k * TAU * 1.5).sin() * (1.0 - k);
+            q.hip.f += 3.0 * on;
+            q.head.f += 11.0 * on + 5.0 * teeter;
+            q.head.u -= 4.0 * on;
+            q.lead_foot = q.lead_foot.to(p(20.0, 0.0), on);
+            q.rear_foot = q.rear_foot.to(p(-14.0, 9.0), on);
+            q.lead_heel += 0.35 * on;
+            windmill(q, 2.0, on);
+        }
+        Slip::Hop => {
+            let hop = 7.0 * (k * PI * 3.0).sin().abs() * on;
+            for j in [&mut q.hip, &mut q.head, &mut q.rear_foot] { j.u += hop; }
+            q.rear_foot.f = q.rear_foot.f + (q.hip.f - 2.0 - q.rear_foot.f) * on;
+            let shin = p(q.hip.f + 20.0, q.hip.u - 20.0);
+            q.lead_foot = q.lead_foot.to(shin, on);
+            q.lead_hand = q.lead_hand.to(p(shin.f + 1.0, shin.u + 13.0), on);
+            q.rear_hand = q.rear_hand.to(p(shin.f + 7.0, shin.u + 21.0), on);
+            q.head.f += 5.0 * on;
+            q.head.u -= 5.0 * on;
+            q.open = on > 0.4;
+        }
+        Slip::Skid => {
+            q.lead_foot = q.lead_foot.to(p(38.0, 0.0), on);
+            q.rear_foot = q.rear_foot.to(p(-35.0, 0.0), on);
+            q.hip.u -= 15.0 * on;
+            q.head.u -= 14.0 * on;
+            q.head.f += 4.0 * (k * TAU * 2.0).sin() * on;
+            let flap = 6.0 * (k * TAU * 3.0).sin();
+            q.lead_hand = q.lead_hand.to(p(q.hip.f + 14.0, q.hip.u + 25.0 + flap), on);
+            q.rear_hand = q.rear_hand.to(p(q.hip.f + 36.0, q.hip.u + 36.0 - flap), on);
+            q.open = on > 0.4;
+        }
+    }
+}
+
+/// Left standing a while, each fighter has a habit: after 1.2 s, and every 4.5 s from then, for nine tenths of a second.
+fn fidget(q: &mut Pose, f: &Fighter) {
+    let at = (f.t - 1.2).rem_euclid(4.5) / 0.9;
+    if f.t < 1.2 || at >= 1.0 || f.taunt > 0.0 { return; }
+    let ease = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
+    let on = ease(at / 0.25) * ease((1.0 - at) / 0.25);
+    let beat = (at * std::f32::consts::TAU * 2.0).sin();
+    let (hip, head) = (q.hip, q.head);
+    let mut hands = |lead: P, rear: P| {
+        q.lead_hand = q.lead_hand.to(lead, on);
+        q.rear_hand = q.rear_hand.to(rear, on);
+    };
+    match f.arch().build {
+        // The belt pulled tight.
+        Build::Gi => hands(p(hip.f + 8.0 - 2.0 * beat, hip.u + 11.0), p(hip.f + 28.0 + 3.0 * beat, hip.u + 12.0)),
+        // Fist into palm, twice.
+        Build::Bare | Build::Gladiator => hands(p(head.f + 13.0 - 3.0 * beat, head.u - 28.0), p(head.f + 32.0 + 2.0 * beat, head.u - 25.0)),
+        // The front knee up and down, checking a kick.
+        Build::Suit | Build::Commando => {
+            q.lead_foot = q.lead_foot.to(p(hip.f + 16.0, hip.u - 24.0 + 4.0 * beat), on);
+        }
+        // Waving the other on.
+        Build::Turtle | Build::Ganger => {
+            hands(p(head.f + 11.0, head.u - 30.0), p(head.f + 34.0 - 5.0 * beat.max(0.0), head.u - 22.0 + 5.0 * beat));
+            q.open = on > 0.5;
+        }
+        // Beating the chest.
+        Build::Giant => hands(p(head.f + 10.0 + 4.0 * beat, head.u - 38.0), p(head.f + 25.0 - 4.0 * beat, head.u - 23.0)),
+        // The tiger's claws drawn round one another.
+        Build::Tunic => hands(p(head.f + 17.0 + 8.0 * beat, head.u - 31.0), p(head.f + 31.0 - 6.0 * beat, head.u - 16.0)),
+        // Dust flicked off the shoulder.
+        Build::Uniform | Build::Caped => {
+            hands(p(hip.f + 9.0, hip.u + 12.0), p(head.f + 19.0 + 4.0 * beat, head.u - 22.0));
+            q.head.f -= 2.0 * on;
+        }
+        // Shaking out the wrists.
+        Build::Duelist => hands(p(hip.f + 15.0, hip.u + 14.0 + 4.0 * beat), p(hip.f + 30.0, hip.u + 16.0 - 4.0 * beat)),
+        // Right down by the boards and up.
+        Build::Spider => {
+            q.hip.u -= 7.0 * on;
+            q.head.u -= 8.0 * on;
+        }
+        _ => {}
+    }
 }
 
 /// How a fighter opens the round, before the guard comes up.

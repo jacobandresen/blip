@@ -52,7 +52,7 @@ pub(crate) fn power_and_reach_scale_the_shared_move_table() {
     // Size scales the whole fighter: a turtle half the height has half the
     // body to hit and little more than half the reach, the giant half as
     // much again of both.
-    let (small, big) = (at(3, 0.0, 1.0), at(8, 0.0, 1.0));
+    let (small, big) = (at(3, 0.0, 1.0), at(5, 0.0, 1.0));
     assert!(small.height() < kestrel.height() * 0.55 && big.height() > kestrel.height() * 1.45);
     assert!(small.scaled(base).reach < brutus.scaled(base).reach);
     assert!(big.scaled(base).reach > kestrel.scaled(base).reach);
@@ -102,7 +102,7 @@ pub(crate) fn a_throw_is_offered_only_where_it_reaches() {
                 "{} can never get close enough to throw {}", fa.name, fd.name);
         }
     }
-    let (small, big) = (at(3, 0.0, 1.0), at(8, 0.0, 1.0));
+    let (small, big) = (at(3, 0.0, 1.0), at(5, 0.0, 1.0));
     assert!(throw_range(&small) < throw_range(&big));
 }
 
@@ -150,7 +150,7 @@ pub(crate) fn the_laser_fired_from_the_air_is_aimed_at_the_fighter() {
     // Level, it would pass over everyone's head. From anywhere in the air,
     // either side, it has to reach whoever it was fired at, big or small.
     let who = FIGHTERS.iter().position(|a| a.special == Special::LaserVision).unwrap();
-    for foe in [0, 3, 8] {
+    for foe in [0, 3, 5] {
         for (x, up) in [(120.0, 140.0), (300.0, 60.0), (520.0, 150.0), (330.0, 140.0)] {
             let mut g = Game::new();
             g.p = [at(who, x, 1.0), at(foe, 320.0, -1.0)];
@@ -256,16 +256,12 @@ pub(crate) fn fighter_chooser_text_stays_inside_its_stats_plate() {
     for versus in [false, true] {
         let plate_w = if versus { 184.0 } else { 268.0 };
         let inner_w = plate_w - 16.0;
-        for (who, fighter) in FIGHTERS.iter().enumerate() {
-            let stage = STAGE_NAMES[home_of(who)];
-            for (text, size) in [
-                (fighter.name, 3.0),
-                (fighter.special_name, draw::select_info_size(fighter.special_name, inner_w)),
-                (fighter.power_desc, draw::select_info_size(fighter.power_desc, inner_w)),
-                (stage, draw::select_info_size(stage, inner_w)),
-            ] {
-                assert!(draw::text_w(text, size) <= inner_w,
-                    "{} chooser text {text:?} exceeds the {plate_w}px plate", fighter.name);
+        for fighter in &FIGHTERS {
+            assert!(draw::text_w(fighter.name, 3.0) <= inner_w, "{} runs off the {plate_w}px plate", fighter.name);
+            for n in 0..3 {
+                let (text, room) = (fighter.trick(n).1, inner_w - draw::TRICK_KEYS_W - 2.0);
+                assert!(draw::text_w(text, draw::select_info_size(text, room)) <= room,
+                    "{}'s trick {text:?} exceeds the {plate_w}px plate", fighter.name);
             }
             assert!(draw::text_w(fighter.name, draw::select_info_size(fighter.name, 70.0)) <= 70.0,
                 "{} fighter name exceeds its roster card", fighter.name);

@@ -256,7 +256,7 @@ pub(crate) fn a_landed_jab_can_be_cancelled_into_something_heavier() {
     let kick = Input { kick_high: true, ..Default::default() };
     apply_input(&mut atk, kick, false, F);
     assert_eq!(atk.mv, MoveId::HighKick, "the follow-up never came out");
-    assert!(atk.chained, "the follow-up was not marked as a chain");
+    assert_eq!(atk.keys_n, 2, "the follow-up was not counted into the combo");
 }
 
 #[test]
@@ -274,22 +274,42 @@ pub(crate) fn a_blocked_poke_buys_nothing() {
 }
 
 #[test]
-pub(crate) fn a_chain_cannot_chain_again() {
-    // One cancel per attack. Jab into jab into jab comes out faster than
-    // the hitstun it causes, which is an infinite, which is not a game.
+pub(crate) fn a_combo_is_three_blows_and_no_more() {
+    // Jab into jab into jab comes out faster than the hitstun it causes: without an end, an infinite.
     let mut atk = at(0, 280.0, 1.0);
-    let mut def = at(1, 320.0, -1.0);
-    wind_to_active(&mut atk, MoveId::LowPunch);
-    resolve_hit(&mut atk, &mut def, Input::default());
     let jab = Input { punch_low: true, ..Default::default() };
-    apply_input(&mut atk, jab, false, F);          // the one cancel
-    assert!(atk.chained);
+    for n in 1..=3 {
+        let mut def = at(1, 320.0, -1.0);
+        if n == 1 { atk.start_attack(MoveId::LowPunch); } else { apply_input(&mut atk, jab, true, F); }
+        assert_ne!(atk.mv, MoveId::Throw, "a punch off a blow that landed threw");
+        atk.mv = MoveId::LowPunch;
+        atk.t = (move_data(MoveId::LowPunch).startup + 0.5) * F;
+        resolve_hit(&mut atk, &mut def, Input::default());
+        assert_eq!((atk.keys_n, atk.can_cancel()), (n, n < 3), "blow {n}");
+    }
+}
 
-    wind_to_active(&mut atk, MoveId::LowPunch);
-    atk.chained = true; // as start_attack would have left it
-    let mut def2 = at(1, 320.0, -1.0);
-    resolve_hit(&mut atk, &mut def2, Input::default());
-    assert!(!atk.can_cancel(), "a chained attack could chain again");
+#[test]
+fn each_fighters_own_combo_ends_in_a_roundkick_or_a_haymaker() {
+    for who in (0..ROSTER).filter(|&w| !FIGHTERS[w].boss) {
+        let (keys, name) = FIGHTERS[who].combo;
+        let mut a = at(who, 280.0, 1.0);
+        a.foe_size = 1.0;
+        for (n, key) in keys.chars().enumerate() {
+            let press = Input { punch_low: key == 'P', kick_low: key == 'K', ..Default::default() };
+            apply_input(&mut a, press, false, F);
+            if n == 2 { break; }
+            assert!(!a.finishing);
+            let mut d = at(1, 280.0 + attack_range(&a, a.mv) - 4.0, -1.0);
+            a.t = (a.scaled(move_data(a.mv)).startup + 0.5) * F;
+            let (dmg, _, _) = resolve_hit(&mut a, &mut d, Input::default());
+            assert!(dmg > 0 && a.can_cancel(), "{name}: blow {n} opened nothing");
+        }
+        let want = if keys.ends_with('K') { MoveId::Roundkick } else { MoveId::Haymaker };
+        assert!(a.finishing && a.mv == want, "{name} ended in {:?}", a.mv);
+        // Quick enough to land inside the hitstun of a jab, the shortest there is.
+        assert!(a.scaled(move_data(a.mv)).startup <= move_data(MoveId::LowPunch).hitstun);
+    }
 }
 
 #[test]
@@ -416,7 +436,7 @@ pub(crate) fn a_flurry_leaves_a_fighter_dizzy_once_a_round_and_a_jab_now_and_the
     }
     // The boss can be dizzied too; the high stats make him hard, not immune.
     let boss = FIGHTERS.iter().position(|a| a.boss).unwrap();
-    let mut p = [at(8, 300.0, 1.0), at(boss, 340.0, -1.0)];
+    let mut p = [at(5, 300.0, 1.0), at(boss, 340.0, -1.0)];
     face_off(&mut p);
     for _ in 0..8 {
         land(&mut p, MoveId::HighKick);

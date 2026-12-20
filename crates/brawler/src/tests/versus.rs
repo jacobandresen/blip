@@ -46,17 +46,17 @@ pub(crate) fn two_players_cannot_bring_the_same_fighter() {
     // The one rule the select screen exists to enforce.
     let mut g = Game::new();
     g.mode = Mode::Versus;
-    for taken in 0..FIGHTERS.len() {
+    for taken in 0..ROSTER {
         g.pick = taken;
         g.locked = [true, false];
-        for at in 0..FIGHTERS.len() {
+        for at in 0..ROSTER {
             assert_eq!(g.taken_by_other(1, at), at == taken,
                 "player two's view of fighter {at} with {taken} taken is wrong");
         }
         // And the other way round.
         g.pick2 = taken;
         g.locked = [false, true];
-        for at in 0..FIGHTERS.len() {
+        for at in 0..ROSTER {
             assert_eq!(g.taken_by_other(0, at), at == taken);
         }
     }
@@ -70,7 +70,7 @@ pub(crate) fn a_locked_fighter_is_free_again_in_one_player() {
     g.mode = Mode::Solo;
     g.pick2 = 1;
     g.locked = [false, true];
-    for at in 0..FIGHTERS.len() {
+    for at in 0..ROSTER {
         assert!(!g.taken_by_other(0, at), "solo refused fighter {at}");
     }
 }
@@ -319,7 +319,7 @@ pub(crate) fn playtest_3_either_player_may_lock_in_first() {
         assert_ne!(g.picked(second), taken,
             "player {second} was left on the fighter player {first} took");
         // Walk the whole ring twice; it must never land on the taken one.
-        for _ in 0..FIGHTERS.len() * 2 {
+        for _ in 0..ROSTER * 2 {
             cursor(&mut g, second, 1);
             assert_ne!(g.picked(second), taken,
                 "player {second}'s cursor landed on the taken fighter");
@@ -374,7 +374,7 @@ pub(crate) fn playtest_5_one_player_mode_is_untouched() {
     assert_eq!(g.mode, Mode::Solo);
     assert_eq!(g.state, State::Select);
     // One cursor, and no lock-out: every fighter is selectable.
-    for _ in 0..FIGHTERS.len() {
+    for _ in 0..ROSTER {
         cursor(&mut g, 0, 1);
         assert!(!g.taken_by_other(0, g.pick));
     }
@@ -496,18 +496,6 @@ pub(crate) fn the_billing_gives_way_to_the_bow_and_a_press_cuts_it_short() {
     run_phase(&mut g, |g, dt| update_vs(g, dt, false));
     assert_eq!(g.state, State::RoundIntro, "left alone, it never started the round");
     assert!(g.phase.active(), "the bow got no time");
-}
-
-#[test]
-pub(crate) fn a_turtle_hits_its_own_size_softer_than_it_hits_a_grown_fighter() {
-    let turtle = FIGHTERS.iter().position(|a| a.build == Build::Turtle).unwrap();
-    let blow = |foe: usize| {
-        let mut p = [at(turtle, 200.0, 1.0), at(foe, 240.0, -1.0)];
-        face_off(&mut p);
-        p[0].scaled(move_data(MoveId::HighKick)).damage
-    };
-    let (small, big) = (blow(turtle + 1), blow(0));
-    assert!(small < big, "{small} against a turtle, {big} against a grown fighter");
 }
 
 #[test]

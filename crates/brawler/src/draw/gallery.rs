@@ -8,7 +8,7 @@ use super::*;
 #[cfg(feature = "gallery")]
 pub(crate) fn draw_gallery(blip: &Blip, now: f32) {
     blip.clear(BlipColor { r: 0.15, g: 0.16, b: 0.21, a: 1.0 });
-    let acts: [(&str, Act, MoveId); 31] = [
+    let acts: [(&str, Act, MoveId); 41] = [
         ("LOW PUNCH", Act::Attack, MoveId::LowPunch),
         ("HIGH PUNCH", Act::Attack, MoveId::HighPunch),
         ("LOW KICK", Act::Attack, MoveId::LowKick),
@@ -40,6 +40,16 @@ pub(crate) fn draw_gallery(blip: &Blip, now: f32) {
         ("KIP UP", Act::Knockdown, MoveId::LowPunch),
         ("THROWN", Act::Knockdown, MoveId::LowPunch),
         ("SWEPT", Act::Knockdown, MoveId::LowPunch),
+        ("ROUNDHOUSE", Act::Attack, MoveId::Roundhouse),
+        ("ROUNDKICK", Act::Attack, MoveId::Roundkick),
+        ("HAYMAKER", Act::Attack, MoveId::Haymaker),
+        ("TRIP", Act::Walk, MoveId::LowPunch),
+        ("TOPPLE", Act::Idle, MoveId::LowPunch),
+        ("HOP", Act::Idle, MoveId::LowPunch),
+        ("SKID", Act::Idle, MoveId::LowPunch),
+        ("TRICK 2", Act::Attack, MoveId::Special),
+        ("TRICK 3", Act::Attack, MoveId::Special),
+        ("HABIT", Act::Idle, MoveId::LowPunch),
     ];
     // One move at a time, five frames of it across the screen, stepped with
     // left / right so a capture lands on a known frame.
@@ -62,7 +72,8 @@ pub(crate) fn draw_gallery(blip: &Blip, now: f32) {
     blip.fill_rect(0.0, FLOOR_Y, WIN_W as f32, WIN_H as f32 - FLOOR_Y,
         BlipColor { r: 0.11, g: 0.10, b: 0.13, a: 1.0 });
 
-    let probe = Fighter::new(who, 0.0, 1.0);
+    let trick = match label { "TRICK 2" => 1, "TRICK 3" => 2, _ => 0 };
+    let probe = Fighter { trick, ..Fighter::new(who, 0.0, 1.0) };
     let m = probe.scaled(move_data(mv));
     let total = (m.startup + m.active + m.recovery) * F;
     for k in 0..5 {
@@ -70,6 +81,7 @@ pub(crate) fn draw_gallery(blip: &Blip, now: f32) {
         let mut f = Fighter::new(who, x, 1.0);
         f.act = act;
         f.mv = mv;
+        f.trick = trick;
         f.y = FLOOR_Y;
         if label == "KO" { f.health = 0; }
         f.t = match act {
@@ -103,6 +115,11 @@ pub(crate) fn draw_gallery(blip: &Blip, now: f32) {
         if label == "THROW" { f.hit_clean = true; }
         if label == "RAGE" { f.health = 3; }
         if label == "SHIN KICK" { f.struck_legs = true; f.struck_force = 1.2; }
+        let slip = [("TRIP", Slip::Trip), ("TOPPLE", Slip::Topple), ("HOP", Slip::Hop), ("SKID", Slip::Skid)];
+        if let Some((_, s)) = slip.into_iter().find(|s| s.0 == label) {
+            (f.slip, f.stumble, f.t) = (s, s.secs() * (0.95 - 0.2 * k as f32), 0.5);
+        }
+        if label == "HABIT" { f.t = 1.25 + 0.2 * k as f32; }
         if label == "TURN" { f.turn = 1.0 - k as f32 / 4.0; }
         if act == Act::Air {
             f.y = FLOOR_Y - 70.0;

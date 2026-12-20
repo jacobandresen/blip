@@ -25,6 +25,8 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
     },
     Playthrough {
         name: "a run of quick punches ends in a hook",
+        // (RYUKA's second punch that lands goes on into his own combo.)
+        settings: &[("PICK", "7")],
         goals: &[AtLeast("hooks", 1.0)],
         ..Playthrough::DEFAULT
     },
@@ -41,6 +43,18 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
     Playthrough {
         name: "a heavy clean blow leaves a fighter staggering",
         goals: &[AtLeast("staggers", 1.0)],
+        ..Playthrough::DEFAULT
+    },
+    Playthrough {
+        name: "training: the three tricks and the combo by the stick, then the ladder",
+        settings: &[("TRAIN", "1")],
+        goals: &[AtLeast("lessons", 4.0), AtLeast("trained", 1.0)],
+        ..Playthrough::DEFAULT
+    },
+    Playthrough {
+        name: "three blows in the right order are the fighter's own combo",
+        settings: &[("PICK", "2")],
+        goals: &[AtLeast("combos", 1.0)],
         ..Playthrough::DEFAULT
     },
     Playthrough {
@@ -81,8 +95,10 @@ struct Bot {
 
 /// Menus: fire through the title, pick the fighter, fire again.
 pub fn menus(g: &mut Game) {
+    if g.state == State::Training { return train(g); }
+    if g.state == State::Title && blip::bot::is("TRAIN", "1") { g.lesson = Some(Lesson::default()); }
     if g.state == State::Select {
-        g.pick = blip::bot::num("PICK").unwrap_or(0.0) as usize % FIGHTERS.len();
+        g.pick = blip::bot::num("PICK").unwrap_or(0.0) as usize % ROSTER;
     }
     if g.state == State::Vs {
         let rung = blip::bot::level(RUNGS);
@@ -93,7 +109,7 @@ pub fn menus(g: &mut Game) {
     }
     if g.state == State::RoundIntro {
         let foe = blip::bot::num("FOE").map(|f| f as usize);
-        if let Some(foe) = foe.filter(|&f| f < FIGHTERS.len() && f != g.p[1].who) {
+        if let Some(foe) = foe.filter(|&f| f < ROSTER && f != g.p[1].who) {
             g.p[1] = Fighter { rounds: g.p[1].rounds, ..Fighter::new(foe, 440.0, -1.0) };
             // At the foe's own home, as the ladder would have it (it stayed wherever the rung was).
             g.stage = home_of(foe);
@@ -120,7 +136,7 @@ pub fn fight(g: &Game, dt: f32) -> Input {
     let mut pad = Pad::new();
     for (on, key) in [(inp.left, BLIP_KEY_LEFT), (inp.right, BLIP_KEY_RIGHT), (inp.up, BLIP_KEY_UP), (inp.down, BLIP_KEY_DOWN),
         (inp.punch_low || inp.punch_high, BLIP_KEY_SPACE), (inp.kick_low || inp.kick_high, BLIP_KEY_BUTTON2),
-        (inp.special, BLIP_KEY_F)] {
+        (inp.special || inp.trick.is_some(), BLIP_KEY_F)] {
         if on { pad.hold(key); }
     }
     pad.send();
@@ -133,7 +149,8 @@ fn think(b: &mut Bot, g: &Game, dt: f32) -> Input {
     b.next_attack -= dt;
     b.blocking -= dt;
     choose_plan(b, g, &me, &foe, dt);
-    let inp = punish(b, &me, &foe)
+    let inp = combo(&me)
+        .or_else(|| punish(b, &me, &foe))
         .or_else(|| duck_laser(&me, &foe))
         .or_else(|| jump_bolt(g, &me))
         .or_else(|| block(b, &me, &foe))
@@ -206,7 +223,7 @@ fn zone(b: &mut Bot, me: &Fighter, foe: &Fighter) -> Input {
     if dist < 160.0 { return close_in_and_attack(b, me, foe); }
     let mut inp = Input::default();
     if b.next_attack <= 0.0 && me.free() {
-        inp.special = true;
+        inp.trick = Some(pick_trick(me, foe));
         b.next_attack = gen_range(0.9, 1.6);
     } else if dist > 380.0 {
         walk(&mut inp, me, true);
@@ -241,6 +258,35 @@ fn jump_in(b: &mut Bot, me: &Fighter, foe: &Fighter) -> Input {
 /// Step toward the foe (`forward`) or back from it, whichever way it faces.
 fn walk(inp: &mut Input, me: &Fighter, forward: bool) {
     if (me.facing > 0.0) == forward { inp.right = true; } else { inp.left = true; }
+}
+
+/// A blow of the fighter's own combo landed: the next of it, about every other time, and then to the end.
+fn combo(me: &Fighter) -> Option<Input> {
+    let kick = next_in_combo(me)?;
+    if (me.keys_n == 1 && me.stumble_roll > 8) || blip::bot::is("STYLE", "simple") { return None; }
+    Some(Input { punch_low: !kick, kick_low: kick, ..Input::default() })
+}
+
+/// Training: the stick's move and the button of the first lesson not done yet, over and over, through the keys.
+pub fn train(g: &Game) {
+    let mut pad = Pad::new();
+    if let Some(n) = g.lesson.as_ref().and_then(|l| l.next()).filter(|_| g.p[0].free() || g.p[0].can_cancel()) {
+        // A step every sixth of a second, let go in between.
+        let (step, held) = ((g.now * 6.0) as usize % 6, (g.now * 6.0).fract() < 0.6);
+        let side = |toward: bool| if (g.p[0].facing > 0.0) == toward { BLIP_KEY_RIGHT } else { BLIP_KEY_LEFT };
+        if n < 3 {
+            let (keys, kick) = TRICK_KEYS[n];
+            if step < keys.len() && held {
+                pad.hold(match keys[step] { Push::Down => BLIP_KEY_DOWN, Push::Toward => side(true), Push::Back => side(false) });
+            } else if step == keys.len() && held { pad.hold(if kick { BLIP_KEY_G } else { BLIP_KEY_F }); }
+        } else if attack_range(&g.p[0], MoveId::LowPunch) < (g.p[1].x - g.p[0].x).abs() + 8.0 && !g.p[0].can_cancel() {
+            pad.hold(side(true));
+        } else if (g.now * 10.0).fract() < 0.5 {
+            let first = FIGHTERS[g.p[0].who].combo.0.starts_with('K');
+            pad.hold(if next_in_combo(&g.p[0]).unwrap_or(first) { BLIP_KEY_G } else { BLIP_KEY_F });
+        }
+    }
+    pad.send();
 }
 
 /// The foe's attack has missed or been blocked and is still recovering: hit
@@ -364,7 +410,7 @@ fn close_in_and_attack(b: &mut Bot, me: &Fighter, foe: &Fighter) -> Input {
             2 => inp.kick_low = true,
             3 => inp.kick_high = true,
             4 => { inp.down = true; inp.kick_low = true; }
-            5 => inp.special = true,
+            5 => inp.trick = Some(pick_trick(me, foe)),
             _ => walk(&mut inp, me, false),
         }
         b.next_attack = gen_range(0.25, 0.7);

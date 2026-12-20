@@ -27,7 +27,7 @@ const DESCRIPTION = {
   defender: 'Defender, a free space shooter and a tribute to Space Invaders: hold the line under crumbling shields against divers, death-ray saucers and motherships.',
   rally: 'Rally, a free tennis game in your browser and a tribute to Pong: two bats, one ball, first to seven, every return faster. Play the computer or a friend.',
   meteors: 'Meteors, a free space rock shooter and a tribute to Asteroids: coast and spin, split rocks, fly out to crystals, outgun the saucers, jump to hyperspace.',
-  brawler: 'Brawler, a free fighting game in your browser and a tribute to Street Fighter II: seventeen cartoon fighters of its own, special moves and versus play.',
+  brawler: 'Brawler, a free fighting game in your browser and a tribute to Street Fighter II: fourteen cartoon fighters of its own, special moves, training and versus play.',
   bubbler: 'Bubbler, a free bubble platformer for kids and a tribute to Bubble Bobble: trap plush monsters in bubbles, pop them for sweets, alone or with a friend.',
   raider: 'Raider, a free vertical shoot \'em up and a tribute to 1942: fly from the carrier over sea and islands, keep your throttle up and beat each stage boss.',
   adder: 'Adder, a free multiplayer snake arena and a tribute to the Amiga game Viper: steer freely, thread the gaps in the trails and be the last one moving.',

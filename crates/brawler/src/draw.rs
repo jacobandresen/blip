@@ -9,6 +9,7 @@ mod pose;
 mod body;
 mod hud;
 mod screens;
+mod lesson;
 #[cfg(feature = "gallery")]
 mod gallery;
 
@@ -18,6 +19,7 @@ pub(crate) use pose::*;
 pub(crate) use body::*;
 pub(crate) use hud::*;
 pub(crate) use screens::*;
+pub(crate) use lesson::*;
 #[cfg(feature = "gallery")]
 pub(crate) use gallery::*;
 use blip::{blend, scatter, shade};
@@ -36,7 +38,7 @@ pub(crate) fn draw(blip: &Blip, g: &Game) {
     #[cfg(feature = "gallery")]
     {
         match std::env::var("BLIP_SELECT").ok().and_then(|v| v.parse::<usize>().ok()) {
-            Some(pick) => draw_select(blip, &Game { pick: pick % FIGHTERS.len(), now: g.now, ..Game::new() }),
+            Some(pick) => draw_select(blip, &Game { pick: pick % ROSTER, now: g.now, ..Game::new() }),
             None => draw_gallery(blip, g.now),
         }
         return;
@@ -71,6 +73,7 @@ pub(crate) fn draw_screen(blip: &Blip, g: &Game) {
             tint_light(None);
             blip.set_offset(0.0, 0.0);
             draw_words(blip, g);
+            if g.state == State::Training { return draw_lesson(blip, g); }
             draw_hud(blip, g);
             draw_banner(blip, g);
         }

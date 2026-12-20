@@ -30,6 +30,8 @@ pub(crate) const FLY_WINDOW: f32 = 6.0 * F;
 pub(crate) const LUNGE: f32 = 520.0;
 /// Points for landing the first blow of a round.
 pub(crate) const FIRST_HIT: i32 = 500;
+/// Points for finishing a fighter's own combo.
+pub(crate) const COMBO_BONUS: i32 = 1000;
 /// Seeing stars: this much damage taken faster than it drains (per second)
 /// leaves a fighter helpless for a moment, once a round. Three good blows in
 /// a row do it; a jab now and then never does.
@@ -42,6 +44,12 @@ pub(crate) const CHAIN_PUNCH: f32 = 0.5;
 /// A low kick within this long of the last one comes round off the back
 /// leg: the roundhouse, which lands in the other stance.
 pub(crate) const CHAIN_KICK: f32 = 0.5;
+/// And a third this soon after the roundhouse (which itself takes 0.52 s) is the roundkick.
+pub(crate) const CHAIN_ROUND: f32 = 0.8;
+/// Blows in a combo: two that land and the one that ends it.
+pub(crate) const COMBO_LEN: u8 = 3;
+/// A combo's last blow comes out in this much of its startup, inside the hitstun of the blow before.
+pub(crate) const COMBO_SPEED: f32 = 0.6;
 /// A clean blow this heavy leaves the one it lands on staggering: off
 /// balance for STAGGER_SECS after the hitstun, walking at STAGGER_PACE of
 /// their speed, still able to guard and hit back.
@@ -65,9 +73,9 @@ pub(crate) const HELPER_MOVES: [MoveId; 3] = [MoveId::LowKick, MoveId::LowPunch,
 /// How long after a throw the one thrown cannot be thrown again: the time on
 /// the floor and a second on their feet.
 pub(crate) const THROW_REST: f32 = 2.6;
-/// What a small fighter's blows are worth against another as small. At 1.0
-/// two turtles settle a round in five to fifteen seconds.
-pub(crate) const SMALL_ON_SMALL: f32 = 0.7;
+/// How long after a special another one is tired: half the damage, and it says so. The special over and over won 46
+/// rounds in 100 up the ladder (95 with GAMMA) against the playtest bot's 52; with the rest 26, and the bot 56.
+pub(crate) const SPECIAL_REST: f32 = 2.0;
 pub(crate) const LASER_SPEED: f32 = 600.0;
 /// How high the level laser flies, per unit of size, and how tall its beam
 /// is: over a crouch (74), and low and thin enough to jump (a jump peaks at
@@ -91,7 +99,11 @@ pub(crate) enum Level { Low, Mid, Overhead }
 /// Every attack there is.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub(crate) enum MoveId { LowPunch, HighPunch, LowKick, HighKick, Sweep, Uppercut, JumpPunch, JumpKick,
-    FlyingKick, Special, Throw, Hook, Roundhouse }
+    FlyingKick, Special, Throw, Hook, Roundhouse,
+    /// The ends of combos: the spinning roundkick and the haymaker.
+    Roundkick, Haymaker,
+    /// One of the three tricks, asked for with the stick. Only a request: what it starts is a `Special`.
+    Trick(u8) }
 
 /// One attack, in frames: `startup` before it can hit, `active` while it can,
 /// `recovery` helpless afterwards. The gap between reach and recovery is its
@@ -125,6 +137,24 @@ pub(crate) const fn mv(startup: f32, active: f32, recovery: f32, damage: i32, hi
                level, knockdown }
 }
 
+/// A trick's own numbers, where they differ from the shape every special shares (`base`).
+pub(crate) fn trick_data(kind: Special, base: MoveData) -> MoveData {
+    match kind {
+        Special::Rise    => mv(6.0,  12.0, 28.0, 17, 0.0, 12.0, 34.0, 84.0, 56.0, Level::Mid, true),
+        // (It hits nobody itself: see `Fighter::countering`.)
+        Special::Counter => mv(4.0,  26.0, 16.0, 16, 0.0, 0.0,  30.0, 60.0, 20.0, Level::Mid, true),
+        Special::Grab    => mv(13.0, 3.0,  28.0, 18, 0.0, 0.0,  48.0, 58.0, 26.0, Level::Mid, true),
+        Special::Quake   => mv(22.0, 5.0,  24.0, 14, 0.0, 12.0, 130.0, 8.0, 14.0, Level::Low, true),
+        Special::Slide   => mv(10.0, 16.0, 22.0, 13, 0.0, 12.0, 46.0, 16.0, 16.0, Level::Low, true),
+        Special::Step    => mv(18.0, 4.0,  24.0, 14, 0.0, 12.0, 46.0, 60.0, 18.0, Level::Mid, true),
+        Special::Flurry  => MoveData { reach: 58.0, height: 62.0, ..base },
+        _ => base,
+    }
+}
+/// How fast the slide goes off, and the fist that rises.
+pub(crate) const SLIDE_SPEED: f32 = 520.0;
+pub(crate) const RISE_VY: f32 = -430.0;
+
 /// Shared timings, hitboxes and block levels for each move.
 pub(crate) fn move_data(id: MoveId) -> MoveData {
     match id {
@@ -145,7 +175,7 @@ pub(crate) fn move_data(id: MoveId) -> MoveData {
         MoveId::FlyingKick => mv(7.0, 16.0, 20.0, 15, 19.0, 11.0, 76.0, 42.0, 18.0,
                                  Level::Overhead, false),
         // Specials differ per fighter; this is the shape they share.
-        MoveId::Special   => mv(11.0, 6.0, 26.0, 16,  20.0, 12.0, 74.0, 70.0, 18.0, Level::Mid,      true),
+        MoveId::Special | MoveId::Trick(_) => mv(11.0, 6.0, 26.0, 16,  20.0, 12.0, 74.0, 70.0, 18.0, Level::Mid,      true),
         // The throw. Short, unblockable, and brutal if it misses: 20
         // frames of recovery inside your opponent's range is the price
         // of the one move a guard cannot answer.
@@ -156,6 +186,11 @@ pub(crate) fn move_data(id: MoveId) -> MoveData {
         // The second of two quick low kicks, off the back leg at the ribs:
         // more reach and weight than the snap kick, and more to pay if it misses.
         MoveId::Roundhouse => mv(9.0, 4.0, 18.0, 12,  18.0, 11.0, 66.0, 48.0, 18.0, Level::Mid,      false),
+        // A whole turn on the standing foot, the leg swung round at the ribs: the third quick kick of a run, and the
+        // end of a combo that ends in a kick. It floors, and a miss or a block is paid for like a sweep's.
+        MoveId::Roundkick => mv(13.0, 4.0, 24.0, 16, 0.0, 12.0, 66.0, 58.0, 20.0, Level::Mid,        true),
+        // The big swing that ends a combo in a punch. Nothing else throws it.
+        MoveId::Haymaker  => mv(12.0, 4.0, 24.0, 17, 0.0, 12.0, 54.0, 64.0, 20.0, Level::Mid,        true),
     }
 }
 

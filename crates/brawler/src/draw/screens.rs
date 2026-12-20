@@ -62,7 +62,7 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
     }
 
     // A new pair every few seconds, so the title shows the whole roster.
-    let n = FIGHTERS.len();
+    let n = ROSTER;
     let turn = (now / TITLE_TURN) as usize;
     let u = now % TITLE_TURN;
     let pair = [turn % n, (turn + n / 2) % n];
@@ -79,13 +79,13 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
     // Counted off the roster, so the sign is never a fighter behind (it said FIFTEEN after DRAKE joined).
     const WORDS: [&str; 21] = ["NO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN",
         "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN", "TWENTY"];
-    let tag = format!("{} FIGHTERS   ONE CHAMPION", WORDS[FIGHTERS.len().min(20)]);
+    let tag = format!("{} FIGHTERS   ONE CHAMPION", WORDS[ROSTER.min(20)]);
     blip.draw_centered_outlined(&tag, cx, 100.0, 2.0, blip::BLIP_SEA, INK);
 
     // The roster, one face each, with the pair on stage lit.
     let gap = 38.0;
     let x0 = cx - gap * (n as f32 - 1.0) / 2.0;
-    for (i, a) in FIGHTERS.iter().enumerate() {
+    for (i, a) in FIGHTERS[..ROSTER].iter().enumerate() {
         let head = V(x0 + i as f32 * gap - 2.0, 140.0);
         if pair.contains(&i) {
             blip.fill_glow_circle(head.0 + 2.0, head.1, 21.0, rgba(a.trim, 0.55));
@@ -108,8 +108,11 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
 
     // The prompt, on the boards: the one line that has to be found. It
     // breathes with the menu line; a sign this size blinking is a strobe.
-    blip.draw_centered_outlined("PRESS PUNCH TO START", cx, 348.0, 3.0, blip::BLIP_GOLD, INK);
-    blip.draw_centered(if keys { "F OR SPACE START" } else { "PUNCH START" }, 376.0, 2.0, dim);
+    let train = g.lesson.is_some();
+    blip.draw_centered_outlined(if train { "PRESS PUNCH TO TRAIN" } else { "PRESS PUNCH TO START" }, cx, 348.0, 3.0,
+        blip::BLIP_GOLD, INK);
+    let other = if train { "DOWN: THE LADDER" } else { "DOWN: TRAINING" };
+    blip.draw_centered(&if keys { format!("F OR SPACE START   {other}") } else { other.to_string() }, 376.0, 2.0, dim);
     // The record to beat, when the kiosk knows of one.
     let hi = web::high_score();
     if hi > 0 {
@@ -161,18 +164,22 @@ pub(crate) fn draw_select(blip: &Blip, g: &Game) {
         }
         // A plate under the words: the stage behind them is not black.
         let plate_w = if versus { 184.0 } else { 268.0 };
-        blip.fill_rect(tx - 8.0, 100.0, plate_w, 136.0, BlipColor { r: 0.02, g: 0.02, b: 0.05, a: 0.72 });
-        blip.draw_text(a.name, tx, 112.0, 3.0, rgb(a.accent()));
+        blip.fill_rect(tx - 8.0, 92.0, plate_w, 148.0, BlipColor { r: 0.02, g: 0.02, b: 0.05, a: 0.72 });
+        blip.draw_text(a.name, tx, 101.0, 3.0, rgb(a.accent()));
         let info_w = plate_w - 16.0;
-        blip.draw_text(a.special_name, tx, 146.0, select_info_size(a.special_name, info_w), grey);
-        blip.draw_text(a.power_desc, tx, 162.0, select_info_size(a.power_desc, info_w), rgb(a.accent()));
-        let stage = STAGE_NAMES[home_of(who)];
-        blip.draw_text(stage, tx, 178.0, select_info_size(stage, info_w), BlipColor { r: 0.55, g: 0.58, b: 0.66, a: 1.0 });
+        // The three tricks and how to do them.
+        for n in 0..3 {
+            let (name, ty) = (a.trick(n).1, 139.0 + n as f32 * 19.0);
+            draw_trick_keys(blip, n, tx - 6.0, ty, facing, 0);
+            let room = info_w - TRICK_KEYS_W - 2.0;
+            let size = select_info_size(name, room);
+            blip.draw_text(name, tx + TRICK_KEYS_W + 2.0, ty - 3.5 * size, size, rgb(a.accent()));
+        }
         // Show move speed, reach and damage; Full leads the fair fighters, while the boss fighter exceeds all three.
         let stats = [("PWR", a.power / 1.45), ("SPD", a.walk / 250.0),
                      ("HP ", if a.boss { 2.0 } else { a.health as f32 / 130.0 })];
         for (r, (label, v)) in stats.iter().enumerate() {
-            let sy = 194.0 + r as f32 * 14.0;
+            let sy = 190.0 + r as f32 * 16.0;
             blip.draw_text(label, tx, sy, 2.0, grey);
             blip.fill_rect(tx + 46.0, sy, 60.0 * v.clamp(0.0, 1.25), 8.0, rgb(a.accent()));
             blip.draw_rect(tx + 46.0, sy, 60.0, 8.0, BlipColor { r: 0.3, g: 0.3, b: 0.36, a: 1.0 });
@@ -186,11 +193,11 @@ pub(crate) fn draw_select(blip: &Blip, g: &Game) {
     }
 
     // Two rows, however many there are: 17 at 74 px wide ran into a third row over the help text.
-    let columns = FIGHTERS.len().div_ceil(2);
+    let columns = ROSTER.div_ceil(2);
     let cw = ((WIN_W as f32 - 8.0) / columns as f32 - 4.0).min(74.0).floor();
     let (ch, gap) = (44.0, 4.0);
     let x0 = (WIN_W as f32 - columns as f32 * (cw + gap) + gap) / 2.0;
-    for (i, a) in FIGHTERS.iter().enumerate() {
+    for (i, a) in FIGHTERS[..ROSTER].iter().enumerate() {
         let x = x0 + (i % columns) as f32 * (cw + gap);
         let y0 = 250.0 + (i / columns) as f32 * (ch + gap);
         let on1 = g.pick == i;
@@ -218,7 +225,7 @@ pub(crate) fn draw_select(blip: &Blip, g: &Game) {
 
     // The rules a player cannot find by pressing buttons, put where there is
     // nothing else to do but read them.
-    blip.draw_centered("BACK GUARDS   BOTH BUTTONS: SPECIAL", 348.0, 2.0, grey);
+    blip.draw_centered("BACK GUARDS   BOTH BUTTONS: EASY SPECIAL", 348.0, 2.0, grey);
     let keys = web::controls() == web::Controls::Keys;
     // (A kick to confirm is the fighter in the other colours.)
     let prompt = if !versus { if keys { "ARROWS CHOOSE  F START  G OTHER COLOURS" } else { "PUNCH START   KICK: OTHER COLOURS" } }
@@ -278,14 +285,11 @@ pub(crate) fn draw_bust(blip: &Blip, a: &Archetype, cx: f32, py: f32, pw: f32, s
 }
 
 /// What each fighter has to say over a beaten opponent, in two lines.
-pub(crate) const QUOTES: [[&str; 2]; FIGHTERS.len()] = [
+pub(crate) const QUOTES: [[&str; 2]; ROSTER] = [
     ["A GOOD FIGHT.", "TRAIN HARD AND FIND ME AGAIN."],
     ["I CRUSH ROCKS FOR BREAKFAST.", "YOU WERE DESSERT."],
     ["TOO SLOW.", "THE WIND WAS ON MY SIDE."],
     ["A LEADER WATCHES FIRST", "AND STRIKES SECOND."],
-    ["NEXT TIME", "BRING SOMEBODY BIGGER."],
-    ["I WORKED OUT YOUR MOVES", "BEFORE THE BELL."],
-    ["THAT WAS FUN!", "WHO WANTS PIZZA."],
     ["STUCK FOR AN ANSWER.", "IT HAPPENS."],
     ["GAMMA STRONGEST.", "GROUND AGREES."],
     ["STAY DOWN.", "I WOULD RATHER NOT DO THAT TWICE."],
@@ -464,14 +468,11 @@ pub(crate) fn ending_place(k: usize, beaten: usize) -> f32 {
 }
 
 /// What became of each champion, in a line.
-const ENDINGS: [&str; FIGHTERS.len()] = [
+const ENDINGS: [&str; ROSTER] = [
     "THE ROAD GOES ON. THERE IS ALWAYS SOMEBODY STRONGER.",
     "THE BELT COMES HOME TO THE DOCKS.",
     "GROUNDED NO LONGER. SHE FLIES AT DAWN.",
     "HE WALKS HIS BROTHERS HOME. NOBODY SPEAKS OF IT.",
-    "HE CARRIES THE TROPHY IN ONE HAND.",
-    "THE WIN WAS IN THE NOTEBOOK ALL ALONG.",
-    "PIZZA FOR EVERYBODY. EVEN GAMMA.",
     "BACK ON THE ROOF BEFORE THE STREETLIGHTS.",
     "GAMMA SLEEPS. THE VILLAGE DOES NOT.",
     "HE HANGS UP THE CAPE FOR ONE EVENING.",
@@ -487,7 +488,7 @@ const ENDINGS: [&str; FIGHTERS.len()] = [
 /// The ladder cleared: the champion at home with a fist in the air, everyone
 /// who was beaten bowing in turn along the back, and paper coming down.
 pub(crate) fn draw_ending(blip: &Blip, g: &Game) {
-    let (w, n) = (WIN_W as f32, FIGHTERS.len());
+    let (w, n) = (WIN_W as f32, ROSTER);
     let home = home_of(g.pick);
     // The crowd going up again and again, a new roar every 2.6 s.
     let roar = Roar { at: g.now - g.now.rem_euclid(2.6), loud: 0.3, n: (g.now / 2.6) as u32 };

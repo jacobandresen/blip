@@ -5,7 +5,7 @@ use super::*;
 /// Is this attack thrown with a leg? The drawing asks to pick the limb, the
 /// sound to decide whether a gi cracks.
 pub(crate) fn is_kick(f: &Fighter) -> bool {
-    matches!(f.mv, MoveId::LowKick | MoveId::HighKick | MoveId::Sweep
+    matches!(f.mv, MoveId::LowKick | MoveId::HighKick | MoveId::Sweep | MoveId::Roundhouse | MoveId::Roundkick
         | MoveId::JumpKick | MoveId::FlyingKick)
         || (f.mv == MoveId::Special && f.special() == Special::TalonKick)
 }
@@ -122,7 +122,11 @@ fn tick_hit_effects(g: &mut Game, dt: f32) {
 /// One frame of a round for the keys (or the bot) against the CPU or a
 /// second player.
 pub(crate) fn update_fight(g: &mut Game, dt: f32) {
-    if g.hitstop > 0.0 { return hold_frame(g, dt); }
+    if g.hitstop > 0.0 {
+        if !g.demo { watch_frozen(g, 0); }
+        if g.mode == Mode::Versus { watch_frozen(g, 1); }
+        return hold_frame(g, dt);
+    }
 
     #[cfg(not(target_arch = "wasm32"))]
     let p_in = if g.demo { cpu_turn(g, 0, dt) }
@@ -225,6 +229,11 @@ fn swing_sounds(g: &mut Game, dt: f32) {
             let half = |f: &Fighter| (draw::walk_phase(f) / std::f32::consts::PI).floor();
             if half(&f) != half(&was) { g.snd_at(Sfx::Step, 0.30 * f.size().max(0.6) * f.arch().bulk); }
         }
+        // A trip is heard, and called out.
+        if f.slip == Slip::Trip && f.stumble >= Slip::Trip.secs() - dt * 1.5 && f.act == Act::Walk {
+            g.pop("WHOA!", f.x, f.y - f.height() - 18.0);
+            g.snd_at(Sfx::Land, 0.6);
+        }
         // Kept at a distance, DRAKE dares them in now and then: the thumb across the nose and the beckon (about
         // once in four seconds of standing out of range).
         if formless(f.who) && f.act == Act::Idle && f.taunt <= 0.0 && (g.p[1 - i].x - f.x).abs() > 280.0
@@ -232,7 +241,7 @@ fn swing_sounds(g: &mut Game, dt: f32) {
             g.p[i].taunt = 1.4;
         }
         // The nunchaku hum round as they whirl: a whoosh every four frames of the startup, fading.
-        if f.act == Act::Attack && f.mv == MoveId::Special && f.special() == Special::Nunchaku {
+        if f.act == Act::Attack && f.routine() {
             let start = f.scaled(move_data(MoveId::Special)).startup * F;
             let turn = |t: f32| (t / (4.0 * F)).floor();
             if f.t < start && f.t > dt && turn(f.t) != turn(f.t - dt) { g.snd_at(Sfx::Swing, 0.55 - 0.2 * f.t / start); }
@@ -258,7 +267,8 @@ fn swing_sounds(g: &mut Game, dt: f32) {
         // sweep and the high kick.
         if f.act == Act::Attack && f.t <= dt {
             if f.stomp { g.snd(Sfx::Bellow); }
-            else if f.epic_punch() || matches!(f.mv, MoveId::Sweep | MoveId::HighKick | MoveId::Uppercut) {
+            else if f.epic_punch() || matches!(f.mv, MoveId::Sweep | MoveId::HighKick | MoveId::Uppercut
+                | MoveId::Roundkick | MoveId::Haymaker) {
                 g.snd_at(Sfx::Swing, 0.7);
             }
             shout(g, i);
@@ -273,7 +283,7 @@ fn swing_sounds(g: &mut Game, dt: f32) {
 fn shout(g: &mut Game, i: usize) {
     let f = g.p[i];
     let big = matches!(f.mv, MoveId::Sweep | MoveId::HighKick | MoveId::HighPunch | MoveId::Uppercut
-        | MoveId::FlyingKick | MoveId::JumpKick);
+        | MoveId::FlyingKick | MoveId::JumpKick | MoveId::Roundkick | MoveId::Haymaker);
     let often = (g.now * 60.0) as u32 % 3 != 1;
     let cries = formless(f.who) && big;
     let free = g.now - g.yelled[i] > 0.7;
@@ -297,12 +307,12 @@ fn fire_specials(g: &mut Game, dt: f32) {
                 g.p[i].y -= 0.5;
             }
         }
-        if f.act != Act::Attack || f.mv != MoveId::Special || f.arch().special == Special::DriveBy || f.hit_done { continue; }
+        if f.act != Act::Attack || f.mv != MoveId::Special || f.special() == Special::DriveBy || f.hit_done { continue; }
         let m = f.scaled(move_data(MoveId::Special));
         let at = m.startup * F;
         // The laser goes where he looked as the eyes lit, not where the
         // opponent has got to since: moving off the spot is the way out.
-        if f.arch().special == Special::LaserVision && f.aim.is_none() {
+        if f.special() == Special::LaserVision && f.aim.is_none() {
             let foe = g.p[1 - i];
             g.p[i].aim = Some((foe.x, foe.y - foe.height() * 0.5));
         }
@@ -313,19 +323,9 @@ fn fire_specials(g: &mut Game, dt: f32) {
             g.pop("TURTLES!", f.x, f.y - f.height() - 18.0);
             g.snd(Sfx::Whistle);
         } else {
-            g.pop(special_name(&f), f.x, f.y - f.height() - 18.0);
+            g.pop(if f.tired && f.special_worn { "TIRED..." } else { f.special_name() }, f.x, f.y - f.height() - 18.0);
             special_effect(g, i, m.damage);
         }
-    }
-}
-
-/// A special called by name, as the cabinets shouted them; DRAKE's names whichever of his three this one is.
-fn special_name(f: &Fighter) -> &'static str {
-    match (formless(f.who), f.special()) {
-        (true, Special::Nunchaku) => "NUNCHAKU",
-        (true, Special::OneInch) => "ONE-INCH PUNCH",
-        (true, _) => "FLYING SIDE KICK",
-        _ => f.arch().special_name,
     }
 }
 
@@ -355,16 +355,45 @@ fn special_effect(g: &mut Game, i: usize, damage: i32) {
             g.snd(Sfx::Whoosh);
         }
         Special::DriveBy => unreachable!("drive-by has its own timeline"),
-        Special::Nunchaku => g.snd(Sfx::Swing),
-        Special::OneInch => {}
+        Special::Rise => {
+            g.p[i].vy = RISE_VY;
+            g.p[i].y -= 0.5;
+            g.p[i].vx = f.facing * 70.0;
+            g.snd(Sfx::Whoosh);
+        }
+        Special::Slide => {
+            g.p[i].vx = f.facing * SLIDE_SPEED;
+            g.snd(Sfx::Whoosh);
+        }
+        Special::Quake => {
+            (g.quake_x, g.quake_t) = (f.x + f.facing * 40.0 * f.size(), QUAKE_SECS);
+            g.rouse(0.16);
+            g.snd(Sfx::Quake);
+        }
+        Special::Step => step_behind(g, i),
+        Special::Nunchaku | Special::Flurry => g.snd(Sfx::Swing),
+        Special::OneInch | Special::Grab | Special::Counter | Special::Call => {}
     }
+}
+
+/// Vanish and stand behind the opponent, facing them; with a wall at their back, in front of them.
+fn step_behind(g: &mut Game, i: usize) {
+    let (f, foe) = (g.p[i], g.p[1 - i]);
+    let side = if foe.x >= f.x { 1.0 } else { -1.0 };
+    let gap = (f.width() + foe.width()) / 2.0 + 14.0;
+    let wall = WALL_MARGIN..=WIN_W as f32 - WALL_MARGIN;
+    let side = if wall.contains(&(foe.x + side * gap)) { side } else { -side };
+    g.spark(f.x, f.y - f.height() * 0.5, false, true);
+    (g.p[i].x, g.p[i].facing) = (foe.x + side * gap, -side);
+    g.spark(g.p[i].x, f.y - f.height() * 0.5, false, true);
+    g.snd(Sfx::Whoosh);
 }
 
 fn tick_drivebys(g: &mut Game, dt: f32) {
     for owner in 0..2 {
         if !g.drivebys[owner].active {
             let f = g.p[owner];
-            if f.act != Act::Attack || f.mv != MoveId::Special || f.arch().special != Special::DriveBy {
+            if !f.throwing(Special::DriveBy) {
                 continue;
             }
             g.drivebys[owner] = DriveBy {
@@ -429,7 +458,10 @@ fn trade_blows(g: &mut Game, holds: [Input; 2]) {
         }
         if g.p[a].turned {
             g.p[a].turned = false;
-            g.pop("GUARD IMPACT!", x, over);
+            // (Turned and put down: a counter, called by its name.)
+            let caught = g.p[a].act == Act::Knockdown;
+            g.pop(if caught { g.p[d].special_name() } else { "GUARD IMPACT!" }, x, over);
+            if caught && d == 0 { g.sess.add_score(COMBO_BONUS / 2); }
             g.hitstop = g.hitstop.max(8.0 * F);
             g.snd(Sfx::Parry);
             push_apart(&mut g.p, 10.0);
@@ -437,6 +469,11 @@ fn trade_blows(g: &mut Game, holds: [Input; 2]) {
             g.snd(Sfx::Block);
             push_apart(&mut g.p, 6.0);
         } else {
+            if g.p[a].finishing {
+                g.pop(g.p[a].arch().combo.1, x, over - 24.0);
+                g.hitstop = g.hitstop.max(0.14);
+                if a == 0 { g.sess.add_score(COMBO_BONUS); }
+            }
             blow_landed(g, a, dmg, knock);
         }
     }
@@ -568,6 +605,7 @@ fn bolt_landed(g: &mut Game, i: usize, d: usize) {
 
 /// The bell: somebody is out, or the clock is, and the round is given.
 fn call_round(g: &mut Game) {
+    if g.state == State::Training { return; }
     let ko = g.p[0].health <= 0 || g.p[1].health <= 0;
     let time = g.clock <= 0.0;
     if !ko && !time { return; }
@@ -715,7 +753,7 @@ pub(crate) fn update_round_end(g: &mut Game, dt: f32) {
         g.p[i].x = clamp(g.p[i].x, WALL_MARGIN, WIN_W as f32 - WALL_MARGIN);
         let f0 = g.p[i];
         // The nunchaku stop when the opponent is down: straight into the recovery.
-        if f0.act == Act::Attack && f0.nunchaku() && !f0.hit_done && matches!(g.p[1 - i].act, Act::Knockdown | Act::Defeat) {
+        if f0.act == Act::Attack && f0.routine() && !f0.hit_done && matches!(g.p[1 - i].act, Act::Knockdown | Act::Defeat) {
             g.p[i].hit_done = true;
             g.p[i].t = g.p[i].t.max((STICK_WHIRL + STICK_EVERY * STICK_STRIKES as f32) * F);
         }
