@@ -7,8 +7,8 @@
 
 use std::f32::consts::PI;
 
-use crate::cosy::{note, Voice, SR};
-use crate::wav::{bright, encode_pcm16_music, fold_tail, limit_pcm16, warm, Rng};
+use crate::cosy::{held, note, Voice, SR};
+use crate::wav::{bright, encode_pcm16_music, fold_tail, lay, limit_pcm16, warm, Rng};
 
 /// Hold the previous note for another eighth.
 pub use crate::cosy::H;
@@ -24,6 +24,7 @@ const fn minor(root: i32) -> Chord { (root, [0, 3, 7]) }
 /// The chords the games' tunes share, each rooted in the bass octave the
 /// games use (E2 to D3); `SM` is sharp minor.
 pub mod chords {
+    #![allow(missing_docs)] // each is named for its chord
     use super::{major, minor, Chord};
     pub const CSM: Chord = minor(37);
     pub const E: Chord = major(40);
@@ -55,14 +56,17 @@ pub enum Groove {
     Drive,
 }
 
+/// A song as data: [`Song::render`] plays it into a seamless loop.
 pub struct Song<'a> {
+    /// Quarter notes a minute.
     pub bpm: f32,
     /// One row per bar, eight eighth notes each: MIDI notes, `H` or `R`.
     pub melody: &'a [[i32; 8]],
     /// Two chords per bar, one per half. Must be as long as `melody`.
     pub chords: &'a [[Chord; 2]],
-    /// The instrument that carries the tune, and how loud.
+    /// The instrument that carries the tune.
     pub lead: Voice,
+    /// How loud the lead plays.
     pub lead_vol: f32,
     /// Semitones added to every melody note (the harmony follows).
     pub transpose: i32,
@@ -72,9 +76,11 @@ pub struct Song<'a> {
     /// The bass per half bar: four eighths, as semitones above the chord's
     /// root (`R` rests).
     pub bass: [i32; 4],
+    /// The instrument of the bass.
     pub bass_voice: Voice,
     /// Sixteenth-note chord arpeggio under the tune.
     pub arp: bool,
+    /// How the drums play.
     pub groove: Groove,
     /// Snare fill into every fourth bar.
     pub fills: bool,
@@ -83,6 +89,7 @@ pub struct Song<'a> {
     /// An action song: the bass is struck on every sixteenth and the mix
     /// keeps its edge instead of being warmed.
     pub action: bool,
+    /// Seeds the drums' noise, so a song always renders the same.
     pub seed: u32,
 }
 
@@ -151,21 +158,16 @@ impl Song<'_> {
     }
 
     fn play_line(&self, buf: &mut [f32], b0: usize, eighth: usize, line: &[i32; 8], second_half: bool) {
-        let mut k = 0;
-        while k < 8 {
-            if line[k] < 0 { k += 1; continue; }
-            let n = line[k] + self.transpose;
-            let mut len = 1;
-            while k + len < 8 && line[k + len] == H { len += 1; }
-            let at = b0 + k * eighth;
+        for (k, len, n) in held(line) {
+            let (n, at) = (n + self.transpose, b0 + k * eighth);
             note(buf, at, len * eighth - eighth / 6, n, self.lead_vol, self.lead);
             if let (true, Some((v, shift))) = (second_half, self.harmony) {
                 note(buf, at, len * eighth, n + shift, self.lead_vol * 0.35, v);
             }
-            k += len;
         }
     }
 
+    /// Plays one bar of the song's groove.
     fn play_drums(&self, buf: &mut [f32], b: usize, b0: usize, eighth: usize, rng: &mut Rng) {
         for beat in 0..4 {
             let t0 = b0 + beat * 2 * eighth;
@@ -204,76 +206,58 @@ impl Song<'_> {
 
 /// A soft round kick: a sine sweeping down from 160 Hz, lightly saturated.
 pub fn kick(buf: &mut [f32], start: usize, vol: f32) {
-    let n = (0.16 * SR) as usize;
     let mut ph = 0.0f32;
-    for i in 0..n {
-        let j = start + i;
-        if j >= buf.len() { break; }
-        let t = i as f32 / SR;
+    lay(buf, start, 0.16, |t| {
         ph += (48.0 + 110.0 * (-t / 0.03).exp()) / SR;
-        buf[j] += ((2.0 * PI * ph).sin() * 2.0).tanh() * (-t / 0.07).exp() * vol;
-    }
+        ((2.0 * PI * ph).sin() * 2.0).tanh() * (-t / 0.07).exp() * vol
+    });
 }
 
 /// The action kick: a faster, deeper sweep with a click on the front.
 fn punch(buf: &mut [f32], start: usize, vol: f32) {
-    let n = (0.14 * SR) as usize;
     let mut ph = 0.0f32;
-    for i in 0..n {
-        let j = start + i;
-        if j >= buf.len() { break; }
-        let t = i as f32 / SR;
+    lay(buf, start, 0.14, |t| {
         ph += (46.0 + 190.0 * (-t / 0.018).exp()) / SR;
         let click = (2.0 * PI * 1800.0 * t).sin() * (-t / 0.002).exp() * 0.35;
-        buf[j] += (((2.0 * PI * ph).sin() * 2.6).tanh() * (-t / 0.055).exp() + click) * vol;
-    }
+        (((2.0 * PI * ph).sin() * 2.6).tanh() * (-t / 0.055).exp() + click) * vol
+    });
 }
 
 /// The action snare: bright noise that cracks, over a 220 Hz body.
 fn crack(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) {
-    let n = (0.16 * SR) as usize;
     let mut prev = 0.0f32;
-    for i in 0..n {
-        let j = start + i;
-        if j >= buf.len() { break; }
-        let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
+    lay(buf, start, 0.16, |t| {
+        let w = rng.noise();
         let hp = w - 0.6 * prev;
         prev = w;
         let body = (2.0 * PI * 220.0 * t).sin() * (-t / 0.025).exp();
-        buf[j] += (hp * 0.7 * (-t / 0.045).exp() + body * 0.6) * vol;
-    }
+        (hp * 0.7 * (-t / 0.045).exp() + body * 0.6) * vol
+    });
 }
 
 /// A snare: softened noise over a short 190 Hz body.
 fn snare(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) {
-    let n = (0.14 * SR) as usize;
     let mut lp = 0.0f32;
-    for i in 0..n {
-        let j = start + i;
-        if j >= buf.len() { break; }
-        let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
-        lp += (w - lp) * 0.5;
+    lay(buf, start, 0.14, |t| {
+        lp += (rng.noise() - lp) * 0.5;
         let body = (2.0 * PI * 190.0 * t).sin() * (-t / 0.03).exp();
-        buf[j] += (lp * (-t / 0.05).exp() * 0.9 + body * 0.5) * vol;
-    }
+        (lp * (-t / 0.05).exp() * 0.9 + body * 0.5) * vol
+    });
 }
 
-/// A closed hat: a 35 ms tick of high-passed noise.
-pub fn hat(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) {
-    let n = (0.035 * SR) as usize;
+/// A cymbal's sizzle: `secs` of high-passed noise, down to a third after each `decay` seconds.
+pub fn sizzle(buf: &mut [f32], start: usize, rng: &mut Rng, secs: f32, decay: f32, vol: f32) {
     let mut prev = 0.0f32;
-    for i in 0..n {
-        let j = start + i;
-        if j >= buf.len() { break; }
-        let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
+    lay(buf, start, secs, |t| {
+        let w = rng.noise();
         let hp = w - prev;
         prev = w;
-        buf[j] += hp * (-t / 0.012).exp() * vol;
-    }
+        hp * (-t / decay).exp() * vol
+    });
 }
+
+/// A closed hat: a 35 ms tick of it.
+pub fn hat(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) { sizzle(buf, start, rng, 0.035, 0.012, vol); }
 
 #[cfg(test)]
 mod tests {

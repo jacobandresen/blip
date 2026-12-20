@@ -80,6 +80,7 @@ fn with<R>(f: impl FnOnce(&mut Net) -> R) -> R {
     f(net.get_or_insert_with(open))
 }
 
+/// Opens this device's side of the match, or a game alone when there is none.
 fn open() -> Net {
     let (mode, seat, seed) = transport::open();
     let solo = matches!(mode, Mode::Record | Mode::Replay);
@@ -286,6 +287,7 @@ mod transport {
         if std::env::var_os("BLIP_NET_RECORD").is_some() { return (Mode::Record, 0, seed()); }
         (Mode::Off, 0, 0)
     }
+    /// Takes the match to record or to replay from BLIP_NET_RECORD and BLIP_NET_REPLAY.
     pub fn files(n: &mut Net) {
         use std::io::Write;
         if let Ok(path) = std::env::var("BLIP_NET_RECORD") {

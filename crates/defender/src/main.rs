@@ -345,6 +345,7 @@ impl Game {
         (start..end).find(|&i| !self.bullets[i].active)
     }
 
+    /// Stands the shields up whole, spaced evenly above the ground.
     fn build_shields(&mut self) {
         let total_w = SHIELDS as i32 * SHIELD_COLS as i32 * SHIELD_BLOCK
             + (SHIELDS as i32 - 1) * 40;
@@ -360,6 +361,7 @@ impl Game {
         }
     }
 
+    /// Sets the wave's formation, bomb speed and bomb rate from its theme: five themes, taken in turn.
     fn build_formation(&mut self) {
         let theme = (self.sess.level - 1).rem_euclid(5);
         // Level 1 gets a smaller formation than a later trip through theme 0,
@@ -423,6 +425,7 @@ impl Game {
         self.march_timer = 0.0;
     }
 
+    /// Clears the field and brings on the level's wave.
     fn start_wave(&mut self) {
         self.player_x = ((WIN_W - ALIEN_W) / 2) as f32;
         self.player_vx = 0.0;
@@ -504,6 +507,7 @@ fn bomb_hits_ship(bx: f32, by: f32, px: f32) -> bool {
     dx <= half.max(3.0) + 2.0
 }
 
+/// Did the bomb meet the ship at any point of the tick? Both moved, so it checks every 4 px of the way.
 fn bomb_hits_ship_swept(
     from: (f32, f32),
     to: (f32, f32),
@@ -764,6 +768,7 @@ fn formation_cleared(g: &mut Game, sfx: &Sounds) {
     }
 }
 
+/// Waits out the blast, then flies on or ends the game.
 fn update_dead(g: &mut Game, dt: f32) {
     g.fx.update(dt);
     update_chips(g, dt);

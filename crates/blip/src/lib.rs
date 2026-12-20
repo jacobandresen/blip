@@ -12,7 +12,7 @@
 //! | Delays, cooldowns, blinking | [`timer`] ([`Timer`]) |
 //! | Sparks, popups, screen shake | [`fx`] |
 //! | Many things of one kind | [`pool`] |
-//! | Geometry, collisions, randomness | [`math`] |
+//! | Geometry, collisions, randomness | [`math`]; 3D vectors in [`vec3`] |
 //! | Paths on a tile map | [`grid`] |
 //! | The shared look: palette, outlines, HUD | [`look`], [`color`], `frame`, `hud` |
 //! | Playing sounds and music | [`audio`] |
@@ -31,6 +31,8 @@
 //!
 //! `docs/blip.md` walks through each part with examples.
 
+#![warn(missing_docs)]
+
 // Generating pictures and sounds: what each game's gfx.rs and tunes.rs build on.
 pub mod cosy;
 mod glyphs;
@@ -42,7 +44,6 @@ pub mod techno;
 pub mod wav;
 
 pub use glyphs::text_width;
-
 
 /// A picture its build script made (see `build_assets`), built into the game.
 #[macro_export]
@@ -151,6 +152,7 @@ macro_rules! engine {
 }
 
 pub mod math;
+pub mod vec3;
 
 engine! {
     /// May a second player join on this device? Only as the other half of a match (Play with a friend, or its record
@@ -180,11 +182,11 @@ engine! {
     pub mod web;
 
     pub use audio::{
-        play_alert, play_ambient, play_sfx, play_sfx_volume, play_streak, stop_alert, stop_ambient,
+        play_alert, tune_from, play_ambient, play_sfx, play_sfx_volume, play_streak, stop_alert, stop_ambient,
         BlipSound, Jukebox, LateSound, LoopVoice, Stems,
     };
     pub use color::{
-        blend, hsv, shade, BLIP_BLACK, BLIP_BLUE, BLIP_CREAM, BLIP_CYAN, BLIP_DUSK, BLIP_GOLD, BLIP_GRAY,
+        blend, hsv, shade, with_alpha, BLIP_BLACK, BLIP_BLUE, BLIP_CREAM, BLIP_CYAN, BLIP_DUSK, BLIP_GOLD, BLIP_GRAY,
         BLIP_GREEN, BLIP_HEART, BLIP_INK, BLIP_LEAF, BLIP_NIGHT, BLIP_ORANGE, BLIP_PLUM, BLIP_RED,
         BLIP_SEA, BLIP_SHADOW, BLIP_WHITE, BLIP_YELLOW,
     };

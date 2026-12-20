@@ -2,6 +2,7 @@
 //! the title and game-over screens.
 
 use super::*;
+use blip::with_alpha;
 
 pub(super) fn draw_ship(blip: &Blip, ship: &Ship, invuln_t: f32, level: i32, color: BlipColor) {
     if invuln_t > 0.0 && blip::blink_at(invuln_t, 10.0) { return; }
@@ -30,7 +31,7 @@ pub(super) fn draw_ship(blip: &Blip, ship: &Ship, invuln_t: f32, level: i32, col
     }
     outlined_shape(blip, (ship.x, ship.y), &[nose, left, tail, right], color, 2.0);
     // Subtle fuselage centerline highlight + glossy cockpit canopy.
-    blip.draw_line_ex(nose.0 - fwd.0 * 3.0, nose.1 - fwd.1 * 3.0, tail.0, tail.1, 1.2, BlipColor { a: 0.35, ..BLIP_WHITE });
+    blip.draw_line_ex(nose.0 - fwd.0 * 3.0, nose.1 - fwd.1 * 3.0, tail.0, tail.1, 1.2, with_alpha(BLIP_WHITE, 0.35));
     blip.fill_circle(ship.x + fwd.0 * 3.0, ship.y + fwd.1 * 3.0, 2.8, BLIP_INK);
     blip.fill_circle(ship.x + fwd.0 * 3.0 - 0.5, ship.y + fwd.1 * 3.0 - 0.5, 1.7, BLIP_SEA);
     blip.fill_circle(ship.x + fwd.0 * 3.6 - 0.9, ship.y + fwd.1 * 3.6 - 0.9, 0.7, BLIP_WHITE);
@@ -72,7 +73,7 @@ pub(super) fn smear_line(blip: &Blip, now: Seg, then: Seg, age: f32, c: BlipColo
     let moved = (dist(now.0, then.0) + dist(now.1, then.1)) * 0.5;
     if moved < SMEAR_STILL { return; }
     let lit = ((moved - SMEAR_STILL) / SMEAR_FULL).min(1.0) * age;
-    blip.draw_line_ex(then.0.0, then.0.1, then.1.0, then.1.1, 1.0, BlipColor { a: SMEAR_ALPHA * lit, ..c });
+    blip.draw_line_ex(then.0.0, then.0.1, then.1.0, then.1.1, 1.0, with_alpha(c, SMEAR_ALPHA * lit));
 }
 
 /// A rock's own fixed random number, 0..1, from its shape.
@@ -180,7 +181,7 @@ pub(super) fn draw_haze(blip: &Blip, blot: &Texture2D, rocks: &[Asteroid], level
         let r = r * (1.0 + 0.6 * full);
         // purple is the darker of the two to the eye, so it is laid on thicker
         let a = (HAZE_ALPHA + (HAZE_ALPHA_MAX - HAZE_ALPHA) * full) * if i % 2 == 0 { 1.0 } else { 1.5 };
-        blip.draw_texture_tinted(blot, x - r, y - r, r * 2.0, r * 2.0, BlipColor { a: a * fade, ..c });
+        blip.draw_texture_tinted(blot, x - r, y - r, r * 2.0, r * 2.0, with_alpha(c, a * fade));
     }
     if level >= THREAD_WAVE {
         let grown = ((level - THREAD_WAVE) as f32 / THREAD_WAVES as f32).min(1.0);
@@ -213,7 +214,7 @@ pub(super) fn draw_haze(blip: &Blip, blot: &Texture2D, rocks: &[Asteroid], level
         let (x, y, r, fade, c) = patch(i);
         let a = SHROOM_ALPHA + (SHROOM_ALPHA_MAX - SHROOM_ALPHA) * full;
         let lean = 0.12 * (t * 0.5 + i as f32).sin();
-        draw_mushroom(blip, x, y, r * 0.14, lean, BlipColor { a: a * fade, ..c });
+        draw_mushroom(blip, x, y, r * 0.14, lean, with_alpha(c, a * fade));
     }
 }
 
@@ -303,10 +304,10 @@ pub(super) fn draw_saucer(blip: &Blip, s: &Saucer, level: i32) {
     blip.fill_glow_circle(s.x, s.y + h * 0.8, w * 0.42, BlipColor { r: 1.0, g: 0.35, b: 0.45, a: 0.18 });
     blip.fill_circle(s.x, s.y - h, dw * 0.45 + 2.0, BLIP_INK);
     blip.fill_circle(s.x, s.y - h, dw * 0.45, BLIP_SEA);
-    blip.fill_circle(s.x - dw * 0.14, s.y - h - dw * 0.14, dw * 0.16, BlipColor { a: 0.75, ..BLIP_WHITE });
+    blip.fill_circle(s.x - dw * 0.14, s.y - h - dw * 0.14, dw * 0.16, with_alpha(BLIP_WHITE, 0.75));
     outlined_shape(blip, (s.x, s.y), &pts, BLIP_HEART, 2.0);
     for k in [-1.0f32, 0.0, 1.0] {
-        blip.fill_glow_circle(s.x + k * w * 0.25, s.y, 4.0, BlipColor { a: 0.35, ..BLIP_GOLD });
+        blip.fill_glow_circle(s.x + k * w * 0.25, s.y, 4.0, with_alpha(BLIP_GOLD, 0.35));
         blip.fill_rect(s.x + k * w * 0.25 - 1.0, s.y - 1.0, 2.0, 2.0, BLIP_GOLD);
     }
 }
@@ -337,7 +338,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, blot: &Texture2D) {
     for a in pool_iter(&g.asteroids) { draw_rock(blip, a, g.sess.level, t); }
     for d in pool_iter(&g.debris) {
         let h = d.len * 0.5;
-        let col = BlipColor { a: d.ttl / d.ttl0, ..d.color };
+        let col = with_alpha(d.color, d.ttl / d.ttl0);
         let shard = |back: f32| {
             let (x, y) = (d.x - d.vx * back, d.y - d.vy * back);
             let (s, c) = (d.rot - d.spin * back).sin_cos();
@@ -368,7 +369,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, blot: &Texture2D) {
             let (ex, ey) = if b.from_player {
                 (wrap(ex, 0.0, PLAY_W as f32), wrap(ey, PLAY_Y0, PLAY_Y0 + PLAY_H as f32))
             } else { (ex, ey) };
-            blip.fill_circle(ex, ey, 1.0, BlipColor { a: SMEAR_ALPHA * age, ..c });
+            blip.fill_circle(ex, ey, 1.0, with_alpha(c, SMEAR_ALPHA * age));
         }
         if b.from_player {
             blip.fill_circle(b.x, b.y, 3.5, BLIP_INK);

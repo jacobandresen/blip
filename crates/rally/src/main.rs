@@ -241,6 +241,7 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Beeps) {
     }
 }
 
+/// Gives the point, and ends the match or serves again.
 fn award_point(g: &mut Game, left_scored: bool, sound: &blip::BlipSound) {
     if left_scored {
         g.score_l += 1;
@@ -299,7 +300,7 @@ fn draw_court(blip: &Blip) {
     blip.draw_circle(cx, cy, 52.0, 1.5, line);
     blip.fill_circle(cx, cy, 4.0, line);
     for sx in [LPAD_X + PAD_W * 0.5, RPAD_X + PAD_W * 0.5] {
-        blip.draw_line(sx, PLAY_T + 8.0, sx, PLAY_B - 8.0, BlipColor { a: 0.22, ..line });
+        blip.draw_line(sx, PLAY_T + 8.0, sx, PLAY_B - 8.0, with_alpha(line, 0.22));
     }
     draw_net(blip);
 }
@@ -323,7 +324,7 @@ fn draw_paddle(blip: &Blip, x: f32, y: f32, left: bool, flash: f32) {
     // Soft shadow on the court.
     blip.fill_rect(x + 3.0, y + 4.0, PAD_W, PAD_H, BlipColor { r: 0.0, g: 0.0, b: 0.0, a: 0.36 });
     if flash > 0.01 {
-        blip.fill_glow_circle(x + PAD_W * 0.5, y + PAD_H * 0.5, PAD_H * 0.55, BlipColor { a: 0.32 * flash, ..accent });
+        blip.fill_glow_circle(x + PAD_W * 0.5, y + PAD_H * 0.5, PAD_H * 0.55, with_alpha(accent, 0.32 * flash));
     }
     let body = blip::blend(C_PAD, BLIP_WHITE, flash * 0.7);
     // Outer ink bevel + rounded ends.

@@ -17,6 +17,7 @@ pub struct Pad {
 }
 
 impl Pad {
+    /// Nothing pressed yet.
     pub fn new() -> Self {
         Self::default()
     }
@@ -34,7 +35,9 @@ impl Pad {
         self
     }
 
+    /// Hold the stick up.
     pub fn up(&mut self) -> &mut Self { self.hold(BLIP_KEY_UP) }
+    /// Hold the stick down.
     pub fn down(&mut self) -> &mut Self { self.hold(BLIP_KEY_DOWN) }
 
     /// Keep the fire button down (autofire, charging).

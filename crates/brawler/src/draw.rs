@@ -22,14 +22,14 @@ pub(crate) use screens::*;
 pub(crate) use lesson::*;
 #[cfg(feature = "gallery")]
 pub(crate) use gallery::*;
-use blip::{blend, scatter, shade};
+use blip::{blend, scatter, shade, with_alpha};
 
 /// An opaque colour from a roster triple.
-pub(crate) fn rgb(c: (f32, f32, f32)) -> BlipColor { BlipColor { r: c.0, g: c.1, b: c.2, a: 1.0 } }
+pub(crate) use blip::color::from_floats as rgb;
 
 pub(crate) use blip::font::text_width as text_w;
 /// A roster triple at alpha `a`.
-pub(crate) fn rgba(c: (f32, f32, f32), a: f32) -> BlipColor { BlipColor { r: c.0, g: c.1, b: c.2, a } }
+pub(crate) fn rgba(c: (f32, f32, f32), a: f32) -> BlipColor { with_alpha(rgb(c), a) }
 
 /// Draw the frame: whichever screen the game is on, and the fade over it.
 pub(crate) fn draw(blip: &Blip, g: &Game) {
@@ -52,7 +52,7 @@ pub(crate) fn draw(blip: &Blip, g: &Game) {
             if blip::blink_at(g.now, 1.6) { stamp(blip, "PRESS PUNCH TO PLAY", 360.0, 3.0, BLIP_YELLOW); }
         }
         if g.fade > 0.0 {
-            blip.fill_rect(0.0, 0.0, WIN_W as f32, WIN_H as f32, BlipColor { a: (g.fade / FADE).min(1.0), ..BLIP_BLACK });
+            blip.fill_rect(0.0, 0.0, WIN_W as f32, WIN_H as f32, with_alpha(BLIP_BLACK, (g.fade / FADE).min(1.0)));
         }
     }
 }

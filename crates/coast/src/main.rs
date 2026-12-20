@@ -228,6 +228,7 @@ impl Game {
         }
     }
 
+    /// One tick of whatever state the game is in.
     fn step(&mut self, inp: Input, dt: f32) {
         self.state_t += dt;
         self.fx.update(dt);
@@ -610,6 +611,7 @@ blip::sounds!(pub Sounds {
     gulls: [LateSound; 3] = ["gull", "gull2", "gull3"].map(|name| LateSound::fetch("coast", name)),
 });
 
+/// Plays the sounds the tick asked for, each at its own level.
 fn play_cues(g: &mut Game, sfx: &Sounds) {
     for c in g.cues.drain(..) {
         let (s, v) = match c {

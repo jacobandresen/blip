@@ -1,6 +1,7 @@
 //! 5×7 bitmap font for digits, case-insensitive A–Z, and punctuation (`glyphs.rs`), drawn through `Blip`.
 //! `sz` scales each pixel; at 2.0 each glyph is 10×14.
 
+use crate::color::with_alpha;
 use macroquad::color::Color;
 use macroquad::shapes::draw_rectangle;
 
@@ -45,7 +46,7 @@ impl Blip {
         // gets the alpha that its OUTLINE_OFFSETS.len() overlapping copies stack up to (solid stays solid).
         let target = ink.a.min(color.a);
         let a = if target >= 1.0 { 1.0 } else { 1.0 - (1.0 - target).powf(1.0 / OUTLINE_OFFSETS.len() as f32) };
-        let ink = Color { a, ..ink };
+        let ink = with_alpha(ink, a);
         let d = (sz * 0.5).max(1.0);
         for (dx, dy) in OUTLINE_OFFSETS {
             self.draw_text(text, x + dx * d, y + dy * d, sz, ink);

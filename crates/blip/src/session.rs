@@ -15,6 +15,7 @@ pub enum LifeResult {
 /// `per` successes, up to `max`. Rewarding a run is what makes accuracy pay more than luck.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Streak {
+    /// How long the run is now.
     pub count: i32,
     per: i32,
     max: i32,
@@ -23,6 +24,7 @@ pub struct Streak {
 }
 
 impl Streak {
+    /// A run that earns one more multiple every `per` successes, up to `max`.
     pub const fn new(per: i32, max: i32) -> Self { Self { count: 0, per, max, heard: 1, lost: 0 } }
 
     /// One more success; the multiple it now earns.
@@ -43,6 +45,7 @@ impl Streak {
         (n > 0).then_some(n)
     }
 
+    /// The score multiple the run earns now, from 1.
     pub fn multiple(&self) -> i32 { (1 + (self.count - 1).max(0) / self.per).clamp(1, self.max) }
 
     /// The new multiple when it has risen since the last call, for a chime; call once a frame.
@@ -119,8 +122,11 @@ impl Continue {
 /// }
 /// ```
 pub struct Session {
+    /// The points of this game.
     pub score: i32,
+    /// Lives left, the one in play included.
     pub lives: i32,
+    /// The level, from 1.
     pub level: i32,
     /// The best score before the run's continues: each continue starts the score afresh.
     best: i32,

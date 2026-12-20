@@ -2,6 +2,7 @@
 //! banners, the title and game over.
 
 use super::*;
+use blip::with_alpha;
 
 // ---- screens ------------------------------------------------------------------
 
@@ -131,7 +132,7 @@ pub fn draw_tally(blip: &Blip, g: &Game) {
     if g.clock > 1.8 {
         if g.tally.perfect > 0 {
             let pulse = 0.75 + 0.25 * (g.clock * 6.0).sin();
-            blip.draw_centered(&format!("PERFECT DAY +{}", g.tally.perfect), y + 252.0, 2.0, BlipColor { a: pulse, ..accent });
+            blip.draw_centered(&format!("PERFECT DAY +{}", g.tally.perfect), y + 252.0, 2.0, with_alpha(accent, pulse));
         }
         blip.draw_centered("NEXT: KONGENS NYTORV & NYHAVN", y + 282.0, 2.0, rgb([60, 110, 150]));
     }

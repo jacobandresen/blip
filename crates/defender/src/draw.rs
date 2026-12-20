@@ -2,6 +2,7 @@
 //! HUD, and the title and level-clear screens.
 
 use super::*;
+use blip::with_alpha;
 
 /// The saucer at `x`,`y`, `w` by `h`: its body, then its rim lights, yellow and
 /// white by turns, turned `frame` steps round the disc.
@@ -93,7 +94,7 @@ pub(super) fn draw_chips(blip: &Blip, g: &Game) {
         let s = 2.0 + 2.0 * a;
         let (sn, cs) = c.turn.sin_cos();
         let p = |u: f32, v: f32| (c.x + u * cs - v * sn, c.y + u * sn + v * cs);
-        blip.fill_quad(p(-s, -s), p(s, -s), p(s, s), p(-s, s), BlipColor { a, ..c.c });
+        blip.fill_quad(p(-s, -s), p(s, -s), p(s, s), p(-s, s), with_alpha(c.c, a));
     }
 }
 
@@ -188,7 +189,7 @@ pub(super) fn draw_backdrop(blip: &Blip, now: f32) {
                 let wh = hash(h ^ (wy as u32 * 31 + wx as u32));
                 if wh.is_multiple_of(5) {
                     let wc = if wh.is_multiple_of(15) { BlipColor { r: 0.72, g: 0.88, b: 1.0, a: 0.72 } }
-                             else { BlipColor { a: 0.82, ..BLIP_GOLD } };
+                             else { with_alpha(BLIP_GOLD, 0.82) };
                     blip.fill_rect(x + wx as f32, top + 4.0 + wy as f32, 2.0, 3.0, wc);
                 }
             }

@@ -171,6 +171,7 @@ pub(super) fn bounce_off_walls(g: &mut Game, sfx: &Sounds) {
     }
 }
 
+/// Sends the ball back up: where it meets the paddle sets its angle, and a dash charges it.
 pub(super) fn bounce_off_paddle(g: &mut Game, speed: f32, pad_x: f32, sfx: &Sounds) {
     if g.ball_vy <= 0.0 {
         return;

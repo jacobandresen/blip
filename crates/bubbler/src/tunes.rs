@@ -3,19 +3,10 @@
 
 use std::f32::consts::PI;
 
-use blip::cosy::{midi_hz, note, pulse, Voice, SR};
-use blip::song::{hat, kick};
-use blip::wav::{encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, fold_tail, limit_pcm16, warm, Rng};
+use blip::cosy::{held, midi_hz, note, pulse, Voice, SR};
+use blip::song::{hat, kick, sizzle, H, R as RR};
+use blip::wav::{encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, fold_tail, lay, limit_pcm16, mix_into_f32 as add, warm, Rng};
 use blip::Asset;
-
-const H: i32 = -2;
-const RR: i32 = -1;
-
-fn add(buf: &mut [f32], i: usize, v: f32) {
-    if let Some(s) = buf.get_mut(i) {
-        *s += v;
-    }
-}
 
 /// The theme: 152 bpm, sixteen bars of eighths, C major. Bouncy bass on
 /// root-octave-fifth, a quiet chord arpeggio in sixteenths, a lead that
@@ -442,24 +433,11 @@ pub fn clever_wav() -> Vec<u8> {
     for b in 0..16 {
         let b0 = b * bar;
         // Swung cheeky pluck + electric piano keys melody
-        let mut k = 0;
-        while k < 8 {
-            let n = lead[b][k];
-            if n >= 0 {
-                let mut len = 1;
-                while k + len < 8 && lead[b][k + len] == H {
-                    len += 1;
-                }
-                let at = b0 + k * eighth + swing(k);
-                note(&mut buf, at, len * eighth - eighth / 5, n, 0.24, Voice::Pluck);
-                note(&mut buf, at, len * eighth, n, 0.16, Voice::Keys);
-                if b >= 8 {
-                    note(&mut buf, at, len * eighth, n + 12, 0.08, Voice::Bell);
-                }
-                k += len;
-            } else {
-                k += 1;
-            }
+        for (k, len, n) in held(&lead[b]) {
+            let at = b0 + k * eighth + swing(k);
+            note(&mut buf, at, len * eighth - eighth / 5, n, 0.24, Voice::Pluck);
+            note(&mut buf, at, len * eighth, n, 0.16, Voice::Keys);
+            if b >= 8 { note(&mut buf, at, len * eighth, n + 12, 0.08, Voice::Bell); }
         }
         // Walking jazz bass (quarter-note walk through root, third, fifth, passing tone)
         for (half, &(root, iv)) in chords[b].iter().enumerate() {
@@ -549,23 +527,10 @@ pub fn techno_wav() -> Vec<u8> {
     for b in 0..16 {
         let b0 = b * bar;
         // Detuned supersaw rave lead + high sparkle octave in the chorus
-        let mut k = 0;
-        while k < 8 {
-            let n = lead[b][k];
-            if n >= 0 {
-                let mut len = 1;
-                while k + len < 8 && lead[b][k + len] == H {
-                    len += 1;
-                }
-                let at = b0 + k * eighth;
-                supersaw(&mut buf, at, len * eighth - eighth / 5, n, 0.21);
-                if b >= 8 {
-                    note(&mut buf, at, len * eighth, n + 12, 0.085, Voice::Glock);
-                }
-                k += len;
-            } else {
-                k += 1;
-            }
+        for (k, len, n) in held(&lead[b]) {
+            let at = b0 + k * eighth;
+            supersaw(&mut buf, at, len * eighth - eighth / 5, n, 0.21);
+            if b >= 8 { note(&mut buf, at, len * eighth, n + 12, 0.085, Voice::Glock); }
         }
         // Pumping off-beat 16th rolling acid techno bass with opening filter sweep across each 4-bar phrase
         let filter_open = 0.22 + 0.58 * ((b % 4) as f32 / 3.0);
@@ -635,48 +600,25 @@ fn bright_pass(buf: &mut [f32]) {
 
 // ---- shared helpers & drum/synth voices ------------------------------------
 
+/// A bar of the tune, an octave under as written and cut short of the next note; `layer` doubles it as written, held full.
 fn play_melody(
     buf: &mut [f32], b0: usize, eighth: usize, line: &[i32; 8], vol: f32, voice: Voice,
     layer: Option<(f32, Voice)>,
 ) {
-    let mut k = 0;
-    while k < 8 {
-        let n = line[k];
-        if n >= 0 {
-            let mut len = 1;
-            while k + len < 8 && line[k + len] == H {
-                len += 1;
-            }
-            note(buf, b0 + k * eighth, len * eighth - eighth / 6, n - 12, vol, voice);
-            if let Some((lvol, lvoice)) = layer {
-                note(buf, b0 + k * eighth, len * eighth, n, lvol, lvoice);
-            }
-            k += len;
-        } else {
-            k += 1;
-        }
+    for (k, len, n) in held(line) {
+        note(buf, b0 + k * eighth, len * eighth - eighth / 6, n - 12, vol, voice);
+        if let Some((lvol, lvoice)) = layer { note(buf, b0 + k * eighth, len * eighth, n, lvol, lvoice); }
     }
 }
 
+/// A bar of the tune, `shift` semitones off as written, every note held full.
 fn play_melody_shifted(
     buf: &mut [f32], b0: usize, eighth: usize, line: &[i32; 8], shift: i32, vol: f32, voice: Voice,
 ) {
-    let mut k = 0;
-    while k < 8 {
-        let n = line[k];
-        if n >= 0 {
-            let mut len = 1;
-            while k + len < 8 && line[k + len] == H {
-                len += 1;
-            }
-            note(buf, b0 + k * eighth, len * eighth, n + shift, vol, voice);
-            k += len;
-        } else {
-            k += 1;
-        }
-    }
+    for (k, len, n) in held(line) { note(buf, b0 + k * eighth, len * eighth, n + shift, vol, voice); }
 }
 
+/// The buffer again `delay` samples later at `gain` (from the end back, so one echo only).
 fn apply_echo(buf: &mut [f32], delay: usize, gain: f32) {
     for i in (delay..buf.len()).rev() {
         buf[i] += buf[i - delay] * gain;
@@ -685,79 +627,54 @@ fn apply_echo(buf: &mut [f32], delay: usize, gain: f32) {
 
 /// Hard 909-style techno kick: deep sub sweep with a crisp front click and soft saturation.
 fn techno_kick(buf: &mut [f32], start: usize, vol: f32) {
-    let n = (0.16 * SR) as usize;
     let mut ph = 0.0f32;
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay(buf, start, 0.16, |t| {
         ph += (45.0 + 190.0 * (-t / 0.018).exp()) / SR;
         let body = ((2.0 * PI * ph).sin() * 2.5).tanh() * (-t / 0.062).exp();
         let click = (2.0 * PI * 1900.0 * t).sin() * (-t / 0.0022).exp() * 0.35;
-        add(buf, start + i, (body + click) * vol);
-    }
+        (body + click) * vol
+    });
 }
 
 /// Crisp snare drum: snappy high-passed noise wires over a punchy 195 Hz shell.
 fn snare_hit(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) {
-    let n = (0.15 * SR) as usize;
     let mut prev = 0.0f32;
-    for i in 0..n {
-        let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
+    lay(buf, start, 0.15, |t| {
+        let w = rng.noise();
         let hp = w - 0.55 * prev;
         prev = w;
         let body = (2.0 * PI * 195.0 * t).sin() * (-t / 0.028).exp();
-        add(buf, start + i, (hp * 0.72 * (-t / 0.048).exp() + body * 0.58) * vol);
-    }
+        (hp * 0.72 * (-t / 0.048).exp() + body * 0.58) * vol
+    });
 }
 
 /// Pitch-swept melodic tom drum (for fills and calypso bounces).
 fn tom_hit(buf: &mut [f32], start: usize, f0: f32, f1: f32, vol: f32) {
-    let n = (0.14 * SR) as usize;
     let mut ph = 0.0f32;
-    for i in 0..n {
-        let t = i as f32 / SR;
-        let f = f1 + (f0 - f1) * (-t / 0.04).exp();
-        ph += f / SR;
-        let s = ((2.0 * PI * ph).sin() * 1.6).tanh() * (t / 0.002).min(1.0) * (-t / 0.055).exp();
-        add(buf, start + i, s * vol);
-    }
+    lay(buf, start, 0.14, |t| {
+        ph += (f1 + (f0 - f1) * (-t / 0.04).exp()) / SR;
+        ((2.0 * PI * ph).sin() * 1.6).tanh() * (t / 0.002).min(1.0) * (-t / 0.055).exp() * vol
+    });
 }
 
 /// Sizzling open hi-hat: bright high-passed noise with a longer decay.
-fn open_hat(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) {
-    let n = (0.14 * SR) as usize;
-    let mut prev = 0.0f32;
-    for i in 0..n {
-        let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
-        let hp = w - prev;
-        prev = w;
-        add(buf, start + i, hp * (-t / 0.055).exp() * vol);
-    }
-}
+fn open_hat(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) { sizzle(buf, start, rng, 0.14, 0.055, vol); }
 
 /// Shimmering metallic jazz ride cymbal ping.
 fn ride_hit(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) {
-    let n = (0.18 * SR) as usize;
     let mut prev = 0.0f32;
-    for i in 0..n {
-        let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
+    lay(buf, start, 0.18, |t| {
+        let w = rng.noise();
         let hp = w - prev;
         prev = w;
         let ping = (2.0 * PI * 3100.0 * t).sin() * 0.35 + (2.0 * PI * 4650.0 * t).sin() * 0.25;
-        add(buf, start + i, (hp * 0.6 + ping) * (-t / 0.07).exp() * vol);
-    }
+        (hp * 0.6 + ping) * (-t / 0.07).exp() * vol
+    });
 }
 
 /// Woody percussive rimshot click.
 fn rim_hit(buf: &mut [f32], start: usize, vol: f32) {
-    let n = (0.04 * SR) as usize;
-    for i in 0..n {
-        let t = i as f32 / SR;
-        let s = (2.0 * PI * 860.0 * t).sin() * 0.6 + (2.0 * PI * 1680.0 * t).sin() * 0.4;
-        add(buf, start + i, s * (-t / 0.009).exp() * vol);
-    }
+    lay(buf, start, 0.04, |t| ((2.0 * PI * 860.0 * t).sin() * 0.6 + (2.0 * PI * 1680.0 * t).sin() * 0.4) * (-t / 0.009).exp() * vol);
 }
 
 /// Pumping acid-techno filtered sawtooth bass with a snappy envelope sweep.
@@ -817,7 +734,7 @@ fn clap(buf: &mut [f32], start: usize, rng: &mut Rng, vol: f32) {
             })
             .sum::<f32>()
             + 0.5 * (-(t - 0.027).max(0.0) / 0.03).exp() * f32::from(t > 0.027);
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         // a band of the noise round 1-2 kHz
         lp += (w - lp) * 0.35;
         let band = lp - prev;
@@ -960,7 +877,7 @@ fn grr_voice() -> Vec<f32> {
         let f = 158.0 - 42.0 * k + 18.0 * roll;
         ph += f / SR;
         let saw = 2.0 * ph.fract() - 1.0;
-        let buzz = saw * 0.55 + pulse(ph, 0.32) * 0.45 + (rng.next_f32() * 2.0 - 1.0) * 0.14;
+        let buzz = saw * 0.55 + pulse(ph, 0.32) * 0.45 + rng.noise() * 0.14;
         // Soft formant filter so it sounds like a grumpy soft toy, not harsh static
         lp += (buzz - lp) * 0.24;
         let rattle = 0.65 + 0.35 * roll;
@@ -1054,7 +971,7 @@ pub fn sfx_wav(which: usize) -> Vec<u8> {
     for (i, out) in buf.iter_mut().enumerate() {
         let t = i as f32 / SR;
         let k = t / dur;
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         *out = match which {
             // blow: a round wet "bloop" rising, with a little air
             0 => {

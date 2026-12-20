@@ -72,6 +72,7 @@ pub(super) fn pop_chain(g: &mut Game, start: usize, by: usize, sfx: &Sounds) {
     }
 }
 
+/// Moves every bubble through its life (blown, floating, gathered at the top) and settles what it touches.
 pub(super) fn move_bubbles(
     g: &mut Game,
     dt: f32,

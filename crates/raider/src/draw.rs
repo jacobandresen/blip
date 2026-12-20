@@ -1,6 +1,7 @@
 //! Drawing: the sea, boats, islands, clouds and flak, the planes, the boss, the HUD, and the title and end screens.
 
 use super::*;
+use blip::with_alpha;
 
 /// The ocean: a gradient lighter and hazier toward the top (distance), two
 /// octaves of wave lines (swell and chop) scrolling with `sea_scroll`, sun
@@ -43,7 +44,7 @@ pub(super) fn draw_sea(blip: &Blip, g: &Game, sea_tex: &Texture2D) {
 /// The sprite again, dark and translucent, offset toward the sea
 /// (PLANE_SHADOW_DX / DY). Drawn after sea and clouds, before the entity.
 pub(super) fn draw_shadow(tex: &Texture2D, x: f32, y: f32, w: f32, h: f32, rotation: f32) {
-    draw_texture_ex(tex, x + PLANE_SHADOW_DX, y + PLANE_SHADOW_DY, BlipColor { a: 0.32, ..BLIP_INK }, DrawTextureParams {
+    draw_texture_ex(tex, x + PLANE_SHADOW_DX, y + PLANE_SHADOW_DY, with_alpha(BLIP_INK, 0.32), DrawTextureParams {
         dest_size: Some(vec2(w, h)),
         rotation,
         ..Default::default()

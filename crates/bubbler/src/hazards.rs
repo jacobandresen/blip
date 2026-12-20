@@ -59,6 +59,7 @@ pub(super) fn move_shots(g: &mut Game, dt: f32, player_starts: [(f32, f32); 2]) 
     player_hits
 }
 
+/// Sends the skull out when the round has gone on too long, after the nearest player. Returns its motion this tick.
 pub(super) fn update_skull(g: &mut Game, dt: f32) -> Option<((f32, f32), (f32, f32))> {
     if !g.skull.active {
         if g.round_t >= skull_at(g.round) {

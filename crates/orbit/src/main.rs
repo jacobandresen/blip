@@ -166,6 +166,7 @@ impl Game {
         self.load_wave((self.sess.level.max(1) as usize - 1).min(WAVES - 1));
     }
 
+    /// Starts a wave: its first swirl comes on the second bar.
     pub fn load_wave(&mut self, w: usize) {
         self.wave = w;
         self.sess.level = w as i32 + 1;
@@ -251,6 +252,7 @@ fn update_ships(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
     }
 }
 
+/// Settles what touched each ship: a shield takes one hit, then a life goes.
 fn hit_ships(g: &mut Game, sfx: &Sounds) {
     for i in 0..2 {
         let Some(why) = shots::touched(g, i) else { continue };
@@ -319,6 +321,7 @@ fn arrive(g: &mut Game, sfx: &Sounds) {
     blip::bot::add("stops", 1.0);
 }
 
+/// Flies into the stop, then counts in its bonus flight; after the last stop, home.
 fn update_arrive(g: &mut Game, dt: f32) {
     g.narrow += (1.0 - g.narrow).min(0.4 * dt);
     if g.state_t < ARRIVE_SECS { return; }
@@ -402,6 +405,7 @@ fn go_home(g: &mut Game) {
     g.sess.report();
 }
 
+/// Offers to go on for a coin, then waits for a new game.
 fn update_over(g: &mut Game, dt: f32, pressed: bool, two: bool, sfx: &Sounds) {
     if !g.offering {
         g.wait.tick(dt);

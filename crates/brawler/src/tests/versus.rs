@@ -75,26 +75,32 @@ pub(crate) fn a_locked_fighter_is_free_again_in_one_player() {
     }
 }
 
+/// A two-player match about to begin, fighter 0 against fighter 2.
+fn in_versus() -> Game {
+    let mut g = Game { mode: Mode::Versus, pick: 0, pick2: 2, ..Game::new() };
+    g.start_versus();
+    g
+}
+
+/// Give player `who` the match and run the end-of-match step.
+fn win_match(g: &mut Game, who: usize) {
+    g.p[who].rounds = ROUNDS_TO_WIN;
+    g.state = State::MatchEnd;
+    // Armed with a real duration: tick() reports nothing for a timer that was never running.
+    g.phase.start(0.05);
+    for _ in 0..8 { update_match_end(g, F); }
+}
+
 #[test]
 pub(crate) fn a_versus_match_is_one_match_with_a_winner() {
     // No ladder, no second opponent, no score: two people played one
     // match and one of them won it.
-    let mut g = Game::new();
-    g.mode = Mode::Versus;
-    g.pick = 0;
-    g.pick2 = 2;
-    g.start_versus();
+    let mut g = in_versus();
     assert_eq!(g.p[0].who, 0);
     assert_eq!(g.p[1].who, 2);
     assert_eq!(g.state, State::RoundIntro);
 
-    // Give player one the match and run the end-of-match step.
-    g.p[0].rounds = ROUNDS_TO_WIN;
-    g.state = State::MatchEnd;
-    // Armed with a real duration: tick() reports nothing for a timer
-    // that was never running.
-    g.phase.start(0.05);
-    for _ in 0..8 { update_match_end(&mut g, F); }
+    win_match(&mut g, 0);
     assert_eq!(g.state, State::Over, "a versus match sent someone up a ladder");
     assert_eq!(g.opponent_index, 0, "a versus match advanced the ladder index");
 }
@@ -107,12 +113,7 @@ pub(crate) fn a_solo_run_still_climbs_the_ladder() {
     g.mode = Mode::Solo;
     g.pick = 0;
     g.start_match(0);
-    g.p[0].rounds = ROUNDS_TO_WIN;
-    g.state = State::MatchEnd;
-    // Armed with a real duration: tick() reports nothing for a timer
-    // that was never running.
-    g.phase.start(0.05);
-    for _ in 0..8 { update_match_end(&mut g, F); }
+    win_match(&mut g, 0);
     assert_eq!(g.opponent_index, 1, "beating the first opponent did not advance the ladder");
     assert_ne!(g.state, State::Over);
 }
@@ -391,15 +392,8 @@ pub(crate) fn playtest_5_one_player_mode_is_untouched() {
 pub(crate) fn a_versus_result_reports_a_winner_not_a_score() {
     // A versus match ends with a winner, not a solo run's GAME OVER over a
     // score.
-    let mut g = Game::new();
-    g.mode = Mode::Versus;
-    g.pick = 0;
-    g.pick2 = 2;
-    g.start_versus();
-    g.p[1].rounds = ROUNDS_TO_WIN;
-    g.state = State::MatchEnd;
-    g.phase.start(0.05);
-    for _ in 0..8 { update_match_end(&mut g, F); }
+    let mut g = in_versus();
+    win_match(&mut g, 1);
     assert_eq!(g.state, State::Over);
     // Nothing was scored, and nothing should claim to have been.
     assert_eq!(g.sess.score, 0, "a versus match reported a score");

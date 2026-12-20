@@ -7,7 +7,7 @@
 use blip::image::Image;
 use blip::math::{fbm, smoothstep01};
 
-type V3 = [f32; 3];
+use blip::vec3::{self, mul as scale, V3};
 
 /// The picture's side, in pixels, and the samples a side of each.
 pub const SIZE: u32 = 88;
@@ -15,8 +15,7 @@ const SAMPLES: u32 = 5;
 /// Her head leans a little (the sine of it).
 const LEAN: f32 = 0.09;
 
-fn mix(a: V3, b: V3, t: f32) -> V3 { [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t.clamp(0.0, 1.0)) }
-fn scale(a: V3, k: f32) -> V3 { a.map(|v| v * k) }
+fn mix(a: V3, b: V3, t: f32) -> V3 { vec3::lerp(a, b, t.clamp(0.0, 1.0)) }
 /// A soft hill of height 1 at (cx, cy).
 fn hill(x: f32, y: f32, (cx, cy): (f32, f32), (sx, sy): (f32, f32)) -> f32 { (-((x - cx) / sx).powi(2) - ((y - cy) / sy).powi(2)).exp() }
 /// 1 on the line from a to b, falling away over `r`.

@@ -3,6 +3,7 @@
 
 use std::f32::consts::PI;
 
+/// Samples a second that sounds are made at.
 pub const SAMPLE_RATE: u32 = 44_100;
 
 /// Default knee for `soft_limit_to_pcm16` on a full track: a kick, bass and
@@ -12,12 +13,22 @@ pub const MIX_KNEE: f32 = 24_000.0;
 /// Small deterministic PRNG — no external dependency, reproducible builds.
 pub struct Rng(pub u32);
 impl Rng {
+    /// The next number, 0 up to 1.
     pub fn next_f32(&mut self) -> f32 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 17;
         self.0 ^= self.0 << 5;
         (self.0 >> 8) as f32 / 16_777_216.0 // 0..1
     }
+
+    /// A sample of white noise, -1..1.
+    pub fn noise(&mut self) -> f32 { self.next_f32() * 2.0 - 1.0 }
+}
+
+/// Mix `secs` of a voice into `buf` from `start`: `voice(t)` is its sample `t` seconds in. It stops at the buffer's end.
+pub fn lay(buf: &mut [f32], start: usize, secs: f32, mut voice: impl FnMut(f32) -> f32) {
+    let n = (secs * SAMPLE_RATE as f32) as usize;
+    for (i, v) in buf.iter_mut().skip(start).take(n).enumerate() { *v += voice(i as f32 / SAMPLE_RATE as f32); }
 }
 
 /// Fold what rings out past a loop's `body` samples back over its start, so the loop repeats without a seam; the

@@ -7,10 +7,12 @@ use std::f32::consts::PI;
 use crate::wav::{fade_out as fade_out_samples, limit_pcm16, warm, Rng};
 use crate::wav::{encode_pcm16_mono, encode_pcm16_music, SAMPLE_RATE};
 
+/// Samples a second, as a float.
 pub const SR: f32 = SAMPLE_RATE as f32;
 /// Hold the previous note, in a jingle.
 pub const H: i32 = -2;
 
+/// The pitch of MIDI note `n` in Hz: 69 is A4, 440 Hz.
 pub fn midi_hz(n: i32) -> f32 { 440.0 * 2f32.powf((n - 69) as f32 / 12.0) }
 
 /// Pulse wave with duty `d`, blended with a sine so it is bright without
@@ -30,7 +32,38 @@ fn tri(phase: f32) -> f32 {
 
 /// Instruments for each game's warm synthesized music; Saw and Growl are the action-game leads.
 #[derive(Clone, Copy)]
-pub enum Voice { Lead, Bass, Arp, Bell, Marimba, Glock, Theremin, Glass, Pluck, Saw, Growl, Accordion, Kalimba, Keys, Organ }
+pub enum Voice {
+    /// A soft pulse that carries a tune.
+    Lead,
+    /// A round plucked bass.
+    Bass,
+    /// A short quiet tick of a note, for broken chords.
+    Arp,
+    /// A bell that rings on for almost half a second.
+    Bell,
+    /// Struck wood.
+    Marimba,
+    /// A bright toy glockenspiel, ringing longer than the bell.
+    Glock,
+    /// A gliding sine with vibrato, for the eerie.
+    Theremin,
+    /// Struck glass, the longest ring of them all.
+    Glass,
+    /// A short plucked string.
+    Pluck,
+    /// Two sawtooths a few cents apart: an action lead.
+    Saw,
+    /// A sawtooth with weight under it: a low action lead.
+    Growl,
+    /// Two reeds beating against each other, as in a musette.
+    Accordion,
+    /// A thumb piano.
+    Kalimba,
+    /// An electric piano.
+    Keys,
+    /// A pipe organ.
+    Organ,
+}
 
 /// A note into `buf` at `start`, held `len` samples.
 pub fn note(buf: &mut [f32], start: usize, len: usize, midi: i32, vol: f32, v: Voice) {
@@ -138,21 +171,20 @@ pub fn note(buf: &mut [f32], start: usize, len: usize, midi: i32, vol: f32, v: V
     }
 }
 
+/// The notes of a written line: each one's step, how many steps it is held (`H`), and its pitch. Negative values rest.
+pub fn held(line: &[i32]) -> impl Iterator<Item = (usize, usize, i32)> + '_ {
+    line.iter().enumerate().filter(|(_, n)| **n >= 0)
+        .map(|(k, &n)| (k, 1 + line[k + 1..].iter().take_while(|&&m| m == H).count(), n))
+}
+
 /// Mix a held note sequence into `buf`: `H` extends the previous note, negative values rest.
 fn render_jingle(
     buf: &mut [f32], notes: &[i32], st: usize, lead: Voice, lead_shift: i32, lead_vol: f32,
     double: Option<(Voice, i32, f32)>,
 ) {
-    let mut k = 0;
-    while k < notes.len() {
-        let n = notes[k];
-        if n >= 0 {
-            let mut len = 1;
-            while k + len < notes.len() && notes[k + len] == H { len += 1; }
-            note(buf, k * st, len * st, n + lead_shift, lead_vol, lead);
-            if let Some((d, shift, vol)) = double { note(buf, k * st, len * st, n + shift, vol, d); }
-            k += len;
-        } else { k += 1; }
+    for (k, len, n) in held(notes) {
+        note(buf, k * st, len * st, n + lead_shift, lead_vol, lead);
+        if let Some((d, shift, vol)) = double { note(buf, k * st, len * st, n + shift, vol, d); }
     }
 }
 
@@ -199,7 +231,14 @@ fn fade_out(buf: &mut [f32], secs: f32) {
 
 /// The tone a sweep is drawn with.
 #[derive(Clone, Copy)]
-pub enum Tone { Sine, Pulse(f32), Tri }
+pub enum Tone {
+    /// The plainest, roundest tone.
+    Sine,
+    /// A pulse wave of this duty (see [`pulse`]).
+    Pulse(f32),
+    /// A triangle: a little brighter than a sine.
+    Tri,
+}
 
 fn tone(t: Tone, ph: f32) -> f32 {
     match t {
@@ -230,7 +269,7 @@ pub fn bloop(dur: f32, f0: f32, f1: f32, seed: u32) -> Vec<f32> {
     let mut v = glide(dur, f0, f1, Tone::Sine, 1.5, 0.0);
     let n = v.len() as f32;
     for (i, s) in v.iter_mut().enumerate() {
-        *s = *s * 0.85 + (rng.next_f32() * 2.0 - 1.0) * 0.06 * (1.0 - i as f32 / n);
+        *s = *s * 0.85 + rng.noise() * 0.06 * (1.0 - i as f32 / n);
     }
     v
 }
@@ -292,7 +331,7 @@ pub fn snap(dur: f32, f0: f32, seed: u32) -> Vec<f32> {
         let t = i as f32 / SR;
         let k = i as f32 / n as f32;
         ph += (f0 - f0 * 0.66 * k) / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         (2.0 * PI * ph).sin() * (-t / 0.025).exp() + w * (-t / 0.008).exp() * 0.5
     }).collect()
 }

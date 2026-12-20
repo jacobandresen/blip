@@ -22,21 +22,27 @@ pub fn mix_rgb(a: (u8, u8, u8), b: (u8, u8, u8), t: f32) -> (u8, u8, u8) {
 
 /// An RGBA8 image canvas. Origin is top-left; `(0,0,0,0)` background.
 pub struct Image {
+    /// Width in pixels.
     pub w: u32,
+    /// Height in pixels.
     pub h: u32,
-    pub px: Vec<u8>, // w*h*4
+    /// The pixels row by row, four bytes each: red, green, blue, alpha.
+    pub px: Vec<u8>,
 }
 
 impl Image {
+    /// An empty, see-through canvas.
     pub fn new(w: u32, h: u32) -> Self {
         Self { w, h, px: vec![0u8; (w * h * 4) as usize] }
     }
 
+    /// One opaque pixel; nothing outside the canvas.
     #[inline]
     pub fn set(&mut self, x: i32, y: i32, r: u8, g: u8, b: u8) {
         self.set_rgba(x, y, r, g, b, 255);
     }
 
+    /// One pixel, written over what is there; nothing outside the canvas.
     #[inline]
     pub fn set_rgba(&mut self, x: i32, y: i32, r: u8, g: u8, b: u8, a: u8) {
         if x < 0 || y < 0 || (x as u32) >= self.w || (y as u32) >= self.h {
@@ -164,6 +170,7 @@ impl Image {
         }
     }
 
+    /// A filled circle with a smooth edge, blended over what is there.
     pub fn circle(&mut self, cx: f32, cy: f32, radius: f32, color: [u8; 4]) {
         for y in ((cy - radius - 1.0).floor() as i32).max(0)..((cy + radius + 1.0).ceil() as i32).min(self.h as i32) {
             for x in ((cx - radius - 1.0).floor() as i32).max(0)..((cx + radius + 1.0).ceil() as i32).min(self.w as i32) {
@@ -220,6 +227,7 @@ impl Image {
     /// about half the bytes or fewer.
     pub fn encode_png_256(&self) -> Vec<u8> { self.write_png(Some(&palette_256(&self.px))) }
 
+    /// Encodes the picture as a PNG, in palette colours if one is given.
     fn write_png(&self, palette: Option<&[[u8; 4]]>) -> Vec<u8> {
         let mut out = Vec::new();
         {

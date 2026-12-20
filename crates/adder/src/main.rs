@@ -238,12 +238,12 @@ fn draw_viper(blip: &Blip, s: &arena::Snake) {
     let pts = || s.path.iter().enumerate().rev().map(|(i, p)| (p.x, p.y, s.in_hole(i)));
     // A dark edge under the body and a light stripe along its back; gaps keep only their dim stroke.
     let ink = BLIP_INK;
-    let none = BlipColor { a: 0.0, ..c };
+    let none = with_alpha(c, 0.0);
     // Its shadow on the floor, subtle ambient floor reflection glow, then the ink rim and specular back ridge.
     let shadow = || s.path.iter().rev().map(|p| (p.x + 2.5, p.y + 3.5, false));
     blip.draw_polyline(shadow(), thick + 1.0, BLIP_SHADOW, none);
     if s.alive {
-        blip.draw_polyline(pts(), thick + 7.0, BlipColor { a: 0.10, ..c }, none);
+        blip.draw_polyline(pts(), thick + 7.0, with_alpha(c, 0.10), none);
     }
     blip.draw_polyline(pts(), thick + 3.0, ink, none);
     blip.draw_polyline(pts(), thick, c, gap);
@@ -259,7 +259,7 @@ fn draw_viper(blip: &Blip, s: &arena::Snake) {
     let at = |f: f32, w: f32| (s.head.x + dx * f + px * w, s.head.y + dy * f + py * w);
     let at_s = |f: f32, w: f32| (s.head.x + 2.5 + dx * f + px * w, s.head.y + 3.5 + dy * f + py * w);
     let dark = blip::shade(c, 0.52);
-    blip.fill_glow_circle(s.head.x, s.head.y, 13.0, BlipColor { a: 0.22, ..c });
+    blip.fill_glow_circle(s.head.x, s.head.y, 13.0, with_alpha(c, 0.22));
     blip.fill_quad(at_s(7.0, 0.0), at_s(-2.5, 6.5), at_s(-9.0, 0.0), at_s(-2.5, -6.5), BLIP_SHADOW);
     blip.fill_quad(at(7.2, 0.0), at(-2.5, 6.6), at(-9.0, 0.0), at(-2.5, -6.6), dark);
     blip.fill_quad(at(5.6, 0.0), at(-2.0, 5.1), at(-7.5, 0.0), at(-2.0, -5.1), c);

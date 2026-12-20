@@ -1,6 +1,7 @@
 //! Drawing: the room and its tiles, bubbles, candies and toys, the scores in cosy text, the title, and the frame.
 
 use super::*;
+use blip::with_alpha;
 
 // ---- drawing -------------------------------------------------------------
 
@@ -465,7 +466,7 @@ pub(super) fn draw_heart(h: &Heart, ox: f32, oy: f32, scale: f32, c: BlipColor) 
     let a = ((HEART_SECS - h.t) / 0.4).clamp(0.0, 1.0).max(if scale < 1.0 { 1.0 } else { 0.0 });
     let s = 5.0 * pop * scale;
     let (x, y) = (h.x + ox, h.y + oy);
-    let c = BlipColor { a: c.a * a, ..c };
+    let c = with_alpha(c, c.a * a);
     draw_circle(x - s * 0.55, y, s * 0.62, c);
     draw_circle(x + s * 0.55, y, s * 0.62, c);
     draw_triangle(vec2(x - s * 1.15, y + s * 0.2), vec2(x + s * 1.15, y + s * 0.2), vec2(x, y + s * 1.5), c);
@@ -716,7 +717,7 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
     }
     for p in g.parts.iter() {
         let a = (p.life / p.max_life).clamp(0.0, 1.0);
-        let c = BlipColor { a: p.data.c.a * a, ..p.data.c };
+        let c = with_alpha(p.data.c, p.data.c.a * a);
         if p.data.ring {
             let r = p.data.size + (1.0 - a) * 16.0;
             blip::macroquad::shapes::draw_circle_lines(p.x + ox, p.y + oy, r, 2.0 * a + 0.5, c);
@@ -739,7 +740,7 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
         let w = blip::text_width(&s, sz);
         let x = (p.x - w / 2.0).clamp(TILE + 2.0, WIN_W as f32 - TILE - 2.0 - w);
         blip.draw_text(&s, x + 1.0, p.y + 1.0, sz, col(PLUM, a * 0.8));
-        blip.draw_text(&s, x, p.y, sz, BlipColor { a, ..p.c });
+        blip.draw_text(&s, x, p.y, sz, with_alpha(p.c, a));
     }
 }
 

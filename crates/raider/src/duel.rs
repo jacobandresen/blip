@@ -43,6 +43,7 @@ pub(super) fn wave_cleared(g: &mut Game, sfx: &Sounds) {
     }
 }
 
+/// Brings on the ace, from the side the player is not on.
 fn start_duel(g: &mut Game) {
     let x = WIN_W as f32 * if g.player_x < WIN_W as f32 / 2.0 { 0.7 } else { 0.3 };
     let s = if x < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };

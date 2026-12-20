@@ -1,6 +1,7 @@
 //! Shared score popups, sparks and rings.
 //! Call `update(dt)` each frame and `draw(&blip)` after the playfield.
 
+use crate::color::with_alpha;
 use macroquad::color::Color;
 
 use crate::ctx::Blip;
@@ -8,12 +9,19 @@ use crate::font;
 
 /// A moving, expiring effect with game-specific rendering data.
 pub struct EffectParticle<T> {
+    /// Where it is, across.
     pub x: f32,
+    /// Where it is, down.
     pub y: f32,
+    /// Pixels a second across.
     pub vx: f32,
+    /// Pixels a second down.
     pub vy: f32,
+    /// Seconds it has left.
     pub life: f32,
+    /// Seconds it had at the start, to fade by.
     pub max_life: f32,
+    /// What the game draws it by: a colour, a size.
     pub data: T,
 }
 
@@ -25,14 +33,18 @@ pub struct EffectParticles<T> {
 }
 
 impl<T> EffectParticles<T> {
+    /// No particles yet; each will fall at `gravity` px/s² and lose `drag` of its speed a second.
     pub fn new(gravity: f32, drag: f32) -> Self {
         Self { items: Vec::new(), gravity, drag }
     }
 
+    /// One more particle.
     pub fn push(&mut self, particle: EffectParticle<T>) { self.items.push(particle); }
 
+    /// Those still alive, to draw.
     pub fn iter(&self) -> impl Iterator<Item = &EffectParticle<T>> { self.items.iter() }
 
+    /// Move them all on by `dt` seconds and let the spent ones go.
     pub fn update(&mut self, dt: f32) {
         for p in &mut self.items {
             p.x += p.vx * dt;
@@ -59,8 +71,11 @@ struct Ring { x: f32, y: f32, t: f32, life: f32, r: f32, c: Color }
 pub struct Shake { left: f32, secs: f32, amp: f32 }
 
 impl Shake {
+    /// A shake of `secs` seconds and `amp` canvas pixels, not started.
     pub const fn new(secs: f32, amp: f32) -> Shake { Shake { left: 0.0, secs, amp } }
+    /// Shake from now, from the top if it was shaking.
     pub fn start(&mut self) { self.left = self.secs; }
+    /// `dt` seconds pass; call it every frame.
     pub fn tick(&mut self, dt: f32) { self.left = (self.left - dt).max(0.0); }
     /// The offset to draw at now.
     pub fn offset(&self) -> (f32, f32) { shake(self.left, self.secs, self.amp) }
@@ -94,14 +109,14 @@ pub fn draw_fireworks(blip: &Blip, t: f32, area: (f32, f32, f32, f32), colours: 
         let reach = 50.0 + (h >> 20) as f32 % 30.0;
         let r = reach * (1.0 - (1.0 - age) * (1.0 - age));
         let droop = 26.0 * age * age;
-        let fade = Color { a: c.a * (1.0 - age), ..c };
+        let fade = with_alpha(c, c.a * (1.0 - age));
         for s in 0..STREAKS {
             let (sn, cs) = (s as f32 / STREAKS as f32 * std::f32::consts::TAU).sin_cos();
             let (x0, y0) = (cx + cs * r * 0.7, cy + sn * r * 0.7 + droop);
             let (x1, y1) = (cx + cs * r, cy + sn * r + droop);
             blip.draw_line_ex(x0, y0, x1, y1, 2.0, fade);
         }
-        if age < 0.15 { blip.fill_glow_circle(cx, cy, 10.0 * (1.0 - age / 0.15), Color { a: 0.9, ..c }); }
+        if age < 0.15 { blip.fill_glow_circle(cx, cy, 10.0 * (1.0 - age / 0.15), with_alpha(c, 0.9)); }
     }
 }
 
@@ -114,6 +129,7 @@ pub struct Fx {
 }
 
 impl Fx {
+    /// Nothing in the air yet.
     pub fn new() -> Self { Self::default() }
 
     /// Text (usually points) that rises from `x`, `y` and fades out.
@@ -138,12 +154,14 @@ impl Fx {
         self.rings.push(Ring { x, y, t: 0.0, life, r: radius, c });
     }
 
+    /// Drop everything, for a new level or game.
     pub fn clear(&mut self) {
         self.popups.clear();
         self.sparks.clear();
         self.rings.clear();
     }
 
+    /// Move everything on by `dt` seconds; call it every frame.
     pub fn update(&mut self, dt: f32) {
         for p in &mut self.popups { p.t += dt; }
         self.popups.retain(|p| p.t < POPUP_SECS);
@@ -159,11 +177,12 @@ impl Fx {
         self.rings.retain(|r| r.t < r.life);
     }
 
+    /// Draw it all, over the playfield.
     pub fn draw(&self, blip: &Blip) {
         for r in &self.rings {
             let k = r.t / r.life;
             let rad = r.r * (0.3 + 0.7 * k);
-            let c = Color { a: r.c.a * (1.0 - k), ..r.c };
+            let c = with_alpha(r.c, r.c.a * (1.0 - k));
             let dots = (rad * 0.8).clamp(10.0, 32.0) as i32;
             for j in 0..dots {
                 let a = j as f32 / dots as f32 * std::f32::consts::TAU;
@@ -172,7 +191,7 @@ impl Fx {
         }
         for s in &self.sparks {
             let k = s.t / s.life;
-            blip.fill_rect(s.x - s.size / 2.0, s.y - s.size / 2.0, s.size, s.size, Color { a: s.c.a * (1.0 - k * k), ..s.c });
+            blip.fill_rect(s.x - s.size / 2.0, s.y - s.size / 2.0, s.size, s.size, with_alpha(s.c, s.c.a * (1.0 - k * k)));
         }
         for p in &self.popups {
             let k = p.t / POPUP_SECS;
@@ -181,7 +200,7 @@ impl Fx {
             let a = if k < 0.5 { 1.0 } else { 1.0 - (k - 0.5) * 2.0 };
             let w = font::text_width(&p.text, 2.0);
             let x = (p.x - w / 2.0).clamp(2.0, blip.width as f32 - w - 2.0);
-            blip.draw_text_outlined(&p.text, x, y, 2.0, Color { a, ..p.c }, crate::color::BLIP_INK);
+            blip.draw_text_outlined(&p.text, x, y, 2.0, with_alpha(p.c, a), crate::color::BLIP_INK);
         }
     }
 }

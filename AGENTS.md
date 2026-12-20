@@ -9,7 +9,7 @@ wrappers. Do not publish or push unless asked.
 | Area | Where |
 |---|---|
 | A game: rules, drawing, sound, bot | `crates/<game>/src/`: `main.rs` (state and loop), `draw.rs`, `gfx.rs` pictures, `tunes.rs` sound, `bot.rs` playtest bot, `tests.rs`, and a module per part of the game (`use super::*`) |
-| Shared engine | `crates/blip/src/` — put anything two games need here |
+| Shared engine | `crates/blip/src/` — put anything two games need here; every public item has a doc comment (`missing_docs` warns) |
 | Game list, controls, front ends, fullscreen, coins | `web/blip_core.js` (`BLIP_GAMES`) |
 | Game page | `web/game.html` (copied to each `web/<game>/index.html`), `web/game.js` |
 | Styles shared by the arcade, game pages and decks | `web/blip.css` |
@@ -19,7 +19,7 @@ wrappers. Do not publish or push unless asked.
 | Manual pages | `web/controls.html`, `games.html`, `history.html`, `make.html`, `about.html` (read by both the arcade's manual and the Guide; `data-guide="cabinet"` or `"app"` marks copy for one) |
 | Play with a friend (#107, #109) | blip-net (below); `crates/blip/src/net.rs` (keys and seats on its lockstep), `web/blip_net.js` (the card, words, lobby, coins, hand-off), `web/lobby.html` |
 | Tests | `test/*.mjs` (`node:test`), helpers in `test/lib/` |
-| Tools | `tools/*.mjs` |
+| Tools | `tools/*.mjs`; `tools/lib/args.mjs` reads their options, `tools/lib/process.mjs` runs programs |
 
 ## The shared deck
 

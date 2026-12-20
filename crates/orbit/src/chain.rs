@@ -1,9 +1,10 @@
 //! The action and the music. A whole swirl, or a cannon's haul, goes up one ship after another on the sixteenths, and then
-//! all at once on the beat.
-//! And how the music is mixed: the drums' layers come in with the ships, the run and the wave's own build and drop. This is all show: it runs on this device's own
-//! beat and draws no random numbers, so nothing here may change the rules of a match.
+//! all at once on the beat. The drums' layers come in with the ships, the run and the wave's own build and drop.
+//!
+//! This is all show: it runs on this device's own beat and draws no random numbers, so nothing here may change the rules
+//! of a match.
 
-use blip::{blend, lerp, scatter, Stems};
+use blip::{blend, lerp, scatter, with_alpha, Stems};
 
 use super::draw::KIND;
 use super::*;
@@ -175,7 +176,7 @@ pub fn music(g: &mut Game, stems: &mut Stems<5>, jukebox: &mut Jukebox, dt: f32,
     }
 }
 
-fn faded(c: BlipColor, a: f32) -> BlipColor { BlipColor { a: a.clamp(0.0, 1.0), ..c } }
+fn faded(c: BlipColor, a: f32) -> BlipColor { with_alpha(c, a.clamp(0.0, 1.0)) }
 
 /// Under everything that can hurt: the chain never hides a danger.
 pub fn draw(blip: &Blip, g: &Game, glow: &dyn Fn(f32, f32, f32, BlipColor)) {

@@ -59,6 +59,7 @@ fn lane(g: &Game) -> Option<f32> {
     (!busy).then_some(a)
 }
 
+/// Brings on the stop's rocks, gates and buoys, each lane lit before it is used, and flies them out.
 pub fn update(g: &mut Game, dt: f32, sfx: &Sounds) {
     let stop = &STOPS[g.stop()];
     let (calm, tell) = (g.calm(), LANE_BEATS / g.bps());

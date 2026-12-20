@@ -43,6 +43,7 @@ impl Game {
         self.papers.retain(|p| p.landed.is_none_or(|(t, _)| t < 2.5));
     }
 
+    /// Settles a paper where it came down: delivered, a sample, or lost.
     pub(super) fn land(&mut self, i: usize, f: Flight) {
         let p = self.papers[i];
         let s = p.side.index();

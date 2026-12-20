@@ -416,6 +416,7 @@ impl Game {
         blip::bot::add("join", 1.0);
     }
 
+    /// Puts the day's traffic, tourists and hazards on the streets.
     fn load_day(&mut self) {
         let day = self.today();
         self.hazards = day.hazards.iter().map(|&(row, side, kind)| Hazard::new(kind, side, row as usize))
@@ -569,6 +570,7 @@ impl Game {
         if let Some((_, t)) = &mut self.banner { *t -= dt; if *t <= 0.0 { self.banner = None; } }
     }
 
+    /// Throws the rider off: the run breaks, and a life goes once the fall is over.
     fn crash(&mut self, what: &str) {
         self.state = State::Crash;
         // The run breaks as the rider falls: no paper still in the air scores at it.
@@ -585,6 +587,7 @@ impl Game {
         self.timer.start(CRASH_SECS);
     }
 
+    /// Waits out the fall, then puts the rider back with the street ahead cleared, or ends the game.
     pub fn update_crash(&mut self, dt: f32) {
         self.clock += dt;
         self.ride_t += dt;
@@ -634,6 +637,7 @@ impl Game {
         self.begin_day();
     }
 
+    /// Adds the day up: the last houses, a perfect round, and neighbours won over.
     fn end_day(&mut self) {
         // Anyone still waiting is judged now.
         self.bike_d += 400.0;
@@ -672,6 +676,7 @@ impl Game {
 
     // ---- the Canal Run ---------------------------------------------------
 
+    /// Goes on to the next day; after Sunday, the week's reckoning.
     fn next_day(&mut self) {
         self.sess.next_level();
         if self.day == 6 {

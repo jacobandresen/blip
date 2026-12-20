@@ -20,7 +20,7 @@ fn organ(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32, bright: f3
         let env = (t / 0.004).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.012).exp() } else { 1.0 };
         ph += f * (1.0 + 0.002 * (TAU * 6.3 * t).sin()) / SR;
         let y: f32 = bars.iter().filter(|(r, _)| f * r < 9000.0).map(|(r, a)| (TAU * ph * r).sin() * a).sum();
-        let click = noise(&mut rng) * 0.3 * (-t / 0.003).exp();
+        let click = rng.noise() * 0.3 * (-t / 0.003).exp();
         let trem = 1.0 - 0.18 * (0.5 + 0.5 * (TAU * 6.3 * t).sin());
         put(buf, at + i, (y * 0.3 * trem + click) * env * vol);
     }
@@ -33,7 +33,7 @@ fn nylon(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let n = ((SR / f) - 0.5).round().max(2.0) as usize;
     let mut rng = Rng(midi as u32 * 131 + at as u32 + 11);
     let mut lp = 0.0f32;
-    let mut line: Vec<f32> = (0..n).map(|_| { lp += (noise(&mut rng) - lp) * 0.35; lp }).collect();
+    let mut line: Vec<f32> = (0..n).map(|_| { lp += (rng.noise() - lp) * 0.35; lp }).collect();
     let mut pos = 0;
     for i in 0..len + secs(0.15) {
         let (a, b) = (line[pos], line[(pos + 1) % n]);
@@ -75,7 +75,7 @@ fn flute(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32)
         ph += f / SR;
         let env = (t / 0.035).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.06).exp() } else { 1.0 };
         let tone = (TAU * ph).sin() + 0.22 * (TAU * 2.0 * ph).sin() + 0.06 * (TAU * 3.0 * ph).sin();
-        let breath = bp.step(noise(&mut rng), f * 2.0, 0.6).1 * (0.1 + 0.3 * (-t / 0.04).exp());
+        let breath = bp.step(rng.noise(), f * 2.0, 0.6).1 * (0.1 + 0.3 * (-t / 0.04).exp());
         put(buf, at + i, (tone + breath) * env * vol);
     }
 }
@@ -105,7 +105,7 @@ fn melodica(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f
         let d = hz(m + vib) / SR;
         ph += d;
         let env = (t / 0.02).min(1.0) * (0.85 + 0.15 * (-t / 0.1).exp()) * if i > len { (-((i - len) as f32 / SR) / 0.04).exp() } else { 1.0 };
-        let reed = square(ph, d, 0.42) * 0.7 + saw(ph, d) * 0.3 + noise(&mut rng) * 0.03;
+        let reed = square(ph, d, 0.42) * 0.7 + saw(ph, d) * 0.3 + rng.noise() * 0.03;
         let y = lp.step(reed, 2600.0, 0.8).0 + body.step(reed, 1300.0, 0.5).1 * 0.3;
         put(buf, at + i, y * env * vol);
     }
@@ -124,7 +124,7 @@ fn whistle(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f3
         let f = hz(m + vib);
         ph += f / SR;
         let env = (t / 0.03).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.04).exp() } else { 1.0 };
-        let y = (TAU * ph).sin() + bp.step(noise(&mut rng), f, 0.3).1 * 0.08;
+        let y = (TAU * ph).sin() + bp.step(rng.noise(), f, 0.3).1 * 0.08;
         put(buf, at + i, y * env * vol);
     }
 }
@@ -201,7 +201,7 @@ fn upright(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
         let t = i as f32 / SR;
         let env = (t / 0.004).min(1.0) * (0.35 + 0.65 * (-t / 0.25).exp()) * if i > len { (-((i - len) as f32 / SR) / 0.04).exp() } else { 1.0 };
         let y = (TAU * f * t).sin() + 0.4 * (TAU * 2.0 * f * t).sin() + 0.12 * (TAU * 3.0 * f * t).sin()
-            + lp.step(noise(&mut rng), 250.0, 0.7).0 * 0.6 * (-t / 0.015).exp();
+            + lp.step(rng.noise(), 250.0, 0.7).0 * 0.6 * (-t / 0.015).exp();
         put(buf, at + i, y * 0.6 * env * vol);
     }
 }
@@ -231,7 +231,7 @@ fn shaker(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut hp = Svf::default();
     for i in 0..secs(0.09) {
         let t = i as f32 / SR;
-        put(buf, at + i, hp.step(noise(rng), 6500.0, 1.0).2 * (t / 0.012).min(1.0) * (-t / 0.03).exp() * vol);
+        put(buf, at + i, hp.step(rng.noise(), 6500.0, 1.0).2 * (t / 0.012).min(1.0) * (-t / 0.03).exp() * vol);
     }
 }
 
@@ -240,7 +240,7 @@ fn tamb(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut bp = Svf::default();
     for i in 0..secs(0.2) {
         let t = i as f32 / SR;
-        let jingle = bp.step(noise(rng), 8500.0, 0.3).1 + ((TAU * 5300.0 * t).sin() + (TAU * 7900.0 * t).sin()) * 0.15;
+        let jingle = bp.step(rng.noise(), 8500.0, 0.3).1 + ((TAU * 5300.0 * t).sin() + (TAU * 7900.0 * t).sin()) * 0.15;
         put(buf, at + i, jingle * (t / 0.002).min(1.0) * (-t / 0.07).exp() * vol);
     }
 }
@@ -250,7 +250,7 @@ fn ride(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut hp = Svf::default();
     for i in 0..secs(1.0) {
         let t = i as f32 / SR;
-        let wash = hp.step(noise(rng), 7000.0, 1.0).2 * 0.5 * (-t / 0.35).exp();
+        let wash = hp.step(rng.noise(), 7000.0, 1.0).2 * 0.5 * (-t / 0.35).exp();
         // The bell's ping short, or a beat's rides run together into one held whistle.
         let bell = ((TAU * 3150.0 * t).sin() * 0.25 + (TAU * 4730.0 * t).sin() * 0.15) * (-t / 0.06).exp();
         put(buf, at + i, (wash + bell) * (t / 0.001).min(1.0) * vol);
@@ -262,7 +262,7 @@ fn brush(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut bp = Svf::default();
     for i in 0..secs(0.2) {
         let t = i as f32 / SR;
-        put(buf, at + i, bp.step(noise(rng), 3500.0, 1.4).1 * (t / 0.02).min(1.0) * (-t / 0.06).exp() * vol);
+        put(buf, at + i, bp.step(rng.noise(), 3500.0, 1.4).1 * (t / 0.02).min(1.0) * (-t / 0.06).exp() * vol);
     }
 }
 
@@ -271,7 +271,7 @@ fn snap(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut bp = Svf::default();
     for i in 0..secs(0.18) {
         let t = i as f32 / SR;
-        put(buf, at + i, (bp.step(noise(rng), 2300.0, 0.8).1 * (-t / 0.05).exp() + (TAU * 200.0 * t).sin() * 0.6 * (-t / 0.035).exp()) * vol);
+        put(buf, at + i, (bp.step(rng.noise(), 2300.0, 0.8).1 * (-t / 0.05).exp() + (TAU * 200.0 * t).sin() * 0.6 * (-t / 0.035).exp()) * vol);
     }
 }
 

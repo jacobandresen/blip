@@ -35,6 +35,7 @@ fn cannon_half(charge: f32) -> f32 { 0.10 + 0.26 * charge }
 /// Points by distance: the far ones are small and quick to miss.
 pub fn points(d: f32) -> i32 { if d < 0.3 { 150 } else if d < 0.6 { 100 } else { 50 } }
 
+/// Fires a player's guns and cannon. Two cannons let off together join into one wider blast.
 pub fn trigger(g: &mut Game, i: usize, inp: &Input, dt: f32, sfx: &Sounds) {
     let lone = g.shots.iter().filter(|s| s.by == i).count();
     let fire = inp.tap || inp.fire && g.on(0.25);
@@ -142,6 +143,7 @@ fn meets(s: &Shot, was: f32, a: f32, d: f32, r: f32) -> bool {
     if s.twin { hit(-TWIN) || hit(TWIN) } else { hit(0.0) }
 }
 
+/// Did the shot hit anything on its way? Settles the first thing it met.
 fn hit_by_shot(g: &mut Game, s: &Shot, was: f32, sfx: &Sounds) -> bool {
     if let Some(i) = g.foes.iter().position(|f| !f.waiting() && meets(s, was, f.a, f.d, f.radius())) {
         down(g, i, s.by, sfx);

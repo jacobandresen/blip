@@ -91,7 +91,7 @@ fn choir(buf: &mut [f32], at: usize, dur: f32, midi: i32, vol: f32) {
 fn harp(buf: &mut [f32], at: usize, midi: i32, vol: f32, rng: &mut Rng) {
     let f = midi_hz(midi);
     let period = (SR / f).max(2.0) as usize;
-    let mut line: Vec<f32> = (0..period).map(|_| rng.next_f32() * 2.0 - 1.0).collect();
+    let mut line: Vec<f32> = (0..period).map(|_| rng.noise()).collect();
     for i in 1..period {
         line[i] = line[i] * 0.5 + line[i - 1] * 0.5;
     }
@@ -115,7 +115,7 @@ fn drum(buf: &mut [f32], at: usize, f0: f32, vol: f32, decay: f32, rng: &mut Rng
         let f = f0 * (1.0 + 1.4 * (-t * 22.0).exp());
         ph = (ph + f / SR).fract();
         let body = (TAU * ph).sin() * (-t / decay).exp();
-        lp += 0.08 * ((rng.next_f32() * 2.0 - 1.0) - lp);
+        lp += 0.08 * (rng.noise() - lp);
         let thud = lp * (-t * 40.0).exp() * 2.5;
         mix_into_f32(buf, at + i, (body + thud) * vol);
     }
@@ -127,7 +127,7 @@ fn slap(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let (mut lp, mut hp) = (0.0f32, 0.0f32);
     for i in 0..n {
         let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         lp += 0.35 * (w - lp);
         hp = lp - hp * 0.2;
         let tone = (TAU * 190.0 * t).sin() * (-t * 30.0).exp();
@@ -158,7 +158,7 @@ fn wind(buf: &mut [f32], at: usize, dur: f32, f0: f32, f1: f32, vol: f32, rng: &
         let k = i as f32 / n as f32;
         let fc = f0 + (f1 - f0) * k;
         let g = (TAU * fc / SR).min(0.95);
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         a += g * (w - a);
         b += g * (a - b);
         let e = (k * 6.0).min(1.0) * (1.0 - k).powf(1.4);
@@ -367,7 +367,7 @@ fn horn(buf: &mut [f32], at: usize, dur: f32, midi: i32, vol: f32, rng: &mut Rng
         lp += cut * (raw - lp);
         lp2 += cut * (lp - lp2);
         // a breath of air at the lip as the note speaks
-        let breath = (rng.next_f32() * 2.0 - 1.0) * (-t * 30.0).exp() * 0.35;
+        let breath = rng.noise() * (-t * 30.0).exp() * 0.35;
         let e = if i < n { (t / 0.05).min(1.0) * (0.8 + 0.2 * (-t * 4.0).exp()) } else { 0.8 * (1.0 - (i - n) as f32 / rel as f32) };
         mix_into_f32(buf, at + i, (lp2 + breath) * e * vol);
     }
@@ -584,7 +584,7 @@ fn bolt_sfx() -> Vec<u8> {
         let t = i as f32 / SR;
         let f = 600.0 + 2200.0 * (t / 0.25);
         ph = (ph + f / SR).fract();
-        let crackle = if rng.next_f32() < 0.08 { rng.next_f32() * 2.0 - 1.0 } else { 0.0 };
+        let crackle = if rng.next_f32() < 0.08 { rng.noise() } else { 0.0 };
         let s = ((TAU * ph).sin() + 0.4 * (TAU * ph * 2.01).sin()) * (-t * 14.0).exp() + crackle * 0.7 * (-t * 10.0).exp();
         mix_into_f32(&mut b, i, s * 7000.0);
     }

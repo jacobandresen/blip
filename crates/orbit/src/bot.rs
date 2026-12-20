@@ -90,6 +90,7 @@ fn flight(v: f32, d: f32, to: f32) -> f32 {
     t
 }
 
+/// Everything that will cross the ship's ring soon: when, where, and how wide.
 fn crossings(g: &Game) -> Vec<Crossing> {
     let speed = press(g.wave).speed * g.calm();
     let n = g.narrow;

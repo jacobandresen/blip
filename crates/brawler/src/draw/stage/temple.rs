@@ -43,7 +43,7 @@ pub(crate) fn draw_temple(blip: &Blip, shake: f32, t: f32, roar: Roar) {
                                        (HORIZON - 26.0, 44.0, 0.44, 96.0, 0x52)] {
         draw_mountain_range(blip, shake, base, amp, step, salt, hazed(c(0.10, 0.11, 0.20), low, k), false);
         // Soft mist pooling along the foot of each mountain range.
-        blip.fill_rect(0.0, base + shake - 5.0, WIN_W as f32, 6.0, BlipColor { a: 0.24, ..low });
+        blip.fill_rect(0.0, base + shake - 5.0, WIN_W as f32, 6.0, with_alpha(low, 0.24));
     }
     // Distant silhouetted pagoda spire on the right mountain ridge.
     let pc = hazed(BlipColor { r: 0.10, g: 0.11, b: 0.20, a: 1.0 }, low, 0.42);

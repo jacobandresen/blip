@@ -61,7 +61,7 @@ pub(crate) fn draw_lesson(blip: &Blip, g: &Game) {
     let now = l.next();
     for n in 0..LESSONS {
         let cy = y + 42.0 + row * n as f32;
-        if now == Some(n) { blip.fill_rect(x + 8.0, cy - 12.0, w - 16.0, row - 1.0, BlipColor { a: 0.16, ..BLIP_WHITE }); }
+        if now == Some(n) { blip.fill_rect(x + 8.0, cy - 12.0, w - 16.0, row - 1.0, with_alpha(BLIP_WHITE, 0.16)); }
         let (keys, title) = f.arch().combo;
         if n == 3 && keys.is_empty() { continue; }
         let title = if n < 3 {

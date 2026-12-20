@@ -135,6 +135,7 @@ fn send(g: &mut Game, n: usize, speed: f32) {
     blip::bot::add("swirls_sent", 1.0);
 }
 
+/// Sends the swirls in on the beat, flies everyone, and lets them dive and shoot.
 pub fn update(g: &mut Game, dt: f32, sfx: &Sounds) {
     let p = press(g.wave);
     let speed = p.speed * g.calm();

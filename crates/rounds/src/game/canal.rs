@@ -3,6 +3,7 @@
 use super::*;
 
 impl Game {
+    /// Sets the bonus ride along the harbour up: tables, ships and tour boats to throw at.
     pub fn start_canal(&mut self) {
         self.state = State::Canal;
         self.clock = 0.0;
@@ -39,6 +40,7 @@ impl Game {
         (((50.0 + far.clamp(0.0, 1.0) * 450.0) / 50.0).round() * 50.0) as i32
     }
 
+    /// Moves the targets and settles each paper that lands.
     pub fn update_canal(&mut self, dt: f32) {
         self.clock += dt;
         for cd in &mut self.throw_cd { *cd -= dt; }

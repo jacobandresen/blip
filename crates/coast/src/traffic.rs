@@ -251,6 +251,7 @@ fn clear(cars: &[Car], me: usize, lane: usize, road: &Road, p: &Player) -> bool 
     car_free && player_free
 }
 
+/// Lets a car change lane now and then: it signals first, and moves once the lane is clear.
 fn lane_changes(cars: &mut [Car], road: &Road, p: &Player, fast: Option<f32>, dt: f32) {
     for k in 0..cars.len() {
         if cars[k].oncoming { continue; }

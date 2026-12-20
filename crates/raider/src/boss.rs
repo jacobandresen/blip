@@ -2,6 +2,7 @@
 
 use super::*;
 
+/// Builds the level's boss: its guns, lasers and escorts.
 pub(super) fn start_boss(g: &mut Game, sfx: &Sounds) {
     let tier = ((g.sess.level - 1) as usize).min(BOSS_SPECS.len() - 1);
     let spec = &BOSS_SPECS[tier];
@@ -171,6 +172,7 @@ fn turret_aim(pattern: BossPattern, (x, y): (f32, f32), (px, py): (f32, f32), fx
     (edge - x).atan2((py - y).max(1.0))
 }
 
+/// Turns each gun towards its pattern's aim, fires it in bursts and reloads it; a broken one smokes.
 pub(super) fn update_turrets(g: &mut Game, dt: f32) {
     let spec = &BOSS_SPECS[g.boss.tier];
     let pattern = spec.patterns[(g.boss.t / PATTERN_SECS) as usize % spec.patterns.len()];
@@ -225,6 +227,7 @@ pub(super) fn update_turrets(g: &mut Game, dt: f32) {
     }
 }
 
+/// Flies the boss in, then along its slow curves, and runs its guns.
 pub(super) fn update_boss(g: &mut Game, dt: f32, sfx: &Sounds) {
     if !g.boss.active { return; }
     // Stay off-screen until the WARNING banner has cleared.

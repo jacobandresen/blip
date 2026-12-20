@@ -174,6 +174,7 @@ impl Game {
         }
     }
 
+    /// Takes a monster out, with its points and its last picture.
     pub(super) fn kill_enemy(&mut self, idx: usize) {
         let e = self.enemies[idx];
         if e.gone {
@@ -230,6 +231,7 @@ fn cross_cell(p: &mut Projectile, walls: &Walls, magic: &mut Magic, color: BlipC
     true
 }
 
+/// Seconds a monster takes per tile. A gargoyle never moves.
 pub(super) fn enemy_step(e: &Enemy) -> f32 {
     match e.kind {
         EnemyKind::Imp => IMP_STEP,

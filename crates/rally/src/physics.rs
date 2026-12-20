@@ -50,6 +50,7 @@ pub enum Event {
     Point(bool),
 }
 
+/// Moves the ball one tick and returns what it met. The paddles are given where they ended, with their speeds.
 pub fn move_ball(
     g: &mut Ball,
     dt: f32,

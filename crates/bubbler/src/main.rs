@@ -367,6 +367,7 @@ struct Enemy {
 }
 
 impl Enemy {
+    /// A monster of `kind` at (x, y), facing the middle of the screen.
     fn spawn(kind: Kind, x: f32, y: f32, angry: bool, pop_in: f32) -> Self {
         let dir = if x < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };
         let ghost = if kind == Kind::Ghost { 62.0 } else { 0.0 };
@@ -559,6 +560,7 @@ fn report_score(g: &Game) {
 /// Where a round starts: each player's spot, and each enemy's kind and spot.
 type Spawns = ((f32, f32), (f32, f32), Vec<(Kind, f32, f32)>);
 
+/// Where a round's map puts the two players and the monsters.
 fn level_spawns(round: usize) -> Spawns {
     let mut a = (TILE + 2.0, HUD + 16.0 * TILE + TILE - P_H);
     let mut b = a;
@@ -620,6 +622,7 @@ impl Game {
         g
     }
 
+    /// Builds a round from its map: tiles, water, traps, then the monsters.
     fn load_round(&mut self, round: usize) {
         self.round = round;
         blip::bot::levels(ROUNDS);
@@ -880,6 +883,7 @@ impl Game {
         });
     }
 
+    /// Throws `n` sparks (or stars) outwards from a point.
     fn burst(&mut self, x: f32, y: f32, n: usize, c: BlipColor, speed: f32, star: bool) {
         for i in 0..n {
             let a = i as f32 / n as f32 * std::f32::consts::TAU + blip::rand_range_f32(-0.3, 0.3);
@@ -911,6 +915,7 @@ blip::sounds!(Sounds {
 
 // ---- update ------------------------------------------------------------
 
+/// Ages the sparks, the score pops, the hearts and the shake.
 fn update_fx(g: &mut Game, dt: f32) {
     g.parts.update(dt);
     for p in g.pops.iter_mut() {

@@ -611,7 +611,7 @@ pub(crate) fn draw_torso(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32) {
             crease(front(0.61, 1.5), front(0.66, 9.0));
             crease(front(0.50, 0.5), front(0.40, 0.5));
             // Short strokes, not a patch: a patch read as a shadow. Across the chest and down the middle to the belly.
-            let hair = BlipColor { a: 0.75, ..shade(l.c(l.hair), 0.55) };
+            let hair = with_alpha(shade(l.c(l.hair), 0.55), 0.75);
             for k in 0..7 {
                 let (u, across) = (0.78 - 0.035 * (k % 2) as f32, -5.0 + 1.7 * k as f32);
                 stroke(blip, front(u, across), front(u - 0.05, across + 0.8), 0.45 * b, 0.35 * b, hair);

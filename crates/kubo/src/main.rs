@@ -202,7 +202,7 @@ impl Game {
     /// The tune for where the game is: the title's, then one for each stretch of stages.
     pub fn track(&self) -> usize {
         if self.state == State::Title { return 0; }
-        TUNE_FROM.iter().filter(|&&from| self.level >= from).count()
+        blip::tune_from(self.level, &TUNE_FROM)
     }
 }
 
@@ -253,6 +253,7 @@ fn celebrate_extends(g: &mut Game, sfx: &Sounds) {
     }
 }
 
+/// One player's tick: stand, hop, stomp, ride or fall.
 fn update_hero(g: &mut Game, i: usize, inp: &Input, dt: f32, sfx: &Sounds) {
     if !g.p[i].joined { return; }
     g.p[i].stick.update(inp, dt);
@@ -530,6 +531,7 @@ fn stomp(g: &mut Game, i: usize, sfx: &Sounds) {
     }
 }
 
+/// Steps onto a balloon, which carries the player home to the start and shakes off followers.
 fn ride(g: &mut Game, i: usize, sfx: &Sounds) {
     let c = g.p[i].cell;
     let h = &mut g.p[i];
@@ -545,6 +547,7 @@ fn ride(g: &mut Game, i: usize, sfx: &Sounds) {
     }
 }
 
+/// The player is caught: the hop ends there and a life will go.
 fn caught(g: &mut Game, i: usize, sfx: &Sounds) {
     let h = &mut g.p[i];
     if !matches!(h.mode, Mode::Stand | Mode::Hop) { return; }

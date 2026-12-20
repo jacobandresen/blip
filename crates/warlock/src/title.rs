@@ -29,26 +29,44 @@ fn fbm(x: f32, y: f32, octaves: u32, seed: u32) -> f32 {
     sum / norm
 }
 
-type V3 = [f32; 3];
+use blip::vec3::{add, cross, dot, len, lerp, mul, norm, sub, V3};
 
-fn mul(a: V3, k: f32) -> V3 {
-    [a[0] * k, a[1] * k, a[2] * k]
+fn tint(a: V3, b: V3) -> V3 { [a[0] * b[0], a[1] * b[1], a[2] * b[2]] }
+
+/// The way a surface faces at `p`: where the distance to it grows fastest, felt `e` either side.
+fn normal(dist: impl Fn(V3) -> f32, p: V3, e: f32) -> V3 {
+    norm([
+        dist([p[0] + e, p[1], p[2]]) - dist([p[0] - e, p[1], p[2]]),
+        dist([p[0], p[1] + e, p[2]]) - dist([p[0], p[1] - e, p[2]]),
+        dist([p[0], p[1], p[2] + e]) - dist([p[0], p[1], p[2] - e]),
+    ])
 }
-fn addv(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+
+/// How a ray is walked to a surface: the depth it starts at and the one it gives up at, its most steps, how near counts
+/// as there, and each step's least length and share of the distance left.
+struct Walk { from: f32, to: f32, steps: u32, near: f32, least: f32, share: f32 }
+
+/// The first point of `sdf` (distance, and what is there) along the ray from `cam`.
+fn walk<T>(sdf: impl Fn(V3) -> (f32, T), cam: V3, dir: V3, w: Walk) -> Option<(V3, T)> {
+    let mut s = (w.from - cam[2]) / dir[2];
+    for _ in 0..w.steps {
+        let p = add(cam, mul(dir, s));
+        if p[2] < w.to { break; }
+        let (d, part) = sdf(p);
+        if d < w.near { return Some((p, part)); }
+        s += d.max(w.least) * w.share;
+    }
+    None
 }
-fn tint(a: V3, b: V3) -> V3 {
-    [a[0] * b[0], a[1] * b[1], a[2] * b[2]]
-}
-fn lerp3(a: V3, b: V3, t: f32) -> V3 {
-    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-}
-fn norm(a: V3) -> V3 {
-    let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt().max(1e-6);
-    [a[0] / l, a[1] / l, a[2] / l]
-}
-fn dot(a: V3, b: V3) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+/// Ambient light left at `p`, at least `floor`: less the closer the rest is along the normal `n`, felt at three steps.
+fn open_sky(dist: impl Fn(V3) -> f32, p: V3, n: V3, step: f32, weight: f32, floor: f32) -> f32 {
+    let mut ao = 1.0f32;
+    for k in 1..=3 {
+        let h = k as f32 * step;
+        ao -= (h - dist(add(p, mul(n, h)))).max(0.0) * weight / k as f32;
+    }
+    ao.clamp(floor, 1.0)
 }
 
 // ---- the world -------------------------------------------------------------------
@@ -113,15 +131,15 @@ fn march(o: V3, d: V3) -> Hit {
         let y1 = o[1] + d[1] * t1;
         if wall_at(i, j) {
             if y0 <= 1.0 && t0 > 0.0 {
-                return Hit::Side { p: addv(o, mul(d, t0)), n: normal, t: t0 };
+                return Hit::Side { p: add(o, mul(d, t0)), n: normal, t: t0 };
             }
             if y1 <= 1.0 && d[1] < 0.0 {
                 let t = (1.0 - o[1]) / d[1];
-                return Hit::Top { p: addv(o, mul(d, t)), t };
+                return Hit::Top { p: add(o, mul(d, t)), t };
             }
         } else if d[1] < 0.0 && y1 <= 0.0 {
             let t = -o[1] / d[1];
-            return Hit::Floor { p: addv(o, mul(d, t)), t };
+            return Hit::Floor { p: add(o, mul(d, t)), t };
         }
         if t1 > 70.0 {
             break;
@@ -147,7 +165,7 @@ fn light(p: V3, n: V3, base: V3) -> V3 {
     let dist2 = dot(to_t, to_t);
     let lt = dot(n, norm(to_t)).max(0.0) * 7.0 / (1.0 + dist2 * 0.55);
     let ambient = [0.10, 0.11, 0.16];
-    let l = addv(addv(ambient, mul(MOON_LIGHT, diff * 0.75)), mul(TORCH_COL, lt));
+    let l = add(add(ambient, mul(MOON_LIGHT, diff * 0.75)), mul(TORCH_COL, lt));
     tint(base, l)
 }
 
@@ -165,7 +183,7 @@ fn brick(u: f32, v: f32, p: V3) -> V3 {
         return mul([0.10, 0.06, 0.05], 0.8 + grain * 0.4);
     }
     let h = hash(bu as i32, row as i32, 91);
-    let base = lerp3([0.44, 0.22, 0.15], [0.52, 0.31, 0.22], h);
+    let base = lerp([0.44, 0.22, 0.15], [0.52, 0.31, 0.22], h);
     let bevel = (edge / 0.09).min(1.0);
     let k = (0.72 + 0.28 * bevel) * (0.8 + grain * 0.45);
     // soot near the floor
@@ -191,21 +209,21 @@ fn floor_col(p: V3) -> V3 {
 
 fn sky(px: f32, py: f32) -> V3 {
     let k = (py / HORIZON).clamp(0.0, 1.0);
-    let mut c = lerp3([0.02, 0.025, 0.05], [0.13, 0.15, 0.24], k.powf(1.6));
+    let mut c = lerp([0.02, 0.025, 0.05], [0.13, 0.15, 0.24], k.powf(1.6));
     // the moon, haloed
     let (mx, my) = (104.0, 70.0);
     let d = ((px - mx).powi(2) + (py - my).powi(2)).sqrt();
-    c = addv(c, mul([0.55, 0.6, 0.75], (1.0 - d / 140.0).max(0.0).powi(3) * 0.6));
+    c = add(c, mul([0.55, 0.6, 0.75], (1.0 - d / 140.0).max(0.0).powi(3) * 0.6));
     // storm clouds, lit from the moon's side
     let cl = fbm(px / 90.0, py / 34.0, 5, 21);
     let dens = ((cl - 0.48) * 3.2).clamp(0.0, 1.0);
     let lit = (1.0 - d / 260.0).max(0.0);
-    let cloud = lerp3([0.05, 0.055, 0.08], [0.42, 0.45, 0.55], lit * (0.4 + 0.6 * fbm(px / 40.0 + 3.0, py / 18.0, 3, 22)));
-    c = lerp3(c, cloud, dens * 0.85);
+    let cloud = lerp([0.05, 0.055, 0.08], [0.42, 0.45, 0.55], lit * (0.4 + 0.6 * fbm(px / 40.0 + 3.0, py / 18.0, 3, 22)));
+    c = lerp(c, cloud, dens * 0.85);
     if d < 22.0 && dens < 0.6 {
         let crater = fbm(px / 6.0, py / 6.0, 3, 23);
         let limb = 1.0 - (d / 22.0).powi(4) * 0.3;
-        c = lerp3(c, mul([0.92, 0.9, 0.84], limb * (0.78 + crater * 0.3)), 1.0 - dens / 0.6);
+        c = lerp(c, mul([0.92, 0.9, 0.84], limb * (0.78 + crater * 0.3)), 1.0 - dens / 0.6);
     }
     // the mountains, two ridges in the haze
     for (layer, base, col) in [(0.0f32, 182.0f32, [0.12, 0.13, 0.2]), (1.0, 206.0, [0.07, 0.075, 0.11])] {
@@ -216,7 +234,7 @@ fn sky(px: f32, py: f32) -> V3 {
             let rim = if py - ridge < 2.5 { 0.07 } else { 0.0 };
             let fade = (1.0 - (py - ridge) / 40.0).max(0.0);
             let lit = (slope * 6.0).clamp(0.0, 1.0) * fade * 0.12;
-            c = addv(col, [rim + lit, rim + lit * 1.1, rim + lit * 1.4]);
+            c = add(col, [rim + lit, rim + lit * 1.1, rim + lit * 1.4]);
         }
     }
     c
@@ -260,18 +278,18 @@ fn render_maze(img: &mut [V3]) {
                 let col = if t > 0.0 {
                     let d = ((sx - 308.0).powi(2) + ((sy - 250.0) * 1.3).powi(2)).sqrt();
                     let w = (1.0 - d / 230.0).max(0.0).powi(2) * 0.7;
-                    addv(col, tint(col, mul(TORCH_COL, w * 2.2)))
+                    add(col, tint(col, mul(TORCH_COL, w * 2.2)))
                 } else {
                     col
                 };
                 let col = if t > 0.0 {
                     // aerial perspective, and a low mist over the floor
                     let fog = 1.0 - (-t * 0.055).exp();
-                    lerp3(col, FOG, fog.min(0.92))
+                    lerp(col, FOG, fog.min(0.92))
                 } else {
                     col
                 };
-                acc = addv(acc, mul(col, 0.5));
+                acc = add(acc, mul(col, 0.5));
             }
             img[(py * W + px) as usize] = acc;
         }
@@ -355,12 +373,12 @@ fn arch(img: &mut [V3]) {
                 let e = along.min(1.0 - along).min(across.min(1.0 - across));
                 let g = fbm(px / 5.0, py / 5.0, 4, 40);
                 let h = hash(u, v, 41);
-                let base = lerp3([0.34, 0.31, 0.29], [0.46, 0.42, 0.38], h);
+                let base = lerp([0.34, 0.31, 0.29], [0.46, 0.42, 0.38], h);
                 // stones bevel at their edges; the left face catches the moon
                 let k = if e < 0.035 { 0.2 } else { (0.6 + 0.4 * (e / 0.16).min(1.0)) * (0.65 + 0.55 * g) };
                 let side = if px < ARCH_X { 1.0 } else { 0.55 };
                 let warm = (1.0 - ((px - 300.0).powi(2) + (py - 250.0).powi(2)).sqrt() / 140.0).max(0.0);
-                let c = addv(tint(mul(base, k * side), [0.55, 0.6, 0.75]), mul(TORCH_COL, warm * k * 0.55));
+                let c = add(tint(mul(base, k * side), [0.55, 0.6, 0.75]), mul(TORCH_COL, warm * k * 0.55));
                 img[(y * W + x) as usize] = c;
             }
         }
@@ -396,7 +414,7 @@ fn cloth(px: f32, py: f32, base: V3, sway: f32) -> V3 {
     let dark = 1.0 - ((px - 330.0) / 160.0).clamp(0.0, 1.0) * 0.55;
     let ao = 0.75 + 0.25 * (h(px, py) * 0.5 + 0.5);
     let k = (0.12 + diff.powf(1.4) * 1.15) * dark * ao;
-    addv(tint(mul(base, k), [0.72, 0.78, 0.95]), mul(TORCH_COL, warm * 0.55 * diff))
+    add(tint(mul(base, k), [0.72, 0.78, 0.95]), mul(TORCH_COL, warm * 0.55 * diff))
 }
 
 /// A set of hanging folds: pipe folds that fan out from a point the cloth
@@ -449,11 +467,11 @@ fn drape(x: f32, y: f32, base: V3, folds: &[(Folds, f32)], form: f32) -> V3 {
     let sheen = (1.0 - n[2]).powf(1.5) * 0.35 * diff;
     let weave = 0.94 + 0.06 * (x * 2.3).sin() * (y * 1.9).cos() + (fbm(x / 1.4, y / 1.4, 2, 93) - 0.5) * 0.08;
     let b = mul(base, weave);
-    let light = addv(
-        addv([0.12, 0.11, 0.15], mul([0.42, 0.47, 0.66], diff * 1.9 * form)),
-        addv(mul(TORCH_COL, torch * 1.1), mul([0.7, 0.45, 1.0], orb)),
+    let light = add(
+        add([0.12, 0.11, 0.15], mul([0.42, 0.47, 0.66], diff * 1.9 * form)),
+        add(mul(TORCH_COL, torch * 1.1), mul([0.7, 0.45, 1.0], orb)),
     );
-    addv(mul(tint(b, light), ao), mul([0.5, 0.52, 0.68], sheen * form))
+    add(mul(tint(b, light), ao), mul([0.5, 0.52, 0.68], sheen * form))
 }
 
 /// A pitch torch in an iron bracket on the arch's left pillar (its flame is runtime).
@@ -561,15 +579,6 @@ fn warlock(img: &mut [V3]) {
 // void he has called up, the others falling away in a loose curl, the thumb
 // beneath and nearest us. Pixel units, y down, z toward the viewer.
 
-fn sub3(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
-fn len3(a: V3) -> f32 {
-    dot(a, a).sqrt()
-}
 fn smin(a: f32, b: f32, k: f32) -> f32 {
     let h = (0.5 + 0.5 * (b - a) / k).clamp(0.0, 1.0);
     b + (a - b) * h - k * h * (1.0 - h)
@@ -597,9 +606,9 @@ struct Seg {
 
 impl Seg {
     fn dist(&self, p: V3) -> (f32, f32) {
-        let ab = sub3(self.b, self.a);
-        let t = (dot(sub3(p, self.a), ab) / dot(ab, ab)).clamp(0.0, 1.0);
-        let q = sub3(p, addv(self.a, mul(ab, t)));
+        let ab = sub(self.b, self.a);
+        let t = (dot(sub(p, self.a), ab) / dot(ab, ab)).clamp(0.0, 1.0);
+        let q = sub(p, add(self.a, mul(ab, t)));
         let qw = dot(q, self.w);
         let qv2 = (dot(q, q) - qw * qw).max(0.0);
         let r = self.ra + (self.rb - self.ra) * t;
@@ -612,17 +621,17 @@ fn hand_model() -> Vec<Seg> {
     // along the hand (the forearm's line, the wrist letting it droop a little),
     // the back of the hand's normal (up, tipped toward us), and across the
     // knuckles from the index (near us) to the little finger (away)
-    let fore = norm(sub3(CUFF, ELBOW));
-    let u = norm(addv(fore, [0.0, -0.12, 0.0]));
+    let fore = norm(sub(CUFF, ELBOW));
+    let u = norm(add(fore, [0.0, -0.12, 0.0]));
     let w0 = [0.0, -1.0, 0.7];
-    let w = norm(sub3(w0, mul(u, dot(w0, u))));
+    let w = norm(sub(w0, mul(u, dot(w0, u))));
     let mut v = cross(w, u);
     if v[2] > 0.0 {
         v = mul(v, -1.0);
     }
-    let wrist = addv(CUFF, mul(fore, -5.0));
+    let wrist = add(CUFF, mul(fore, -5.0));
     const S: f32 = 1.2;
-    let at = |along: f32, across: f32, up: f32| addv(addv(addv(wrist, mul(u, along * S)), mul(v, across * S)), mul(w, up * S));
+    let at = |along: f32, across: f32, up: f32| add(add(add(wrist, mul(u, along * S)), mul(v, across * S)), mul(w, up * S));
     let mut segs = Vec::new();
     // the wrist and the back of the hand: broad, flat, narrowing to the wrist
     segs.push(Seg { a: at(-6.0, 0.5, -0.5), b: at(4.0, 0.5, 0.0), ra: 5.6 * S, rb: 6.2 * S, w, flat: 0.6, finger: 0, joint: 0 });
@@ -640,15 +649,15 @@ fn hand_model() -> Vec<Seg> {
         let mut p = at(along, across, 0.4 - k as f32 * 0.25);
         // the fingers fan a little: index and little splay outward
         let splay = (k as f32 - 1.3) * 0.07;
-        let mut d = norm(addv(u, mul(v, splay)));
+        let mut d = norm(add(u, mul(v, splay)));
         let mut n = w;
         let mut rr = r * S;
         for j in 0..3 {
             let (s, c) = bends[j].sin_cos();
-            let nd = norm(sub3(mul(d, c), mul(n, s)));
-            n = norm(addv(mul(n, c), mul(d, s)));
+            let nd = norm(sub(mul(d, c), mul(n, s)));
+            n = norm(add(mul(n, c), mul(d, s)));
             d = nd;
-            let q = addv(p, mul(d, lens[j] * S));
+            let q = add(p, mul(d, lens[j] * S));
             let rq = rr * if j == 2 { 0.78 } else { 0.9 };
             segs.push(Seg { a: p, b: q, ra: rr, rb: rq, w: n, flat: 0.8, finger: k as u8 + 1, joint: j as u8 });
             p = q;
@@ -683,13 +692,13 @@ fn sleeve(p: V3) -> (f32, Part) {
     let mut best = (f32::MAX, Part::Lining);
     let gravity = [0.0, 1.0, 0.0];
     for (k, (a, b, r0, r1, h0, h1)) in [(SHOULDER, ELBOW, 12.5f32, 11.0f32, 0.45f32, 0.7f32), (ELBOW, CUFF, 10.0, 14.0, 0.7, 2.9)].into_iter().enumerate() {
-        let ab = sub3(b, a);
-        let len = len3(ab);
+        let ab = sub(b, a);
+        let len = len(ab);
         let ax = mul(ab, 1.0 / len);
-        let along = dot(sub3(p, a), ax);
+        let along = dot(sub(p, a), ax);
         let t = (along / len).clamp(0.0, 1.0);
-        let o = sub3(p, addv(a, mul(ax, t * len)));
-        let down = norm(sub3(gravity, mul(ax, dot(gravity, ax))));
+        let o = sub(p, add(a, mul(ax, t * len)));
+        let down = norm(sub(gravity, mul(ax, dot(gravity, ax))));
         let side = cross(ax, down);
         let od = dot(o, down);
         let os = dot(o, side);
@@ -750,19 +759,11 @@ fn arm(img: &mut [V3]) {
         }
     };
     let dist = |p: V3| sdf(p).0;
-    let normal = |p: V3| {
-        let e = 0.25;
-        norm([
-            dist([p[0] + e, p[1], p[2]]) - dist([p[0] - e, p[1], p[2]]),
-            dist([p[0], p[1] + e, p[2]]) - dist([p[0], p[1] - e, p[2]]),
-            dist([p[0], p[1], p[2] + e]) - dist([p[0], p[1], p[2] - e]),
-        ])
-    };
     let soft_shadow = |p: V3, l: V3, max: f32| {
         let mut sh = 1.0f32;
         let mut tt = 1.0;
         while tt < max {
-            let h = dist(addv(p, mul(l, tt)));
+            let h = dist(add(p, mul(l, tt)));
             sh = sh.min((4.0 * h / tt).max(0.0));
             if sh < 0.02 {
                 break;
@@ -779,35 +780,15 @@ fn arm(img: &mut [V3]) {
     // a camera a little in front of the picture, so the nearer hand is a touch larger
     let cam: V3 = [240.0, 300.0, 320.0];
     let shade = |x: f32, y: f32| -> Option<(V3, f32)> {
-        let dir = norm(sub3([x, y, 0.0], cam));
-        let mut s = (40.0 - cam[2]) / dir[2];
-        let mut hit = None;
-        for _ in 0..72 {
-            let p = addv(cam, mul(dir, s));
-            if p[2] < -40.0 {
-                break;
-            }
-            let (d, part) = sdf(p);
-            if d < 0.05 {
-                hit = Some((p, part));
-                break;
-            }
-            s += d.max(0.08) * 0.9;
-        }
-        let (p, part) = hit?;
-        let n = normal(p);
+        let dir = norm(sub([x, y, 0.0], cam));
+        let (p, part) = walk(sdf, cam, dir, Walk { from: 40.0, to: -40.0, steps: 72, near: 0.05, least: 0.08, share: 0.9 })?;
+        let n = normal(dist, p, 0.25);
         let view = mul(dir, -1.0);
-        // ambient occlusion from how close the rest is along the normal
-        let mut ao = 1.0f32;
-        for k in 1..=3 {
-            let h = k as f32 * 1.5;
-            ao -= (h - dist(addv(p, mul(n, h)))).max(0.0) * 0.14 / k as f32;
-        }
-        let ao = ao.clamp(0.2, 1.0);
-        let to_o = sub3(orb, p);
-        let od = len3(to_o);
+        let ao = open_sky(dist, p, n, 1.5, 0.14, 0.2);
+        let to_o = sub(orb, p);
+        let od = len(to_o);
         let lo = mul(to_o, 1.0 / od);
-        let to_t = norm(sub3(torch, p));
+        let to_t = norm(sub(torch, p));
         let wrap = |l: V3, k: f32| ((dot(n, l) + k) / (1.0 + k)).max(0.0);
         let sh_o = soft_shadow(p, lo, od - 9.0);
         let sh_m = soft_shadow(p, moon_dir, 40.0);
@@ -824,32 +805,32 @@ fn arm(img: &mut [V3]) {
                 let g = fbm(x / 1.6, y / 1.6, 3, 71);
                 let mut base = mul(skin, 0.88 + g * 0.24);
                 if seg.finger > 0 && seg.joint < 2 && t > 0.85 {
-                    base = lerp3(base, [0.62, 0.40, 0.38], 0.4);
+                    base = lerp(base, [0.62, 0.40, 0.38], 0.4);
                 }
                 if seg.finger == 0 {
                     let vein = (fbm(x / 5.0, y / 2.2, 2, 72) - 0.5).abs();
                     if vein < 0.03 {
-                        base = lerp3(base, [0.45, 0.45, 0.55], 0.4);
+                        base = lerp(base, [0.45, 0.45, 0.55], 0.4);
                     }
                 }
-                let lw = dot(sub3(p, addv(seg.a, mul(sub3(seg.b, seg.a), t))), seg.w);
+                let lw = dot(sub(p, add(seg.a, mul(sub(seg.b, seg.a), t))), seg.w);
                 let nail = seg.joint == 2 && t > 0.45 && lw > 0.0;
                 if nail {
                     base = [0.70, 0.62, 0.58];
                 }
                 // light bounced up off the flagstones finds the underside of the fingers
                 let bounce = mul([0.22, 0.19, 0.2], wrap(norm([0.0, 1.0, 0.5]), 0.3) * ao);
-                let light = addv(
-                    addv(addv(mul([0.13, 0.11, 0.12], ao), bounce), mul([0.36, 0.40, 0.55], wrap(moon_dir, 0.35) * sh_m * 0.8 * ao)),
-                    addv(mul([1.0, 0.56, 0.26], wrap(to_t, 0.35) * sh_t * 0.45 * ao), mul([0.72, 0.48, 1.0], orb_l)),
+                let light = add(
+                    add(add(mul([0.13, 0.11, 0.12], ao), bounce), mul([0.36, 0.40, 0.55], wrap(moon_dir, 0.35) * sh_m * 0.8 * ao)),
+                    add(mul([1.0, 0.56, 0.26], wrap(to_t, 0.35) * sh_t * 0.45 * ao), mul([0.72, 0.48, 1.0], orb_l)),
                 );
                 let mut c = tint(base, light);
                 // light through thin skin comes out warm and red
                 let thin = (1.0 - dot(n, lo).abs()).powi(3);
-                c = addv(c, mul([0.30, 0.07, 0.05], thin * orb_l * 0.6));
-                let half = norm(addv(lo, view));
+                c = add(c, mul([0.30, 0.07, 0.05], thin * orb_l * 0.6));
+                let half = norm(add(lo, view));
                 let spec = dot(n, half).max(0.0).powf(if nail { 40.0 } else { 12.0 }) * if nail { 0.5 } else { 0.08 } * sh_o;
-                addv(c, mul([0.9, 0.8, 1.0], spec * (orb_l.min(1.5) + 0.2)))
+                add(c, mul([0.9, 0.8, 1.0], spec * (orb_l.min(1.5) + 0.2)))
             }
             Part::Sleeve(t) => {
                 // wool: a fine weave, a velvet sheen where the cloth turns away,
@@ -859,24 +840,24 @@ fn arm(img: &mut [V3]) {
                 let gold = t > 1.0 && dist_to_cuff(p) < 3.0;
                 let base = if gold { mul([0.66, 0.48, 0.2], 0.7 + g * 0.5) } else { mul(wool, weave * (0.85 + g * 0.3)) };
                 let orb_l = wrap(lo, 0.2) * sh_o * 700.0 / (od * od + 400.0);
-                let light = addv(
-                    addv(mul([0.08, 0.08, 0.11], ao), mul([0.40, 0.45, 0.62], wrap(moon_dir, 0.2) * sh_m * 0.95 * ao)),
-                    addv(mul([1.0, 0.56, 0.26], wrap(to_t, 0.2) * sh_t * 0.55 * ao), mul([0.72, 0.45, 1.0], orb_l)),
+                let light = add(
+                    add(mul([0.08, 0.08, 0.11], ao), mul([0.40, 0.45, 0.62], wrap(moon_dir, 0.2) * sh_m * 0.95 * ao)),
+                    add(mul([1.0, 0.56, 0.26], wrap(to_t, 0.2) * sh_t * 0.55 * ao), mul([0.72, 0.45, 1.0], orb_l)),
                 );
                 let mut c = tint(base, light);
                 let sheen = (1.0 - dot(n, view).abs()).powi(3) * 0.18 * ao;
-                c = addv(c, mul([0.55, 0.55, 0.7], sheen));
+                c = add(c, mul([0.55, 0.55, 0.7], sheen));
                 if gold {
-                    let half = norm(addv(moon_dir, view));
+                    let half = norm(add(moon_dir, view));
                     let sp = dot(n, half).max(0.0).powf(16.0) * 0.4 * sh_m;
-                    c = addv(c, [sp, sp * 0.85, sp * 0.5]);
+                    c = add(c, [sp, sp * 0.85, sp * 0.5]);
                 }
                 c
             }
             Part::Lining => {
                 // the dark inside of the sleeve, a little of the orb's light reaching in
                 let orb_l = wrap(lo, 0.2) * sh_o * 300.0 / (od * od + 400.0);
-                tint([0.30, 0.08, 0.10], addv(mul([0.04, 0.035, 0.05], ao), mul([0.7, 0.45, 1.0], orb_l)))
+                tint([0.30, 0.08, 0.10], add(mul([0.04, 0.035, 0.05], ao), mul([0.7, 0.45, 1.0], orb_l)))
             }
         };
         Some((c, fade))
@@ -890,14 +871,14 @@ fn arm(img: &mut [V3]) {
             for sy in 0..2 {
                 for sx in 0..2 {
                     if let Some((c, fade)) = shade(x as f32 + 0.25 + sx as f32 * 0.5, y as f32 + 0.25 + sy as f32 * 0.5) {
-                        acc = addv(acc, mul(c, fade));
+                        acc = add(acc, mul(c, fade));
                         cover += fade;
                     }
                 }
             }
             if cover > 0.0 {
                 let i = (y * W + x) as usize;
-                img[i] = lerp3(img[i], mul(acc, 1.0 / cover), cover / 4.0);
+                img[i] = lerp(img[i], mul(acc, 1.0 / cover), cover / 4.0);
                 covered[((y - y0) * (x1 - x0) + (x - x0)) as usize] = cover > 3.5;
             }
         }
@@ -910,7 +891,7 @@ fn arm(img: &mut [V3]) {
                 continue;
             }
             let p = [x as f32 + 0.5, y as f32 + 0.5, -16.0];
-            let st = soft_shadow(p, norm(sub3(torch, p)), 60.0);
+            let st = soft_shadow(p, norm(sub(torch, p)), 60.0);
             let sm = soft_shadow(p, moon_dir, 40.0);
             let k = (0.45 + 0.55 * st) * (0.7 + 0.3 * sm);
             let i = (y * W + x) as usize;
@@ -921,8 +902,8 @@ fn arm(img: &mut [V3]) {
 
 /// How far a point on the forearm's sleeve is from its open end.
 fn dist_to_cuff(p: V3) -> f32 {
-    let ax = norm(sub3(CUFF, ELBOW));
-    dot(sub3(CUFF, p), ax)
+    let ax = norm(sub(CUFF, ELBOW));
+    dot(sub(CUFF, p), ax)
 }
 
 /// The young wizard, seen from behind, ray-marched like the Warlock's arm:
@@ -970,11 +951,11 @@ fn hero_sdf(p: V3) -> (f32, HeroPart) {
     for k in 0..5 {
         let (a, ra) = spine[k];
         let (b, rb) = spine[k + 1];
-        let ab = sub3(b, a);
-        let t = (dot(sub3(p, a), ab) / dot(ab, ab)).clamp(0.0, 1.0);
-        let q = sub3(p, addv(a, mul(ab, t)));
+        let ab = sub(b, a);
+        let t = (dot(sub(p, a), ab) / dot(ab, ab)).clamp(0.0, 1.0);
+        let q = sub(p, add(a, mul(ab, t)));
         let crease = (fbm(t * 2.0 + k as f32, (q[0] + q[2]) * 0.2, 2, 120) - 0.5) * 2.2;
-        let d = len3(q) - (ra + (rb - ra) * t + crease);
+        let d = len(q) - (ra + (rb - ra) * t + crease);
         if d < crown {
             crown = d;
             along = (k as f32 + t) / 5.0;
@@ -1000,32 +981,32 @@ fn hero_sdf(p: V3) -> (f32, HeroPart) {
     let elbow: V3 = [178.0, 376.0, 8.0];
     let fist: V3 = [161.0, 330.0, 13.0];
     let capsule = |p: V3, a: V3, b: V3, ra: f32, rb: f32| {
-        let ab = sub3(b, a);
-        let t = (dot(sub3(p, a), ab) / dot(ab, ab)).clamp(0.0, 1.0);
-        len3(sub3(p, addv(a, mul(ab, t)))) - (ra + (rb - ra) * t)
+        let ab = sub(b, a);
+        let t = (dot(sub(p, a), ab) / dot(ab, ab)).clamp(0.0, 1.0);
+        len(sub(p, add(a, mul(ab, t)))) - (ra + (rb - ra) * t)
     };
     // the forearm's sleeve is wide and hangs: its section drawn down by its weight
     let hanging = |p: V3, a: V3, b: V3, ra: f32, rb: f32, h0: f32, h1: f32| {
-        let ab = sub3(b, a);
-        let t = (dot(sub3(p, a), ab) / dot(ab, ab)).clamp(0.0, 1.0);
-        let mut o = sub3(p, addv(a, mul(ab, t)));
+        let ab = sub(b, a);
+        let t = (dot(sub(p, a), ab) / dot(ab, ab)).clamp(0.0, 1.0);
+        let mut o = sub(p, add(a, mul(ab, t)));
         if o[1] > 0.0 {
             o[1] /= 1.0 + h0 + (h1 - h0) * t;
         }
-        len3(o) - (ra + (rb - ra) * t)
+        len(o) - (ra + (rb - ra) * t)
     };
-    let sleeve = smin(capsule(p, shoulder, elbow, 8.0, 6.5), hanging(p, elbow, sub3(fist, [0.0, -7.0, 0.0]), 6.0, 8.0, 0.4, 1.1), 2.0);
+    let sleeve = smin(capsule(p, shoulder, elbow, 8.0, 6.5), hanging(p, elbow, sub(fist, [0.0, -7.0, 0.0]), 6.0, 8.0, 0.4, 1.1), 2.0);
     take(sleeve, HeroPart::Sleeve);
-    take(len3(sub3(p, fist)) - 5.2, HeroPart::Glove);
+    take(len(sub(p, fist)) - 5.2, HeroPart::Glove);
     // the staff: a gnarled shaft from the floor to the crystal
     let foot: V3 = [140.0, 560.0, 14.0];
     let tip: V3 = [STAFF_TIP.0, STAFF_TIP.1 + 10.0, 12.0];
-    let ab = sub3(tip, foot);
-    let t = (dot(sub3(p, foot), ab) / dot(ab, ab)).clamp(0.0, 1.0);
-    let axis = addv(foot, mul(ab, t));
+    let ab = sub(tip, foot);
+    let t = (dot(sub(p, foot), ab) / dot(ab, ab)).clamp(0.0, 1.0);
+    let axis = add(foot, mul(ab, t));
     let wobble = [(t * 19.0).sin() * 1.5, 0.0, (t * 13.0).cos() * 1.0];
     let knots = ((t * 9.0).fract() - 0.5).abs() < 0.06;
-    let staff = len3(sub3(p, addv(axis, wobble))) - (2.6 - t * 0.6 + if knots { 0.9 } else { 0.0 });
+    let staff = len(sub(p, add(axis, wobble))) - (2.6 - t * 0.6 + if knots { 0.9 } else { 0.0 });
     take(staff, HeroPart::Staff);
     // the fork that cradles the crystal
     for side in [-1.0f32, 1.0] {
@@ -1039,48 +1020,21 @@ fn hero_sdf(p: V3) -> (f32, HeroPart) {
 
 fn hero(img: &mut [V3]) {
     let dist = |p: V3| hero_sdf(p).0;
-    let normal = |p: V3| {
-        let e = 0.3;
-        norm([
-            dist([p[0] + e, p[1], p[2]]) - dist([p[0] - e, p[1], p[2]]),
-            dist([p[0], p[1] + e, p[2]]) - dist([p[0], p[1] - e, p[2]]),
-            dist([p[0], p[1], p[2] + e]) - dist([p[0], p[1], p[2] - e]),
-        ])
-    };
     let crystal: V3 = [STAFF_TIP.0, STAFF_TIP.1, 14.0];
     let orb: V3 = [ORB.0, ORB.1, 8.0];
     let moon_dir = norm([-0.45, -0.65, 0.6]);
     let torch: V3 = [308.0, 244.0, 30.0];
     let cam: V3 = [240.0, 330.0, 360.0];
     let shade = |x: f32, y: f32| -> Option<V3> {
-        let dir = norm(sub3([x, y, 0.0], cam));
-        let mut s = (60.0 - cam[2]) / dir[2];
-        let mut hit = None;
-        for _ in 0..80 {
-            let p = addv(cam, mul(dir, s));
-            if p[2] < -70.0 {
-                break;
-            }
-            let (d, part) = hero_sdf(p);
-            if d < 0.08 {
-                hit = Some((p, part));
-                break;
-            }
-            s += d.max(0.1) * 0.85;
-        }
-        let (p, part) = hit?;
-        let n = normal(p);
+        let dir = norm(sub([x, y, 0.0], cam));
+        let (p, part) = walk(hero_sdf, cam, dir, Walk { from: 60.0, to: -70.0, steps: 80, near: 0.08, least: 0.1, share: 0.85 })?;
+        let n = normal(dist, p, 0.3);
         let view = mul(dir, -1.0);
-        let mut ao = 1.0f32;
-        for k in 1..=3 {
-            let h = k as f32 * 2.0;
-            ao -= (h - dist(addv(p, mul(n, h)))).max(0.0) * 0.12 / k as f32;
-        }
-        let ao = ao.clamp(0.25, 1.0);
+        let ao = open_sky(dist, p, n, 2.0, 0.12, 0.25);
         let wrap = |l: V3, k: f32| ((dot(n, l) + k) / (1.0 + k)).max(0.0);
         let point = |at: V3, power: f32| {
-            let to = sub3(at, p);
-            let d = len3(to);
+            let to = sub(at, p);
+            let d = len(to);
             wrap(mul(to, 1.0 / d), 0.25) * power / (d * d + 400.0)
         };
         let crystal_l = point(crystal, 9000.0);
@@ -1088,9 +1042,9 @@ fn hero(img: &mut [V3]) {
         let torch_l = point(torch, 9000.0);
         let moon_l = wrap(moon_dir, 0.25);
         let bounce = wrap([0.0, 1.0, 0.3], 0.3) * 0.15;
-        let light = addv(
-            addv(mul([0.09, 0.09, 0.12], ao), mul([0.40, 0.45, 0.62], moon_l * 0.75 * ao)),
-            addv(addv(mul([0.35, 0.62, 1.0], crystal_l), mul([0.72, 0.45, 1.0], orb_l)), addv(mul(TORCH_COL, torch_l * ao), mul([0.2, 0.18, 0.2], bounce * ao))),
+        let light = add(
+            add(mul([0.09, 0.09, 0.12], ao), mul([0.40, 0.45, 0.62], moon_l * 0.75 * ao)),
+            add(add(mul([0.35, 0.62, 1.0], crystal_l), mul([0.72, 0.45, 1.0], orb_l)), add(mul(TORCH_COL, torch_l * ao), mul([0.2, 0.18, 0.2], bounce * ao))),
         );
         let g = fbm(x / 6.0, y / 6.0, 3, 122);
         let weave = 0.94 + 0.06 * (x * 2.2).sin() * (y * 2.0).cos();
@@ -1125,12 +1079,12 @@ fn hero(img: &mut [V3]) {
         let mut c = tint(base, light);
         // wool's soft sheen as it turns from us; gold and leather catch a highlight
         if matches!(part, HeroPart::Cloak | HeroPart::Sleeve | HeroPart::Brim | HeroPart::Crown(_)) {
-            c = addv(c, mul([0.35, 0.45, 0.75], (1.0 - dot(n, view).abs()).powi(3) * 0.22 * (moon_l + crystal_l * 0.5)));
+            c = add(c, mul([0.35, 0.45, 0.75], (1.0 - dot(n, view).abs()).powi(3) * 0.22 * (moon_l + crystal_l * 0.5)));
         }
         if gloss > 0.0 {
-            let lc = norm(sub3(crystal, p));
-            let sp = dot(n, norm(addv(lc, view))).max(0.0).powf(20.0) * gloss * (0.4 + crystal_l);
-            c = addv(c, [sp * 0.8, sp * 0.9, sp]);
+            let lc = norm(sub(crystal, p));
+            let sp = dot(n, norm(add(lc, view))).max(0.0).powf(20.0) * gloss * (0.4 + crystal_l);
+            c = add(c, [sp * 0.8, sp * 0.9, sp]);
         }
         Some(c)
     };
@@ -1141,14 +1095,14 @@ fn hero(img: &mut [V3]) {
             for sy in 0..2 {
                 for sx in 0..2 {
                     if let Some(c) = shade(x as f32 + 0.25 + sx as f32 * 0.5, y as f32 + 0.25 + sy as f32 * 0.5) {
-                        acc = addv(acc, c);
+                        acc = add(acc, c);
                         cover += 1.0;
                     }
                 }
             }
             if cover > 0.0 {
                 let i = (y * W + x) as usize;
-                img[i] = lerp3(img[i], mul(acc, 1.0 / cover), cover / 4.0);
+                img[i] = lerp(img[i], mul(acc, 1.0 / cover), cover / 4.0);
             }
         }
     }
@@ -1177,7 +1131,7 @@ fn candles(img: &mut [V3]) {
             let drip = ((px * 1.7 + k as f32).sin() * 0.5 + 0.5) * 4.0;
             let near_top = (1.0 - (py - (foot - h)) / (h * 0.6 + drip)).clamp(0.0, 1.0);
             let warm = 0.25 + 0.75 * near_top;
-            Some(addv(mul([0.16, 0.13, 0.14], 0.4 + round * 0.8), mul([1.0, 0.62, 0.3], warm * round * 0.35)))
+            Some(add(mul([0.16, 0.13, 0.14], 0.4 + round * 0.8), mul([1.0, 0.62, 0.3], warm * round * 0.35)))
         });
         paint_line(img, (x, foot - h), (x, foot - h - 2.5), 1.0, &|_, _, _| [0.05, 0.04, 0.04]);
     }
@@ -1221,7 +1175,7 @@ fn circle(img: &mut [V3]) {
             let i = (y * W + x) as usize;
             if band || inner {
                 let k = if glyph { 0.3 } else { 0.55 };
-                img[i] = addv(mul(img[i], k), [0.025, 0.0, 0.04]);
+                img[i] = add(mul(img[i], k), [0.025, 0.0, 0.04]);
             }
         }
     }
@@ -1248,7 +1202,7 @@ pub fn title_art() -> Vec<u8> {
             let mut c = img[(y * W + x) as usize];
             let l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
             let shadow = (1.0 - l * 3.0).clamp(0.0, 1.0);
-            c = addv(c, [-0.01 * shadow, 0.012 * shadow, 0.02 * shadow]);
+            c = add(c, [-0.01 * shadow, 0.012 * shadow, 0.02 * shadow]);
             let (dx, dy) = (x as f32 / W as f32 - 0.5, y as f32 / H as f32 - 0.45);
             let v = 1.0 - (dx * dx + dy * dy) * 1.1;
             let grain = (hash(x, y, 99) - 0.5) * 0.025;

@@ -2,6 +2,7 @@
 
 use super::*;
 
+/// Tumbles the candies, hands them to whoever touches them, and clears those left for 9 seconds.
 pub(super) fn move_candies(g: &mut Game, dt: f32, sfx: &Sounds, player_starts: [(f32, f32); 2]) {
     for i in 0..g.fruits.len() {
         let mut f = g.fruits[i];

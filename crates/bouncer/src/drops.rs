@@ -2,6 +2,7 @@
 
 use super::*;
 
+/// Lets the prizes fall, and catches those that cross the paddle on the way.
 pub(super) fn move_drops(g: &mut Game, dt: f32, sfx: &Sounds) {
     let pad_start_x = g.pad_x - g.pad_vx * dt;
     let (pad_x, pad_w) = (g.pad_x, g.pad_w);

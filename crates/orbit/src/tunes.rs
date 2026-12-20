@@ -211,9 +211,8 @@ fn techno_layer(set: &Set, l: usize, seed: u32) -> Vec<u8> {
         }
         _ => {
             let line = set.tune.concat();
-            for (k, &n) in line.iter().enumerate().filter(|p| *p.1 != H) {
-                let held = 1 + line[k + 1..].iter().take_while(|&&n| n == H).count();
-                cosy::note(&mut buf, k * 8 * step, (step as f32 * (held * 8) as f32 * 0.95) as usize, n, 8300.0, Voice::Organ);
+            for (k, len, n) in cosy::held(&line) {
+                cosy::note(&mut buf, k * 8 * step, (step as f32 * (len * 8) as f32 * 0.95) as usize, n, 8300.0, Voice::Organ);
             }
             duck(&mut buf, 0.25);
         }
@@ -247,7 +246,7 @@ fn kill_sfx(f: f32, seed: u32) -> Vec<u8> { cosy::sfx(&cosy::mix(cosy::snap(0.16
 fn air(secs: f32, seed: u32) -> Vec<f32> {
     let (n, mut rng, mut low) = ((secs * cosy::SR) as usize, Rng(seed), 0.0);
     (0..n).map(|i| {
-        let (k, white) = (i as f32 / n as f32, rng.next_f32() * 2.0 - 1.0);
+        let (k, white) = (i as f32 / n as f32, rng.noise());
         low += (0.5 - 0.42 * k) * (white - low);
         (white - low) * k * k
     }).collect()

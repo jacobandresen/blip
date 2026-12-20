@@ -18,6 +18,7 @@ pub(super) fn player_dust(g: &mut Game, x: f32, y: f32, speed: (f32, f32), lift:
     }
 }
 
+/// Moves both players and lets them blow bubbles.
 pub(super) fn move_players(g: &mut Game, inp: [Input; 2], dt: f32, sfx: &Sounds) {
     for (i, k) in inp.iter().enumerate() {
         if !g.p[i].joined { continue; }
@@ -143,6 +144,7 @@ fn blow_bubble(g: &mut Game, i: usize, sfx: &Sounds) {
     play_sfx_volume(&sfx.blow, 0.6);
 }
 
+/// Takes a life from a player the monsters, their shots or the skull reached this tick.
 pub(super) fn hurt_players(
     g: &mut Game,
     sfx: &Sounds,

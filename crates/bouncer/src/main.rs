@@ -363,6 +363,7 @@ impl Game {
     /// On the first level a ball lost soon after its serve comes back, once, as on a pinball table.
     fn saves_ball(&self) -> bool { self.sess.level == 1 && !self.saved && self.saves < BALL_SAVES && self.in_play < BALL_SAVER }
 
+    /// Puts one ball on the paddle, aimed up and to either side.
     fn new_ball(&mut self) {
         self.extra.clear();
         self.since_break = 0.0;
@@ -383,38 +384,35 @@ impl Game {
         self.ball_charged = false;
     }
 
+    /// The paddle in the middle with a new ball on it, at the starting speed, and nothing falling.
+    fn serve(&mut self) {
+        self.ball_speed = BALL_SPEED_0;
+        self.reset_drops();
+        self.pad_x = ((WIN_W - PAD_W) / 2) as f32;
+        self.new_ball();
+        self.state = State::Launch;
+    }
+
     fn start_game(&mut self) {
         self.sess.reset(LIVES_START);
         self.saves = 0;
         blip::bot::levels(LAYOUTS as usize);
-        self.ball_speed = BALL_SPEED_0;
-        self.reset_drops();
-        self.pad_x = ((WIN_W - PAD_W) / 2) as f32;
         self.build_bricks();
-        self.new_ball();
-        self.state = State::Launch;
+        self.serve();
     }
 
     /// A continue taken: the same bricks, fresh lives, the score afresh, a new ball on the paddle.
     fn continue_play(&mut self) {
         self.sess.play_on(LIVES_START);
-        self.ball_speed = BALL_SPEED_0;
-        self.reset_drops();
-        self.pad_x = ((WIN_W - PAD_W) / 2) as f32;
-        self.new_ball();
-        self.state = State::Launch;
+        self.serve();
     }
 
     fn next_level(&mut self) {
         self.sess.next_level();
         self.fx.clear();
         self.shards.clear();
-        self.ball_speed = BALL_SPEED_0;
-        self.reset_drops();
         self.build_bricks();
-        self.pad_x = ((WIN_W - PAD_W) / 2) as f32;
-        self.new_ball();
-        self.state = State::Launch;
+        self.serve();
     }
 }
 
@@ -436,6 +434,7 @@ fn update_title(g: &mut Game) {
     if coin_start() { g.start_game(); }
 }
 
+/// Moves the paddle by keys or finger; two quick taps the same way make it dash.
 fn move_paddle(g: &mut Game, dt: f32) {
     let prev_x = g.pad_x;
     for (i, pressed) in [

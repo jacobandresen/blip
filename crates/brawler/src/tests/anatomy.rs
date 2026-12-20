@@ -184,17 +184,13 @@ pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
     out
 }
 
-/// The skeleton as it is drawn, at the fighter's own size. (`bones_of` is the
-/// same pose at full size, which is what the anatomy rules are written in.)
-pub(crate) fn drawn(f: &Fighter) -> draw::Skeleton {
-    let rig = draw::Rig::upright(f.x, f.y, f.facing, f.facing, f.size());
-    draw::skeleton(rig, &draw::pose_of(0.37, f, 0))
+fn posed(f: &Fighter, size: f32) -> draw::Skeleton {
+    draw::skeleton(draw::Rig::upright(f.x, f.y, f.facing, f.facing, size), &draw::pose_of(0.37, f, 0))
 }
-
-pub(crate) fn bones_of(f: &Fighter) -> draw::Skeleton {
-    let rig = draw::Rig::upright(f.x, f.y, f.facing, f.facing, 1.0);
-    draw::skeleton(rig, &draw::pose_of(0.37, f, 0))
-}
+/// The skeleton as it is drawn, at the fighter's own size.
+pub(crate) fn drawn(f: &Fighter) -> draw::Skeleton { posed(f, f.size()) }
+/// The same pose at full size, which is what the anatomy rules are written in.
+pub(crate) fn bones_of(f: &Fighter) -> draw::Skeleton { posed(f, 1.0) }
 
 #[test]
 pub(crate) fn bones_never_change_length() {

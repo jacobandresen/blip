@@ -4,7 +4,7 @@
 use macroquad::color::Color;
 use macroquad::shapes::draw_rectangle;
 
-use crate::color::{BLIP_CREAM, BLIP_GOLD, BLIP_HEART, BLIP_INK, BLIP_SHADOW};
+use crate::color::{with_alpha, BLIP_CREAM, BLIP_GOLD, BLIP_HEART, BLIP_INK, BLIP_SHADOW};
 use crate::font::text_width;
 use crate::Blip;
 
@@ -60,8 +60,8 @@ impl Blip {
     /// two pixels in. `alpha` fades the whole box.
     pub fn draw_panel(&self, x: f32, y: f32, w: f32, h: f32, alpha: f32) {
         let (x, y, w, h) = (x.round(), y.round(), w.round(), h.round());
-        let ink = Color { a: 0.94 * alpha, ..BLIP_INK };
-        let rim = Color { a: alpha, ..BLIP_CREAM };
+        let ink = with_alpha(BLIP_INK, 0.94 * alpha);
+        let rim = with_alpha(BLIP_CREAM, alpha);
         draw_rectangle(x + 2.0, y, w - 4.0, h, ink);
         draw_rectangle(x, y + 2.0, 2.0, h - 4.0, ink);
         draw_rectangle(x + w - 2.0, y + 2.0, 2.0, h - 4.0, ink);
@@ -86,7 +86,7 @@ impl Blip {
         let (pad_x, pad_y) = (8.0 + sz * 3.0, 6.0 + sz * 2.0);
         let (w, h) = (tw + pad_x * 2.0, 7.0 * sz + pad_y * 2.0);
         self.draw_panel(cx - w / 2.0, cy - h / 2.0, w, h, alpha);
-        self.draw_text(text, (cx - tw / 2.0).round(), (cy - 3.5 * sz).round(), sz, Color { a: color.a * alpha, ..color });
+        self.draw_text(text, (cx - tw / 2.0).round(), (cy - 3.5 * sz).round(), sz, with_alpha(color, color.a * alpha));
     }
 
     /// A soft round shadow on the ground under (`cx`, `cy`), `w` across: what makes a figure stand on the floor

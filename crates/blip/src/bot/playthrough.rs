@@ -46,6 +46,7 @@ pub enum Goal {
 }
 
 impl Playthrough {
+    /// Two minutes from level 1 with seed 1: name it and give it goals.
     pub const DEFAULT: Self = Self { name: "", level: 1, seconds: 120.0, settings: &[], goals: &[], seed: 1 };
 
     /// The value of one of this run's settings, the start level included.

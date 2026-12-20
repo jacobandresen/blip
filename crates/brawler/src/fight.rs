@@ -56,6 +56,7 @@ fn clash_bolts_swept(g: &mut Game, starts: &[(f32, f32); 4]) -> Option<(f32, f32
     clash_bolts_when(g, |i, j, a, b| blip::sweep_hits(starts[i], (a.x, a.y), starts[j], (b.x, b.y), (-20.0, -16.0, 40.0, 32.0)))
 }
 
+/// Puts out the first pair of opposing shots that `meet`, and says where. Laser vision burns through and stays.
 fn clash_bolts_when(g: &mut Game, meet: impl Fn(usize, usize, &Bolt, &Bolt) -> bool) -> Option<(f32, f32)> {
     for i in 0..g.bolts.len() {
         for j in i + 1..g.bolts.len() {
@@ -389,6 +390,7 @@ fn step_behind(g: &mut Game, i: usize) {
     g.snd(Sfx::Whoosh);
 }
 
+/// Runs each side's drive-by: starts it with the special and fires its shots at their times.
 fn tick_drivebys(g: &mut Game, dt: f32) {
     for owner in 0..2 {
         if !g.drivebys[owner].active {

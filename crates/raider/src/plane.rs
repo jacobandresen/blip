@@ -246,6 +246,7 @@ pub(super) fn play_take(takes: &[blip::BlipSound], vol: f32) {
     play_sfx_volume(&takes[i], vol * (0.85 + 0.15 * rand_range_f32(0.0, 1.0)));
 }
 
+/// How loud each of the five engine sounds is at this airspeed, crossfaded between neighbours.
 pub(super) fn engine_mix(g: &Game) -> [f32; 5] {
     let a = g.airspeed.clamp(ENGINE_AT[0], AIRSPEED_MAX);
     let mut w = [0.0f32; 5];
