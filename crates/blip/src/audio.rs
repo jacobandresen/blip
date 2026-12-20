@@ -16,11 +16,12 @@ fn silent() -> bool {
     *SILENT.get_or_init(|| std::env::var("BLIP_SILENT").is_ok_and(|value| value == "1"))
 }
 
-/// Decode a WAV byte slice into a `BlipSound`. Await it at startup, not in
+/// Decode an effect (packed, or a WAV) into a `BlipSound`. Await it at startup, not in
 /// the game loop. The bytes are copied into the audio engine, so they only
 /// need to live for the call.
 pub async fn load_sound(bytes: &[u8]) -> BlipSound {
-    load_sound_from_bytes(bytes)
+    let wav = crate::pack::unpack(bytes);
+    load_sound_from_bytes(wav.as_deref().unwrap_or(bytes))
         .await
         .expect("blip::audio::load_sound: decode failed")
 }
@@ -137,7 +138,7 @@ impl Track {
         let file = file.to_string();
         Track::Loading(start_coroutine(async move {
             // A missing file is a quiet game, not a stopped one.
-            let wav = macroquad::file::load_file(&file).await.ok()?;
+            let wav = crate::pack::unpack(&macroquad::file::load_file(&file).await.ok()?)?;
             let sound = load_sound_from_bytes(&wav).await.ok()?;
             Some((sound, wav_seconds(&wav), music_gain(&wav)))
         }))
@@ -168,7 +169,7 @@ pub struct Jukebox {
 }
 
 impl Jukebox {
-    /// `game`'s tunes `names`, as `web/<game>/music/<NAME>.wav`.
+    /// `game`'s tunes `names`, as `web/<game>/music/<NAME>.blp`.
     pub fn new(game: &str, names: &[&str]) -> Self {
         let files = names.iter().map(|name| music_file(game, name)).collect();
         let tracks = names.iter().map(|_| Track::Idle).collect();
@@ -266,7 +267,7 @@ const BAR: f32 = 4.0;
 const DRIFT: f32 = 0.12;
 
 impl<const L: usize> Stems<L> {
-    /// `game`'s `sets` (a name and its tempo) of `layers`, as `web/<game>/music/<SET>_<LAYER>.wav`.
+    /// `game`'s `sets` (a name and its tempo) of `layers`, as `web/<game>/music/<SET>_<LAYER>.blp`.
     pub fn new(game: &str, sets: &[(&str, f32)], layers: [&str; L]) -> Self {
         let files: Vec<_> = sets.iter().map(|(set, _)| layers.map(|layer| music_file(game, &format!("{set}_{layer}")))).collect();
         let tracks = sets.iter().map(|_| std::array::from_fn(|_| Track::Idle)).collect();
@@ -331,9 +332,9 @@ fn stems_clock() -> f64 {
 /// Where a game's tune is: its music folder, beside the game's own page.
 fn music_file(game: &str, name: &str) -> String {
     if cfg!(target_arch = "wasm32") {
-        format!("music/{name}.wav")
+        format!("music/{name}.blp")
     } else {
-        format!("{}/../../web/{game}/music/{name}.wav", env!("CARGO_MANIFEST_DIR"))
+        format!("{}/../../web/{game}/music/{name}.blp", env!("CARGO_MANIFEST_DIR"))
     }
 }
 

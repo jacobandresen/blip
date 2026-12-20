@@ -51,7 +51,7 @@ if (changedSince) {
   // Docs and pictures change no play.
   const files = spawnSync('git', ['diff', '--name-only', `${changedSince}...HEAD`], { encoding: 'utf8' }).stdout.split('\n')
     .filter((f) => f && !/\.(md|png|webp|svg)$/.test(f));
-  const shared = files.some((f) => /^(crates\/blip\/|Cargo\.|rust-toolchain|tools\/fun_report\.mjs|tools\/lib\/|test\/lib\/games\.mjs)/.test(f));
+  const shared = files.some((f) => /^(crates\/blip\/|Cargo\.|rust-toolchain|tools\/fun_report\.mjs|tools\/lib\/process\.mjs|test\/lib\/games\.mjs)/.test(f));
   console.log(JSON.stringify(shared ? GAME_SLUGS : GAME_SLUGS.filter((g) => files.some((f) => f.startsWith(`crates/${g}/`)))));
   process.exit(0);
 }

@@ -36,6 +36,7 @@ pub mod cosy;
 mod glyphs;
 pub mod image;
 pub mod look;
+pub mod pack;
 pub mod song;
 pub mod techno;
 pub mod wav;
@@ -51,11 +52,11 @@ macro_rules! png {
     };
 }
 
-/// An effect its build script made, built into the game.
+/// An effect its build script made, built into the game packed (see [`pack`]).
 #[macro_export]
 macro_rules! wav {
     ($name:expr) => {
-        (include_bytes!(concat!(env!("OUT_DIR"), "/assets/sounds/", $name, ".wav")) as &[u8])
+        (include_bytes!(concat!(env!("OUT_DIR"), "/assets/sounds/", $name, ".blp")) as &[u8])
     };
 }
 
@@ -116,7 +117,7 @@ macro_rules! build_script {
 
 /// A game's build script: the pictures and effects go to OUT_DIR/assets for the
 /// game to embed, and the music to `web/<game>/music`, beside the game's page,
-/// for it to load while it plays.
+/// for it to load while it plays. Sounds (`.wav`) are written packed, as `.blp`.
 pub fn build_assets(assets: Vec<Asset>, music: Vec<(String, Vec<u8>)>) {
     use std::{env, fs, path::PathBuf};
     let var = |name| env::var(name).expect(name);
@@ -124,7 +125,11 @@ pub fn build_assets(assets: Vec<Asset>, music: Vec<(String, Vec<u8>)>) {
     let web = PathBuf::from(var("CARGO_MANIFEST_DIR")).join("../../web").join(var("CARGO_PKG_NAME"));
     let write = |path: PathBuf, bytes: &[u8]| {
         fs::create_dir_all(path.parent().expect("a folder")).expect("make the folder");
-        fs::write(path, bytes).expect("write the file");
+        if path.extension().is_some_and(|e| e == "wav") {
+            fs::write(path.with_extension("blp"), pack::pack(bytes))
+        } else {
+            fs::write(path, bytes)
+        }.expect("write the file");
     };
     for (path, bytes) in assets {
         write(out.join(path), &bytes);
