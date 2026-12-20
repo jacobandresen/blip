@@ -167,16 +167,14 @@ fn swirls_fly_out_on_the_beat() {
 }
 
 #[test]
-fn hits_play_up_the_scale_a_sixteenth_apart() {
+fn a_crowd_of_hits_is_one_sound() {
     let mut c = chain::Chain::default();
     c.beat = 8.1;
-    for _ in 0..3 { c.hit(); }
-    let mut heard = Vec::new();
-    for k in 0..40 { c.update(8.1 + k as f32 * 0.05); heard.extend(c.sing().into_iter().map(|n| (k, n))); }
-    assert_eq!(heard, [(3, 0), (8, 1), (13, 2)], "8.25, 8.5 and 8.75");
-    for _ in 0..40 { c.hit(); }
-    c.update(99.0);
-    assert!(c.sing().len() <= 6, "a crowd of hits is not a queue of notes");
+    assert_eq!([c.pop(), c.pop(), c.pop()], [true, false, false]);
+    c.beat = 8.4;
+    assert!(c.pop());
+    c.beat = 0.1;
+    assert!(c.pop(), "a new set starts its beats again");
 }
 
 #[test]

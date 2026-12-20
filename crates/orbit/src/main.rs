@@ -63,13 +63,10 @@ const REST_STOP: usize = 3;
 pub enum State { Title, Play, Arrive, Bonus, Card, Over, Home }
 
 blip::sounds!(pub Sounds {
-    fire, twin, empty, cannon, cannon_full, charged, swirl, dive, bolt, lane, clink, crumble, gate, buoys, finale, help, lost,
-    shield, back, jump, drop, arrive, radio, over, home, life, join,
+    fire, empty, cannon, cannon_full, charged, dive, lane, clink, crumble, gate, buoys, finale, help, lost,
+    shield, back, jump, arrive, over, home, life, join,
     kill: [blip::BlipSound; 3] = [blip::sound!("kill0"), blip::sound!("kill1"), blip::sound!("kill2")],
-    note: [blip::BlipSound; 8] = [blip::sound!("note0"), blip::sound!("note1"), blip::sound!("note2"), blip::sound!("note3"),
-        blip::sound!("note4"), blip::sound!("note5"), blip::sound!("note6"), blip::sound!("note7")],
-    link: [blip::BlipSound; 8] = [blip::sound!("link0"), blip::sound!("link1"), blip::sound!("link2"), blip::sound!("link3"),
-        blip::sound!("link4"), blip::sound!("link5"), blip::sound!("link6"), blip::sound!("link7")],
+    link: [blip::BlipSound; 4] = [blip::sound!("link0"), blip::sound!("link1"), blip::sound!("link2"), blip::sound!("link3")],
 });
 
 pub struct Game {
@@ -350,7 +347,6 @@ fn update_bonus(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
         }
         g.sent += 1;
         g.next_swirl += FLIGHT_EVERY;
-        play_sfx_volume(&sfx.swirl, 0.5);
     }
     for f in g.foes.iter_mut() {
         f.t += dt * 1.1;
@@ -371,8 +367,6 @@ fn update_bonus(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
         help(g, friend(g.stop()).help);
         blip::bot::add("calls_answered", 1.0);
         play_sfx(&sfx.help);
-    } else {
-        play_sfx_volume(&sfx.radio, 0.6);
     }
     g.set(State::Card);
 }

@@ -145,7 +145,6 @@ pub fn update(g: &mut Game, dt: f32, sfx: &Sounds) {
         send(g, g.sent, speed);
         g.sent += 1;
         g.next_swirl += if pairs { if g.sent % 2 == 1 { 1.0 } else { SWIRL_EVERY * 2.0 - 1.0 } } else { SWIRL_EVERY } / g.bps();
-        play_sfx_volume(&sfx.swirl, 0.5);
     }
     let all_in = g.sent == SWIRLS && g.foes.iter().all(|f| f.settled());
     if all_in { g.settled_t += dt; }
@@ -176,7 +175,7 @@ pub fn update(g: &mut Game, dt: f32, sfx: &Sounds) {
     g.foes.retain(|f| !(matches!(f.fly, Fly::Leave { .. }) && f.t >= 1.0));
 
     dives(g, dt, all_in, &p, sfx);
-    fire(g, &p, sfx);
+    fire(g, &p);
 }
 
 /// Divers are chosen on a beat; they glow (`TELL_BEATS`), then go for where a ship was when they left.
@@ -207,7 +206,7 @@ fn dives(g: &mut Game, dt: f32, all_in: bool, p: &levels::Press, sfx: &Sounds) {
 }
 
 /// A shot leaves a foe on its way in (from the second wave) or diving, while it is still deep enough to dodge.
-fn fire(g: &mut Game, p: &levels::Press, sfx: &Sounds) {
+fn fire(g: &mut Game, p: &levels::Press) {
     // On the half beat, like the hats.
     if !g.on(0.5) { return; }
     for i in 0..g.foes.len() {
@@ -223,7 +222,6 @@ fn fire(g: &mut Game, p: &levels::Press, sfx: &Sounds) {
         if !go || f.d > 0.62 { continue; }
         g.foes[i].fired = true;
         g.bolts.push(Bolt { a: f.a, d: f.d });
-        play_sfx_volume(&sfx.bolt, 0.4);
     }
 }
 
