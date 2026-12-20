@@ -1149,7 +1149,7 @@ canvas {
 .nco-legend .pc-keys i {color:#a89c84}
 .nco-sub {margin-top:13px;font-weight:700}
 .nco-how {color:#a89c84;letter-spacing:.04em}
-.nco-go {margin-top:22px;color:var(--blip-cream);font-size:clamp(11px,1.8vw,14px);animation:nco-blink 1.2s steps(2,jump-none) infinite}
+.nco-go {margin-top:22px;color:var(--blip-cream);font-size:clamp(11px,1.8vw,14px);line-height:1.5;text-wrap:balance;animation:nco-blink 1.2s steps(2,jump-none) infinite}
 .nco-go kbd {padding:3px 8px;border:2px solid var(--blip-cream);border-radius:3px;background:var(--blip-ink);color:var(--blip-gold);font:inherit}
 .nco-how {font-size:8px;line-height:1.6}
 :root[data-has-touch] .nco-pc, :root:not([data-has-touch]) .nco-touch {display:none}

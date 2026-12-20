@@ -69,7 +69,7 @@ for (const slug of GAMES.filter((g) => !only.length || only.includes(g))) {
     const picked = [...names.slice(0, titled), ...names.slice(first - 1, first - 1 + FRAMES - titled)].map((f) => path.join(shots, f));
     if (titled) {
       const card = path.join(ROOT, 'web', slug, 'card.png');
-      execFileSync('magick', [picked[Math.floor(titled / 2)], '-strip', card]);
+      execFileSync('magick', [picked[Math.floor(titled / 2)], '-strip', '-dither', 'None', '-colors', '256', `PNG8:${card}`]);
       console.log(`${path.relative(ROOT, card)}: ${(statSync(card).size / 1024).toFixed(1)} KB`);
     }
     if (picked.length < FRAMES) throw new Error(`${slug}: only ${names.length} frames`);

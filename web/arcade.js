@@ -1711,11 +1711,15 @@ function konamiActivate() {
 var directManualChapter=new URLSearchParams(location.search).get('manual');
 if(directManualChapter){var directIndex=manualChapters.indexOf(directManualChapter+'.html');if(directIndex>=0)requestAnimationFrame(function(){openFieldManual(directIndex,new URLSearchParams(location.search).get('game'));});}
 
-// Reveal the assembled rack after its artwork and shared controls are ready.
+// Reveal the assembled rack once the machines in view have their pictures, or after 2 s without: a first visit on a
+// 4 Mbit/s line was a blank page for 8.5 s while all fourteen came.
 document.addEventListener('DOMContentLoaded', function () {
-  Promise.all(Array.from(document.querySelectorAll('#game-grid .card-shot'), function (image) {
-    return image.decode().catch(function () {});
-  })).then(function () {
+  var shots = Array.from(document.querySelectorAll('#game-grid .card-shot')), n = shots.length;
+  var at = Math.max(0, shots.findIndex(function (image) { return image.closest('.card-focused'); }));
+  var seen = Promise.all([at, (at + 1) % n, (at + n - 1) % n].map(function (i) {
+    return shots[i].decode().catch(function () {});
+  }));
+  Promise.race([seen, new Promise(function (late) { setTimeout(late, 2000); })]).then(function () {
     requestAnimationFrame(function () {
       cardFitKey='';
       fitRoom();
