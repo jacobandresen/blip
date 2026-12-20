@@ -8,6 +8,9 @@ use crate::arena::{Pt, Steer, World};
 
 /// How far a snake looks ahead when it is deciding where to go.
 const LOOK: f32 = 70.0;
+/// Rivals in a person's first rounds look less far, and so crash first more often: over ten bot games round 1 cost a
+/// life in 3 and not 6, and at a person's reaction time (BLIP_BOT_REACT=250) 7 rounds were won and not 3.
+const ROUND_LOOK: [f32; 2] = [28.0, 42.0];
 /// The look-ahead margin is measured in seconds at the shared movement speed.
 const SAFE_SECS: f32 = 0.45;
 /// Straight on, then every 14 degrees out to a hard turn either way.
@@ -36,16 +39,23 @@ fn quarry(w: &World, who: usize) -> Option<Pt> {
     hole
 }
 
+/// How far `who` looks: a person's viper (the bot's) and the title's demo, all the way.
+fn look(w: &World, who: usize) -> f32 {
+    if w.snakes[who].human || w.humans == 0 { return LOOK; }
+    ROUND_LOOK.get(w.round as usize - 1).copied().unwrap_or(LOOK)
+}
+
 /// Safe headings take priority over scoring through a gap.
 pub fn steer_cpu(w: &World, who: usize) -> Steer {
     let s = &w.snakes[who];
     let want = quarry(w, who).map(|q| (q.y - s.head.y).atan2(q.x - s.head.x));
     let need = w.speed_base() * SAFE_SECS * 1.3;
+    let look = look(w, who);
     let mut best_safe = (0.0f32, f32::MIN);
     let mut best_any = (0.0f32, f32::MIN);
     for off in FAN {
         let dir = s.heading + off;
-        let clear = w.clearance(who, dir, LOOK).min(LOOK);
+        let clear = w.clearance(who, dir, look).min(look);
         let mut score = clear;
         score -= off.abs() * 4.0; // a lazy turn is a cheap turn
         if let Some(want) = want {
