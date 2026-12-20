@@ -1,3 +1,4 @@
+// Controls on a touchscreen and on a desktop: which deck shows, how touches steer and fire, and the picture's size.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openPage, gameReady, openPhone, PHONE, DESKTOP, insertCoins, playAnimationsAt } from './lib/harness.mjs';

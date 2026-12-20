@@ -1,3 +1,6 @@
+// Cuts the two handwriting fonts down to the letters the pages use, as WOFF2:
+// node tools/make_hand_fonts.mjs Caveat[wght].ttf MrsSaintDelafield-Regular.ttf
+// Needs FontTools with WOFF2 support (pip install "fonttools[woff]").
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

@@ -1,3 +1,4 @@
+// Starting a game walks up to the machine and lands on the game page's own geometry.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';

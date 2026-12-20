@@ -1,3 +1,5 @@
+// Runs every suite in turn: npm run test:all. It first checks that Chromium and a local page work;
+// with -- --check-access it stops there.
 import { readdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { createFileServer, listenOn } from './lib/harness.mjs';

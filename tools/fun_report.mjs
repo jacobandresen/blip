@@ -35,10 +35,11 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAME_SLUGS } from '../test/lib/games.mjs';
-import { displayCommand } from './lib/process.mjs';
+import { buildGames, launch, resultOf } from '../test/lib/native-bot.mjs';
+import { takeOption } from './lib/args.mjs';
 
 const argv = process.argv.slice(2);
-const opt = (name, fallback) => { const i = argv.indexOf(name); return i < 0 ? fallback : argv.splice(i, 2)[1]; };
+const opt = (name, fallback) => takeOption(argv, name, fallback);
 const root = path.resolve(opt('--root', fileURLToPath(new URL('../', import.meta.url))));
 const seeds = opt('--seeds', '1,2,3,4,5,6').split(',').map(Number);
 const secs = opt('--secs', '60');
@@ -51,7 +52,7 @@ if (changedSince) {
   // Docs and pictures change no play.
   const files = spawnSync('git', ['diff', '--name-only', `${changedSince}...HEAD`], { encoding: 'utf8' }).stdout.split('\n')
     .filter((f) => f && !/\.(md|png|webp|svg)$/.test(f));
-  const shared = files.some((f) => /^(crates\/blip\/|Cargo\.|rust-toolchain|tools\/fun_report\.mjs|tools\/lib\/process\.mjs|test\/lib\/games\.mjs)/.test(f));
+  const shared = files.some((f) => /^(crates\/blip\/|Cargo\.|rust-toolchain|tools\/fun_report\.mjs|tools\/lib\/process\.mjs|test\/lib\/native-bot\.mjs|test\/lib\/games\.mjs)/.test(f));
   console.log(JSON.stringify(shared ? GAME_SLUGS : GAME_SLUGS.filter((g) => files.some((f) => f.startsWith(`crates/${g}/`)))));
   process.exit(0);
 }
@@ -65,24 +66,14 @@ const WEIGHTS = { skill: 3, close: 2, busy: 1, variety: 1, calm: 1, difficulty: 
 const REACT_MS = '250';
 const FAIR_DEATHS_PM = 3;
 
-if (!saved && games.length) {
-  const build = spawnSync('cargo', ['build', '--release', ...games.flatMap((g) => ['-p', g])], { cwd: root, stdio: 'inherit' });
-  if (build.status !== 0) process.exit(1);
-}
+if (!saved && games.length && !buildGames(games, root)) process.exit(1);
 
 /** One run's RESULT stats (numbers where they are numbers), or { error }. */
 function run(game, env) {
-  const [command, args] = displayCommand(path.join(root, 'target/release', game), [], { cwd: root, screen: '1024x900x24' });
-  const r = spawnSync(command, args, {
-    cwd: root, encoding: 'utf8', timeout: 900_000,
-    env: { ...process.env, BLIP_BOT: '1', BLIP_SILENT: '1', BLIP_CRT: '0', BLIP_BOT_MAXT: secs, ...env },
-  });
-  const line = `${r.stdout}`.split('\n').find((l) => l.startsWith('RESULT '));
-  if (!line) return { error: `no RESULT (exit ${r.status})`, said: `${r.stdout}${r.stderr}`.trim().slice(-1500) };
-  return Object.fromEntries(line.slice(7).split(' ').map((kv) => {
-    const [k, v] = [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)];
-    return [k, Number.isNaN(Number(v)) ? v : Number(v)];
-  }));
+  const { run: r, out } = launch(game, { BLIP_BOT_MAXT: secs, ...env }, 900, root);
+  const stats = resultOf(out);
+  if (!stats) return { error: `no RESULT (exit ${r.status})`, said: out.trim().slice(-1500) };
+  return Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, Number.isNaN(Number(v)) ? v : Number(v)]));
 }
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));

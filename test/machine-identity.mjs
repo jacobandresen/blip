@@ -1,3 +1,4 @@
+// A cabinet keeps its surfaces and controls from the overview to its game page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';

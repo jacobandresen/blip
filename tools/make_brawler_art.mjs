@@ -1,3 +1,6 @@
+// Draws Brawler's pose sheets, its card, screenshot and icons by running the game itself, then builds its page:
+// node tools/make_brawler_art.mjs
+// CARD=poster puts the poster on the card instead of the fight. Needs Rust, and on Linux a display or xvfb-run.
 import { access, copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
