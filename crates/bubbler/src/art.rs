@@ -10,6 +10,7 @@ pub(super) struct Art {
     title_start: [Texture2D; 3],
     title_sky: Texture2D,
     players: [Texture2D; 2],
+    hat: Texture2D,
     enemies: [[Texture2D; 2]; 4],
     tiles: [[Texture2D; 5]; 14],
 }
@@ -32,6 +33,7 @@ impl Art {
                 blip::png!("TITLE_LETTER_7"),
             ].map(load),
             players: [load(blip::png!("PLAYER_GREEN")), load(blip::png!("PLAYER_BLUE"))].map(soft),
+            hat: soft(load(blip::png!("HAT"))),
             enemies: [
                 [load(blip::png!("ROBOT")), load(blip::png!("ROBOT_ANGRY"))].map(soft),
                 [load(blip::png!("BUNNY")), load(blip::png!("BUNNY_ANGRY"))].map(soft),
@@ -80,6 +82,14 @@ impl Art {
     /// `piece`: 0 a lone cushion, 1-3 a run's left end, middle, right end, 4 the wall.
     pub(super) fn tile(&self, blip: &Blip, round: usize, piece: usize, x: f32, y: f32, size: f32) {
         blip.draw_texture(&self.tiles[round][piece], x, y, size, size);
+    }
+
+    /// A strawberry hat with its middle at (x, y), turned `turn` radians, as see-through as `alpha`.
+    pub(super) fn hat(&self, x: f32, y: f32, scale: f32, face: f32, turn: f32, alpha: f32) {
+        use blip::macroquad::{math::vec2, texture::{draw_texture_ex, DrawTextureParams}};
+        let (w, h) = (24.0 * scale, 20.0 * scale);
+        draw_texture_ex(&self.hat, x - w / 2.0, y - h / 2.0, BlipColor::new(1.0, 1.0, 1.0, alpha),
+            DrawTextureParams { dest_size: Some(vec2(w, h)), rotation: turn, flip_x: face < 0.0, ..Default::default() });
     }
 
     /// A dragon, its feet at `foot`, turned the way `face` points. `squash` above 1 stretches it tall

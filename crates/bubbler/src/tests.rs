@@ -250,3 +250,14 @@ fn a_napper_wakes_with_a_start_when_a_dragon_comes_near() {
     watch(&mut g, 0.5, |g| gasped |= g.enemies[0].social == Social::Gasp);
     assert!(gasped);
 }
+
+#[test]
+fn the_strawberry_hat_takes_one_touch_a_heart() {
+    let mut p = Player::new((100.0, 100.0), 1.0);
+    p.place();
+    p.safe = 0.0;
+    assert!(p.hat_takes_it() && p.safe >= 1.5, "the hat flies off and leaves a moment to get away");
+    assert!(!p.hat_takes_it(), "the next touch counts");
+    p.place();
+    assert!(p.hat, "a new heart comes with a new hat");
+}

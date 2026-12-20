@@ -662,6 +662,13 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
         if !p.alive && p.dead_t <= 0.0 {
             continue;
         }
+        // A hat knocked off: up and away behind, tumbling, then gone.
+        let (since, hx, hy) = p.hat_off;
+        if since < HAT_FLIES {
+            let away = -p.face * 70.0 * since;
+            art.hat(hx + away + ox, hy - 14.0 - 190.0 * since + 330.0 * since * since + oy, TOY_SCALE, p.face, away * 0.12,
+                ((HAT_FLIES - since) * 3.0).min(1.0));
+        }
         if p.safe > 0.0 && blip::blink_at(p.safe, 12.0) && p.dead_t <= 0.0 {
             continue;
         }
@@ -678,6 +685,10 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
             draw_ellipse(p.cx() + ox, p.y + P_H + oy + 1.0, 12.5, 3.8, 0.0, rgba(0.08, 0.02, 0.14, 0.36));
         }
         art.player(blip, p.cx() + ox, p.y + P_H + oy + bob, i, TOY_SCALE, p.face, squash, p.blink < 0.0);
+        if p.hat && p.dead_t <= 0.0 {
+            let up = 33.0 * TOY_SCALE * squash.powf(0.7);
+            art.hat(p.cx() + ox, p.y + P_H + oy + bob - up, TOY_SCALE, p.face, 0.0, 1.0);
+        }
         // the candy flying into the open mouth
         if p.eat >= 0.0 && p.eat < EAT_FLY {
             let (mx, my) = mouth_pos(p);

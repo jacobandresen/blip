@@ -368,6 +368,26 @@ fn dragon(body: Rgb, player: usize) -> Vec<u8> {
     img.encode_png()
 }
 
+/// The strawberry hat, sitting on a dragon's head: a red cap with seeds, leaves and a stalk.
+fn strawberry_hat() -> Vec<u8> {
+    let mut img = Image::new(48, 40);
+    let red = (255, 78, 104);
+    // The cap: round on top, cut off level where the head goes in.
+    let cap = |grow: f32| move |x: f32, y: f32| ell(24.0, 31.0, 20.0 + grow, 22.0 + grow, 0.0, 0.0)(x, y) && y < 34.0 + grow;
+    fill(&mut img, rgba(mul(red, 0.6), 255), cap(1.6));
+    fill(&mut img, rgba(red, 255), cap(0.0));
+    fill(&mut img, rgba(mix(red, (255, 255, 255), 0.5), 120), ell(14.0, 20.0, 5.0, 3.4, -0.7, 0.0));
+    for (x, y) in [(10.0, 28.0), (18.0, 25.0), (26.0, 29.5), (33.0, 24.0), (39.0, 29.5), (17.5, 31.0), (33.5, 31.5)] {
+        fill(&mut img, [255, 236, 150, 255], ell(x, y, 1.3, 1.9, 0.0, 0.0));
+    }
+    for (x, rot) in [(13.5, -0.45), (34.5, 0.45), (24.0, 0.0)] {
+        fill(&mut img, [44, 140, 84, 255], ell(x, 13.2, 8.6, 4.6, rot, 0.0));
+        fill(&mut img, [96, 208, 120, 255], ell(x, 12.4, 7.4, 3.5, rot, 0.0));
+    }
+    img.line((24.0, 10.0), (26.5, 3.0), 3.4, [44, 140, 84, 255]);
+    img.encode_png()
+}
+
 /// Each round's brick: its face, its lit edge and its shadow.
 const TILES: [(Rgb, Rgb, Rgb); 14] = [
     ((240, 120, 180), (255, 190, 225), (160, 60, 120)),
@@ -458,6 +478,7 @@ pub fn generate() -> Vec<Asset> {
         ("images/TITLE_LETTER_5.png", title_letter('L', 4)),
         ("images/TITLE_LETTER_6.png", title_letter('E', 5)),
         ("images/TITLE_LETTER_7.png", title_letter('R', 6)),
+        ("images/HAT.png", strawberry_hat()),
         ("images/PLAYER_GREEN.png", dragon((120, 220, 150), 0)),
         ("images/PLAYER_BLUE.png", dragon((130, 190, 255), 1)),
         // the squishies: a blue owl (pink when cross), an orange shiba (red), a white panda (pink),
@@ -503,12 +524,14 @@ mod tests {
     #[test]
     fn sprites_and_round_tiles_have_their_intended_png_sizes() {
         let assets = generate();
-        assert_eq!(assets.len(), 94);
+        assert_eq!(assets.len(), 95);
         for (path, bytes) in assets {
             assert!(path.starts_with("images/"));
             let img = Image::from_png(&bytes);
             let is_tile = path.contains("TILE_") || path.contains("BORDER_");
-            let expected_size = if path.contains("TITLE_LETTER_") {
+            let expected_size = if path.contains("HAT") {
+                (48, 40)
+            } else if path.contains("TITLE_LETTER_") {
                 (68, 74)
             } else if path.contains("TITLE_INFO_") {
                 (624, 92)

@@ -77,6 +77,12 @@ const TOY_SCALE: f32 = 1.4;
 /// bubble they keep the bubble's size.
 const PLUSH_SCALE: f32 = 1.55; // ~1.1x the size squashed into a bubble, so a catch looks like it fits
 const RESPAWN_SAFE: f32 = 3.5;
+/// Safe seconds after the strawberry hat is knocked off. There is a new hat with every heart and every sweet eaten:
+/// without it a player with a person's reactions (250 ms) lost 4.5 of the 5 hearts in a minute from round 2 on (39
+/// runs); with it about 1.7.
+const HAT_SAFE: f32 = 1.8;
+/// Seconds a knocked-off hat is seen flying.
+const HAT_FLIES: f32 = 1.0;
 
 // ---- bubbles --------------------------------------------------------------
 const BUB_R: f32 = 12.0;
@@ -276,6 +282,10 @@ struct Player {
     eat: f32,
     eaten: Fruit,
     safe: f32,   // respawn protection
+    /// Wearing the strawberry hat: the first touch knocks it off instead of costing a heart.
+    hat: bool,
+    /// The hat just knocked off: seconds since, and where from. Only for the picture.
+    hat_off: (f32, f32, f32),
     dead_t: f32, // > 0 while the losing-a-life animation plays
     squash: f32, // landing squash / jump stretch, eased back to 1
     walk: f32,
@@ -301,6 +311,8 @@ impl Player {
             blow_cd: 0.0,
             mouth: 0.0,
             safe: 0.0,
+            hat: true,
+            hat_off: (HAT_FLIES, 0.0, 0.0),
             dead_t: 0.0,
             squash: 1.0,
             walk: 0.0,
@@ -321,6 +333,16 @@ impl Player {
         self.alive = true;
         self.dead_t = 0.0;
         self.safe = RESPAWN_SAFE;
+        self.hat = true;
+    }
+    /// Touched: the hat flies off, if it is on, and gives a moment to get away. False: the touch costs a heart.
+    fn hat_takes_it(&mut self) -> bool {
+        let on = std::mem::replace(&mut self.hat, false);
+        if on {
+            self.safe = HAT_SAFE;
+            self.hat_off = (0.0, self.cx(), self.y);
+        }
+        on
     }
     fn cx(&self) -> f32 {
         self.x + P_W / 2.0
@@ -1076,7 +1098,8 @@ async fn main() {
             update_fx(&mut g, dt);
         }
         blip::net::mix(&[g.state as u8 as f32, g.round as f32, g.p[0].x, g.p[0].y, g.p[1].x, g.p[1].y,
-            g.p[0].score as f32, g.p[1].score as f32, g.p[0].lives as f32, g.p[1].lives as f32]);
+            g.p[0].score as f32, g.p[1].score as f32, g.p[0].lives as f32, g.p[1].lives as f32,
+            g.p[0].hat as u8 as f32, g.p[1].hat as u8 as f32]);
 
         let want_music = matches!(g.state, State::Play | State::Intro | State::Clear | State::Title);
         if want_music {
