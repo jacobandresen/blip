@@ -55,6 +55,9 @@ cargo test --release   # Rust rules and engine
 npm test               # fast unit tests
 ```
 
+The first Rust run downloads the games' rules from [blip-spec](https://github.com/jacobandresen/blip-spec) (needs git
+and a connection); set `BLIP_SPEC` to a checkout's absolute path to use that instead.
+
 The browser suites, the bots' playthroughs and the fun report are in [AGENTS.md](AGENTS.md#tests).
 
 ## Deploy
@@ -63,5 +66,5 @@ A push to `main` publishes `web/` to GitHub Pages. Each pull request gets a prev
 
 ## Contributing
 
-New games, fixes and better words are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) lists the ways to help, from a
+New games and fixes are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) lists the ways to help, from a
 bug report to a whole new tribute.
