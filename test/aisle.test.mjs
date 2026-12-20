@@ -1,3 +1,5 @@
+// The walk along the arcade's aisle (web/aisle.js): taps, holds, flicks and drags, the sound of the machines passed,
+// and the attract strips they show.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AISLE, GAME_SLUGS } from './lib/games.mjs';

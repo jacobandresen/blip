@@ -13,7 +13,7 @@ pub(super) fn pluck(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32, 
     let freq = tame(freq);
     let period = (SAMPLE_RATE as f32 / freq).max(2.0) as usize;
     let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
-    let mut line: Vec<f32> = (0..period).map(|_| rng.next_f32() * 2.0 - 1.0).collect();
+    let mut line: Vec<f32> = (0..period).map(|_| rng.noise()).collect();
     // A little brightness taken off the initial burst: a koto is
     // plucked with a plectrum, not struck with a hammer.
     for i in 1..period {
@@ -49,7 +49,7 @@ pub(super) fn taiko(buf: &mut [f32], off: usize, freq: f32, gain: f32, rng: &mut
         let e = (-t * 5.5).exp();
         let f = freq * (1.0 - 0.42 * t);
         phase += 2.0 * std::f32::consts::PI * f / SAMPLE_RATE as f32;
-        let skin = (rng.next_f32() * 2.0 - 1.0) * (-t * 46.0).exp() * 0.55;
+        let skin = rng.noise() * (-t * 46.0).exp() * 0.55;
         buf[off + i] += (phase.sin() * 0.95 + skin) * e * gain * 5400.0;
     }
 }
@@ -60,7 +60,7 @@ pub(super) fn rim(buf: &mut [f32], off: usize, gain: f32, rng: &mut Rng) {
     let mut prev = 0.0f32;
     for i in 0..n {
         let t = i as f32 / n as f32;
-        let x = rng.next_f32() * 2.0 - 1.0;
+        let x = rng.noise();
         // A one-sample difference: all click, no body.
         let hp = x - prev;
         prev = x;
@@ -74,7 +74,7 @@ fn hi_hat(buf: &mut [f32], off: usize, gain: f32, rng: &mut Rng) {
     let (mut prev, mut phase) = (0.0f32, 0.0f32);
     for i in 0..n {
         let t = i as f32 / SR;
-        let noise = rng.next_f32() * 2.0 - 1.0;
+        let noise = rng.noise();
         let high = noise - prev;
         prev = noise;
         phase += std::f32::consts::TAU / SR;
@@ -113,7 +113,7 @@ pub(super) fn flute(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32, 
         let scoop = 1.0 - 0.03 * (-t / 0.05).exp();
         let vib = 1.0 + 0.007 * (t / 0.35).min(1.0) * (2.0 * std::f32::consts::PI * 5.2 * t).sin();
         ph += 2.0 * std::f32::consts::PI * freq * scoop * vib / SR;
-        air += ((rng.next_f32() * 2.0 - 1.0) - air) * 0.25;
+        air += (rng.noise() - air) * 0.25;
         let e = (t / 0.09).min(1.0) * (1.0 - k).powf(0.7);
         let tone = ph.sin() + 0.28 * (2.0 * ph).sin() + 0.10 * (3.0 * ph).sin();
         buf[off + i] += (tone + air * 0.5) * e * gain * 2600.0;
@@ -143,7 +143,7 @@ fn snare_drum(buf: &mut [f32], off: usize, gain: f32, rng: &mut Rng) {
         let f = 175.0 + 90.0 * (-t / 0.014).exp();
         ph += std::f32::consts::TAU * f / SR;
         let body = ph.sin() * (-t / 0.038).exp() * 0.65;
-        let x = rng.next_f32() * 2.0 - 1.0;
+        let x = rng.noise();
         lp += (x - lp) * 0.55;
         hp += (lp - hp) * 0.08;
         let wires = (lp - hp) * (-t / 0.055).exp() * 0.95;
@@ -157,7 +157,7 @@ fn crash_cymbal(buf: &mut [f32], off: usize, gain: f32, rng: &mut Rng) {
     let (mut prev, mut ph) = (0.0f32, 0.0f32);
     for i in 0..n {
         let t = i as f32 / SR;
-        let noise = rng.next_f32() * 2.0 - 1.0;
+        let noise = rng.noise();
         let high = noise - prev * 0.85;
         prev = noise;
         ph += std::f32::consts::TAU / SR;
@@ -937,7 +937,7 @@ pub fn ambience_wav(kind: usize) -> Vec<u8> {
     for (i, out) in buf.iter_mut().enumerate() {
         let t = i as f32 / body as f32;
         let turn = |cycles: f32, at: f32| (std::f32::consts::TAU * (cycles * t + at)).sin();
-        let noise = rng.next_f32() * 2.0 - 1.0;
+        let noise = rng.noise();
         *out = if kind != 1 {
             // Voices: the middle of the band, swelling here and there.
             lp += (noise - lp) * 0.30;
@@ -1004,7 +1004,7 @@ fn band(buf: &mut [f32], at: f32, center: f32, q: f32, amp: f32, attack: f32, de
     let (mut low, mut bp) = (0.0f32, 0.0f32);
     for i in 0..n.min(buf.len().saturating_sub(off)) {
         let t = i as f32 / SR;
-        let x = rng.next_f32() * 2.0 - 1.0;
+        let x = rng.noise();
         let high = x - low - damp * bp;
         bp += f * high;
         low += f * bp;
@@ -1076,7 +1076,7 @@ fn voice(
             src += (2.0 * std::f32::consts::PI * ph * h as f32).sin() / (h as f32).powf(1.3);
         }
         let shimmer = 1.0 + (rng.next_f32() - 0.5) * 0.12;
-        let air = rng.next_f32() * 2.0 - 1.0;
+        let air = rng.noise();
         let x = src * (1.0 - breath) * shimmer * 0.35 + air * breath * 1.6;
         let mut y = 0.0f32;
         for (j, &(fc, bw, g)) in formants.iter().enumerate() {
@@ -1170,7 +1170,7 @@ fn meow() -> Vec<i16> {
             s += 10f32.powf(db / 20.0) * (std::f32::consts::TAU * ph * (h + 1) as f32).sin();
         }
         let e = (k / 0.05).min(1.0) * ((1.0 - k) / 0.12).min(1.0);
-        *out = (s * 0.35 + (rng.next_f32() * 2.0 - 1.0) * 0.004) * gain * e;
+        *out = (s * 0.35 + rng.noise() * 0.004) * gain * e;
     }
     hall(&mut buf, 0.25, 0.5);
     render(buf, 9_000.0)
@@ -1344,7 +1344,7 @@ fn whoosh(ms: f32, vol: f32, seed: u32) -> Vec<i16> {
         let k = i as f32 / n as f32;
         let center = 260.0 + 900.0 * (k * std::f32::consts::PI).sin().powf(1.5);
         let f = 2.0 * (std::f32::consts::PI * center / SR).sin();
-        let x = rng.next_f32() * 2.0 - 1.0;
+        let x = rng.noise();
         let high = x - low - 0.55 * bp;
         bp += f * high;
         low += f * bp;
@@ -1368,7 +1368,7 @@ fn crowd(ms: f32, vol: f32, seed: u32) -> Vec<i16> {
         let t = i as f32 / n as f32;
         // Up fast, down slow: a room reacting, then settling.
         let e = if t < 0.16 { t / 0.16 } else { (1.0 - (t - 0.16) / 0.84).powf(1.7) };
-        let noise = rng.next_f32() * 2.0 - 1.0;
+        let noise = rng.noise();
         // Open enough to stay a cheer. Filtered down to a narrow band
         // it came out as a rumble — measurably lower in pitch than a
         // punch, which is not what a room full of people sounds like.
@@ -1397,7 +1397,7 @@ fn gi_snap(seed: u32) -> Vec<i16> {
         let (mut lp, mut prev) = (0.0f32, 0.0f32);
         for (i, slot) in buf.iter_mut().enumerate().skip(from) {
             let d = (i - from) as f32 / per_ms;
-            let noise = rng.next_f32() * 2.0 - 1.0;
+            let noise = rng.noise();
             // The band opens as the slack runs out.
             let k = (0.20 + 0.030 * d).min(0.95);
             lp += (noise - lp) * k;
@@ -1454,7 +1454,7 @@ fn laser() -> Vec<i16> {
         let f = 1500.0 * (1.0 - t).powf(1.6) + 260.0;
         a += 2.0 * std::f32::consts::PI * f / SR;
         b += 2.0 * std::f32::consts::PI * f * 1.035 / SR;
-        let hiss = (rng.next_f32() * 2.0 - 1.0) * 0.18 * (1.0 - t);
+        let hiss = rng.noise() * 0.18 * (1.0 - t);
         *out = (a.sin() * 0.5 + b.sin() * 0.4 + hiss) * e * 7000.0;
     }
     low_pass(&mut buf, 4200.0);
@@ -1524,7 +1524,7 @@ fn whistle() -> Vec<i16> {
         let k = ((t - 0.16) / 0.05).clamp(0.0, 1.0);
         let f = 1250.0 + 650.0 * k * k * (3.0 - 2.0 * k);
         ph += 2.0 * std::f32::consts::PI * f / SR;
-        air += ((rng.next_f32() * 2.0 - 1.0) - air) * 0.5;
+        air += (rng.noise() - air) * 0.5;
         let gap = if (0.13..0.16).contains(&t) { 0.25 } else { 1.0 };
         let e = (t / 0.015).min(1.0) * ((0.52 - t) / 0.12).clamp(0.0, 1.0) * gap;
         *out = (ph.sin() + air * 0.35) * e * 3000.0;

@@ -63,13 +63,10 @@ const REST_STOP: usize = 3;
 pub enum State { Title, Play, Arrive, Bonus, Card, Over, Home }
 
 blip::sounds!(pub Sounds {
-    fire, twin, empty, cannon, cannon_full, charged, swirl, dive, bolt, lane, clink, crumble, gate, buoys, finale, help, lost,
-    shield, back, jump, drop, arrive, radio, over, home, life, join,
+    fire, empty, cannon, cannon_full, charged, dive, lane, clink, crumble, gate, buoys, finale, help, lost,
+    shield, back, jump, arrive, over, home, life, join,
     kill: [blip::BlipSound; 3] = [blip::sound!("kill0"), blip::sound!("kill1"), blip::sound!("kill2")],
-    note: [blip::BlipSound; 8] = [blip::sound!("note0"), blip::sound!("note1"), blip::sound!("note2"), blip::sound!("note3"),
-        blip::sound!("note4"), blip::sound!("note5"), blip::sound!("note6"), blip::sound!("note7")],
-    link: [blip::BlipSound; 8] = [blip::sound!("link0"), blip::sound!("link1"), blip::sound!("link2"), blip::sound!("link3"),
-        blip::sound!("link4"), blip::sound!("link5"), blip::sound!("link6"), blip::sound!("link7")],
+    link: [blip::BlipSound; 4] = [blip::sound!("link0"), blip::sound!("link1"), blip::sound!("link2"), blip::sound!("link3")],
 });
 
 pub struct Game {
@@ -169,6 +166,7 @@ impl Game {
         self.load_wave((self.sess.level.max(1) as usize - 1).min(WAVES - 1));
     }
 
+    /// Starts a wave: its first swirl comes on the second bar.
     pub fn load_wave(&mut self, w: usize) {
         self.wave = w;
         self.sess.level = w as i32 + 1;
@@ -254,6 +252,7 @@ fn update_ships(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
     }
 }
 
+/// Settles what touched each ship: a shield takes one hit, then a life goes.
 fn hit_ships(g: &mut Game, sfx: &Sounds) {
     for i in 0..2 {
         let Some(why) = shots::touched(g, i) else { continue };
@@ -322,6 +321,7 @@ fn arrive(g: &mut Game, sfx: &Sounds) {
     blip::bot::add("stops", 1.0);
 }
 
+/// Flies into the stop, then counts in its bonus flight; after the last stop, home.
 fn update_arrive(g: &mut Game, dt: f32) {
     g.narrow += (1.0 - g.narrow).min(0.4 * dt);
     if g.state_t < ARRIVE_SECS { return; }
@@ -350,7 +350,6 @@ fn update_bonus(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
         }
         g.sent += 1;
         g.next_swirl += FLIGHT_EVERY;
-        play_sfx_volume(&sfx.swirl, 0.5);
     }
     for f in g.foes.iter_mut() {
         f.t += dt * 1.1;
@@ -371,8 +370,6 @@ fn update_bonus(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
         help(g, friend(g.stop()).help);
         blip::bot::add("calls_answered", 1.0);
         play_sfx(&sfx.help);
-    } else {
-        play_sfx_volume(&sfx.radio, 0.6);
     }
     g.set(State::Card);
 }
@@ -408,6 +405,7 @@ fn go_home(g: &mut Game) {
     g.sess.report();
 }
 
+/// Offers to go on for a coin, then waits for a new game.
 fn update_over(g: &mut Game, dt: f32, pressed: bool, two: bool, sfx: &Sounds) {
     if !g.offering {
         g.wait.tick(dt);

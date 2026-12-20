@@ -66,6 +66,8 @@ blip.draw_text("READY", x, y, 2.0, BLIP_CREAM);     // size: screen pixels per f
 blip.draw_centered("GAME OVER", y, 3.0, BLIP_GOLD);
 ```
 
+`blip::color::with_alpha(BLIP_GOLD, 0.5)` fades a colour.
+
 Use whole-number text sizes, 2 or more where it must read on a phone. For a camera, `set_view_rect` pans and zooms,
 `set_view_pivot` turns, and `blip.shaken(&shake, || draw_world())` shakes; `set_offset(0.0, 0.0)` restores the view.
 
@@ -108,12 +110,16 @@ blip::sounds!(Sounds { eat, game_over, crash = "hit" });   // crash plays hit.wa
 blip::play_sfx(&sfx.eat);
 ```
 
+Helpers the games share: `cosy::held` walks a written line as (when, how long, note), `wav::lay` adds a sound to a
+buffer at a time, and `wav::Rng::noise` is the hiss in every hat and snare.
+
 Music is written as notes (`blip::song`): MIDI numbers, one row to a bar, `H` to hold and `R` to rest. It is
 rendered to `web/<game>/music/` and loaded while the game plays. Both are packed to about a third (`pack`), the noise 42 dB under the sound:
 
 ```rust
 let mut music = Jukebox::new("serpent", &["MEADOW", "STROLL", "BURROW"]);
 music.play(0);
+music.play(blip::tune_from(level, &[4, 7]));   // or a new tune from level 4, and another from 7
 ```
 
 ## 5. Score, lives and time
@@ -130,7 +136,7 @@ g.state = match sess.lose_life_after(&mut g.wait, 1.5) {  // 1.5 s to the next l
 `Timer` counts down delays and cooldowns (`start`, `tick`, `active`); `Streak` turns a run of hits into a score
 multiple; `Fx` draws popups, bursts and rings; `Shake` shakes the screen; `pool_spawn` and `pool_iter` keep many
 things of one kind in a fixed array. `blip::math` has the collisions (`rects_overlap`, swept tests) and the random
-numbers (`rand_int`, `rand_item`).
+numbers (`rand_int`, `rand_item`); `blip::vec3` has the vectors for drawing solids.
 
 ## 6. Input
 

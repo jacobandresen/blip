@@ -6,10 +6,12 @@ use crate::input::{BLIP_KEY_DOWN, BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_UP};
 use macroquad::input::KeyCode;
 use std::collections::{HashMap, HashSet, VecDeque};
 
+/// A place on the map: column and row.
 pub type Cell = (i32, i32);
 
 /// One step on the grid.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[allow(missing_docs)] // the four ways
 pub enum Step { Up, Right, Down, Left }
 
 impl Step {
@@ -26,6 +28,7 @@ impl Step {
         match self { Step::Up => BLIP_KEY_UP, Step::Right => BLIP_KEY_RIGHT, Step::Down => BLIP_KEY_DOWN, Step::Left => BLIP_KEY_LEFT }
     }
 
+    /// The way back.
     pub fn back(self) -> Step {
         match self { Step::Up => Step::Down, Step::Right => Step::Left, Step::Down => Step::Up, Step::Left => Step::Right }
     }

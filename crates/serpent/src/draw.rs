@@ -1,6 +1,7 @@
 //! Drawing: the meadow and its day, the snake, food, bonus fruit and shears, the title and the game-over screen.
 
 use super::*;
+use blip::with_alpha;
 
 /// The field (gfx.rs): a sunny lawn in a ring of trees, the board's cells a shade apart so the eye can count them,
 /// and two butterflies about it, as in Mabe Village.
@@ -30,7 +31,7 @@ pub(super) fn draw_owl(blip: &Blip, t: f32) {
     let brown = BlipColor { r: 0.55, g: 0.36, b: 0.20, a: 1.0 };
     let dark = BlipColor { r: 0.36, g: 0.22, b: 0.12, a: 1.0 };
     let cream = BlipColor { r: 0.98, g: 0.92, b: 0.76, a: 1.0 };
-    blip.fill_circle(x + 2.0, y + 9.0, 7.0, BlipColor { a: 0.3, ..BLIP_INK });
+    blip.fill_circle(x + 2.0, y + 9.0, 7.0, with_alpha(BLIP_INK, 0.3));
     blip.fill_circle(x, y + 2.0, 8.5, BLIP_INK);
     blip.fill_circle(x, y + 2.0, 7.5, brown);
     blip.fill_circle(x, y + 5.0, 4.5, BlipColor { r: 0.80, g: 0.64, b: 0.42, a: 1.0 });
@@ -53,7 +54,7 @@ pub(super) fn draw_cloud_shadow(blip: &Blip, t: f32) {
     let y = HUD_H as f32 + (WIN_H - HUD_H) as f32 * (0.35 + 0.2 * (t * 0.013).sin());
     for (dx, dy, r) in [(0.0, 0.0, 90.0), (70.0, 20.0, 70.0), (-80.0, 25.0, 65.0), (20.0, -40.0, 60.0)] {
         for k in 0..4 {
-            blip.fill_circle(x + dx, y + dy, r * (1.0 - k as f32 * 0.12), BlipColor { a: 0.025, ..BLIP_INK });
+            blip.fill_circle(x + dx, y + dy, r * (1.0 - k as f32 * 0.12), with_alpha(BLIP_INK, 0.025));
         }
     }
 }
@@ -93,7 +94,7 @@ pub(super) fn draw_butterflies(blip: &Blip, t: f32) {
         let y = HUD_H as f32 + h * (0.5 + 0.40 * (s * 0.9 + 1.0).sin() * (s * 0.53).sin()) + (t * 5.0 + k).sin() * 3.0;
         let beat = (t * 22.0 + k * 3.0).sin().abs();
         let span = 1.5 + 3.0 * beat;
-        blip.fill_circle(x + 3.0, y + 9.0, 2.0, BlipColor { a: 0.18, ..BLIP_INK });
+        blip.fill_circle(x + 3.0, y + 9.0, 2.0, with_alpha(BLIP_INK, 0.18));
         for side in [-1.0f32, 1.0] {
             blip.fill_circle(x + side * span, y - 1.0, 2.3, wing);
             blip.fill_circle(x + side * span * 0.8, y + 1.8, 1.6, wing);
@@ -258,8 +259,8 @@ pub(super) fn draw_obstacles(blip: &Blip, g: &Game) {
         // right, a nick or two in it. A new one rises out of the lawn as it blinks in.
         let r = (CELL as f32 / 2.0 - 1.0) * if solid { 1.0 } else { 0.4 + 0.6 * g.obs_fade };
         let tint = |c: (f32, f32, f32)| BlipColor { r: c.0, g: c.1, b: c.2, a };
-        blip.fill_circle(cx + 3.0, cy + 4.0, r, BlipColor { a: a * 0.35, ..BLIP_INK });
-        blip.fill_circle(cx, cy, r + 1.0, BlipColor { a, ..BLIP_INK });
+        blip.fill_circle(cx + 3.0, cy + 4.0, r, with_alpha(BLIP_INK, a * 0.35));
+        blip.fill_circle(cx, cy, r + 1.0, with_alpha(BLIP_INK, a));
         blip.fill_circle(cx, cy, r, tint((0.30, 0.31, 0.36)));
         blip.fill_circle(cx - r * 0.12, cy - r * 0.16, r * 0.82, tint((0.46, 0.47, 0.52)));
         blip.fill_circle(cx - r * 0.26, cy - r * 0.32, r * 0.48, tint((0.62, 0.63, 0.68)));
@@ -390,7 +391,7 @@ pub(super) fn draw_over(blip: &Blip, g: &Game, hi: i32, field: &Texture2D) {
     draw_board(blip, field);
     draw_obstacles(blip, g);
     draw_snake(blip, g);
-    blip.fill_rect(0.0, HUD_H as f32, WIN_W as f32, (WIN_H - HUD_H) as f32, BlipColor { a: 0.45, ..BLIP_INK });
+    blip.fill_rect(0.0, HUD_H as f32, WIN_W as f32, (WIN_H - HUD_H) as f32, with_alpha(BLIP_INK, 0.45));
     let (title, colour) = if g.snake_len + g.obstacle_count == MAX_LEN { ("FIELD CLEARED", BLIP_GREEN) } else { ("GAME OVER", BLIP_RED) };
     blip.draw_end_screen(title, g.sess.score, hi, colour, BLIP_GREEN, BLIP_YELLOW, !g.dead_timer.active());
     blip.draw_game_over_note(&format!("LEVEL {}   LENGTH {}", g.sess.level, g.snake_len), BLIP_GRAY);

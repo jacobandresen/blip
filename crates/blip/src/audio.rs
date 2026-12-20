@@ -83,6 +83,7 @@ pub fn play_ambient(s: &BlipSound) {
     play_loop(&CURRENT_AMBIENT, s, 0.18);
 }
 
+/// Stop the ambient loop.
 pub fn stop_ambient() { stop_loop(&CURRENT_AMBIENT); }
 
 /// Start a looping alert at volume 0.55, layered over music and ambient sound.
@@ -90,6 +91,7 @@ pub fn play_alert(s: &BlipSound) {
     play_loop(&CURRENT_ALERT, s, 0.55);
 }
 
+/// Stop the alert loop.
 pub fn stop_alert() { stop_loop(&CURRENT_ALERT); }
 
 /// One layer of a live mix (an engine, the wind, the sea), any number playing at once beside the music, ambient and
@@ -99,6 +101,7 @@ pub fn stop_alert() { stop_loop(&CURRENT_ALERT); }
 pub struct LoopVoice { on: Option<(usize, Sound)>, volume: f32 }
 
 impl LoopVoice {
+    /// Play the loop `s`, named by `key`, at `volume` (0..1); call it every frame.
     pub fn set(&mut self, key: usize, s: &BlipSound, volume: f32) {
         let volume = volume.clamp(0.0, 1.0);
         if silent() || volume < 0.005 { return self.stop(); }
@@ -120,6 +123,7 @@ impl LoopVoice {
         match s.get() { Some(s) => self.set(key, &s, volume), None => self.stop() }
     }
 
+    /// Fall silent.
     pub fn stop(&mut self) {
         if let Some((_, s)) = self.on.take() { stop_sound(&s); }
     }
@@ -188,6 +192,9 @@ pub struct Jukebox {
     began: Vec<u32>,
     starts: u32,
 }
+
+/// Which tune plays at `level`: 0 is the title's, then one more for each entry of `from`, the levels a new tune starts on.
+pub fn tune_from(level: i32, from: &[i32]) -> usize { from.iter().filter(|&&at| level >= at).count() }
 
 impl Jukebox {
     /// `game`'s tunes `names`, as `web/<game>/music/<NAME>.blp`.
@@ -336,6 +343,7 @@ impl<const L: usize> Stems<L> {
         }
     }
 
+    /// Stop the set that plays, every layer of it.
     pub fn stop(&mut self) {
         let Some(i) = self.playing.take() else { return };
         for track in &self.tracks[i] { if let Track::Ready(s, ..) = track { stop_sound(s); } }
@@ -367,6 +375,7 @@ fn wav_seconds(wav: &[u8]) -> f32 {
     data / 2.0 / rate.max(1.0)
 }
 
+/// The gain that brings a tune to MUSIC_RMS_TARGET_DB, so every game's music is as loud.
 fn music_gain(wav: &[u8]) -> f32 {
     if wav.len() < 46 || &wav[0..4] != b"RIFF" || &wav[8..12] != b"WAVE" || &wav[36..40] != b"data" {
         return 1.0;

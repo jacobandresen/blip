@@ -226,6 +226,7 @@ impl Glass {
     }
 
 
+    /// Draws the finished canvas to the screen through the curved glass; plainly when `clean` or on a slow device.
     pub(crate) fn draw(&mut self, canvas: &RenderTarget, clean: bool) {
         let (vx, vy, vw, vh) = viewport(self.w, self.h);
         if vw <= 0.0 || vh <= 0.0 { return; }

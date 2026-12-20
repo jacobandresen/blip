@@ -13,6 +13,7 @@ impl Game {
         }
     }
 
+    /// The direction wizard `idx` holds, if any.
     pub(super) fn held_dir(&self, idx: usize) -> Option<Dir> {
         // Player one uses WASD; alone, the arrows are theirs too. Player two
         // uses the arrows (the guest's keys in a match).
@@ -176,6 +177,7 @@ impl Game {
         }
     }
 
+    /// Steps through a gate to its partner, unless someone stands there.
     pub(super) fn warp_through_gate(&mut self, idx: usize, gi: usize) {
         let gate = self.gates[gi];
         let dest = if self.wizards[idx].tile == gate.a { gate.b } else { gate.a };
@@ -194,6 +196,7 @@ impl Game {
         blip::bot::add("gate", 1.0);
     }
 
+    /// Casts the light: wraiths show for a while, but it draws the hounds.
     pub(super) fn reveal(&mut self, idx: usize) {
         if self.wizards[idx].reveal_cd > 0.0 {
             return;
@@ -245,6 +248,7 @@ impl Game {
         self.check_exit();
     }
 
+    /// Fires a bolt; right after a reveal it is a lance that goes through.
     pub(super) fn cast_bolt(&mut self, idx: usize) {
         let live = self.bolts.iter().filter(|b| !b.gone).count();
         if live >= BOLT_MAX {

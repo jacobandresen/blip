@@ -3,7 +3,7 @@
 use blip::color::from_rgb;
 use blip::macroquad::color::Color;
 use blip::macroquad::texture::Texture2D;
-use blip::{blend, blink, blink_at, scatter, shade, smoothstep01, BLIP_LEAF, BLIP_NIGHT, BLIP_RED, BLIP_WHITE};
+use blip::{blend, blink, blink_at, scatter, shade, smoothstep01, with_alpha, BLIP_LEAF, BLIP_NIGHT, BLIP_RED, BLIP_WHITE};
 
 use super::foes::TELL_BEATS;
 use super::hazards::{BUOY_IN, BUOY_R, GATE_HALF, LANE_BEATS, POST_R};
@@ -37,8 +37,6 @@ impl Art {
     }
 }
 
-fn alpha(c: Color, a: f32) -> Color { Color { a, ..c } }
-
 pub fn draw(blip: &Blip, g: &Game, art: &Art) {
     match g.state {
         State::Title => { draw_garden(blip, g, art, false); title_words(blip); }
@@ -70,10 +68,10 @@ pub fn draw(blip: &Blip, g: &Game, art: &Art) {
 fn tunnel(blip: &Blip, g: &Game, art: &Art) {
     let (low, high) = SKY[g.stop()];
     blip.fill_sunburst(CX, CY, 18, g.flow * 0.03, 440.0, [from_rgb(low), from_rgb(high)]);
-    glow(blip, art, CX, CY, 330.0, alpha(from_rgb(low), 0.9));
+    glow(blip, art, CX, CY, 330.0, with_alpha(from_rgb(low), 0.9));
     let bounce = g.chain.bounce() * chain::crowd(g);
     if matches!(g.state, State::Play | State::Arrive) { sound_rings(blip, g); }
-    glow(blip, art, CX, CY, 120.0 + 60.0 * bounce, alpha(MAGENTA, 0.20 + 0.16 * bounce));
+    glow(blip, art, CX, CY, 120.0 + 60.0 * bounce, with_alpha(MAGENTA, 0.20 + 0.16 * bounce));
     stars(blip, g.flow, 1.0);
     chain::draw(blip, g, &|x, y, r, c| glow(blip, art, x, y, r, c));
     if g.state != State::Arrive { rim(blip, g); }
@@ -105,7 +103,7 @@ fn sound_rings(blip: &Blip, g: &Game) {
     for k in 0..3 {
         let age = (beat.rem_euclid(1.0) + k as f32) / 3.0;
         let c = KIND[((beat as i32 - k) / 4).rem_euclid(4) as usize];
-        blip.draw_circle(CX, CY, RING * 1.3 * age.powf(1.7), 1.0 + 3.0 * age, alpha(c, 0.42 * mix[0] * (1.0 - age)));
+        blip.draw_circle(CX, CY, RING * 1.3 * age.powf(1.7), 1.0 + 3.0 * age, with_alpha(c, 0.42 * mix[0] * (1.0 - age)));
     }
     let step = (beat * 4.0).floor() as usize % 64;
     for i in 0..64usize {
@@ -114,15 +112,15 @@ fn sound_rings(blip: &Blip, g: &Game) {
         let (layer, hit) = match j {
             0..=3 => (0, fall(1.0, 0.0)),
             4..=6 => (2, fall(0.25, 0.0) * scatter(step * 3 + j, 11)),
-            7..=9 => (5, 0.35 + 0.65 * scatter(step / 2 * 5 + j, 12) * fall(0.5, 0.0)),
+            7..=9 => (3, 0.35 + 0.65 * scatter(step / 2 * 5 + j, 12) * fall(0.5, 0.0)),
             10..=12 => (4, fall(0.25, 0.0) * scatter(step * 7 + j, 13)),
             _ => (1, fall(0.5, 0.25)),
         };
-        let loud = if layer == 5 { mix[5].max(mix[6]) } else { mix[layer] };
+        let loud = mix[layer];
         let tall = 0.015 + 0.34 * loud * hit;
         let a = (i as f32 + 0.5) / 64.0 * TAU;
         let ((x0, y0), (x1, y1)) = (xy(a, g.narrow + 0.06), xy(a, g.narrow + 0.06 + tall));
-        blip.draw_line_ex(x0, y0, x1, y1, 5.0, alpha(KIND[j / 4], 0.14 + 0.5 * loud * hit));
+        blip.draw_line_ex(x0, y0, x1, y1, 5.0, with_alpha(KIND[j / 4], 0.14 + 0.5 * loud * hit));
     }
 }
 
@@ -134,13 +132,13 @@ fn stars(blip: &Blip, flow: f32, k: f32) {
         let (a, d) = (scatter(i, 3) * TAU + (flow * (0.35 + 0.5 * scatter(i, 2)) + scatter(i, 1)).floor() * 2.4, 0.04 + 1.6 * p * p);
         let ((x0, y0), (x1, y1)) = (xy(a, d), xy(a, d * 1.035 + 0.004));
         let c = if i % 7 == 0 { LAMP } else if i % 5 == 0 { MAGENTA } else { from_rgb([176, 190, 226]) };
-        blip.draw_line_ex(x0, y0, x1, y1, 1.0 + d, alpha(c, (0.15 + 0.5 * d).min(0.62) * k));
+        blip.draw_line_ex(x0, y0, x1, y1, 1.0 + d, with_alpha(c, (0.15 + 0.5 * d).min(0.62) * k));
     }
 }
 
 /// The ring the ships fly, as a faint dotted line; gold while it draws in.
 fn rim(blip: &Blip, g: &Game) {
-    let c = if g.narrow < 0.97 { alpha(LAMP, 0.5) } else { alpha(BLIP_CREAM, 0.16) };
+    let c = if g.narrow < 0.97 { with_alpha(LAMP, 0.5) } else { with_alpha(BLIP_CREAM, 0.16) };
     for i in 0..72 {
         let (x, y) = xy(i as f32 / 72.0 * TAU, g.narrow);
         blip.fill_circle(x, y, 1.3 + 1.2 * g.chain.bounce() * chain::crowd(g), c);
@@ -153,13 +151,13 @@ fn glow(blip: &Blip, art: &Art, x: f32, y: f32, r: f32, c: Color) { blip.draw_te
 fn lane(blip: &Blip, a: f32, half: f32, left: f32) {
     let k = 1.0 - left / LANE_BEATS;
     if (left * if k < 0.5 { 4.0 } else { 8.0 }) as i32 % 2 == 0 { return; }
-    let c = alpha(BLIP_HEART, 0.13 + 0.10 * k);
+    let c = with_alpha(BLIP_HEART, 0.13 + 0.10 * k);
     let n = 6;
     for i in 0..n {
         let at = |j: usize| a - half + half * 2.0 * j as f32 / n as f32;
         blip.fill_triangle((CX, CY), xy(at(i), 1.22), xy(at(i + 1), 1.22), c);
     }
-    for s in [-half, half] { let ((x0, y0), (x1, y1)) = (xy(a + s, 0.1), xy(a + s, 1.22)); blip.draw_line_ex(x0, y0, x1, y1, 1.5, alpha(BLIP_HEART, 0.7)); }
+    for s in [-half, half] { let ((x0, y0), (x1, y1)) = (xy(a + s, 0.1), xy(a + s, 1.22)); blip.draw_line_ex(x0, y0, x1, y1, 1.5, with_alpha(BLIP_HEART, 0.7)); }
 }
 
 fn sprite(blip: &Blip, t: &Texture2D, (col, cols): (u32, u32), (x, y): (f32, f32), w: f32, turn: f32) {
@@ -175,8 +173,8 @@ fn draw_foe(blip: &Blip, f: &Foe, art: &Art, (hop, tell): (f32, f32)) {
     if f.fly == Fly::Tell {
         // The glow before a dive: it swells, and shows through dust.
         let k = (f.t / tell).min(1.0);
-        glow(blip, art, x, y, 16.0 + 26.0 * k, alpha(LAMP, 0.5 + 0.4 * k));
-        blip.draw_circle(x, y, 10.0 + 10.0 * (1.0 - k), 1.5, alpha(BLIP_WHITE, 0.8));
+        glow(blip, art, x, y, 16.0 + 26.0 * k, with_alpha(LAMP, 0.5 + 0.4 * k));
+        blip.draw_circle(x, y, 10.0 + 10.0 * (1.0 - k), 1.5, with_alpha(BLIP_WHITE, 0.8));
     }
     let shrink = if let Fly::Leave { .. } = f.fly { 1.0 - f.t.min(1.0) } else { 1.0 };
     let beat = ((blip::now() * 7.0 + f.slot as f32 * 0.4) as u32) % 2;
@@ -198,15 +196,15 @@ fn draw_gate(blip: &Blip, q: &Gate, narrow: f32, art: &Art) {
         let hot = if (q.d - narrow).abs() < 0.25 { 1.0 } else { 0.75 };
         for j in 0..n {
             let (p, o) = (at(j), at(j + 1));
-            blip.draw_line_ex(p.0, p.1, o.0, o.1, 9.0 * size(q.d), alpha(BLIP_HEART, 0.35));
-            blip.draw_line_ex(p.0, p.1, o.0, o.1, 3.5 * size(q.d), alpha(if blink(12.0) { BLIP_WHITE } else { LAMP }, hot));
+            blip.draw_line_ex(p.0, p.1, o.0, o.1, 9.0 * size(q.d), with_alpha(BLIP_HEART, 0.35));
+            blip.draw_line_ex(p.0, p.1, o.0, o.1, 3.5 * size(q.d), with_alpha(if blink(12.0) { BLIP_WHITE } else { LAMP }, hot));
         }
     }
     for k in 0..2 {
         if !q.posts[k] { continue; }
         let (x, y) = xy(q.post(k), q.d);
         let r = POST_R * size(q.d);
-        glow(blip, art, x, y, r * 2.2, alpha(BLIP_HEART, 0.5));
+        glow(blip, art, x, y, r * 2.2, with_alpha(BLIP_HEART, 0.5));
         blip.fill_circle(x, y, r + 1.5, BLIP_INK);
         blip.fill_circle(x, y, r, BLIP_HEART);
         blip.fill_circle(x, y, r * 0.66, BLIP_CREAM);
@@ -221,11 +219,11 @@ fn draw_buoys(blip: &Blip, b: &Buoys, art: &Art) {
         let (a, d) = b.at(i, 0.0);
         let (x, y) = xy(a, d);
         if !b.solid() {
-            glow(blip, art, x, y, 30.0 * k, alpha(LAMP, 0.4));
+            glow(blip, art, x, y, 30.0 * k, with_alpha(LAMP, 0.4));
             if !blink(12.0) { continue; }
         }
         let col = if b.toolbox && i == 1 { 3 } else { 2 };
-        if col == 3 { glow(blip, art, x, y, 34.0, alpha(LAMP, 0.55)); }
+        if col == 3 { glow(blip, art, x, y, 34.0, with_alpha(LAMP, 0.55)); }
         sprite(blip, &art.ships, (col, 4), (x, y), BUOY_R * 2.6 * size(d) * k.max(0.3), b.t * 1.6);
     }
 }
@@ -234,7 +232,7 @@ fn draw_shot(blip: &Blip, s: &Shot) {
     let k = size(s.d);
     for off in if s.twin { [-0.05, 0.05] } else { [0.0, 0.0] } {
         let ((x0, y0), (x1, y1)) = (xy(s.a + off, s.d), xy(s.a + off, s.d + 0.10 * k));
-        blip.draw_line_ex(x0, y0, x1, y1, 9.0 * k, alpha(LAMP, 0.5));
+        blip.draw_line_ex(x0, y0, x1, y1, 9.0 * k, with_alpha(LAMP, 0.5));
         blip.draw_line_ex(x0, y0, x1, y1, (4.5 * k).max(1.6), BLIP_CREAM);
     }
 }
@@ -243,7 +241,7 @@ fn draw_shot(blip: &Blip, s: &Shot) {
 fn draw_bolt(blip: &Blip, b: &Bolt, art: &Art) {
     let (x, y) = xy(b.a, b.d);
     let r = 7.0 * size(b.d);
-    glow(blip, art, x, y, r * 2.6, alpha(BLIP_HEART, 0.7));
+    glow(blip, art, x, y, r * 2.6, with_alpha(BLIP_HEART, 0.7));
     blip.fill_circle(x, y, r + 1.0, BLIP_INK);
     blip.fill_circle(x, y, r, BLIP_HEART);
     blip.fill_circle(x, y, r * 0.5, BLIP_WHITE);
@@ -251,7 +249,7 @@ fn draw_bolt(blip: &Blip, b: &Bolt, art: &Art) {
 
 fn draw_blast(blip: &Blip, b: &Blast, art: &Art) {
     let n = 12;
-    for (depth, c) in [(0.16, alpha(MAGENTA, 0.5)), (0.09, alpha(LAMP, 0.85)), (0.035, BLIP_WHITE)] {
+    for (depth, c) in [(0.16, with_alpha(MAGENTA, 0.5)), (0.09, with_alpha(LAMP, 0.85)), (0.035, BLIP_WHITE)] {
         for j in 0..n {
             let at = |j: usize| b.a - b.half + b.half * 2.0 * j as f32 / n as f32;
             // Thickest in the middle: a lens of light.
@@ -262,7 +260,7 @@ fn draw_blast(blip: &Blip, b: &Blast, art: &Art) {
         }
     }
     let (x, y) = xy(b.a, b.d);
-    glow(blip, art, x, y, 20.0 + 240.0 * b.half * b.d.max(0.2), alpha(LAMP, 0.4));
+    glow(blip, art, x, y, 20.0 + 240.0 * b.half * b.d.max(0.2), with_alpha(LAMP, 0.4));
 }
 
 fn draw_ship(blip: &Blip, g: &Game, i: usize, art: &Art) {
@@ -277,14 +275,14 @@ fn draw_ship(blip: &Blip, g: &Game, i: usize, art: &Art) {
     let out = (s.a.cos(), s.a.sin());
     let flick = 0.7 + 0.3 * (blip::now() * 40.0 + i as f32).sin();
     let tail = 20.0 * size(d);
-    glow(blip, art, x + out.0 * tail, y + out.1 * tail, w * 0.5 * flick, alpha(LAMP, 0.9));
+    glow(blip, art, x + out.0 * tail, y + out.1 * tail, w * 0.5 * flick, with_alpha(LAMP, 0.9));
     glow(blip, art, x + out.0 * tail, y + out.1 * tail, w * 0.26 * flick, BLIP_WHITE);
     // It leans into its turn.
     sprite(blip, &art.ships, (i as u32, 4), (x, y), w, s.a - TAU / 4.0 + s.vel * 0.07);
     if s.shot_t < 0.05 { let (mx, my) = xy(s.a, d - 0.09); glow(blip, art, mx, my, 13.0, BLIP_CREAM); }
     if s.twin { for q in [-1.0, 1.0] { let (tx, ty) = (x - out.1 * 12.0 * q * size(d), y + out.0 * 12.0 * q * size(d)); blip.fill_circle(tx, ty, 2.5, BLIP_GOLD); } }
-    if s.shield { blip.draw_circle(x, y, w * 0.56, 2.0, alpha(BLIP_GOLD, 0.6 + 0.3 * (blip::now() * 5.0).sin())); }
-    if s.charge >= 1.0 && k == 0.0 { blip.draw_circle(x, y, w * 0.48 + 2.0 * flick, 1.5, alpha(MAGENTA, 0.9)); }
+    if s.shield { blip.draw_circle(x, y, w * 0.56, 2.0, with_alpha(BLIP_GOLD, 0.6 + 0.3 * (blip::now() * 5.0).sin())); }
+    if s.charge >= 1.0 && k == 0.0 { blip.draw_circle(x, y, w * 0.48 + 2.0 * flick, 1.5, with_alpha(MAGENTA, 0.9)); }
 }
 
 /// Dust over the middle: the gathering is lost in it, but a diver's glow is drawn over it (and it clears at the edge).
@@ -292,7 +290,7 @@ fn dust(blip: &Blip, g: &Game, art: &Art) {
     for i in 0..9usize {
         let a = i as f32 / 9.0 * TAU + g.flow * (0.5 + 0.4 * scatter(i, 5));
         let (x, y) = xy(a, 0.14 + 0.05 * scatter(i, 6));
-        glow(blip, art, x, y, 66.0, alpha(from_rgb([176, 124, 92]), 0.36));
+        glow(blip, art, x, y, 66.0, with_alpha(from_rgb([176, 124, 92]), 0.36));
     }
     for f in g.foes.iter().filter(|f| f.fly == Fly::Tell) { draw_foe(blip, f, art, (1.0, tell_secs(g))); }
 }
@@ -303,7 +301,7 @@ fn planet(blip: &Blip, art: &Art, stop: usize, x: f32, y: f32, r: f32) {
 
 fn planet_ahead(blip: &Blip, g: &Game, art: &Art) {
     let k = smoothstep01(g.state_t / ARRIVE_SECS);
-    glow(blip, art, CX, CY, 60.0 + 190.0 * k, alpha(LAMP, 0.35));
+    glow(blip, art, CX, CY, 60.0 + 190.0 * k, with_alpha(LAMP, 0.35));
     planet(blip, art, g.stop(), CX, CY, 5.0 + 95.0 * k);
 }
 
@@ -383,7 +381,7 @@ fn card(blip: &Blip, g: &Game, art: &Art) {
 }
 
 fn over(blip: &Blip, g: &Game) {
-    blip.fill_rect(0.0, HUD_H, W, H - HUD_H, alpha(BLIP_INK, 0.5));
+    blip.fill_rect(0.0, HUD_H, W, H - HUD_H, with_alpha(BLIP_INK, 0.5));
     blip.draw_end_screen("GAME OVER", g.sess.run_best(), web::high_score(), BLIP_RED, BLIP_GOLD, BLIP_WHITE, !g.offering && !g.wait.active());
     if g.offering { blip.draw_continue(&g.cont, BLIP_GOLD); }
     blip.draw_game_over_note(&format!("{} LIGHT-HOURS FROM HOME", g.light_hours().max(1)), LAMP);
@@ -432,7 +430,7 @@ fn draw_garden(blip: &Blip, g: &Game, art: &Art, home: bool) {
         let k = 0.75 + 0.35 * a.sin();
         for i in 1..14 {
             let b = a - i as f32 * 0.06;
-            blip.fill_circle(CX + b.cos() * 218.0, 150.0 + b.sin() * 62.0, (3.2 - i as f32 * 0.2) * k, alpha(LAMP, 0.5 - i as f32 * 0.034));
+            blip.fill_circle(CX + b.cos() * 218.0, 150.0 + b.sin() * 62.0, (3.2 - i as f32 * 0.2) * k, with_alpha(LAMP, 0.5 - i as f32 * 0.034));
         }
         if a.sin() >= 0.0 { blip.draw_logo("ORBIT", CX, 116.0, 10.0, LAMP); }
         let (dx, dy) = (-a.sin() * 218.0, a.cos() * 62.0);
@@ -464,7 +462,7 @@ fn draw_garden(blip: &Blip, g: &Game, art: &Art, home: bool) {
         for i in 0..9 {
             let (x, y) = cord((i as f32 + 0.5) / 9.0);
             let c = [BLIP_GOLD, BLIP_HEART, BLIP_LEAF, BLIP_SEA][i % 4];
-            glow(blip, art, x, y + 7.0, 26.0, alpha(c, 0.5));
+            glow(blip, art, x, y + 7.0, 26.0, with_alpha(c, 0.5));
             blip.fill_circle(x, y + 7.0, 6.0, c);
         }
     }
@@ -481,7 +479,7 @@ fn shed(blip: &Blip, art: &Art, t: f32, home: bool) {
     // The window: a screen's light inside, magenta and amber by turns, spilling on the grass.
     let c = blend(MAGENTA, LAMP, 0.5 + 0.5 * (t * 1.7).sin() * (0.8 + 0.2 * (t * 13.0).sin()));
     let (wx, wy) = (x + 22.0, top + 22.0);
-    glow(blip, art, wx + 25.0, wy + 20.0, 86.0, alpha(c, 0.55));
+    glow(blip, art, wx + 25.0, wy + 20.0, 86.0, with_alpha(c, 0.55));
     blip.fill_rect(wx - 4.0, wy - 4.0, 58.0, 48.0, BLIP_CREAM);
     blip.fill_rect(wx, wy, 50.0, 40.0, c);
     // A cabinet inside, side on, and someone at its stick.
@@ -490,13 +488,13 @@ fn shed(blip: &Blip, art: &Art, t: f32, home: bool) {
     blip.fill_circle(wx + 34.0, wy + 14.0, 6.0, roof);
     blip.fill_rect(wx + 28.0, wy + 20.0, 12.0, 20.0, roof);
     blip.draw_line_ex(wx + 30.0, wy + 25.0, wx + 22.0, wy + 24.0, 3.0, roof);
-    blip.fill_rect(wx + 24.0, wy, 2.0, 40.0, alpha(BLIP_CREAM, 0.9));
+    blip.fill_rect(wx + 24.0, wy, 2.0, 40.0, with_alpha(BLIP_CREAM, 0.9));
     // The door, open at home.
     let (dx, dy) = (x + 100.0, top + 24.0);
     blip.fill_rect(dx - 3.0, dy - 3.0, 42.0, 82.0, BLIP_INK);
     blip.fill_rect(dx, dy, 36.0, 79.0, if home { LAMP } else { plank });
-    if home { glow(blip, art, dx + 18.0, dy + 50.0, 90.0, alpha(LAMP, 0.6)); } else { blip.fill_circle(dx + 30.0, dy + 42.0, 2.5, BLIP_GOLD); }
-    blip.fill_ellipse(wx + 25.0, GROUND + 22.0, 64.0, 12.0, 0.0, alpha(c, 0.22));
+    if home { glow(blip, art, dx + 18.0, dy + 50.0, 90.0, with_alpha(LAMP, 0.6)); } else { blip.fill_circle(dx + 30.0, dy + 42.0, 2.5, BLIP_GOLD); }
+    blip.fill_ellipse(wx + 25.0, GROUND + 22.0, 64.0, 12.0, 0.0, with_alpha(c, 0.22));
 }
 
 fn title_words(blip: &Blip) {

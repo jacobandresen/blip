@@ -1,3 +1,5 @@
+//! The arena's rules: what is solid, who scores and how a round ends.
+
 use super::*;
 
 fn bare() -> World {

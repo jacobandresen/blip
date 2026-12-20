@@ -11,9 +11,10 @@ use crate::car::{Mode, Player, GEARS};
 use crate::road::{Road, HORIZON, XS, YS};
 use crate::Game;
 use blip::color::from_rgb as rgb;
-use blip::{blend, Blip, BlipColor, BLIP_INK, BLIP_WHITE};
+use blip::{blend, with_alpha, Blip, BlipColor, BLIP_INK, BLIP_WHITE};
 
-pub type V3 = [f32; 3];
+pub use blip::vec3::V3;
+use blip::vec3::{add, dot, mul, norm, sub};
 
 /// The chase camera looks level, so it shares the road's horizon. Its focal length and distance draw the tail's 500
 /// units 160 px across (the road's own scale there: CAM_BACK = FOCAL * 500 / 160), and its height puts the road under
@@ -136,12 +137,6 @@ pub fn project(p: V3, cx: f32) -> (f32, f32, f32) {
 
 /// Pixels per unit at distance zc.
 pub fn scale(zc: f32) -> f32 { FOCAL / zc }
-
-fn dot(a: V3, b: V3) -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
-fn norm(a: V3) -> V3 { let l = dot(a, a).sqrt().max(1e-6); [a[0] / l, a[1] / l, a[2] / l] }
-fn sub(a: V3, b: V3) -> V3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
-fn add(a: V3, b: V3) -> V3 { [a[0] + b[0], a[1] + b[1], a[2] + b[2]] }
-fn mul(a: V3, k: f32) -> V3 { [a[0] * k, a[1] * k, a[2] * k] }
 
 /// The sun, high, to the right and a little behind (the scenery's shadows fall left and away, draw.rs).
 const SUN: V3 = [0.42, 0.86, -0.2];
@@ -487,7 +482,7 @@ pub fn draw(blip: &Blip, g: &Game, cx: f32, people: &dyn Fn(&Pose, bool)) {
             fill_poly(blip, &screen(f), col);
             if f.kind == Kind::Glass {
                 let p = screen(f);
-                for i in 0..p.len() { let q = p[(i + 1) % p.len()]; blip.draw_line(p[i].0, p[i].1, q.0, q.1, BlipColor { a: 0.6, ..BLIP_INK }); }
+                for i in 0..p.len() { let q = p[(i + 1) % p.len()]; blip.draw_line(p[i].0, p[i].1, q.0, q.1, with_alpha(BLIP_INK, 0.6)); }
             }
         }
         if pass { people(&pose, false); }
@@ -581,7 +576,7 @@ fn arm(blip: &Blip, pose: &Pose, cx: f32, joints: [V3; 3], r: [f32; 3], col: Bli
         blip.fill_capsule(p[k].0 + dx, p[k].1 + dy, p[k + 1].0 + dx, p[k + 1].1 + dy, rad[k] + grow, rad[k + 1] + grow, c);
     };
     if shadow {
-        let s = BlipColor { a: 0.3, ..BLIP_INK };
+        let s = with_alpha(BLIP_INK, 0.3);
         let off = rad[1] * 0.9;
         seg(0, 0.0, -off, off * 1.2, s);
         seg(1, 0.0, -off, off * 1.2, s);

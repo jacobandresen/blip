@@ -32,6 +32,7 @@ impl Game {
         }
     }
 
+    /// Gives wizard `w` what the potion holds.
     fn drink(&mut self, w: usize, p: Potion) {
         let (x, y) = center(p.tile);
         let (text, col) = match p.kind {

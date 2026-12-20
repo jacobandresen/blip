@@ -8,7 +8,7 @@
 //! brakes, gravel, wind, surf and traffic.
 
 use blip::cosy::{self, Tone, Voice, H as HOLD};
-use blip::wav::{encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, fold_tail, limit_pcm16, Rng};
+use blip::wav::{encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, fold_tail, limit_pcm16, mix_into_f32 as put, Rng};
 use blip::Asset;
 use std::f32::consts::{PI, TAU};
 
@@ -21,7 +21,6 @@ const R: i32 = -1;
 
 // ---- the synth kit ----------------------------------------------------------------------------------------------
 
-fn noise(rng: &mut Rng) -> f32 { rng.next_f32() * 2.0 - 1.0 }
 fn hz(midi: f32) -> f32 { 440.0 * 2f32.powf((midi - 69.0) / 12.0) }
 fn secs(s: f32) -> usize { (s * SR) as usize }
 
@@ -45,8 +44,6 @@ fn saw(ph: f32, dt: f32) -> f32 {
     2.0 * t - 1.0 - blep
 }
 fn square(ph: f32, dt: f32, duty: f32) -> f32 { saw(ph, dt) - saw(ph + 1.0 - duty, dt) }
-
-fn put(buf: &mut [f32], i: usize, v: f32) { if let Some(s) = buf.get_mut(i) { *s += v; } }
 
 /// Scale to a peak of `peak`.
 fn normalize(buf: &mut [f32], peak: f32) {
@@ -114,7 +111,7 @@ fn choir(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
         let env = (t / 0.07).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.12).exp() } else { 1.0 };
         let mut x = 0.0;
         for k in 0..3 { let d = hz(midi as f32 + det[k] + vib) / SR; ph[k] += d; x += saw(ph[k], d); }
-        let x = x / 3.0 + noise(&mut rng) * 0.04;
+        let x = x / 3.0 + rng.noise() * 0.04;
         let y = f1.step(x, 320.0, 0.25).1 + f2.step(x, 800.0, 0.3).1 * 0.45 + f3.step(x, 2500.0, 0.5).1 * 0.08;
         put(buf, at + i, y * env * vol);
     }
@@ -237,7 +234,7 @@ fn sax(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32) {
         let d = f / SR;
         ph += d;
         let env = (t / 0.03).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.04).exp() } else { 1.0 };
-        let src = saw(ph, d) + noise(&mut rng) * 0.12 * (0.5 + 0.5 * (-t / 0.08).exp());
+        let src = saw(ph, d) + rng.noise() * 0.12 * (0.5 + 0.5 * (-t / 0.08).exp());
         let y = f1.step(src, 650.0, 0.5).1 + f2.step(src, 1550.0, 0.6).1 * 0.7 + br.step(src, 3000.0, 0.9).1 * 0.15;
         put(buf, at + i, (y * 1.4).tanh() * env * vol);
     }
@@ -248,7 +245,7 @@ fn kick(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     for i in 0..secs(0.32) {
         let t = i as f32 / SR;
         ph += (50.0 + 140.0 * (-t / 0.02).exp()) / SR;
-        let y = ((TAU * ph).sin() * 1.8).tanh() * (-t / 0.2).exp() + noise(rng) * 0.25 * (-t / 0.002).exp();
+        let y = ((TAU * ph).sin() * 1.8).tanh() * (-t / 0.2).exp() + rng.noise() * 0.25 * (-t / 0.002).exp();
         put(buf, at + i, y * vol);
     }
 }
@@ -259,8 +256,8 @@ fn snare(dry: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     for i in 0..secs(0.32) {
         let t = i as f32 / SR;
         let gate = if t < 0.22 { 1.0 } else { (-(t - 0.22) / 0.012).exp() };
-        let crack = bp.step(noise(rng), 2600.0, 0.8).1 * (-t / 0.06).exp() + (TAU * 185.0 * t).sin() * 0.7 * (-t / 0.04).exp();
-        let tail = room.step(noise(rng), 4500.0, 1.2).0 * 0.55 * (-t / 0.45).exp() * (t / 0.01).min(1.0);
+        let crack = bp.step(rng.noise(), 2600.0, 0.8).1 * (-t / 0.06).exp() + (TAU * 185.0 * t).sin() * 0.7 * (-t / 0.04).exp();
+        let tail = room.step(rng.noise(), 4500.0, 1.2).0 * 0.55 * (-t / 0.45).exp() * (t / 0.01).min(1.0);
         put(dry, at + i, (crack + tail) * gate * vol);
     }
 }
@@ -271,7 +268,7 @@ fn clap(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
         let t = i as f32 / SR;
         let burst = [0.0, 0.009, 0.019].iter().map(|&s| if t >= s && t < s + 0.005 { 1.0 } else { 0.0 }).sum::<f32>()
             + if t >= 0.019 { (-(t - 0.019) / 0.06).exp() } else { 0.0 };
-        put(buf, at + i, bp.step(noise(rng), 1200.0, 0.9).1 * burst * vol);
+        put(buf, at + i, bp.step(rng.noise(), 1200.0, 0.9).1 * burst * vol);
     }
 }
 
@@ -280,7 +277,7 @@ fn hat(buf: &mut [f32], at: usize, vol: f32, open: bool, rng: &mut Rng) {
     let decay = if open { 0.16 } else { 0.022 };
     for i in 0..secs(decay * 4.0) {
         let t = i as f32 / SR;
-        put(buf, at + i, hp.step(noise(rng), 7500.0, 1.0).2 * (-t / decay).exp() * vol);
+        put(buf, at + i, hp.step(rng.noise(), 7500.0, 1.0).2 * (-t / decay).exp() * vol);
     }
 }
 
@@ -297,7 +294,7 @@ fn crash(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let (mut hp, mut bp) = (Svf::default(), Svf::default());
     for i in 0..secs(2.2) {
         let t = i as f32 / SR;
-        let n = noise(rng);
+        let n = rng.noise();
         put(buf, at + i, (hp.step(n, 5000.0, 1.0).2 * 0.6 + bp.step(n, 8000.0, 0.5).1 * 0.4) * (-t / 0.9).exp() * vol);
     }
 }
@@ -454,16 +451,7 @@ impl Tune {
 
     /// A written bar as notes.
     fn notes(line: &[i32; 8]) -> Vec<Note> {
-        let mut out = Vec::new();
-        let mut k = 0;
-        while k < 8 {
-            if line[k] < 0 { k += 1; continue; }
-            let mut len = 1;
-            while k + len < 8 && line[k + len] == H { len += 1; }
-            out.push((k * 2, len * 2, line[k]));
-            k += len;
-        }
-        out
+        cosy::held(line).map(|(k, len, n)| (k * 2, len * 2, n)).collect()
     }
 
     /// A bar of the tune ornamented: some held notes broken into the note and a neighbour, some long ones given a
@@ -893,14 +881,14 @@ fn engine_load(rpm: f32, dull: f32, load: f32) -> Vec<f32> {
             let idx = (at + j as isize).rem_euclid(n as isize) as usize;
             let t = j as f32 / w as f32;
             let pulse = if j < w { (PI * t).sin() } else { 0.0 };
-            ex[idx] += amp[k % 4] * (pulse + noise(&mut rng) * 0.3 * (-t).exp());
+            ex[idx] += amp[k % 4] * (pulse + rng.noise() * 0.3 * (-t).exp());
         }
         // Off the throttle, now and then a firing pops in the exhaust: a short crack of noise.
         if load < 0.5 && pops.next_f32() < 0.12 {
             let at = (k as f32 * n as f32 / fires as f32) as isize + (w * 2) as isize;
             for j in 0..w * 3 {
                 let idx = (at + j as isize).rem_euclid(n as isize) as usize;
-                ex[idx] += noise(&mut rng) * 1.6 * (-(j as f32) / w as f32).exp();
+                ex[idx] += rng.noise() * 1.6 * (-(j as f32) / w as f32).exp();
             }
         }
     }
@@ -965,13 +953,13 @@ fn v8(rpm: f32, load: f32) -> Vec<f32> {
             let idx = (at + j as isize).rem_euclid(n as isize) as usize;
             let t = j as f32 / w as f32;
             let pulse = if j < w { (PI * t).sin() } else { 0.0 };
-            pipes[b][idx] += a * (pulse + noise(&mut rng) * 0.35 * (-t).exp());
+            pipes[b][idx] += a * (pulse + rng.noise() * 0.35 * (-t).exp());
         }
         if load < 0.5 && pops.next_f32() < 0.12 {
             let at = at + (w * 2) as isize;
             for j in 0..w * 3 {
                 let idx = (at + j as isize).rem_euclid(n as isize) as usize;
-                pipes[b][idx] += noise(&mut rng) * 1.5 * (-(j as f32) / w as f32).exp();
+                pipes[b][idx] += rng.noise() * 1.5 * (-(j as f32) / w as f32).exp();
             }
         }
         // Two valves close for every firing: a tick each.
@@ -979,7 +967,7 @@ fn v8(rpm: f32, load: f32) -> Vec<f32> {
             let at = at + (n as f32 / fires as f32 * (0.3 + 0.4 * v as f32)) as isize;
             for j in 0..w / 2 {
                 let idx = (at + j as isize).rem_euclid(n as isize) as usize;
-                ticks[idx] += noise(&mut rng) * (-(j as f32) * 6.0 / w as f32).exp();
+                ticks[idx] += rng.noise() * (-(j as f32) * 6.0 / w as f32).exp();
             }
         }
     }
@@ -1004,7 +992,7 @@ fn v8(rpm: f32, load: f32) -> Vec<f32> {
             }
             let tick = click.step(ticks[i], 3200.0, 0.6).2;
             glow += (env[i] - glow) * 0.02;
-            let roar = intake.step(noise(&mut ir), 520.0 + 500.0 * hi, 0.5).1 * glow;
+            let roar = intake.step(ir.noise(), 520.0 + 500.0 * hi, 0.5).1 * glow;
             let ph = i as f32 / n as f32;
             // The crank turning (once a revolution, and its second order) and the chain's whine 36 teeth round.
             let revs = (cycles * 2) as f32;
@@ -1032,7 +1020,7 @@ fn noise_loop(secs_long: f32, seed: u32, mut shape: impl FnMut(f32, f32) -> f32)
     let body = secs(secs_long) & !1;
     let fade = secs(0.4);
     let mut rng = Rng(seed);
-    let buf: Vec<f32> = (0..body + fade).map(|i| { let t = i as f32 / SR; let w = noise(&mut rng); shape(t, w) }).collect();
+    let buf: Vec<f32> = (0..body + fade).map(|i| { let t = i as f32 / SR; let w = rng.noise(); shape(t, w) }).collect();
     seamless(&buf, body)
 }
 
@@ -1075,7 +1063,7 @@ fn gravel_wave() -> Vec<f32> {
     for _ in 0..420 {
         let at = (rng.next_f32() * n as f32) as usize;
         let (a, len) = (0.3 + rng.next_f32() * 0.7, secs(0.002 + rng.next_f32() * 0.004));
-        for j in 0..len { grains[(at + j) % n] += noise(&mut rng) * a * (1.0 - j as f32 / len as f32); }
+        for j in 0..len { grains[(at + j) % n] += rng.noise() * a * (1.0 - j as f32 / len as f32); }
     }
     for pass in 0..2 { for i in 0..n { let y = bp.step(grains[i], 1800.0, 0.7).1; if pass == 1 { out[i] += y * 1.4; } } }
     out
@@ -1129,7 +1117,7 @@ fn rush_wave() -> Vec<f32> {
             let a = (PI * pos / N as f32).sin().powi(2);
             s += a * ((TAU * *p).sin() + 0.25 * (2.0 * TAU * *p).sin());
         }
-        let w = noise(&mut rng);
+        let w = rng.noise();
         let roar = lo.step(w, 160.0, 0.9).0 * 2.2;
         let flutter = mid.step(w, 900.0, 0.6).1 * (0.6 + 0.4 * (TAU * 11.0 * t).sin());
         0.22 * s + roar + 0.5 * flutter
@@ -1201,7 +1189,7 @@ fn surf_wave() -> Vec<f32> {
         // Pebbles: clicks thick as the water draws back, ringing a little in their gaps.
         if grains.next_f32() < drawback * 0.02 { click = 0.4 + grains.next_f32() * 0.6; }
         click *= 0.93;
-        y += peb.step(noise(&mut rng) * click, 3200.0, 0.4).1 * 0.9;
+        y += peb.step(rng.noise() * click, 3200.0, 0.4).1 * 0.9;
         y
     })
 }
@@ -1216,12 +1204,12 @@ fn gull_note(buf: &mut [f32], at: f32, len: f32, hz: f32, contour: impl Fn(f32) 
     for i in 0..secs(len) {
         let t = i as f32 / SR;
         let u = t / len;
-        let f = hz * contour(u) * (1.0 + 0.012 * noise(rng));
+        let f = hz * contour(u) * (1.0 + 0.012 * rng.noise());
         ph += f / SR;
         let mut src = 0.0;
         for k in 1..14 { src += (TAU * ph * k as f32).sin() / (k as f32).powf(0.75); }
         src *= 1.0 + 0.55 * (TAU * rough * t).sin();
-        src += noise(rng) * 0.35;
+        src += rng.noise() * 0.35;
         let y = f1.step(src, 1700.0, 0.35).1 * 0.9 + f2.step(src, 3300.0, 0.45).1 * 0.6 + src * 0.08;
         let env = (t / 0.012).min(1.0) * ((len - t) / 0.04).clamp(0.0, 1.0) * (1.0 - 0.35 * u);
         put(buf, secs(at) + i, y * env * vol);
@@ -1269,7 +1257,7 @@ fn nitro_sfx() -> Vec<u8> {
     let mut ph = 0.0f32;
     let buf: Vec<f32> = (0..n).map(|i| {
         let t = i as f32 / SR;
-        let w = noise(&mut rng);
+        let w = rng.noise();
         let valve = hiss.step(w, 5200.0, 0.9).1 * (-t / 0.25).exp() * 1.2;
         let swell = (t / 0.4).min(1.0) * ((3.2 - t) / 0.8).clamp(0.0, 1.0);
         let f = 70.0 + 60.0 * (t / 2.5).min(1.0);
@@ -1298,8 +1286,8 @@ fn shift_sfx() -> Vec<u8> {
         let was = ph;
         ph += rpm / 15.0 / SR;
         let fire = if ph.floor() != was.floor() { 1.0 } else { 0.0 };
-        let x = fire * 6.0 + noise(&mut rng) * 0.15;
-        let pop = if t > 0.08 && rng.next_f32() < 0.0012 { noise(&mut rng) * 8.0 } else { 0.0 };
+        let x = fire * 6.0 + rng.noise() * 0.15;
+        let pop = if t > 0.08 && rng.next_f32() < 0.0012 { rng.noise() * 8.0 } else { 0.0 };
         let y = boom.step(x + pop, 110.0, 0.3).1 + body.step(x + pop, 420.0, 0.4).1 * 0.6;
         (y * 1.5).tanh() * (t / 0.004).min(1.0) * (-t / 0.12).exp()
     }).collect();
@@ -1317,7 +1305,7 @@ fn static_sfx() -> Vec<u8> {
         let t = i as f32 / SR;
         if rng.next_f32() < 0.002 { crackle = 1.0; }
         crackle *= 0.995;
-        let hiss = bp.step(noise(&mut rng), 1800.0, 1.4).1 * (0.5 + crackle);
+        let hiss = bp.step(rng.noise(), 1800.0, 1.4).1 * (0.5 + crackle);
         let whistle = (TAU * (2600.0 * t - 1400.0 * t * t / 0.4 / 2.0 * 2.0)).sin() * 0.2;
         (hiss + whistle) * (t / 0.02).min(1.0) * ((0.4 - t) / 0.08).min(1.0)
     }).collect();
@@ -1410,7 +1398,7 @@ fn pass_sfx() -> Vec<u8> {
         let t = i as f32 / SR;
         let f = 2600.0 * (500.0f32 / 2600.0).powf((t / 0.6).min(1.0));
         let env = (t / 0.12).min(1.0).powi(2) * (-(t - 0.12).max(0.0) / 0.18).exp();
-        bp.step(noise(&mut rng), f, 0.7).1 * env
+        bp.step(rng.noise(), f, 0.7).1 * env
     }).collect();
     normalize(&mut buf, 1.0);
     encode_pcm16_half(&limit_pcm16(&buf, 18_000.0))
@@ -1428,9 +1416,9 @@ fn misfire(dur: f32, fires: f32, slowed: f32, from: f32, to: f32) -> Vec<u8> {
         ph += fires * (1.0 + (slowed - 1.0) * k) / SR;
         if ph >= 1.0 && t < dur { ph -= 1.0; pop = 0.8 + 0.4 * rng.next_f32(); }
         pop *= 1.0 - 190.0 / SR;
-        let x = pop * (1.0 + noise(&mut rng) * 0.9);
+        let x = pop * (1.0 + rng.noise() * 0.9);
         let hz = from * (to / from).powf(k);
-        let tick = if t > dur { noise(&mut rng) * (-(t - dur) / 0.008).exp() * 0.5 } else { 0.0 };
+        let tick = if t > dur { rng.noise() * (-(t - dur) / 0.008).exp() * 0.5 } else { 0.0 };
         (pipe.step(x, hz, 0.22).1 * 1.6 + mouth.step(x, hz * 3.4, 0.35).1 * 0.7 + tick).tanh() * (t / 0.002).min(1.0)
     }).collect();
     normalize(&mut buf, 1.0);
@@ -1447,7 +1435,7 @@ fn clutch_sfx() -> Vec<u8> {
     let (mut teeth, mut strike) = (Svf::default(), Svf::default());
     let mut buf: Vec<f32> = (0..secs(0.42)).map(|i| {
         let t = i as f32 / SR;
-        let w = noise(&mut rng);
+        let w = rng.noise();
         let thump = |at: f32, hz: f32, fade: f32| { let s = t - at; if s < 0.0 { 0.0 } else { (TAU * hz * s * (1.0 - s)).sin() * (-s / fade).exp() } };
         let grind = if (0.04..0.14).contains(&t) { teeth.step(w * (TAU * 95.0 * t).sin().max(0.0), 2300.0, 0.3).1 * 0.9 } else { 0.0 };
         let s = t - 0.15;
@@ -1469,7 +1457,7 @@ fn blast_sfx() -> Vec<u8> {
     let (mut sub, mut howl) = (0.0f32, 0.0f32);
     let mut buf: Vec<f32> = (0..secs(SECS)).map(|i| {
         let t = i as f32 / SR;
-        let w = noise(&mut rng);
+        let w = rng.noise();
         sub += (34.0 + 80.0 * (-t / 0.12).exp()) / SR;
         // Up through the gears for half a second, then falling as she leaves (the Doppler shift).
         let hz = 260.0 * (1.0 + 3.2 * (t / 0.5).min(1.0)) * (1.0 - 0.35 * ((t - 0.5) / 1.5).clamp(0.0, 1.0));

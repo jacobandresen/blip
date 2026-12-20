@@ -239,6 +239,7 @@ impl Game {
         }
     }
 
+    /// Brings on the level's rocks, clear of the ship.
     fn start_wave(&mut self) {
         for a in self.asteroids.iter_mut() { a.active = false; }
         self.wave_t = 0.0;
@@ -328,6 +329,7 @@ fn wrapped_segment_circle_overlap(
     false
 }
 
+/// Did two things pass within `radius` this tick, on a field whose edges join? Positions are at the tick's end.
 fn wrapped_motion_overlap(
     a: (f32, f32),
     b: (f32, f32),
@@ -383,6 +385,7 @@ fn hyperspace(g: &mut Game, sfx: &Sounds) {
 /// The ship's loss shakes the screen 0.4 s, up to 6 px.
 const SHIP_SHAKE: Shake = Shake::new(0.4, 6.0);
 
+/// Breaks the ship up and takes a life.
 fn kill_ship(g: &mut Game, sfx: &Sounds) {
     g.shake.start();
     if !g.ship_alive { return; }
@@ -546,6 +549,7 @@ fn rammed_by_saucer(g: &mut Game, sfx: &Sounds, ship: &Sweep, before: Option<(f3
     kill_ship(g, sfx);
 }
 
+/// Moves everything but the ship and settles the hits; the last rock gone starts the next wave.
 fn update_world(g: &mut Game, dt: f32, sfx: &Sounds) {
     g.fx.update(dt);
     g.wave_t += dt;
@@ -631,6 +635,7 @@ fn expire_enemy_bullets(g: &mut Game) {
     }
 }
 
+/// The field drifts on until the middle is clear enough to return to.
 fn update_dead(g: &mut Game, dt: f32, sfx: &Sounds) {
     update_world(g, dt, sfx);
     expire_enemy_bullets(g);

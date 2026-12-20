@@ -2,6 +2,7 @@
 
 /// Reports whether an entity occupies an active pool slot.
 pub trait Pooled {
+    /// Is the slot in use?
     fn is_active(&self) -> bool;
 }
 

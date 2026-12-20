@@ -8,7 +8,7 @@ use crate::*;
 use blip::macroquad::prelude::{draw_texture_ex, vec2, DrawTextureParams, ImageFormat, Rect};
 use blip::macroquad::texture::{Image, Texture2D};
 use blip::color::from_rgb as rgb;
-use blip::{blend, load_png_smooth, BlipColor, BLIP_INK, BLIP_RED, BLIP_SEA};
+use blip::{blend, load_png_smooth, with_alpha, BlipColor, BLIP_INK, BLIP_RED, BLIP_SEA};
 
 pub struct Art {
     pub props: Vec<Texture2D>,
@@ -122,16 +122,16 @@ fn scene(blip: &Blip, g: &Game, art: &Art, hair: &crate::roadster::Hair) {
     // The sun's glare spreading into the sky round it, plus soft atmospheric sunbeams fanning upward.
     for ray in [-0.75f32, -0.35, 0.10, 0.55] {
         blip.fill_quad((sx - 6.0, sy), (sx + 6.0, sy), (sx + ray * 260.0 + 30.0, 0.0), (sx + ray * 260.0 - 30.0, 0.0),
-            BlipColor { a: 0.032, ..sun });
+            with_alpha(sun, 0.032));
     }
-    for (k, a) in [(9.0, 0.05), (5.0, 0.07), (3.0, 0.1), (1.8, 0.18)] { blip.fill_circle(sx, sy, r * k, BlipColor { a, ..sun }); }
+    for (k, a) in [(9.0, 0.05), (5.0, 0.07), (3.0, 0.1), (1.8, 0.18)] { blip.fill_circle(sx, sy, r * k, with_alpha(sun, a)); }
     blip.fill_circle(sx, sy, r, blend(sun, BLIP_WHITE, 0.4));
     clouds(blip, g, haze, sun);
     gulls(blip, g);
     let (from, to, t) = g.road.look(g.car.seg());
     far_layer(blip, g, from, to, t, haze);
     // Haze lying on the land at the horizon, thinning upward.
-    blip.fill_bands(0.0, HORIZON - 40.0, SCREEN_W, 44.0, 12, |t| BlipColor { a: 0.5 * t * t, ..haze });
+    blip.fill_bands(0.0, HORIZON - 40.0, SCREEN_W, 44.0, 12, |t| with_alpha(haze, 0.5 * t * t));
     // The ground out to the horizon.
     let ground = blend(mix(from.grass[0], to.grass[0], t), haze, 0.55);
     blip.fill_rect(0.0, HORIZON, SCREEN_W, SCREEN_H - HORIZON, ground);
@@ -156,13 +156,13 @@ fn scene(blip: &Blip, g: &Game, art: &Art, hair: &crate::roadster::Hair) {
     }
     // The evening light: the land warmed by a low sun as the trip goes on toward sunset.
     let warm = warmth(g);
-    if warm > 0.0 { blip.fill_rect(0.0, HORIZON - 80.0, SCREEN_W, SCREEN_H - HORIZON + 80.0, BlipColor { a: warm, ..sun }); }
+    if warm > 0.0 { blip.fill_rect(0.0, HORIZON - 80.0, SCREEN_W, SCREEN_H - HORIZON + 80.0, with_alpha(sun, warm)); }
     // Nitrous past the car's own top: the world smears out from the road ahead, greying at the edges, throbbing with
     // the pulse (mix.rs beats the heart at the same rate); the car and the two in it stay sharp.
     // Mama Torque's blast does the same for a moment, behind a flash.
     let blast = g.legend.lit.map_or(0.0, |t| 1.0 - t / 0.9).max(0.0);
     if g.rush.max(blast) > 0.01 { blip.speed_blur((g.rush * (0.85 + 0.15 * crate::mix::heartbeat(g.pulse))).max(blast * 0.7), SCREEN_W / 2.0, HORIZON + 30.0); }
-    if blast > 0.8 { blip.fill_rect(0.0, 0.0, SCREEN_W, SCREEN_H, BlipColor { a: (blast - 0.8) * 1.8, ..rgb([190, 225, 255]) }); }
+    if blast > 0.8 { blip.fill_rect(0.0, 0.0, SCREEN_W, SCREEN_H, with_alpha(rgb([190, 225, 255]), (blast - 0.8) * 1.8)); }
     roadster(blip, g, hair);
     flare(blip, g, sun);
 }
@@ -175,7 +175,7 @@ fn tunnel(blip: &Blip, g: &Game) {
     const RINGS: usize = 14;
     for r in 0..RINGS {
         let inset = r as f32 * 10.0 * (1.0 + k);
-        let col = BlipColor { a: 0.07 * k, ..rgb([16, 10, 14]) };
+        let col = with_alpha(rgb([16, 10, 14]), 0.07 * k);
         let (w, h) = (SCREEN_W - 2.0 * inset, SCREEN_H - 2.0 * inset);
         if w <= 0.0 || h <= 0.0 { break; }
         let t = 10.0 * (1.0 + k);
@@ -204,7 +204,7 @@ fn flare(blip: &Blip, g: &Game, sun: BlipColor) {
     let (cx, cy) = (SCREEN_W / 2.0, SCREEN_H * 0.55);
     for (t, r, a) in [(0.45, 7.0, 0.22), (0.8, 16.0, 0.14), (1.25, 5.0, 0.26), (1.6, 26.0, 0.1), (2.0, 11.0, 0.18)] {
         let (x, y) = (sx + (cx - sx) * t, sy + (cy - sy) * t);
-        blip.fill_circle(x, y, r, BlipColor { a: a * k, ..blend(sun, BLIP_WHITE, 0.4) });
+        blip.fill_circle(x, y, r, with_alpha(blend(sun, BLIP_WHITE, 0.4), a * k));
     }
 }
 
@@ -224,7 +224,7 @@ fn clouds(blip: &Blip, g: &Game, haze: BlipColor, sun: BlipColor) {
         let y = 22.0 + h(2) * 26.0;
         for j in 0..5 {
             let dx = j as f32 * 22.0 * (0.8 + h(3));
-            blip.fill_ellipse(x + dx, y + j as f32 * 1.5 * (h(4) - 0.5), 30.0 + h(5) * 20.0, 1.6, -0.05, BlipColor { a: 0.18, ..BLIP_WHITE });
+            blip.fill_ellipse(x + dx, y + j as f32 * 1.5 * (h(4) - 0.5), 30.0 + h(5) * 20.0, 1.6, -0.05, with_alpha(BLIP_WHITE, 0.18));
         }
     }
     // The bank along the horizon.
@@ -232,7 +232,7 @@ fn clouds(blip: &Blip, g: &Game, haze: BlipColor, sun: BlipColor) {
         let h = |s: i32| blip::math::hash(k, s, 67);
         let x = (k as f32 * 52.0 - g.sky_x * 0.22).rem_euclid(SCREEN_W + 120.0) - 60.0;
         let r = 12.0 + h(1) * 34.0;
-        blip.fill_ellipse(x + h(3) * 30.0, HORIZON - 24.0 - h(2) * 10.0, r, r * (0.2 + 0.2 * h(4)), 0.0, BlipColor { a: 0.18 + 0.14 * h(5), ..blend(mid, haze, 0.55) });
+        blip.fill_ellipse(x + h(3) * 30.0, HORIZON - 24.0 - h(2) * 10.0, r, r * (0.2 + 0.2 * h(4)), 0.0, with_alpha(blend(mid, haze, 0.55), 0.18 + 0.14 * h(5)));
     }
     for k in 0..7 {
         let h = |s: i32| blip::math::hash(k, s, 59);
@@ -273,7 +273,7 @@ fn gulls(blip: &Blip, g: &Game) {
         let y = 70.0 + h(4) * 70.0 + (now * 0.4 + h(5) * 6.0).sin() * 8.0;
         let s = 3.0 + (y - 70.0) / 70.0 * -1.5 + h(6) * 2.0;
         let flap = (now * (2.0 + h(7) * 2.0) + h(8) * 6.0).sin() * 0.5;
-        let col = BlipColor { a: 0.85 * sea, ..rgb([70, 74, 86]) };
+        let col = with_alpha(rgb([70, 74, 86]), 0.85 * sea);
         for side in [-1.0f32, 1.0] {
             let elbow = (x + side * s * 1.2, y - s * (0.45 + flap * 0.5));
             let tip = (x + side * s * 2.4, y - s * (0.1 + flap));
@@ -288,10 +288,10 @@ fn gulls(blip: &Blip, g: &Game) {
 fn far_layer(blip: &Blip, g: &Game, from: &Look, to: &Look, t: f32, haze: BlipColor) {
     for (look, alpha) in [(from, 1.0 - t), (to, t)] {
         if alpha <= 0.01 { continue; }
-        let far = BlipColor { a: alpha, ..blend(rgb(look.far_ink), haze, 0.35) };
-        let near = BlipColor { a: alpha, ..blend(rgb(look.near_ink), haze, 0.15) };
-        let sea = BlipColor { a: alpha, ..blend(rgb(SEA[0]), haze, 0.3) };
-        let farthest = BlipColor { a: alpha, ..blend(rgb(look.far_ink), haze, 0.68) };
+        let far = with_alpha(blend(rgb(look.far_ink), haze, 0.35), alpha);
+        let near = with_alpha(blend(rgb(look.near_ink), haze, 0.15), alpha);
+        let sea = with_alpha(blend(rgb(SEA[0]), haze, 0.3), alpha);
+        let farthest = with_alpha(blend(rgb(look.far_ink), haze, 0.68), alpha);
         let shape = |x: f32, seed: u32, scale: f32| blip::math::fbm(x / scale, 0.5, seed, 3);
         if look.far == Far::Sea || look.water != 0 {
             blip.fill_rect(0.0, HORIZON - 6.0, SCREEN_W, 8.0, sea);
@@ -338,7 +338,7 @@ fn far_layer(blip: &Blip, g: &Game, from: &Look, to: &Look, t: f32, haze: BlipCo
         });
         // Snow on the highest peaks.
         if look.far == Far::Peaks {
-            let snow = BlipColor { a: alpha * 0.85, ..blend(BLIP_WHITE, haze, 0.3) };
+            let snow = with_alpha(blend(BLIP_WHITE, haze, 0.3), alpha * 0.85);
             let step = 4.0;
             for k in 0..(SCREEN_W / step) as usize + 1 {
                 let x = k as f32 * step;
@@ -387,8 +387,8 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
                 let px = n.at(x) + (f.at(x) - n.at(x)) * h(3);
                 let tall = (n.w() * 0.03).clamp(1.0, 7.0);
                 let col = if h(4) < 0.5 { blend(blade, BLIP_INK, 0.25) } else { blend(blade, BLIP_WHITE, 0.18) };
-                blip.fill_rect(px, y - tall, 1.0f32.max(tall * 0.25), tall, BlipColor { a: k, ..col });
-                blip.fill_rect(px + tall * 0.35, y - tall * 0.7, 1.0f32.max(tall * 0.25), tall * 0.7, BlipColor { a: k, ..col });
+                blip.fill_rect(px, y - tall, 1.0f32.max(tall * 0.25), tall, with_alpha(col, k));
+                blip.fill_rect(px + tall * 0.35, y - tall * 0.7, 1.0f32.max(tall * 0.25), tall * 0.7, with_alpha(col, k));
             }
         }
         land(blip, sl, n, f, roads[0], if count == 1 { to.water } else { 2 }, to.fields && count == 1, fog);
@@ -422,7 +422,7 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
                     let v = h(2);
                     let (x0, y) = (n.at(x) + (f.at(x) - n.at(x)) * v, n.y + (f.y - n.y) * v);
                     let s = (n.w() * 0.016).clamp(1.0, 4.0);
-                    let col = if h(3) < 0.55 { BlipColor { a: 0.16 * k, ..BLIP_INK } } else { BlipColor { a: 0.14 * k, ..BLIP_WHITE } };
+                    let col = if h(3) < 0.55 { with_alpha(BLIP_INK, 0.16 * k) } else { with_alpha(BLIP_WHITE, 0.14 * k) };
                     blip.fill_rect(x0, y - s * 0.5, s * (1.0 + h(4)), s * 0.7, col);
                 }
             }
@@ -436,7 +436,7 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
                     let (u, v) = (h(1) * 2.0 - 1.0, h(2));
                     let (x0, y) = (n.at(cx + u * w) + (f.at(cx + u * w) - n.at(cx + u * w)) * v, n.y + (f.y - n.y) * v);
                     let s = (n.w() * 0.012).clamp(1.0, 3.0);
-                    let col = if h(3) < 0.5 { BlipColor { a: 0.12 * k, ..BLIP_INK } } else { BlipColor { a: 0.1 * k, ..BLIP_WHITE } };
+                    let col = if h(3) < 0.5 { with_alpha(BLIP_INK, 0.12 * k) } else { with_alpha(BLIP_WHITE, 0.1 * k) };
                     blip.fill_rect(x0, y, s * (1.0 + h(4)), s, col);
                 }
             }
@@ -450,7 +450,7 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
                     // Laid long over the ground: 1.2 of its height (the sprite's own shadow shows 0.55, foreshortened).
                     let (x1, x0) = (p.x - cx, p.x - cx - tall * 1.2);
                     let (a, b) = (x0.max(-w), x1.min(w));
-                    if a < b { quad(a, b, BlipColor { a: 0.16 * (1.0 - fog), ..BLIP_INK }); }
+                    if a < b { quad(a, b, with_alpha(BLIP_INK, 0.16 * (1.0 - fog))); }
                 }
             }
             // Mended: now and then a patch of newer, darker asphalt over a few segments, and cracks sealed with tar.
@@ -458,16 +458,16 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
                 let h = |s: i32| blip::math::hash((i / 5) as i32, s, 97);
                 if h(1) < 0.08 {
                     let u = (h(2) * 2.0 - 1.0) * w * 0.7;
-                    quad(u - 0.22 - h(3) * 0.2, u + 0.22 + h(4) * 0.2, BlipColor { a: 0.12 * (1.0 - fog), ..BLIP_INK });
+                    quad(u - 0.22 - h(3) * 0.2, u + 0.22 + h(4) * 0.2, with_alpha(BLIP_INK, 0.12 * (1.0 - fog)));
                 }
                 if blip::math::hash((i / 12) as i32, 5, 97) < 0.3 {
                     let lx = w * 0.35 + 0.04 * (i as f32 * 0.7).sin();
-                    quad(lx - 0.008, lx + 0.008, BlipColor { a: 0.3 * (1.0 - fog), ..BLIP_INK });
+                    quad(lx - 0.008, lx + 0.008, with_alpha(BLIP_INK, 0.3 * (1.0 - fog)));
                 }
             }
             // Worn into the asphalt: darker tracks where the wheels run, in each lane; solid white lines at the edges.
             let lanes = (w * 3.0).round().max(1.0) as i32;
-            let track = BlipColor { a: 0.1 * (1.0 - fog), ..BLIP_INK };
+            let track = with_alpha(BLIP_INK, 0.1 * (1.0 - fog));
             for k in 0..lanes {
                 let mid = -w + 2.0 * w * (k as f32 + 0.5) / lanes as f32;
                 let half = w / lanes as f32;
@@ -504,7 +504,7 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
         let bob = (blip::now() * 4.0 + i as f32).sin() * 0.06 * w;
         let y = n.y - 420.0 * n.k * 0.85 + bob;
         blip.draw_shadow(n.at(x), n.y, w * 0.8);
-        blip.draw_texture_tinted(&art.postcard, n.at(x) - w / 2.0, y - h, w, h, BlipColor { a: 1.0 - fog, ..BLIP_WHITE });
+        blip.draw_texture_tinted(&art.postcard, n.at(x) - w / 2.0, y - h, w, h, with_alpha(BLIP_WHITE, 1.0 - fog));
     }
     for can in g.road.cans.iter().filter(|c| c.seg == i && !c.taken) {
         let x = n.at(g.road.frame_x(i, 0, can.x));
@@ -546,22 +546,22 @@ fn land(blip: &Blip, sl: &Slice, n: Pt, f: Pt, road: (f32, f32, i8), water: i8, 
                 let (a, b) = (cx + side * (w - 0.2 + FIELD_W * k as f32), cx + side * (w - 0.2 + FIELD_W * (k + 1) as f32));
                 let h = |salt: i32| blip::math::hash(field * 8 + k * 2 + s, salt, 503);
                 let (crop, furrow) = CROPS[(h(1) * CROPS.len() as f32) as usize % CROPS.len()];
-                quad(a, b, BlipColor { a: 0.75 * (1.0 - fog), ..rgb(crop) });
+                quad(a, b, with_alpha(rgb(crop), 0.75 * (1.0 - fog)));
                 // Rows along the road, converging on the horizon like the road's own lines.
                 if furrow > 0.0 && sl.n < 70 {
                     let rows = 8;
                     for r in 0..rows {
                         let x = a + (b - a) * (r as f32 + 0.5) / rows as f32;
-                        quad(x - 0.03, x + 0.03, BlipColor { a: 0.16 * furrow * (1.0 - fog), ..BLIP_INK });
+                        quad(x - 0.03, x + 0.03, with_alpha(BLIP_INK, 0.16 * furrow * (1.0 - fog)));
                     }
                 }
                 // A hedge where one field meets the next: a low dark wall of leaves across.
                 if i.is_multiple_of(FIELD_SEGS) && sl.n < 90 {
                     let top = 160.0 * n.k * YS / XS;
-                    let col = BlipColor { a: 1.0 - fog, ..rgb([62, 110, 58]) };
+                    let col = with_alpha(rgb([62, 110, 58]), 1.0 - fog);
                     let (xa, xb) = (n.at(a), n.at(b));
                     blip.fill_rect(xa.min(xb), n.y - top, (xb - xa).abs(), top, col);
-                    blip.fill_rect(xa.min(xb), n.y - top, (xb - xa).abs(), top * 0.3, BlipColor { a: 1.0 - fog, ..rgb([84, 138, 70]) });
+                    blip.fill_rect(xa.min(xb), n.y - top, (xb - xa).abs(), top * 0.3, with_alpha(rgb([84, 138, 70]), 1.0 - fog));
                 }
             }
         } else {
@@ -570,7 +570,7 @@ fn land(blip: &Blip, sl: &Slice, n: Pt, f: Pt, road: (f32, f32, i8), water: i8, 
                 let h = blip::math::hash((i / 18) as i32 * 2 + s, k, 71);
                 let (a, b) = (cx + side * (w + 0.3 + 2.6 * k as f32), cx + side * (w + 2.9 + 2.6 * k as f32));
                 let shade = if h < 0.5 { BLIP_INK } else { BLIP_WHITE };
-                quad(a, b, BlipColor { a: 0.09 * (2.0 * h - 1.0).abs() * (1.0 - fog), ..shade });
+                quad(a, b, with_alpha(shade, 0.09 * (2.0 * h - 1.0).abs() * (1.0 - fog)));
             }
         }
     }
@@ -582,8 +582,8 @@ fn slope_light(blip: &Blip, g: &Game, sl: &Slice, n: Pt, f: Pt, fog: f32) {
     let s = g.road.seg(sl.i);
     let slope = ((s.y1 - s.y0) / SEG / 0.4).clamp(-1.0, 1.0);
     if slope.abs() < 0.05 || f.y >= n.y { return; }
-    let col = if slope > 0.0 { BlipColor { a: 0.14 * slope, ..rgb([30, 34, 60]) } } else { BlipColor { a: -0.08 * slope, ..rgb([255, 240, 210]) } };
-    blip.fill_rect(0.0, f.y, SCREEN_W, n.y - f.y, BlipColor { a: col.a * (1.0 - fog), ..col });
+    let col = if slope > 0.0 { with_alpha(rgb([30, 34, 60]), 0.14 * slope) } else { with_alpha(rgb([255, 240, 210]), -0.08 * slope) };
+    blip.fill_rect(0.0, f.y, SCREEN_W, n.y - f.y, with_alpha(col, col.a * (1.0 - fog)));
 }
 
 /// The clouds' shadows drifting over the land and the road: a patch every so often along the way, a few hundred
@@ -603,7 +603,7 @@ fn cloud_shadow(blip: &Blip, sl: &Slice, n: Pt, f: Pt, fog: f32) {
     let edge = ((u - u0).min(u1 - u) / 0.08).min(1.0);
     let x0 = -12.0 + h(4) * 10.0;
     let x1 = x0 + 6.0 + h(5) * 14.0;
-    let col = BlipColor { a: 0.13 * edge * (1.0 - fog), ..rgb([30, 40, 70]) };
+    let col = with_alpha(rgb([30, 40, 70]), 0.13 * edge * (1.0 - fog));
     blip.fill_quad((n.at(x0), n.y), (n.at(x1), n.y), (f.at(x1), f.y), (f.at(x0), f.y), col);
 }
 
@@ -617,7 +617,7 @@ fn mirage(blip: &Blip, g: &Game, sl: &Slice, n: Pt, f: Pt, roads: [(f32, f32, i8
         for &(cx, w, _) in &roads[..count] {
             let (a, b) = (n.at(cx - w), n.at(cx + w));
             let near_sun = (1.0 - ((a + b) / 2.0 - sx).abs() / 260.0).max(0.0);
-            let col = BlipColor { a: 0.3 * k * near_sun, ..rgb([255, 226, 170]) };
+            let col = with_alpha(rgb([255, 226, 170]), 0.3 * k * near_sun);
             blip.fill_quad((a, n.y), (b, n.y), (f.at(cx + w), f.y), (f.at(cx - w), f.y), col);
         }
     }
@@ -625,7 +625,7 @@ fn mirage(blip: &Blip, g: &Game, sl: &Slice, n: Pt, f: Pt, roads: [(f32, f32, i8
     let k = 1.0 - ((sl.n as f32 - 95.0) / 35.0).abs();
     let shimmer = 0.6 + 0.4 * (blip::now() * 9.0 + sl.i as f32 * 1.7).sin();
     for &(cx, w, _) in &roads[..count] {
-        let col = BlipColor { a: 0.35 * k * shimmer, ..blend(haze, BLIP_WHITE, 0.2) };
+        let col = with_alpha(blend(haze, BLIP_WHITE, 0.2), 0.35 * k * shimmer);
         blip.fill_quad((n.at(cx - w * 0.9), n.y), (n.at(cx + w * 0.9), n.y), (f.at(cx + w * 0.9), f.y), (f.at(cx - w * 0.9), f.y), col);
     }
 }
@@ -640,7 +640,7 @@ fn wheel_tracks(blip: &Blip, g: &Game, sl: &Slice, ground: bool, fog: f32) {
     if pts.is_empty() { return; }
     let x = pts.iter().map(|p| p.1).sum::<f32>() / pts.len() as f32;
     let x = g.road.frame_x(sl.i, 0, x);
-    let col = BlipColor { a: 0.5 * (1.0 - fog), ..BLIP_INK };
+    let col = with_alpha(BLIP_INK, 0.5 * (1.0 - fog));
     for side in [-1.0f32, 1.0] {
         let (a, b) = (x + side * 0.1 - 0.025, x + side * 0.1 + 0.025);
         blip.fill_quad((n.at(a), n.y), (n.at(b), n.y), (f.at(b), f.y), (f.at(a), f.y), col);
@@ -663,9 +663,9 @@ fn waves(blip: &Blip, sl: &Slice, n: Pt, f: Pt, shore: f32, side: f32, haze: Bli
     };
     // The shallows: turquoise over the sand near the shore, deepening out to the sea's blue.
     let shallow = blend(rgb([92, 196, 206]), haze, fog * 0.8);
-    strip(0.0, 0.8, BlipColor { a: 0.75 * (1.0 - fog * 0.5), ..shallow });
-    strip(0.8, 1.8, BlipColor { a: 0.4 * (1.0 - fog * 0.5), ..shallow });
-    strip(1.8, 3.2, BlipColor { a: 0.15 * (1.0 - fog * 0.5), ..shallow });
+    strip(0.0, 0.8, with_alpha(shallow, 0.75 * (1.0 - fog * 0.5)));
+    strip(0.8, 1.8, with_alpha(shallow, 0.4 * (1.0 - fog * 0.5)));
+    strip(1.8, 3.2, with_alpha(shallow, 0.15 * (1.0 - fog * 0.5)));
     // Whitecaps out on the open water, each breaking white then fading.
     if sl.n < 60 {
         for k in 0..4 {
@@ -674,7 +674,7 @@ fn waves(blip: &Blip, sl: &Slice, n: Pt, f: Pt, shore: f32, side: f32, haze: Bli
             if life > 0.4 { continue; }
             let d = 2.0 + h(3) * 8.0;
             let a = (1.0 - life / 0.4) * 0.8 * (1.0 - fog);
-            strip(d, d + 0.12 + 0.2 * h(4), BlipColor { a, ..BLIP_WHITE });
+            strip(d, d + 0.12 + 0.2 * h(4), with_alpha(BLIP_WHITE, a));
         }
     }
     let light = blend(rgb([206, 232, 244]), haze, fog);
@@ -683,14 +683,14 @@ fn waves(blip: &Blip, sl: &Slice, n: Pt, f: Pt, shore: f32, side: f32, haze: Bli
         let u = ((now / WAVE_SECS + k as f32 / 3.0 + along) % 1.0 + 1.0) % 1.0;
         let d = 5.0 * (1.0 - u);
         let near = u * u;
-        let crest = BlipColor { a: 0.18 + 0.5 * near, ..light };
+        let crest = with_alpha(light, 0.18 + 0.5 * near);
         strip(d, d + 0.05 + 0.12 * near, crest);
-        strip(d + 0.05 + 0.12 * near, d + 0.2 + 0.25 * near, BlipColor { a: 0.18 * near, ..blend(rgb(SEA[0]), BLIP_INK, 0.3) });
+        strip(d + 0.05 + 0.12 * near, d + 0.2 + 0.25 * near, with_alpha(blend(rgb(SEA[0]), BLIP_INK, 0.3), 0.18 * near));
     }
     // The break: foam running up the sand and back, thinning as it draws back.
     let u = ((now / WAVE_SECS + along) % 1.0 + 1.0) % 1.0;
     let run = if u < 0.25 { u / 0.25 } else { 1.0 - (u - 0.25) / 0.75 };
-    let foam = BlipColor { a: (0.5 + 0.45 * run) * (1.0 - fog), ..BLIP_WHITE };
+    let foam = with_alpha(BLIP_WHITE, (0.5 + 0.45 * run) * (1.0 - fog));
     strip(-0.1 * run, 0.06 + 0.14 * run, foam);
     // Glitter: specks lit where the sun's path crosses the water, twinkling.
     if sl.n > 20 {
@@ -699,7 +699,7 @@ fn waves(blip: &Blip, sl: &Slice, n: Pt, f: Pt, shore: f32, side: f32, haze: Bli
             let tw = ((now * 3.0 + h * 17.0).sin() * 0.5 + 0.5).powi(4);
             if tw < 0.3 { continue; }
             let x = shore + side * (1.0 + h * 6.0);
-            blip.fill_rect(n.at(x), n.y - 1.0, (n.w() * 0.05).clamp(1.0, 4.0), 1.0, BlipColor { a: tw * (1.0 - fog * 0.5), ..rgb([255, 250, 230]) });
+            blip.fill_rect(n.at(x), n.y - 1.0, (n.w() * 0.05).clamp(1.0, 4.0), 1.0, with_alpha(rgb([255, 250, 230]), tw * (1.0 - fog * 0.5)));
         }
     }
 }
@@ -722,15 +722,15 @@ fn gate(blip: &Blip, g: &Game, sl: &Slice, fog: f32) {
     let top = n.y - 1800.0 * n.k * YS / XS;
     let post = (0.06 * n.w()).max(2.0);
     let alpha = 1.0 - fog;
-    let ink = BlipColor { a: alpha, ..BLIP_INK };
-    for x in [l, r] { blip.fill_rect(x - post / 2.0 - 1.0, top - 1.0, post + 2.0, n.y - top + 1.0, ink); blip.fill_rect(x - post / 2.0, top, post, n.y - top, BlipColor { a: alpha, ..BLIP_CREAM }); }
+    let ink = with_alpha(BLIP_INK, alpha);
+    for x in [l, r] { blip.fill_rect(x - post / 2.0 - 1.0, top - 1.0, post + 2.0, n.y - top + 1.0, ink); blip.fill_rect(x - post / 2.0, top, post, n.y - top, with_alpha(BLIP_CREAM, alpha)); }
     let bh = (0.3 * n.w()).max(3.0);
     blip.fill_rect(l - 1.0, top - 1.0, r - l + 2.0, bh + 2.0, ink);
-    blip.fill_rect(l, top, r - l, bh, BlipColor { a: alpha, ..colour });
+    blip.fill_rect(l, top, r - l, bh, with_alpha(colour, alpha));
     let size = (bh / 9.0).floor().clamp(1.0, 4.0);
     if bh > 8.0 {
         let tw = blip::text_width(label, size);
-        blip.draw_text(label, ((l + r) / 2.0 - tw / 2.0).round(), (top + bh / 2.0 - 3.5 * size).round(), size, BlipColor { a: alpha, ..BLIP_WHITE });
+        blip.draw_text(label, ((l + r) / 2.0 - tw / 2.0).round(), (top + bh / 2.0 - 3.5 * size).round(), size, with_alpha(BLIP_WHITE, alpha));
     }
 }
 
@@ -749,10 +749,10 @@ fn fork_sign(blip: &Blip, g: &Game, sl: &Slice, fog: f32) {
     let y = n.y - 900.0 * n.k * YS / XS;
     let alpha = 1.0 - fog;
     let post = (0.05 * n.w()).max(2.0);
-    blip.fill_rect(x - post / 2.0, y, post, n.y - y, BlipColor { a: alpha, ..BLIP_CREAM });
-    blip.fill_rect(x - w / 2.0 - 2.0, y - h - 2.0, w + 4.0, h + 4.0, BlipColor { a: alpha, ..BLIP_INK });
-    blip.fill_rect(x - w / 2.0, y - h, w / 2.0, h, BlipColor { a: alpha, ..rgb([60, 140, 90]) });
-    blip.fill_rect(x, y - h, w / 2.0, h, BlipColor { a: alpha, ..rgb([60, 110, 170]) });
+    blip.fill_rect(x - post / 2.0, y, post, n.y - y, with_alpha(BLIP_CREAM, alpha));
+    blip.fill_rect(x - w / 2.0 - 2.0, y - h - 2.0, w + 4.0, h + 4.0, with_alpha(BLIP_INK, alpha));
+    blip.fill_rect(x - w / 2.0, y - h, w / 2.0, h, with_alpha(rgb([60, 140, 90]), alpha));
+    blip.fill_rect(x, y - h, w / 2.0, h, with_alpha(rgb([60, 110, 170]), alpha));
     let size = (h / 30.0).floor().clamp(1.0, 3.0);
     if h > 12.0 {
         let line = |name: &str, cx: f32, arrow: &str| {
@@ -761,7 +761,7 @@ fn fork_sign(blip: &Blip, g: &Game, sl: &Slice, fog: f32) {
             for (k, word) in std::iter::once(arrow).chain(words.iter().copied()).enumerate() {
                 let tw = blip::text_width(word, size);
                 let ty = y - h / 2.0 - rows as f32 * 4.5 * size + k as f32 * 9.0 * size;
-                blip.draw_text(word, (cx - tw / 2.0).round(), ty.round(), size, BlipColor { a: alpha, ..BLIP_WHITE });
+                blip.draw_text(word, (cx - tw / 2.0).round(), ty.round(), size, with_alpha(BLIP_WHITE, alpha));
             }
         };
         line(STAGES[l].name, x - w / 4.0, "<<");
@@ -778,7 +778,7 @@ fn prop(blip: &Blip, g: &Game, art: &Art, sl: &Slice, p: &crate::road::Prop, k: 
     let h = w * tex.height() / tex.width();
     let x = n.at(g.road.frame_x(sl.i, 0, p.x));
     if x + w < -40.0 || x - w > SCREEN_W + 40.0 { return; }
-    let tint = BlipColor { a: 1.0 - fog, ..BLIP_WHITE };
+    let tint = with_alpha(BLIP_WHITE, 1.0 - fog);
     let bob = if p.kind == Kind::Boat || p.kind == Kind::Buoy { (blip::now() * 1.6 + sl.i as f32).sin() * h * 0.03 } else { 0.0 };
     if !matches!(p.kind, Kind::Boat | Kind::Buoy) && w > 3.0 { cast_shadow(tex, x, n.y, w, h, fog); }
     if info.solid && !matches!(p.kind, Kind::Boat | Kind::Buoy) && w > 6.0 { blip.draw_shadow(x, n.y, w * 0.6); }
@@ -808,7 +808,7 @@ fn prop(blip: &Blip, g: &Game, art: &Art, sl: &Slice, p: &crate::road::Prop, k: 
         // The lamp turns: a flash every four seconds, from the lantern 51 px down the 300 px picture.
         let flash = ((blip::now() * std::f32::consts::TAU / 4.0 + sl.i as f32).sin().max(0.0)).powi(6);
         let ly = n.y - h + h * 51.0 / 300.0;
-        blip.fill_circle(x, ly, w * (0.3 + flash * 0.9), BlipColor { a: (0.15 + flash * 0.5) * (1.0 - fog), ..rgb([255, 236, 160]) });
+        blip.fill_circle(x, ly, w * (0.3 + flash * 0.9), with_alpha(rgb([255, 236, 160]), (0.15 + flash * 0.5) * (1.0 - fog)));
     }
     if p.kind == Kind::Pole { wires(blip, sl.i, x, n.y - h, w, fog); }
     if p.kind == Kind::Turbine && w > 3.0 {
@@ -816,7 +816,7 @@ fn prop(blip: &Blip, g: &Game, art: &Art, sl: &Slice, p: &crate::road::Prop, k: 
         let (hx, hy) = (x, n.y - h + h * 32.0 / 380.0);
         let len = h * 0.36;
         let a0 = blip::now() * 1.8 + (sl.i * 7 + k) as f32;
-        let col = BlipColor { a: 1.0 - fog, ..rgb([244, 244, 240]) };
+        let col = with_alpha(rgb([244, 244, 240]), 1.0 - fog);
         let thick = (w * 0.12).max(1.0);
         for b in 0..3 {
             let a = a0 + b as f32 * std::f32::consts::TAU / 3.0;
@@ -840,7 +840,7 @@ fn wires(blip: &Blip, i: usize, x: f32, top: f32, w: f32, fog: f32) {
     let arm = ((x - w / 2.0 + 3.0 * s, top + 9.0 * s), (x + w / 2.0 - 3.0 * s, top + 9.0 * s));
     if let Some((j, l, r)) = POLE.get() {
         if j == i + crate::road::POLE_GAP {
-            let col = BlipColor { a: 0.75 * (1.0 - fog), ..rgb([46, 44, 52]) };
+            let col = with_alpha(rgb([46, 44, 52]), 0.75 * (1.0 - fog));
             for (a, b) in [(l, arm.0), (r, arm.1)] {
                 let sag = (b.0 - a.0).hypot(b.1 - a.1) * 0.06;
                 let mut p = a;
@@ -866,17 +866,17 @@ fn nitro_bottle(blip: &Blip, x: f32, ground: f32, w: f32, fog: f32) {
     let a = 1.0 - fog;
     blip.draw_shadow(x, ground, w * 0.9);
     let blue = crate::rgb_nitro();
-    blip.fill_rect(x - w / 2.0 - 1.0, y - h - 1.0, w + 2.0, h + 2.0, BlipColor { a, ..BLIP_INK });
-    blip.fill_rect(x - w / 2.0, y - h, w, h, BlipColor { a, ..blue });
-    blip.fill_rect(x - w / 2.0, y - h, w * 0.3, h, BlipColor { a: a * 0.5, ..BLIP_WHITE });
-    blip.fill_rect(x - w / 2.0, y - h * 0.62, w, h * 0.16, BlipColor { a, ..BLIP_WHITE });
-    blip.fill_rect(x - w * 0.18, y - h - w * 0.4, w * 0.36, w * 0.4, BlipColor { a, ..rgb([200, 204, 214]) });
+    blip.fill_rect(x - w / 2.0 - 1.0, y - h - 1.0, w + 2.0, h + 2.0, with_alpha(BLIP_INK, a));
+    blip.fill_rect(x - w / 2.0, y - h, w, h, with_alpha(blue, a));
+    blip.fill_rect(x - w / 2.0, y - h, w * 0.3, h, with_alpha(BLIP_WHITE, a * 0.5));
+    blip.fill_rect(x - w / 2.0, y - h * 0.62, w, h * 0.16, with_alpha(BLIP_WHITE, a));
+    blip.fill_rect(x - w * 0.18, y - h - w * 0.4, w * 0.36, w * 0.4, with_alpha(rgb([200, 204, 214]), a));
     if w > 10.0 {
         let s = (w / 10.0).floor();
-        blip.draw_text("N", (x - blip::text_width("N", s) / 2.0).round(), (y - h * 0.6).round(), s, BlipColor { a, ..BLIP_INK });
+        blip.draw_text("N", (x - blip::text_width("N", s) / 2.0).round(), (y - h * 0.6).round(), s, with_alpha(BLIP_INK, a));
     }
     let glow = ((blip::now() * 5.0).sin() * 0.5 + 0.5) * 0.3;
-    blip.fill_circle(x, y - h / 2.0, w * 1.1, BlipColor { a: glow * a, ..blue });
+    blip.fill_circle(x, y - h / 2.0, w * 1.1, with_alpha(blue, glow * a));
 }
 
 /// The shadow a picture standing at (x, ground) casts in the afternoon sun (high, to the right and a little behind, as
@@ -887,7 +887,7 @@ fn cast_shadow(tex: &Texture2D, x: f32, ground: f32, w: f32, h: f32, fog: f32) {
     let bands = if w > 30.0 { 10 } else { 4 };
     let (tw, th) = (tex.width(), tex.height());
     let (long, side) = (0.2, 0.55);
-    let tint = BlipColor { a: 0.34 * (1.0 - fog), ..BLIP_INK };
+    let tint = with_alpha(BLIP_INK, 0.34 * (1.0 - fog));
     for b in 0..bands {
         let (u0, u1) = (b as f32 / bands as f32, (b + 1) as f32 / bands as f32);
         let um = (u0 + u1) / 2.0;
@@ -955,7 +955,7 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32
     // Oncoming, dipped headlamps show through the haze as two points of light before the car itself: the first tell.
     if car.oncoming && w < 6.0 {
         let r = (w * 0.08).max(1.2);
-        for p in HEADS[m] { blip.fill_circle(lamp(p).0, lamp(p).1, r, BlipColor { a: 0.85 * (1.0 - fog * 0.4), ..rgb([255, 246, 210]) }); }
+        for p in HEADS[m] { blip.fill_circle(lamp(p).0, lamp(p).1, r, with_alpha(rgb([255, 246, 210]), 0.85 * (1.0 - fog * 0.4))); }
     }
     if w < 1.0 { return; }
     let alpha = 1.0 - fog * 0.8;
@@ -972,11 +972,11 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32
     if let Some(k) = car.street() {
         // Neon under the sills.
         let neon = rgb([[90, 255, 150], [255, 200, 70], [90, 190, 255]][k]);
-        for (r, a) in [(0.62, 0.3), (0.5, 0.45)] { blip.fill_ellipse(x, pt.y, w * r, w * r * 0.16, 0.0, BlipColor { a: a * alpha, ..neon }); }
+        for (r, a) in [(0.62, 0.3), (0.5, 0.45)] { blip.fill_ellipse(x, pt.y, w * r, w * r * 0.16, 0.0, with_alpha(neon, a * alpha)); }
     }
     if let (Some(vp), true) = (vp, w > 6.0) {
         let px = &art.traffic_px[street.map_or(if car.oncoming { 12 } else { 0 } + m * 4 + car.colour, |k| 24 + k)];
-        let ink = BlipColor { a: alpha, ..BLIP_INK };
+        let ink = with_alpha(BLIP_INK, alpha);
         for b in bodies {
             let r = length(b);
             let far = |p: (f32, f32)| (vp.0 + (p.0 - vp.0) * r, vp.1 + (p.1 - vp.1) * r);
@@ -984,7 +984,7 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32
             let paint = px.get_pixel(b.paint.0, b.paint.1);
             let face = |a: (f32, f32), c: (f32, f32), col: BlipColor| {
                 let (fa, fc) = (far(a), far(c));
-                blip.fill_quad(a, c, fc, fa, BlipColor { a: alpha, ..col });
+                blip.fill_quad(a, c, fc, fa, with_alpha(col, alpha));
                 for (p, q) in [(a, fa), (fa, fc), (fc, c)] { blip.draw_line_ex(p.0, p.1, q.0, q.1, s.max(1.0), ink); }
             };
             // The sides in shade, the roof in the sun.
@@ -998,16 +998,16 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32
                     let (n, f) = ((a.0 + (c.0 - a.0) * v, a.1 + (c.1 - a.1) * v), (fa.0 + (fc.0 - fa.0) * v, fa.1 + (fc.1 - fa.1) * v));
                     (n.0 + (f.0 - n.0) * u, n.1 + (f.1 - n.1) * u)
                 };
-                let patch = |u0: f32, u1: f32, v0: f32, v1: f32, col: BlipColor| blip.fill_quad(at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1), BlipColor { a: alpha * col.a, ..col });
+                let patch = |u0: f32, u1: f32, v0: f32, v1: f32, col: BlipColor| blip.fill_quad(at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1), with_alpha(col, alpha * col.a));
                 if lowest {
                     // The sill's shadow and the wheels under the arches.
-                    patch(0.0, 1.0, 0.82, 0.9, BlipColor { a: 0.5, ..BLIP_INK });
-                    for u in [0.16, 0.8] { patch(u - 0.09, u + 0.09, 0.68, 1.04, BlipColor { a: 1.0, ..rgb([34, 32, 40]) }); }
-                    if m == 2 && b.roof { for k in 1..8 { let u = k as f32 / 8.0; patch(u - 0.006, u + 0.006, 0.04, 0.66, BlipColor { a: 0.3, ..BLIP_INK }); } }
+                    patch(0.0, 1.0, 0.82, 0.9, with_alpha(BLIP_INK, 0.5));
+                    for u in [0.16, 0.8] { patch(u - 0.09, u + 0.09, 0.68, 1.04, with_alpha(rgb([34, 32, 40]), 1.0)); }
+                    if m == 2 && b.roof { for k in 1..8 { let u = k as f32 / 8.0; patch(u - 0.006, u + 0.006, 0.04, 0.66, with_alpha(BLIP_INK, 0.3)); } }
                 } else if b.roof {
                     // Side windows along the cabin, catching the sky.
-                    patch(0.08, 0.92, 0.18, 0.7, BlipColor { a: 0.9, ..rgb([70, 88, 112]) });
-                    patch(0.08, 0.92, 0.18, 0.3, BlipColor { a: 0.5, ..rgb([170, 196, 220]) });
+                    patch(0.08, 0.92, 0.18, 0.7, with_alpha(rgb([70, 88, 112]), 0.9));
+                    patch(0.08, 0.92, 0.18, 0.3, with_alpha(rgb([170, 196, 220]), 0.5));
                 }
             };
             if x0 > vp.0 { face((x0, y0), (x0, y1), side); detail(x0); }
@@ -1015,11 +1015,11 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32
             if b.roof && y0 > vp.1 { face((x0, y0), (x1, y0), blend(paint, BLIP_WHITE, 0.15)); }
         }
     }
-    blip.draw_texture_tinted(tex, left, top, w, h, BlipColor { a: alpha, ..BLIP_WHITE });
+    blip.draw_texture_tinted(tex, left, top, w, h, with_alpha(BLIP_WHITE, alpha));
     let glow = |p: (f32, f32), r: f32, a: f32, col: [u8; 3]| {
         let (lx, ly) = lamp(p);
-        blip.fill_circle(lx, ly, r * 2.2, BlipColor { a: a * 0.3, ..rgb(col) });
-        blip.fill_circle(lx, ly, r, BlipColor { a, ..rgb(col) });
+        blip.fill_circle(lx, ly, r * 2.2, with_alpha(rgb(col), a * 0.3));
+        blip.fill_circle(lx, ly, r, with_alpha(rgb(col), a));
     };
     if car.oncoming {
         // Dipped headlamps; a driver finding the roadster in their lane flashes full beam.
@@ -1034,7 +1034,7 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32
             let s = (w * 0.12).max(2.0);
             let lx = x + side as f32 * (w / 2.0 - s * 0.4);
             let ly = pt.y - h * 0.42;
-            blip.fill_circle(lx, ly, s * 1.6, BlipColor { a: 0.35, ..rgb([255, 190, 60]) });
+            blip.fill_circle(lx, ly, s * 1.6, with_alpha(rgb([255, 190, 60]), 0.35));
             blip.fill_rect(lx - s / 2.0, ly - s / 2.0, s, s, rgb([255, 200, 70]));
         }
     }
@@ -1054,25 +1054,25 @@ fn mama_engine(blip: &Blip, g: &Game, sl: &Slice, car: &Car) {
             let (u, side) = ((t * 1.6 - j as f32 * 0.05).clamp(0.0, 1.0), j as f32 - 2.5);
             if u <= 0.0 || u >= 1.0 { continue; }
             let p = pipes[j % 2];
-            blip.fill_circle(p.0 + side * w * 0.09 * u, p.1 - w * 0.35 * u * u, w * (0.05 + 0.16 * u), BlipColor { a: 0.6 * (1.0 - u), ..rgb([52, 48, 54]) });
+            blip.fill_circle(p.0 + side * w * 0.09 * u, p.1 - w * 0.35 * u * u, w * (0.05 + 0.16 * u), with_alpha(rgb([52, 48, 54]), 0.6 * (1.0 - u)));
         }
         if t < 0.07 { for p in pipes { blip.fill_circle(p.0, p.1, w * 0.09, rgb([255, 190, 80])); } }
         word(["PLUTT!", "PRRT!"][k], t, BLIP_CREAM);
     }
     if g.legend.nitro && g.legend.lit.is_none() { word("KA-CHUNK!", 0.1, BLIP_GOLD); }
     let Some(lit) = g.legend.lit else { return };
-    let glow = |r: f32, a: f32, c: [u8; 3]| for k in 1..=4 { blip.fill_circle(x, y - w * 0.2, r * k as f32 / 4.0, BlipColor { a: a / 4.0, ..rgb(c) }); };
+    let glow = |r: f32, a: f32, c: [u8; 3]| for k in 1..=4 { blip.fill_circle(x, y - w * 0.2, r * k as f32 / 4.0, with_alpha(rgb(c), a / 4.0)); };
     if lit < 0.6 {
         // The blast: a fireball, and two rings of shocked air lying back along the road.
         let u = lit / 0.6;
         for j in 0..14 {
             let (a, r) = (j as f32 * 2.4, w * (0.3 + 1.5 * u.sqrt()) * (0.6 + 0.4 * blip::math::hash(j, 3, 71)));
             let c = [[255, 150, 60], [255, 220, 120], [150, 120, 255]][j as usize % 3];
-            blip.fill_circle(x + a.cos() * r, y - w * 0.25 + a.sin() * r * 0.6, w * 0.3 * (1.0 - u), BlipColor { a: 0.75 * (1.0 - u), ..rgb(c) });
+            blip.fill_circle(x + a.cos() * r, y - w * 0.25 + a.sin() * r * 0.6, w * 0.3 * (1.0 - u), with_alpha(rgb(c), 0.75 * (1.0 - u)));
         }
         for (k, c) in [[235, 248, 255], [120, 190, 255]].into_iter().enumerate() {
             let r = w * (0.5 + (5.0 - 2.0 * k as f32) * u.sqrt());
-            blip.draw_ellipse(x, y - w * 0.2, r, r * 0.45, 0.0, (10.0 * (1.0 - u)).max(1.0), BlipColor { a: 0.9 * (1.0 - u), ..rgb(c) });
+            blip.draw_ellipse(x, y - w * 0.2, r, r * 0.45, 0.0, (10.0 * (1.0 - u)).max(1.0), with_alpha(rgb(c), 0.9 * (1.0 - u)));
         }
     }
     // Far off she is a blue star; the clutch and the brake cut the flame.
@@ -1088,10 +1088,10 @@ fn mama_engine(blip: &Blip, g: &Game, sl: &Slice, car: &Car) {
         let at = |u: f32| { let v = vp.unwrap_or((x, y - w)); let m = depth / (depth - back * u); (v.0 + (p.0 - v.0) * m, v.1 + (p.1 - v.1) * m) };
         for (far, r, a, c) in [(1.0, 0.15, 0.35, [150, 90, 255]), (0.8, 0.11, 0.6, [70, 150, 255]), (0.55, 0.08, 0.8, [150, 220, 255]), (0.3, 0.05, 1.0, [255, 255, 255])] {
             let tip = at(far);
-            blip.fill_capsule(p.0, p.1, tip.0, tip.1, (w * r).max(1.2), (w * r * 0.2).max(0.6), BlipColor { a, ..rgb(c) });
+            blip.fill_capsule(p.0, p.1, tip.0, tip.1, (w * r).max(1.2), (w * r * 0.2).max(0.6), with_alpha(rgb(c), a));
         }
         // The bright knots a fast jet stands in.
-        for j in 1..4 { let q = at(j as f32 * 0.2); blip.fill_circle(q.0, q.1, w * (0.055 - 0.011 * j as f32), BlipColor { a: 0.9, ..BLIP_WHITE }); }
+        for j in 1..4 { let q = at(j as f32 * 0.2); blip.fill_circle(q.0, q.1, w * (0.055 - 0.011 * j as f32), with_alpha(BLIP_WHITE, 0.9)); }
     }
 }
 
@@ -1101,14 +1101,14 @@ fn fire_track(blip: &Blip, sl: &Slice, x: f32, t: f32, fog: f32) {
     let k = (1.0 - t / crate::legend::FIRE_SECS).max(0.0);
     for (j, dx) in [-0.085f32, 0.085].into_iter().enumerate() {
         let (a, b) = (x + dx - 0.022, x + dx + 0.022);
-        blip.fill_quad((n.at(a), n.y), (n.at(b), n.y), (f.at(b), f.y), (f.at(a), f.y), BlipColor { a: 0.85 * k * (1.0 - fog), ..rgb([255, 120, 40]) });
+        blip.fill_quad((n.at(a), n.y), (n.at(b), n.y), (f.at(b), f.y), (f.at(a), f.y), with_alpha(rgb([255, 120, 40]), 0.85 * k * (1.0 - fog)));
         let now = blip::now() as f32;
         let lick = 0.65 + 0.35 * (now * 23.0 + sl.i as f32 * 1.9 + j as f32 * 3.0).sin();
         let (px, r, h) = (n.at(x + dx), n.w() * 0.032, n.w() * 0.17 * k * lick);
         if h < 1.0 { continue; }
         let lean = (now * 9.0 + sl.i as f32).sin() * r * 0.6;
         for (m, a, c) in [(1.0, 0.75, [255, 110, 30]), (0.62, 0.9, [255, 205, 80])] {
-            blip.fill_triangle((px - r * m, n.y), (px + r * m, n.y), (px + lean * m, n.y - h * m), BlipColor { a: a * k.sqrt() * (1.0 - fog), ..rgb(c) });
+            blip.fill_triangle((px - r * m, n.y), (px + r * m, n.y), (px + lean * m, n.y - h * m), with_alpha(rgb(c), a * k.sqrt() * (1.0 - fog)));
         }
     }
 }
@@ -1126,7 +1126,7 @@ fn roadster(blip: &Blip, g: &Game, hair: &crate::roadster::Hair) {
     let span = (r.0 - l.0).abs().max(120.0);
     // Layered ambient occlusion + soft ground shadow beneath the roadster so it sits firmly on the tarmac.
     blip.draw_shadow(mid_x, mid_y + 4.0, span * 1.28);
-    blip.fill_ellipse(mid_x, mid_y + 2.0, span * 0.56, 7.0, 0.0, BlipColor { a: 0.45, ..BLIP_INK });
+    blip.fill_ellipse(mid_x, mid_y + 2.0, span * 0.56, 7.0, 0.0, with_alpha(BLIP_INK, 0.45));
     // Steam from under the bonnet of a car past half wrecked, beyond the two in the car.
     if c.damage > 0.5 {
         let (bx, by) = crate::roadster::bonnet(g, cx);
@@ -1135,7 +1135,7 @@ fn roadster(blip: &Blip, g: &Game, hair: &crate::roadster::Hair) {
             let t = (now * 1.3 + k as f32 * 0.2).fract();
             let drift = (now * 2.0 + k as f32 * 1.7).sin() * 8.0;
             blip.fill_circle(bx + drift + (k as f32 - 2.0) * 6.0, by - 6.0 - t * 40.0 * (0.4 + 0.6 * c.pct().max(0.2)), 5.0 + t * 14.0,
-                BlipColor { a: (0.25 + 0.3 * thick) * (1.0 - t), ..rgb([228, 228, 232]) });
+                with_alpha(rgb([228, 228, 232]), (0.25 + 0.3 * thick) * (1.0 - t)));
         }
     }
     // Nitrous: speed lines streaming past the edges of the view.
@@ -1148,7 +1148,7 @@ fn roadster(blip: &Blip, g: &Game, hair: &crate::roadster::Hair) {
             let (dx, dy) = (ang.cos(), ang.sin() * 0.7);
             let (r0, r1) = (180.0 + t * 260.0, 200.0 + t * 380.0);
             let (ox, oy) = (SCREEN_W / 2.0, HORIZON + 40.0);
-            blip.draw_line_ex(ox + dx * r0, oy + dy * r0, ox + dx * r1, oy + dy * r1, 3.0, BlipColor { a: 0.6 * k * t, ..BLIP_WHITE });
+            blip.draw_line_ex(ox + dx * r0, oy + dy * r0, ox + dx * r1, oy + dy * r1, 3.0, with_alpha(BLIP_WHITE, 0.6 * k * t));
         }
     }
     crate::roadster::draw(blip, g, cx, &|pose, late| crate::roadster::occupants(blip, g, pose, cx, hair, late));
@@ -1157,15 +1157,15 @@ fn roadster(blip: &Blip, g: &Game, hair: &crate::roadster::Hair) {
         let (ex, ey, k) = crate::roadster::exhaust(g, cx);
         let len = k * (90.0 + 40.0 * (now * 37.0).sin().abs()) * (c.boost / 0.3).min(1.0);
         let r = k * 26.0;
-        blip.fill_circle(ex, ey - r * 0.4, r * 2.6, BlipColor { a: 0.22, ..crate::rgb_nitro() });
-        blip.fill_triangle((ex - r, ey), (ex + r, ey), (ex + (now * 23.0).sin() * r * 0.5, ey + len * 0.5), BlipColor { a: 0.75, ..crate::rgb_nitro() });
-        blip.fill_triangle((ex - r * 0.5, ey), (ex + r * 0.5, ey), (ex, ey + len * 0.28), BlipColor { a: 0.9, ..BLIP_WHITE });
-        blip.fill_circle(ex, ey, r * 1.3, BlipColor { a: 0.45, ..crate::rgb_nitro() });
+        blip.fill_circle(ex, ey - r * 0.4, r * 2.6, with_alpha(crate::rgb_nitro(), 0.22));
+        blip.fill_triangle((ex - r, ey), (ex + r, ey), (ex + (now * 23.0).sin() * r * 0.5, ey + len * 0.5), with_alpha(crate::rgb_nitro(), 0.75));
+        blip.fill_triangle((ex - r * 0.5, ey), (ex + r * 0.5, ey), (ex, ey + len * 0.28), with_alpha(BLIP_WHITE, 0.9));
+        blip.fill_circle(ex, ey, r * 1.3, with_alpha(crate::rgb_nitro(), 0.45));
     }
     let y = (l.1 + r.1) / 2.0;
     let puff = |px: f32, k: f32| {
         let t = (now * 6.0 + k).fract();
-        blip.fill_circle(px + (k - 0.5) * 10.0 * t, y - 4.0 - t * 18.0, 6.0 + t * 12.0, BlipColor { a: 0.5 * (1.0 - t), ..rgb([236, 236, 236]) });
+        blip.fill_circle(px + (k - 0.5) * 10.0 * t, y - 4.0 - t * 18.0, 6.0 + t * 12.0, with_alpha(rgb([236, 236, 236]), 0.5 * (1.0 - t)));
     };
     if c.scrub > 0.02 || c.mode == Mode::Spin { for (k, px) in [l.0, r.0].iter().enumerate() { puff(*px, k as f32 * 0.37); puff(*px, 0.5 + k as f32 * 0.37); } }
     if c.off > 0.0 && c.speed > MAX_SPEED * 0.15 {
@@ -1176,7 +1176,7 @@ fn roadster(blip: &Blip, g: &Game, hair: &crate::roadster::Hair) {
         for k in 0..7 {
             let tt = (now * 4.0 + k as f32 * 0.143).fract();
             let side = (k as f32 * 1.7).sin();
-            blip.fill_circle(l.0 + (r.0 - l.0) * (k % 3) as f32 / 2.0 + side * tt * 30.0, y - 4.0 - tt * 34.0 * big, (8.0 + tt * 28.0) * big, BlipColor { a: 0.6 * (1.0 - tt), ..blend(dust, BLIP_WHITE, 0.3) });
+            blip.fill_circle(l.0 + (r.0 - l.0) * (k % 3) as f32 / 2.0 + side * tt * 30.0, y - 4.0 - tt * 34.0 * big, (8.0 + tt * 28.0) * big, with_alpha(blend(dust, BLIP_WHITE, 0.3), 0.6 * (1.0 - tt)));
         }
         for k in 0..10 {
             let h = |s: i32| blip::math::hash(k, s, 91);
@@ -1226,7 +1226,7 @@ fn hud(blip: &Blip, g: &Game, art: &Art) {
     for k in 0..16 {
         let on = (k as f32) < revs * 16.0;
         let c = if shift { BLIP_WHITE } else if k >= 14 { BLIP_RED } else if k >= 11 { BLIP_GOLD } else { rgb([110, 220, 140]) };
-        blip.fill_rect(16.0 + k as f32 * 8.0, SCREEN_H - 14.0, 6.0, 6.0, if on { c } else { BlipColor { a: 0.45, ..BLIP_INK } });
+        blip.fill_rect(16.0 + k as f32 * 8.0, SCREEN_H - 14.0, 6.0, 6.0, if on { c } else { with_alpha(BLIP_INK, 0.45) });
     }
     let gx = 16.0 + 16.0 * 8.0 + 8.0;
     blip.draw_panel(gx, SCREEN_H - 50.0, 34.0, 44.0, 0.9);
@@ -1238,7 +1238,7 @@ fn hud(blip: &Blip, g: &Game, art: &Art) {
     for k in 0..NITRO_MAX as usize {
         let x = gx + 42.0 + k as f32 * 16.0;
         let held = k < g.car.nitro as usize;
-        let col = if held { crate::rgb_nitro() } else { BlipColor { a: 0.45, ..BLIP_INK } };
+        let col = if held { crate::rgb_nitro() } else { with_alpha(BLIP_INK, 0.45) };
         blip.fill_rect(x - 1.0, SCREEN_H - 41.0, 12.0, 34.0, BLIP_INK);
         blip.fill_rect(x, SCREEN_H - 40.0, 10.0, 32.0, col);
         blip.fill_rect(x + 3.0, SCREEN_H - 45.0, 4.0, 5.0, rgb([200, 204, 214]));
@@ -1258,7 +1258,7 @@ fn hud(blip: &Blip, g: &Game, art: &Art) {
     for k in 0..cells {
         let on = (k as f32) < (dmg * cells as f32).ceil() && dmg > 0.0;
         let c = if warn { BLIP_WHITE } else if k >= 7 { BLIP_RED } else if k >= 4 { BLIP_GOLD } else { rgb([110, 220, 140]) };
-        blip.fill_rect(dx + k as f32 * 9.0, SCREEN_H - 14.0, 7.0, 6.0, if on { c } else { BlipColor { a: 0.45, ..BLIP_INK } });
+        blip.fill_rect(dx + k as f32 * 9.0, SCREEN_H - 14.0, 7.0, 6.0, if on { c } else { with_alpha(BLIP_INK, 0.45) });
     }
     overlays(blip, g, art);
 }
@@ -1340,7 +1340,7 @@ fn route_map(blip: &Blip, g: &Game, x: f32, y: f32, step: f32) {
     for id in 0..STAGES.len() {
         if let Some((l, r)) = levels::next(id) {
             let (a, b, c) = (at(id), at(l), at(r));
-            let dim = BlipColor { a: 0.5, ..BLIP_CREAM };
+            let dim = with_alpha(BLIP_CREAM, 0.5);
             blip.draw_line(a.0, a.1, b.0, b.1, dim);
             blip.draw_line(a.0, a.1, c.0, c.1, dim);
         }
@@ -1375,11 +1375,11 @@ pub fn on_air(blip: &Blip, file: &str, age: f32) {
     let title = file.replace('_', " ");
     let (x, y) = (8.0, 60.0);
     blip.draw_panel(x, y, blip::text_width(&title, 2.0) + 36.0, 26.0, a);
-    let gold = BlipColor { a, ..BLIP_GOLD };
+    let gold = with_alpha(BLIP_GOLD, a);
     blip.fill_circle(x + 12.0, y + 18.0, 3.5, gold);
     blip.fill_rect(x + 14.0, y + 6.0, 1.5, 12.0, gold);
     blip.fill_rect(x + 14.0, y + 6.0, 5.0, 2.0, gold);
-    blip.draw_text(&title, x + 26.0, y + 7.0, 2.0, BlipColor { a, ..BLIP_CREAM });
+    blip.draw_text(&title, x + 26.0, y + 7.0, 2.0, with_alpha(BLIP_CREAM, a));
 }
 
 fn radio(blip: &Blip, g: &Game) {

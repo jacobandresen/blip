@@ -37,16 +37,12 @@ fn food() -> Vec<u8> {
 
 // ---- the field, painted once: Koholint's lawn and the wood round it --------------------------------------------
 
-type Rgb = [f32; 3];
+use blip::vec3::{self, mul as scale, V3 as Rgb};
 
 /// Smooth value noise, 0..1, varying over about `scale` pixels.
 fn noise(x: f32, y: f32, scale: f32, seed: u32) -> f32 { value_noise(x / scale, y / scale, seed) }
 
-fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
-    let t = t.clamp(0.0, 1.0);
-    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-}
-fn scale(c: Rgb, k: f32) -> Rgb { [c[0] * k, c[1] * k, c[2] * k] }
+fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb { vec3::lerp(a, b, t.clamp(0.0, 1.0)) }
 
 /// A picture in floats, composited as it is painted.
 struct Canvas { px: Vec<Rgb> }

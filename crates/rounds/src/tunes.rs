@@ -6,8 +6,8 @@
 // 90s grunge riff for rainy, windy, and foggy days.
 use blip::cosy::{self, midi_hz, note, Tone, Voice, SR};
 use blip::song::chords::{AM, C, D, DM, EM, F, G};
-use blip::song::{Groove, Song, H, R};
-use blip::wav::{encode_pcm16_music, fold_tail, limit_pcm16, Rng};
+use blip::song::{sizzle, Groove, Song, H, R};
+use blip::wav::{encode_pcm16_music, fold_tail, limit_pcm16, mix_into_f32 as add, Rng};
 use blip::Asset;
 use std::f32::consts::TAU;
 
@@ -142,10 +142,6 @@ const DISCO_CHORDS: [(i32, [i32; 3]); 16] = [
     FM7, EB, DB, C7, FM7, BB7, DB, C7,
 ];
 
-fn add(buf: &mut [f32], i: usize, v: f32) {
-    if let Some(s) = buf.get_mut(i) { *s += v; }
-}
-
 /// Punchy 70s disco kick, flammed handclap, and crisp closed/open hi-hat.
 fn disco_drums(buf: &mut [f32], start: usize, step16: usize, rng: &mut Rng) {
     for s in 0..16 {
@@ -165,7 +161,7 @@ fn disco_drums(buf: &mut [f32], start: usize, step16: usize, rng: &mut Rng) {
                 let mut prev = 0.0f32;
                 for i in 0..(0.09 * SR) as usize {
                     let t = i as f32 / SR;
-                    let w = rng.next_f32() * 2.0 - 1.0;
+                    let w = rng.noise();
                     let hp = w - prev * 0.7;
                     prev = w;
                     add(buf, off + i, hp * (-t / 0.032).exp() * 0.14);
@@ -178,17 +174,9 @@ fn disco_drums(buf: &mut [f32], start: usize, step16: usize, rng: &mut Rng) {
         }
         // disco hi-hat: sizzling open hat on every off-beat &, tight ticks on 16ths
         let open = s % 4 == 2;
-        let len = (if open { 0.13 } else { 0.035 } * SR) as usize;
-        let dec = if open { 0.055 } else { 0.012 };
+        let (secs, decay) = if open { (0.13, 0.055) } else { (0.035, 0.012) };
         let vol = if open { 0.13 } else if s % 2 == 0 { 0.05 } else { 0.035 };
-        let mut prev = 0.0f32;
-        for i in 0..len {
-            let t = i as f32 / SR;
-            let w = rng.next_f32() * 2.0 - 1.0;
-            let hp = w - prev;
-            prev = w;
-            add(buf, at + i, hp * (-t / dec).exp() * vol);
-        }
+        sizzle(buf, at, rng, secs, decay, vol);
     }
 }
 
@@ -249,23 +237,11 @@ pub fn disco_wav() -> Vec<u8> {
         }
 
         // Catchy Bee Gees melody: funky electric keys + soaring disco strings (and +12 octave strings in the chorus!)
-        let mut k = 0;
-        while k < 8 {
-            let m = line[k];
-            if m >= 0 {
-                let mut len = 1;
-                while k + len < 8 && line[k + len] == H { len += 1; }
-                let at = b0 + k * eighth;
-                let dur = len * eighth;
-                note(&mut buf, at, dur, m, 0.22, Voice::Keys);
-                disco_string(&mut buf, at, dur, m, if chorus { 0.16 } else { 0.10 });
-                if chorus {
-                    disco_string(&mut buf, at, dur, m + 12, 0.11);
-                }
-                k += len;
-            } else {
-                k += 1;
-            }
+        for (k, len, m) in cosy::held(line) {
+            let (at, dur) = (b0 + k * eighth, len * eighth);
+            note(&mut buf, at, dur, m, 0.22, Voice::Keys);
+            disco_string(&mut buf, at, dur, m, if chorus { 0.16 } else { 0.10 });
+            if chorus { disco_string(&mut buf, at, dur, m + 12, 0.11); }
         }
     }
 
@@ -364,7 +340,7 @@ fn noise(secs: f32, lp: f32, seed: u32, env: impl Fn(f32) -> f32) -> Vec<f32> {
     let n = (secs * SR) as usize;
     let mut y = 0.0f32;
     (0..n).map(|i| {
-        y += ((rng.next_f32() * 2.0 - 1.0) - y) * lp;
+        y += (rng.noise() - y) * lp;
         y * env(i as f32 / n as f32)
     }).collect()
 }
@@ -463,7 +439,7 @@ fn hiss_sfx() -> Vec<u8> {
     let n = (0.7 * SR) as usize;
     let mut prev = 0.0f32;
     let buf: Vec<f32> = (0..n).map(|i| {
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         let hp = w - prev;
         prev = w;
         let k = i as f32 / n as f32;

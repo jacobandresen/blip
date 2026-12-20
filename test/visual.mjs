@@ -1,3 +1,4 @@
+// Every game starts and answers its controls in a browser. visual.md says what this proves and what it does not.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';

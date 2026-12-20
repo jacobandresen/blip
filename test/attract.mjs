@@ -1,3 +1,4 @@
+// What the cabinets' screens show in the arcade: attract strips, their stills when a picture fails, and the one in focus.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';

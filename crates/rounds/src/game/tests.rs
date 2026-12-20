@@ -1,3 +1,5 @@
+//! The round's rules: the papers, the streets and the week.
+
 use super::*;
 
 /// A game in play, its random numbers seeded and held for the test (`blip::testing::seeded`).

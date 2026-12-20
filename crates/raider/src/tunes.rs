@@ -48,7 +48,7 @@ fn rock_snare(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
     for i in 0..n.min(buf.len().saturating_sub(off)) {
         let t = i as f32 / SR;
         let e = (1.0 - i as f32 / n as f32).powf(1.5);
-        let white = rng.next_f32() * 2.0 - 1.0;
+        let white = rng.noise();
         let hp = white - prev; // crude 1st-order highpass -> "snap"
         prev = white;
         let shell = ((2.0 * PI * 185.0 * t).sin() + 0.6 * (2.0 * PI * 331.0 * t).sin()) * 0.3;
@@ -67,7 +67,7 @@ fn rock_hat(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32, open: bool) {
     let mut prev = 0.0f32;
     for i in 0..n.min(buf.len().saturating_sub(off)) {
         let e = (1.0 - i as f32 / n as f32).powf(if open { 1.4 } else { 3.2 });
-        let white = rng.next_f32() * 2.0 - 1.0;
+        let white = rng.noise();
         let hp = white - prev;
         prev = white;
         mix_into_f32(buf, off + i, hp * e * vol * 7_000.0);
@@ -82,7 +82,7 @@ fn crash(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
     for i in 0..n.min(buf.len().saturating_sub(off)) {
         let t = i as f32 / SR;
         let e = (1.0 - i as f32 / n as f32).powf(1.7);
-        let white = rng.next_f32() * 2.0 - 1.0;
+        let white = rng.noise();
         let hp = white - 0.7 * prev;
         prev = white;
         let shimmer = 0.15 * ((2.0 * PI * 5_300.0 * t).sin() + (2.0 * PI * 7_100.0 * t).sin());
@@ -493,22 +493,7 @@ pub fn loop1_wav() -> Vec<u8> {
         }
     }
 
-    // A soft sustained low-E drone under the whole piece, glueing the loop.
-    for bar in 0..BARS {
-        let bar_off = bar * steps_per_bar * step_samples;
-        power_chord(
-            &mut buf,
-            bar_off,
-            E2,
-            step_ms * steps_per_bar as f32 * 1.02,
-            0.06,
-            false,
-        );
-    }
-
-    // a rock band, not a lullaby: the guitars keep their bite
-    low_pass(&mut buf, 6500.0);
-    encode_pcm16_mono(&soft_limit_to_pcm16(&buf, MIX_KNEE))
+    finish_rock(buf, BARS, E2, step_ms)
 }
 
 /// An 80s synth: detuned saws through a soft filter that opens on the attack. `brass` gives the stab of a synth-brass
@@ -547,7 +532,7 @@ fn gated_snare(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
         let t = i as f32 / SR;
         let gate = if i < n * 4 / 5 { 1.0 } else { (n - i) as f32 / (n / 5) as f32 };
         let body = 0.55 + 0.45 * (-t / 0.03).exp();
-        let white = rng.next_f32() * 2.0 - 1.0;
+        let white = rng.noise();
         let hp = white - 0.6 * prev;
         prev = white;
         let shell = 0.4 * (2.0 * PI * 190.0 * t).sin() * (-t / 0.05).exp();
@@ -799,27 +784,23 @@ pub fn loop2_wav() -> Vec<u8> {
         }
     }
 
-    for bar in 0..BARS {
-        let bar_off = bar * steps_per_bar * step_samples;
-        power_chord(
-            &mut buf,
-            bar_off,
-            D2,
-            step_ms * steps_per_bar as f32 * 1.02,
-            0.06,
-            false,
-        );
-    }
+    finish_rock(buf, BARS, D2, step_ms)
+}
 
-    // a rock band, not a lullaby: the guitars keep their bite
+/// The end both rock loops share: a soft sustained low drone on `note` under the whole piece, glueing the loop, and the
+/// master. A rock band, not a lullaby: the guitars keep their bite.
+fn finish_rock(mut buf: Vec<f32>, bars: usize, note: f32, step_ms: f32) -> Vec<u8> {
+    let bar = ms_to_samples(step_ms) * 16;
+    for b in 0..bars { power_chord(&mut buf, b * bar, note, step_ms * 16.0 * 1.02, 0.06, false); }
     low_pass(&mut buf, 6500.0);
     encode_pcm16_mono(&soft_limit_to_pcm16(&buf, MIX_KNEE))
 }
 
 // ---------------------------------------------------------------------- //
-// Tone / noise helpers (self-contained, same idiom as the other games)     //
+// Tone / noise helpers                                                     //
 // ---------------------------------------------------------------------- //
 
+/// A tone with soft ends: the note and its third harmonic.
 fn gen_tone(freq: f32, dur_ms: f32, amp: f32) -> Vec<i16> {
     let n = ms_to_samples(dur_ms);
     let fade = SAMPLE_RATE as usize / 200;
@@ -846,6 +827,7 @@ impl Lcg {
     }
 }
 
+/// A burst of noise dying away.
 fn gen_noise(dur_ms: f32, amp: f32) -> Vec<i16> {
     let n = ms_to_samples(dur_ms);
     let fade = SAMPLE_RATE as usize / 200;
@@ -863,38 +845,32 @@ fn gen_noise(dur_ms: f32, amp: f32) -> Vec<i16> {
     s
 }
 
-/// Notes one after another, each overlapping the next (`step_ms < dur_ms`):
-/// the power-up chimes, more notes and higher for a bigger tier.
-fn ascending_run(notes: &[f32], step_ms: f32, dur_ms: f32, amp: f32) -> Vec<i16> {
-    let n = ms_to_samples(step_ms * notes.len() as f32 + dur_ms);
-    let mut buf = vec![0i16; n];
+/// A tone of `dur_ms` into `buf`, `at_ms` in.
+fn lay_tone(buf: &mut [i16], at_ms: f32, freq: f32, dur_ms: f32, amp: f32) {
+    let off = ms_to_samples(at_ms);
+    for (j, s) in gen_tone(freq, dur_ms, amp).iter().enumerate() { mix_into(buf, off + j, *s as f32); }
+}
+
+/// Notes one after another, `step_ms` apart and `dur_ms` long, the last `last_ms`, with `tail_ms` of room after them.
+fn note_run(notes: &[f32], step_ms: f32, dur_ms: f32, last_ms: f32, tail_ms: f32, amp: f32) -> Vec<i16> {
+    let mut buf = vec![0i16; ms_to_samples(step_ms * notes.len() as f32 + tail_ms)];
     for (i, f) in notes.iter().enumerate() {
-        let t = gen_tone(*f, dur_ms, amp);
-        let off = ms_to_samples(step_ms * i as f32);
-        for (j, s) in t.iter().enumerate() { mix_into(&mut buf, off + j, *s as f32); }
+        lay_tone(&mut buf, step_ms * i as f32, *f, if i == notes.len() - 1 { last_ms } else { dur_ms }, amp);
     }
     buf
 }
+
+/// The power-up chimes, each note overlapping the next (`step_ms < dur_ms`): more notes and higher for a bigger tier.
+fn ascending_run(notes: &[f32], step_ms: f32, dur_ms: f32, amp: f32) -> Vec<i16> { note_run(notes, step_ms, dur_ms, dur_ms, dur_ms, amp) }
 
 /// The grand finale for maxing out the weapon: a fast four-note ascending run
 /// into a held bright chord, with a fifth harmony under the last note —
 /// meant to feel like a proper "fanfare" next to the plain pickup chimes.
 fn max_power_sfx() -> Vec<u8> {
-    let notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
-    let step_ms = 90.0;
-    let chord_ms = 260.0;
-    let n = ms_to_samples(step_ms * notes.len() as f32 + chord_ms + 150.0);
-    let mut buf = vec![0i16; n];
-    for (i, f) in notes.iter().enumerate() {
-        let dur = if i == notes.len() - 1 { chord_ms } else { step_ms * 1.4 };
-        let t = gen_tone(*f, dur, 0.5);
-        let off = ms_to_samples(step_ms * i as f32);
-        for (j, s) in t.iter().enumerate() { mix_into(&mut buf, off + j, *s as f32); }
-    }
+    let (step_ms, chord_ms) = (90.0, 260.0);
+    let mut buf = note_run(&[523.25, 659.25, 783.99, 1046.50], step_ms, step_ms * 1.4, chord_ms, chord_ms + 150.0, 0.5); // C5 E5 G5 C6
     // A fifth harmony under the held final chord, for extra sparkle.
-    let harmony = gen_tone(1318.51, chord_ms, 0.3); // E6
-    let off = ms_to_samples(step_ms * (notes.len() - 1) as f32);
-    for (j, s) in harmony.iter().enumerate() { mix_into(&mut buf, off + j, *s as f32); }
+    lay_tone(&mut buf, step_ms * 3.0, 1318.51, chord_ms, 0.3); // E6
     encode_pcm16_mono(&buf)
 }
 
@@ -935,23 +911,11 @@ fn boss_warning_sfx() -> Vec<u8> {
 /// into a sustained major triad — the biggest fanfare in the game, longer and
 /// grander than the "reached max power" one.
 fn victory_sfx() -> Vec<u8> {
-    let notes = [392.00, 493.88, 587.33, 698.46, 783.99, 987.77]; // G4 B4 D5 F5 G5 B5
-    let step_ms = 85.0;
-    let chord_ms = 900.0;
-    let n = ms_to_samples(step_ms * notes.len() as f32 + chord_ms + 300.0);
-    let mut buf = vec![0i16; n];
-    for (i, f) in notes.iter().enumerate() {
-        let dur = if i == notes.len() - 1 { chord_ms } else { step_ms * 1.5 };
-        let t = gen_tone(*f, dur, 0.5);
-        let off = ms_to_samples(step_ms * i as f32);
-        for (j, s) in t.iter().enumerate() { mix_into(&mut buf, off + j, *s as f32); }
-    }
+    let (step_ms, chord_ms) = (85.0, 900.0);
+    // G4 B4 D5 F5 G5 B5
+    let mut buf = note_run(&[392.00, 493.88, 587.33, 698.46, 783.99, 987.77], step_ms, step_ms * 1.5, chord_ms, chord_ms + 300.0, 0.5);
     // Two more notes layered under the held final chord, for a full triad.
-    let off = ms_to_samples(step_ms * (notes.len() - 1) as f32);
-    for extra in [1174.66, 1567.98] { // D6, G6
-        let t = gen_tone(extra, chord_ms, 0.28);
-        for (j, s) in t.iter().enumerate() { mix_into(&mut buf, off + j, *s as f32); }
-    }
+    for extra in [1174.66, 1567.98] { lay_tone(&mut buf, step_ms * 5.0, extra, chord_ms, 0.28); } // D6, G6
     encode_pcm16_mono(&buf)
 }
 
@@ -963,7 +927,7 @@ fn gun_report(seed: u32, pitch: f32) -> Vec<f32> {
     let (mut lo, mut bp_lo, mut bp_hi, mut phase) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
     for (i, out) in dry.iter_mut().enumerate() {
         let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         // crack: noise band-passed round 1.5-5 kHz, driven hard, ~4ms
         bp_hi += (w - bp_hi) * 0.55 * pitch.min(1.2);
         bp_lo += (bp_hi - bp_lo) * 0.18;
@@ -1041,7 +1005,7 @@ fn backfire_sfx() -> Vec<u8> {
     let (mut lp, mut crack) = (0.0f32, 0.0f32);
     for (i, out) in buf.iter_mut().enumerate() {
         let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         lp += (w - lp) * 0.2;
         let pop = lp * (-t / 0.012).exp();
         let thump = (2.0 * PI * (70.0 + 60.0 * (-t / 0.02).exp()) * t).sin() * (-t / 0.05).exp();
@@ -1062,7 +1026,7 @@ fn ricochet_sfx(f0: f32, seed: u32) -> Vec<i16> {
     let (mut phase, mut hp_prev) = (0.0f32, 0.0f32);
     for (i, out) in buf.iter_mut().enumerate() {
         let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         let hp = w - hp_prev;
         hp_prev = w;
         let tick = hp * (-t / 0.003).exp() + (2.0 * PI * 3100.0 * t).sin() * (-t / 0.006).exp() * 0.5;
@@ -1085,7 +1049,7 @@ fn hit_sfx() -> Vec<i16> {
     let mut buf = vec![0.0f32; n];
     for (i, out) in buf.iter_mut().enumerate() {
         let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         let tick = w * (-t / 0.004).exp();
         let ring = ((2.0 * PI * 1180.0 * t).sin() + 0.6 * (2.0 * PI * 1730.0 * t).sin()) * (-t / 0.035).exp();
         let knock = (2.0 * PI * 180.0 * t).sin() * (-t / 0.02).exp();
@@ -1119,7 +1083,7 @@ fn explosion_sfx(b: Blast) -> Vec<i16> {
         let k = t / b.secs;
         let attack = (t / 0.002).min(1.0);
         let decay = (1.0 - k).max(0.0).powf(1.6) * (-t / (b.secs * 0.4)).exp();
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         // the fireball's roar: dark noise whose filter closes as it dies,
         // its level wandering at a few hertz the way turbulence does
         let cut = 0.22 * (1.0 - k * 0.85) + 0.015;
@@ -1145,7 +1109,7 @@ fn explosion_sfx(b: Blast) -> Vec<i16> {
             let j = at + i;
             if j >= buf.len() { break; }
             let t = i as f32 / SR;
-            let w = rng.next_f32() * 2.0 - 1.0;
+            let w = rng.noise();
             lp += (w - lp) * 0.25;
             buf[j] += size * b.amp * ((2.0 * PI * f * t).sin() * (-t / 0.05).exp() + lp * 1.5 * (-t / 0.03).exp());
         }
@@ -1201,30 +1165,14 @@ const BOSS_BLASTS: [Blast; 2] = [
 
 /// Descending 3-tone "power-down" sting for game over.
 fn game_over_sfx() -> Vec<u8> {
-    let notes = [440.0, 330.0, 220.0];
     let step_ms = 180.0;
-    let n = ms_to_samples(step_ms * notes.len() as f32 + 200.0);
-    let mut buf = vec![0i16; n];
-    for (i, f) in notes.iter().enumerate() {
-        let t = gen_tone(*f, step_ms * 1.3, 0.55);
-        let off = ms_to_samples(step_ms * i as f32);
-        for (j, s) in t.iter().enumerate() { mix_into(&mut buf, off + j, *s as f32); }
-    }
-    encode_pcm16_mono(&buf)
+    encode_pcm16_mono(&note_run(&[440.0, 330.0, 220.0], step_ms, step_ms * 1.3, step_ms * 1.3, 200.0, 0.55))
 }
 
 /// Ascending 3-tone fanfare for a stage clear.
 fn stage_clear_sfx() -> Vec<u8> {
-    let notes = [523.25, 659.25, 783.99]; // C5 E5 G5
     let step_ms = 130.0;
-    let n = ms_to_samples(step_ms * notes.len() as f32 + 300.0);
-    let mut buf = vec![0i16; n];
-    for (i, f) in notes.iter().enumerate() {
-        let t = gen_tone(*f, step_ms * 1.6, 0.55);
-        let off = ms_to_samples(step_ms * i as f32);
-        for (j, s) in t.iter().enumerate() { mix_into(&mut buf, off + j, *s as f32); }
-    }
-    encode_pcm16_mono(&buf)
+    encode_pcm16_mono(&note_run(&[523.25, 659.25, 783.99], step_ms, step_ms * 1.6, step_ms * 1.6, 300.0, 0.55)) // C5 E5 G5
 }
 
 // ---------------------------------------------------------------------- //
@@ -1324,7 +1272,7 @@ fn exhaust_pop(buf: &mut [f32], at: usize, amp: f32, rpm: f32, rng: &mut Rng) {
         let j = at + i;
         if j >= buf.len() { break; }
         let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         lp += (w - lp) * bright;
         // the exhaust stack rings at two pipe modes
         let thump = (2.0 * PI * body * t).sin() * (-t / 0.011).exp()
@@ -1338,7 +1286,7 @@ fn prop_roar(buf: &mut [f32], blade_hz: f32, level: f32, rng: &mut Rng) {
     let (mut l1, mut l2) = (0.0f32, 0.0f32);
     for (i, v) in buf.iter_mut().enumerate() {
         let t = i as f32 / SR;
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         l1 += (w - l1) * 0.04;
         l2 += (l1 - l2) * 0.04;
         let swell = 0.55 + 0.45 * (2.0 * PI * blade_hz * t).sin();
@@ -1452,7 +1400,7 @@ fn laser_fire_sfx() -> Vec<u8> {
         let t = i as f32 / SR;
         let k = i as f32 / n as f32;
         let saw = |f: f32| 2.0 * (t * f).fract() - 1.0;
-        let w = rng.next_f32() * 2.0 - 1.0;
+        let w = rng.noise();
         lp += (w - lp) * 0.3;
         let buzz = saw(110.0) * 0.6 + saw(221.0) * 0.4 + saw(330.5) * 0.2;
         let env = (t / 0.01).min(1.0) * (1.0 - k).powf(0.3);

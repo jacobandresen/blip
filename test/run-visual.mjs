@@ -1,3 +1,5 @@
+// Runs the visual check for each game in its own process: npm run test:visual
+// --game NAME (or BLIP_VISUAL_GAME) picks one; --artifacts (or BLIP_VISUAL_ARTIFACTS=1) keeps the pictures.
 import { run } from './lib/run.mjs';
 import { GAME_SLUGS } from './lib/games.mjs';
 

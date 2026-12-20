@@ -35,6 +35,7 @@ fn cannon_half(charge: f32) -> f32 { 0.10 + 0.26 * charge }
 /// Points by distance: the far ones are small and quick to miss.
 pub fn points(d: f32) -> i32 { if d < 0.3 { 150 } else if d < 0.6 { 100 } else { 50 } }
 
+/// Fires a player's guns and cannon. Two cannons let off together join into one wider blast.
 pub fn trigger(g: &mut Game, i: usize, inp: &Input, dt: f32, sfx: &Sounds) {
     let lone = g.shots.iter().filter(|s| s.by == i).count();
     let fire = inp.tap || inp.fire && g.on(0.25);
@@ -46,7 +47,7 @@ pub fn trigger(g: &mut Game, i: usize, inp: &Input, dt: f32, sfx: &Sounds) {
         s.cool = COOL;
         s.shot_t = 0.0;
         g.shots.push(Shot { a: s.a, d: 0.93 * g.narrow, by: i, twin: s.twin });
-        play_sfx_volume(if s.twin { &sfx.twin } else { &sfx.fire }, 0.34);
+        play_sfx_volume(&sfx.fire, 0.2);
     }
     if !inp.cannon { return; }
     if s.charge < CANNON_MIN { play_sfx_volume(&sfx.empty, 0.5); return; }
@@ -76,8 +77,7 @@ fn down(g: &mut Game, i: usize, by: usize, sfx: &Sounds) {
     let bonus = g.state == State::Bonus;
     g.fx.burst(x, y, 9, 60.0 + 90.0 * size(f.d), draw::KIND[f.kind % KINDS]);
     g.fx.ring(x, y, 26.0 * size(f.d), 0.25, BLIP_CREAM);
-    play_sfx_volume(&sfx.kill[f.slot % 3], 0.25 + 0.3 * size(f.d));
-    g.chain.hit();
+    if g.chain.pop() { play_sfx_volume(&sfx.kill[f.slot % 3], 0.25 + 0.3 * size(f.d)); }
     blip::bot::add("shot_down", 1.0);
     if bonus {
         g.bonus_hit += 1;
@@ -143,6 +143,7 @@ fn meets(s: &Shot, was: f32, a: f32, d: f32, r: f32) -> bool {
     if s.twin { hit(-TWIN) || hit(TWIN) } else { hit(0.0) }
 }
 
+/// Did the shot hit anything on its way? Settles the first thing it met.
 fn hit_by_shot(g: &mut Game, s: &Shot, was: f32, sfx: &Sounds) -> bool {
     if let Some(i) = g.foes.iter().position(|f| !f.waiting() && meets(s, was, f.a, f.d, f.radius())) {
         down(g, i, s.by, sfx);

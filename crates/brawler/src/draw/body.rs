@@ -417,7 +417,7 @@ fn draw_strike_trail(blip: &Blip, f: &Fighter, a: &Archetype, rig: Rig, now: f32
         let mid = along(k.hand_lead, k.hand_rear, 0.5);
         let r = (3.0 + 6.5 * charge) * z;
         let hot = rgb(a.trim);
-        blip.fill_glow_circle(mid.0, mid.1, r * 1.9, BlipColor { a: 0.45 * charge, ..hot });
+        blip.fill_glow_circle(mid.0, mid.1, r * 1.9, with_alpha(hot, 0.45 * charge));
         blip.fill_circle(mid.0, mid.1, r * 0.65, blend(hot, BLIP_YELLOW, 0.7));
         blip.fill_circle(mid.0, mid.1, r * 0.32, BLIP_WHITE);
     }
@@ -434,7 +434,7 @@ fn draw_strike_trail(blip: &Blip, f: &Fighter, a: &Archetype, rig: Rig, now: f32
         let gold = rgb(a.trim);
         stroke(blip, V(lead.0 - f.facing * 4.0 * z, lead.1 - 14.0 * z),
             V(lead.0 + f.facing * 4.0 * z, lead.1 + 12.0 * z), 2.4 * z, 1.0 * z,
-            BlipColor { a: 0.75, ..blend(gold, BLIP_WHITE, 0.35) });
+            with_alpha(blend(gold, BLIP_WHITE, 0.35), 0.75));
     }
 
     // Skip generic trail on moves that have their own weapon/beam visuals or non-striking calls.
@@ -494,7 +494,7 @@ fn draw_strike_trail(blip: &Blip, f: &Fighter, a: &Archetype, rig: Rig, now: f32
         let w1 = (3.4 - step as f32 * 0.75) * z * a.bulk.min(1.2);
         let w2 = (2.6 - step as f32 * 0.70).max(0.5) * z * a.bulk.min(1.2);
         let alpha = (0.48 - step as f32 * 0.12) * fade;
-        stroke(blip, prev, cur, w1, w2, BlipColor { a: alpha.max(0.0), ..tint });
+        stroke(blip, prev, cur, w1, w2, with_alpha(tint, alpha.max(0.0)));
         prev = cur;
     }
 }
@@ -565,7 +565,7 @@ pub(crate) fn draw_bolt(blip: &Blip, who: usize, at: V, dir: f32, now: f32, from
     let arm = |ang: f32, r: f32| V(at.0 + ang.cos() * r, at.1 + ang.sin() * r);
     if a.special == Special::DriveBy {
         let hot = BlipColor { r: 1.0, g: 0.66, b: 0.22, a: 1.0 };
-        blip.fill_glow_circle(at.0, at.1, 8.0, BlipColor { a: 0.52, ..hot });
+        blip.fill_glow_circle(at.0, at.1, 8.0, with_alpha(hot, 0.52));
         stroke(blip, V(at.0 - dir * 27.0, at.1), at, 5.0, 3.0, hot);
         blip.fill_rect(at.0 - 3.5, at.1 - 1.5, 7.0, 3.0, BLIP_WHITE);
         return;
@@ -799,9 +799,9 @@ pub(crate) fn draw_words(blip: &Blip, g: &Game) {
         let x = x.clamp(4.0, WIN_W as f32 - text_w(w.text, sz) - 4.0);
         let a = (w.ttl * 4.0).min(1.0);
         for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-            blip.draw_text(w.text, x + dx * sz, y + dy * sz, sz, BlipColor { a, ..INK });
+            blip.draw_text(w.text, x + dx * sz, y + dy * sz, sz, with_alpha(INK, a));
         }
-        blip.draw_text(w.text, x, y, sz, BlipColor { a, ..BLIP_WHITE });
+        blip.draw_text(w.text, x, y, sz, with_alpha(BLIP_WHITE, a));
     }
 
     // The combo count, over the shoulder of whoever earned it.
@@ -906,7 +906,7 @@ pub(crate) fn draw_web(blip: &Blip, f: &Fighter, shift: f32, now: f32) {
     let (rx, ry) = (f.width() * 0.5 + 16.0, h * 0.5 + 9.0);
     let silk = BlipColor { r: 0.94, g: 0.96, b: 1.0, a: 1.0 };
     let line = |a: V, b: V| {
-        stroke(blip, a, b, 1.9, 1.9, BlipColor { a: 0.5, ..INK });
+        stroke(blip, a, b, 1.9, 1.9, with_alpha(INK, 0.5));
         stroke(blip, a, b, 1.0, 1.0, silk);
     };
     let at = |ang: f32, k: f32| V(c.0 + ang.cos() * rx * k, c.1 + ang.sin() * ry * k);
@@ -985,6 +985,6 @@ pub(crate) fn stamp_at(blip: &Blip, text: &str, cx: f32, y: f32, sz: f32, c: Bli
         return;
     }
     let d = (sz * 0.5).max(1.0);
-    blip.draw_text(text, cx - text_w(text, sz) / 2.0 + d, y + d * 2.5, sz, BlipColor { a: 0.55 * c.a, ..INK });
+    blip.draw_text(text, cx - text_w(text, sz) / 2.0 + d, y + d * 2.5, sz, with_alpha(INK, 0.55 * c.a));
     blip.draw_centered_outlined(text, cx, y, sz, c, INK);
 }

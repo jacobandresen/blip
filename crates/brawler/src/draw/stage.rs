@@ -85,9 +85,9 @@ pub(crate) fn draw_backdrop(blip: &Blip, stage: usize, shift: f32, now: f32, roa
     };
     // The air in two veils, the bystanders between them: the scenery gets as much as ever
     // (1 - (1 - 0.55a)(1 - 0.5a) is about a), and the crowd half of it, enough to set it back behind the fighters.
-    blip.fill_rect(0.0, 0.0, WIN_W as f32, FLOOR_Y + shift, BlipColor { a: air.a * 0.55, ..air });
+    blip.fill_rect(0.0, 0.0, WIN_W as f32, FLOOR_Y + shift, with_alpha(air, air.a * 0.55));
     draw_onlookers(blip, stage, shift, now, roar, focus);
-    blip.fill_rect(0.0, 0.0, WIN_W as f32, FLOOR_Y + shift, BlipColor { a: air.a * 0.5, ..air });
+    blip.fill_rect(0.0, 0.0, WIN_W as f32, FLOOR_Y + shift, with_alpha(air, air.a * 0.5));
     draw_life(blip, stage, shift, now);
 }
 
@@ -1218,7 +1218,7 @@ fn draw_floor_grain(blip: &Blip, stage: usize, near: BlipColor, shake: f32) {
                 blip.fill_rect(0.0, y, w, 3.0, BlipColor { r: 0.92, g: 0.80, b: 0.30, a: 0.75 });
                 for s in 0..4 {
                     let x = scatter(s, 0x011) * w;
-                    blip.fill_circle(x, row(2.5 + scatter(s, 0x012), 4.0), 9.0, BlipColor { a: 0.10, ..INK });
+                    blip.fill_circle(x, row(2.5 + scatter(s, 0x012), 4.0), 9.0, with_alpha(INK, 0.10));
                 }
             }
         }
@@ -1454,7 +1454,7 @@ pub(super) fn draw_puff_clouds(blip: &Blip, shift: f32, t: f32, n: usize, salt: 
         let cx = (t * (2.6 + sx * 2.8) + sx * 740.0) % (WIN_W as f32 + 200.0) - 100.0;
         let cy = y0 + sx * y_span + shift;
         blip.fill_circle(cx, cy, 12.5 * scale, col);
-        blip.fill_circle(cx + 15.5 * scale, cy - 2.5 * scale, 15.5 * scale, BlipColor { a: (col.a + 0.04).min(1.0), ..col });
+        blip.fill_circle(cx + 15.5 * scale, cy - 2.5 * scale, 15.5 * scale, with_alpha(col, (col.a + 0.04).min(1.0)));
         blip.fill_circle(cx + 33.0 * scale, cy + 0.5 * scale, 11.5 * scale, col);
     }
 }

@@ -3,23 +3,38 @@
 
 use macroquad::input::{is_key_down, is_key_pressed, KeyCode};
 
+/// The stick up.
 pub const BLIP_KEY_UP:      KeyCode = KeyCode::Up;
+/// The stick down.
 pub const BLIP_KEY_DOWN:    KeyCode = KeyCode::Down;
+/// The stick left.
 pub const BLIP_KEY_LEFT:    KeyCode = KeyCode::Left;
+/// The stick right.
 pub const BLIP_KEY_RIGHT:   KeyCode = KeyCode::Right;
+/// Up on the letter keys: player one's in a two-player match.
 pub const BLIP_KEY_W:       KeyCode = KeyCode::W;
+/// Left on the letter keys.
 pub const BLIP_KEY_A:       KeyCode = KeyCode::A;
+/// Down on the letter keys.
 pub const BLIP_KEY_S:       KeyCode = KeyCode::S;
+/// Right on the letter keys.
 pub const BLIP_KEY_D:       KeyCode = KeyCode::D;
-pub const BLIP_KEY_SPACE:   KeyCode = KeyCode::Space;  // primary fire / jump / confirm
-pub const BLIP_KEY_BUTTON2: KeyCode = KeyCode::Z;       // secondary action
+/// The first button: fire, jump, confirm.
+pub const BLIP_KEY_SPACE:   KeyCode = KeyCode::Space;
+/// The second button.
+pub const BLIP_KEY_BUTTON2: KeyCode = KeyCode::Z;
+/// Player one's first button in a two-player match.
 pub const BLIP_KEY_F:       KeyCode = KeyCode::F;
+/// Player one's second button in a two-player match.
 pub const BLIP_KEY_G:       KeyCode = KeyCode::G;
+/// Player two's first button in a two-player match.
 pub const BLIP_KEY_J:       KeyCode = KeyCode::J;
+/// Player two's second button in a two-player match.
 pub const BLIP_KEY_K:       KeyCode = KeyCode::K;
 
 /// A direction on the stick: an arrow key or its WASD twin.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
+#[allow(missing_docs)] // the four ways
 pub enum Stick { Up, Down, Left, Right }
 
 impl Stick {

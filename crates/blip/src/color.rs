@@ -13,28 +13,52 @@ pub const fn from_rgb(c: [u8; 3]) -> Color { rgb(c[0], c[1], c[2]) }
 /// A colour from 8-bit RGB channels and alpha (`0.0`..`1.0`).
 pub const fn from_rgba(c: [u8; 3], a: f32) -> Color { Color { a, ..from_rgb(c) } }
 
-pub const BLIP_BLACK: Color = rgb(0, 0, 0); // background / clear colour
-pub const BLIP_WHITE: Color = rgb(255, 255, 255); // bullets, ball, text
-pub const BLIP_RED: Color = rgb(220, 50, 50); // danger, lives, player hats
-pub const BLIP_GREEN: Color = rgb(50, 200, 50); // pickups, health, go signals
-pub const BLIP_BLUE: Color = rgb(50, 100, 220); // water, shields, cold things
-pub const BLIP_CYAN: Color = rgb(0, 200, 200); // HUD "HI" label
-pub const BLIP_YELLOW: Color = rgb(230, 220, 50); // score, coins, highlights
-pub const BLIP_ORANGE: Color = rgb(230, 130, 20); // HUD "LIVES" label, fire
-pub const BLIP_GRAY: Color = rgb(120, 120, 120); // inactive / dim text
+/// Background / clear colour.
+pub const BLIP_BLACK: Color = rgb(0, 0, 0);
+/// Bullets, ball, text.
+pub const BLIP_WHITE: Color = rgb(255, 255, 255);
+/// Danger, lives, player hats.
+pub const BLIP_RED: Color = rgb(220, 50, 50);
+/// Pickups, health, go signals.
+pub const BLIP_GREEN: Color = rgb(50, 200, 50);
+/// Water, shields, cold things.
+pub const BLIP_BLUE: Color = rgb(50, 100, 220);
+/// HUD "HI" label.
+pub const BLIP_CYAN: Color = rgb(0, 200, 200);
+/// Score, coins, highlights.
+pub const BLIP_YELLOW: Color = rgb(230, 220, 50);
+/// HUD "LIVES" label, fire.
+pub const BLIP_ORANGE: Color = rgb(230, 130, 20);
+/// Inactive / dim text.
+pub const BLIP_GRAY: Color = rgb(120, 120, 120);
 
 // ---- the blip look (`crate::look`): the palette every game draws its outlines, HUD and boxes in.
+/// The near-black of outlines and dark panels.
 pub const BLIP_INK: Color = from_rgb(crate::look::INK);
+/// Text and light things.
 pub const BLIP_CREAM: Color = from_rgb(crate::look::CREAM);
+/// Lives.
 pub const BLIP_HEART: Color = from_rgb(crate::look::HEART);
+/// Coins, scores and big calls.
 pub const BLIP_GOLD: Color = from_rgb(crate::look::GOLD);
+/// Grass and go.
 pub const BLIP_LEAF: Color = from_rgb(crate::look::LEAF);
+/// Water and cold things.
 pub const BLIP_SEA: Color = from_rgb(crate::look::SEA);
+/// The purple accent.
 pub const BLIP_PLUM: Color = from_rgb(crate::look::PLUM);
+/// The dark of space behind a game.
 pub const BLIP_NIGHT: Color = from_rgb(crate::look::NIGHT);
+/// A step lighter than the night.
 pub const BLIP_DUSK: Color = from_rgb(crate::look::DUSK);
 /// A soft round shadow under things that stand on the ground.
 pub const BLIP_SHADOW: Color = Color { a: 0.32, ..BLIP_INK };
+
+/// An opaque colour from a triple of floats, `0.0`..`1.0`.
+pub const fn from_floats(c: (f32, f32, f32)) -> Color { Color { r: c.0, g: c.1, b: c.2, a: 1.0 } }
+
+/// `c` at alpha `a`, whatever its own was.
+pub const fn with_alpha(c: Color, a: f32) -> Color { Color { a, ..c } }
 
 /// A colour from hue (0..1, wrapping round the rainbow), saturation and
 /// value (0..1), and alpha.

@@ -31,7 +31,7 @@ pub(crate) fn draw_pagoda(blip: &Blip, shake: f32, t: f32, roar: Roar) {
     // Two ranges of mountains and the mist lying between them.
     for (base, amp, k, step, salt) in [(HORIZON - 40.0, 78.0f32, 0.62f32, 140.0f32, 0x8c), (HORIZON - 12.0, 52.0, 0.40, 104.0, 0x8d)] {
         draw_mountain_range(blip, shake, base, amp, step, salt, hazed(c(0.12, 0.08, 0.18), low, k), false);
-        blip.fill_rect(0.0, base + shake - 6.0, WIN_W as f32, 5.0, BlipColor { a: 0.35, ..low });
+        blip.fill_rect(0.0, base + shake - 6.0, WIN_W as f32, 5.0, with_alpha(low, 0.35));
     }
     // Pines either side, layered tiers of needles.
     for (x, hgt) in [(40.0f32, 120.0f32), (92.0, 96.0), (566.0, 112.0), (612.0, 90.0)] {

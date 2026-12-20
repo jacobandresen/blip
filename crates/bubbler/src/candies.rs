@@ -2,6 +2,7 @@
 
 use super::*;
 
+/// Tumbles the candies, hands them to whoever touches them, and clears those left for 9 seconds.
 pub(super) fn move_candies(g: &mut Game, dt: f32, sfx: &Sounds, player_starts: [(f32, f32); 2]) {
     for i in 0..g.fruits.len() {
         let mut f = g.fruits[i];
@@ -53,7 +54,7 @@ fn tumble(g: &Game, f: &mut Fruit, dt: f32) {
     }
 }
 
-/// Player `pi` eats sweet `f`: its points, a sparkle, the chewing face, and a new bubble coat.
+/// Player `pi` eats sweet `f`: its points, a sparkle, the chewing face, and a new hat.
 fn eat(g: &mut Game, pi: usize, f: Fruit, sfx: &Sounds) {
     const VALUE: [i32; 4] = [500, 1000, 2000, 4000];
     let v = VALUE[f.kind];
@@ -61,10 +62,8 @@ fn eat(g: &mut Game, pi: usize, f: Fruit, sfx: &Sounds) {
     g.p[pi].eat = 0.0;
     g.p[pi].eaten = f;
     g.stats.fruit += 1;
-    if !g.p[pi].coat {
-        g.p[pi].coat = true;
-        let (x, y) = (g.p[pi].cx(), g.p[pi].cy());
-        g.ring(x, y, rgba(0.8, 0.95, 1.0, 1.0), 6.0);
+    if !g.p[pi].hat {
+        g.p[pi].hat = true;
         play_sfx_volume(&sfx.sparkle, 0.6);
     }
     g.pops.push(Popup { x: f.x + 8.0, y: f.y, t: 0.0, value: v, c: rgba(1.0, 1.0, 1.0, 1.0) });

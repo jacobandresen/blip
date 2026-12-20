@@ -18,6 +18,7 @@ pub(super) fn player_dust(g: &mut Game, x: f32, y: f32, speed: (f32, f32), lift:
     }
 }
 
+/// Moves both players and lets them blow bubbles.
 pub(super) fn move_players(g: &mut Game, inp: [Input; 2], dt: f32, sfx: &Sounds) {
     for (i, k) in inp.iter().enumerate() {
         if !g.p[i].joined { continue; }
@@ -118,6 +119,7 @@ fn tick_face(p: &mut Player, dt: f32) {
         if p.eat > EAT_SECS { p.eat = -1.0; }
     }
     p.safe = (p.safe - dt).max(0.0);
+    p.hat_off.0 += dt;
     p.blink -= dt;
     if p.blink < -0.12 { p.blink = blip::rand_range_f32(2.0, 4.5); }
 }
@@ -143,6 +145,7 @@ fn blow_bubble(g: &mut Game, i: usize, sfx: &Sounds) {
     play_sfx_volume(&sfx.blow, 0.6);
 }
 
+/// Takes a life from a player the monsters, their shots or the skull reached this tick.
 pub(super) fn hurt_players(
     g: &mut Game,
     sfx: &Sounds,
@@ -184,18 +187,17 @@ pub(super) fn hurt_players(
             blip::sweep_hits(from, (px, py), (tx, ty), (tx, ty), (-rx, -ry, 2.0 * rx, 2.0 * ry))
         });
         if killer.is_some() || hit_shot || hit_skull || hit_trap {
-            if g.p[pi].coat_takes_it() { coat_pops(g, pi, sfx); } else { knock_out(g, pi, sfx, killer, hit_skull, hit_trap); }
+            if g.p[pi].hat_takes_it() { hat_flies(g, pi, sfx); } else { knock_out(g, pi, sfx, killer, hit_skull, hit_trap); }
         }
     }
 }
 
-/// What player `pi`'s popped coat looks and sounds like.
-fn coat_pops(g: &mut Game, pi: usize, sfx: &Sounds) {
-    if pi == 0 { blip::bot::add("hit_coat", 1.0); }
-    let (x, y) = (g.p[pi].cx(), g.p[pi].cy());
-    g.ring(x, y, rgba(0.8, 0.95, 1.0, 1.0), 14.0);
-    g.burst(x, y, 12, rgba(0.75, 0.95, 1.0, 1.0), 110.0, true);
-    play_sfx(&sfx.pop);
+/// What losing the hat sounds and looks like, besides the hat itself.
+fn hat_flies(g: &mut Game, pi: usize, sfx: &Sounds) {
+    if pi == 0 { blip::bot::add("hit_hat", 1.0); }
+    let (x, y) = (g.p[pi].cx(), g.p[pi].y);
+    g.burst(x, y, 8, rgba(1.0, 0.5, 0.6, 1.0), 110.0, true);
+    play_sfx(&sfx.bounce);
 }
 
 /// Player `pi` is caught (by a monster `killer`, a shot, a pin trap, or the skull): counted, and knocked up out of the room.

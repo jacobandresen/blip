@@ -65,6 +65,7 @@ pub fn text_width(text: &str, sz: f32) -> f32 {
     text.chars().count() as f32 * 6.0 * sz
 }
 
+/// Where a character's picture is in the font, if it has one.
 pub(crate) fn glyph_index(c: char) -> Option<usize> {
     match c {
         '0'..='9' => Some((c as u8 - b'0') as usize),

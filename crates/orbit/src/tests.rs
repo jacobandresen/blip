@@ -97,57 +97,51 @@ fn far_hits_pay_more_and_the_trip_runs_from_a_hundred_to_home() {
 }
 
 #[test]
-fn every_tune_is_whole_and_in_its_chords() {
+fn every_set_is_whole_and_at_its_stops_tempo() {
     assert_eq!(tunes::shed_song().melody.len(), tunes::shed_song().chords.len());
-    assert_eq!(tunes::BARS * 4, chain::LOOP_BEATS);
     assert_eq!(tunes::LAYERS, chain::LAYERS);
     for (i, set) in tunes::TECHNO.iter().enumerate() {
         let bpm = STOPS.get(i).map_or(BONUS_BPM, |s| s.bpm);
         assert!(set.name == chain::SETS[i] && set.bpm == bpm, "{} is stop {i}'s, at its tempo", set.name);
-        for row in set.kick.iter().chain(&set.hats) { assert!(row.len() == 16 && row.bytes().all(|c| b"xoct-.".contains(&c)), "{row}"); }
-        for tune in [&set.tune, &set.reply] {
-            for (bar, notes) in tune.iter().enumerate() {
-                // The first note of a bar belongs to the chord under it.
-                let first = notes.iter().find(|&&n| n >= 0).unwrap();
-                assert!(set.chords[bar % 4].tones.iter().any(|t| t % 12 == first % 12), "{} bar {bar}: {first}", set.name);
-            }
-            // It sings on: rests are few.
-            assert!(tune.iter().flatten().filter(|&&n| n == blip::song::R).count() <= 12, "{}", set.name);
+        for (rows, marks) in [(&set.kick[..], "xoc."), (&set.hats, "x-o."), (&set.toms, "lmh."), (&[set.acid], "x5o.")] {
+            for row in rows { assert!(row.len() == 16 && row.chars().all(|c| marks.contains(c)), "{} {row}", set.name); }
+        }
+        for (bar, notes) in set.tune.iter().enumerate() {
+            assert!(set.chords[bar].tones.iter().any(|t| t % 12 == notes[0] % 12), "{} bar {bar}: {}", set.name, notes[0]);
         }
     }
 }
 
-/// The organ once shipped at a whole sample's scale under 16-bit drums: there, and silent.
 #[test]
-fn every_layer_is_loud_enough_to_hear_and_the_tune_leads() {
+fn every_layer_is_loud_enough_to_hear_and_the_drums_lead() {
     let loud = |wav: &[u8]| {
         let s: Vec<f64> = blip::wav::pcm_samples(wav).map(|s| s as f64).collect();
         (s.iter().map(|v| v * v).sum::<f64>() / s.len() as f64).sqrt()
     };
     let music: std::collections::HashMap<_, _> = tunes::music().into_iter().map(|(name, wav)| (name, loud(&wav))).collect();
-    let full = chain::levels(chain::Part::Drive { ships: 16, run: 4 }, false);
+    let full = chain::levels(chain::Part::Drive { ships: 16, run: 4 }, true);
     for set in tunes::TECHNO {
-        let at = |l: usize| music[&format!("music/{}_{}.wav", set.name, tunes::LAYERS[l])] * full[l.min(5)] as f64;
-        println!("{} {:?}", set.name, (0..7).map(|l| at(l) as i32).collect::<Vec<_>>());
-        assert!((0..7).all(|l| at(l) > 50.0), "{} has a silent layer", set.name);
-        assert!((0..5).all(|l| l == 2 || at(5).min(at(6)) > at(l)), "{}'s tune is under another layer", set.name);
+        let at: Vec<f64> = (0..5).map(|l| music[&format!("music/{}_{}.wav", set.name, tunes::LAYERS[l])] * full[l] as f64).collect();
+        println!("{} {:?}", set.name, at.iter().map(|v| *v as i32).collect::<Vec<_>>());
+        assert!(at.iter().all(|&v| v > 50.0), "{} has a silent layer", set.name);
+        assert!(at[0].hypot(at[2]) > at[3], "{}: the acid drowns the drums", set.name);
+        assert!(at[4] < 0.6 * at[3], "{}: the organ is not to lead", set.name);
     }
 }
 
 #[test]
 fn the_music_fills_with_the_sky_and_the_run() {
     use chain::Part::*;
-    for l in 0..6 {
-        never_falls("a layer by ships", 0..40, |ships| chain::levels(Drive { ships, run: 2 }, false)[l]);
-        never_falls("a layer by run", 1..5, |run| chain::levels(Drive { ships: 8, run }, false)[l]);
+    for l in 0..5 {
+        never_falls("a layer by ships", 0..40, |ships| chain::levels(Drive { ships, run: 2 }, true)[l]);
+        never_falls("a layer by run", 1..5, |run| chain::levels(Drive { ships: 8, run }, true)[l]);
+        never_falls("a layer by flight", 0..5, |flight| chain::levels(Fair { flight }, true)[l]);
     }
-    for l in 0..6 { never_falls("a layer by flight", 0..5, |flight| chain::levels(Fair { flight }, false)[l]); }
     let heard = |part| chain::levels(part, false).map(|v| (v > 0.0) as u8);
-    assert_eq!(heard(Build), [0, 1, 0, 1, 0, 1, 0], "no floor before the drop");
-    assert_eq!(heard(Drive { ships: 1, run: 1 }), [1, 1, 1, 0, 0, 1, 0]);
-    assert_eq!(heard(Drive { ships: 8, run: 3 }), [1, 1, 1, 1, 1, 1, 0]);
-    assert_eq!(heard(Break), [0, 0, 0, 1, 0, 1, 0]);
-    assert_eq!(chain::levels(Lift, true)[5..], [0.0, chain::levels(Lift, false)[5]], "the reply takes the tune's place");
+    assert_eq!(heard(Build), [0, 1, 0, 1, 0], "no floor before the drop");
+    assert_eq!(heard(Drive { ships: 1, run: 1 }), [1, 1, 1, 1, 0]);
+    assert_eq!(heard(Drive { ships: 8, run: 3 }), [1, 1, 1, 1, 0]);
+    assert_eq!(heard(Break), [0, 0, 1, 1, 0]);
 }
 
 /// A wave played by the clock alone: what begins, begins on a beat.
@@ -173,16 +167,14 @@ fn swirls_fly_out_on_the_beat() {
 }
 
 #[test]
-fn hits_play_up_the_scale_a_sixteenth_apart() {
+fn a_crowd_of_hits_is_one_sound() {
     let mut c = chain::Chain::default();
     c.beat = 8.1;
-    for _ in 0..3 { c.hit(); }
-    let mut heard = Vec::new();
-    for k in 0..40 { c.update(8.1 + k as f32 * 0.05); heard.extend(c.sing().into_iter().map(|n| (k, n))); }
-    assert_eq!(heard, [(3, 0), (8, 1), (13, 2)], "8.25, 8.5 and 8.75");
-    for _ in 0..40 { c.hit(); }
-    c.update(99.0);
-    assert!(c.sing().len() <= 6, "a crowd of hits is not a queue of notes");
+    assert_eq!([c.pop(), c.pop(), c.pop()], [true, false, false]);
+    c.beat = 8.4;
+    assert!(c.pop());
+    c.beat = 0.1;
+    assert!(c.pop(), "a new set starts its beats again");
 }
 
 #[test]

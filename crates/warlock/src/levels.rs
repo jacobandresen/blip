@@ -68,8 +68,11 @@ pub const LIVES_START: i32 = 3;
 pub type Tile = (i32, i32);
 
 pub struct Room {
+    /// The map, `#` a wall.
     pub maze: &'static [&'static str],
+    /// Where the player enters.
     pub player: (i32, i32),
+    /// The rune stones to cleanse before the exit opens.
     pub runes: &'static [(i32, i32)],
     pub exit: (i32, i32),
     pub imps: &'static [(i32, i32)],
@@ -78,9 +81,16 @@ pub struct Room {
     pub gargoyles: &'static [(i32, i32)],
     /// Matching floor sigils: entering one emerges at its partner.
     pub gates: &'static [(Tile, Tile)],
+    /// Is the Warlock here? Then the circles he steps between, and the wards that must fall first.
     pub warlock: bool,
     pub warlock_circles: &'static [(i32, i32)],
     pub warlock_wards: i32,
+}
+
+impl Room {
+    /// Nobody home: a room names only what is in it.
+    const EMPTY: Room = Room { maze: &[], player: (1, 1), runes: &[], exit: (1, 1), imps: &[], wraiths: &[], hounds: &[], gargoyles: &[],
+        gates: &[], warlock: false, warlock_circles: &[], warlock_wards: 0 };
 }
 
 // Room 1: open corridors, one rune stone, visible Imps. Learn: move, face, cast, cleanse.
@@ -112,13 +122,7 @@ pub static ROOMS: &[Room] = &[
         // Away from the start and the rune: at (5, 5) and (9, 7) an imp met a player at a person's reaction time
         // (BLIP_BOT_REACT=250) within 4 s, and room 1 cost 5.3 lives a minute against 2.6 for the game.
         imps: &[(11, 3), (12, 9)],
-        wraiths: &[],
-        hounds: &[],
-        gargoyles: &[],
-        gates: &[],
-        warlock: false,
-        warlock_circles: &[],
-        warlock_wards: 0,
+        ..Room::EMPTY
     },
     Room {
         maze: &[
@@ -139,14 +143,8 @@ pub static ROOMS: &[Room] = &[
         player: (1, 1),
         runes: &[(7, 1), (7, 7)],
         exit: (13, 11),
-        imps: &[],
         wraiths: &[(4, 7), (9, 3)],
-        hounds: &[],
-        gargoyles: &[],
-        gates: &[],
-        warlock: false,
-        warlock_circles: &[],
-        warlock_wards: 0,
+        ..Room::EMPTY
     },
     Room {
         maze: &[
@@ -168,15 +166,10 @@ pub static ROOMS: &[Room] = &[
         runes: &[(7, 4), (7, 8)],
         exit: (13, 11),
         imps: &[(11, 6)],
-        wraiths: &[],
         // One hound to learn on: with a second at (9, 6), at a person's reaction time (BLIP_BOT_REACT=250) this room cost
         // 4.1 lives a minute, against 0.7 in the next; now 0.6.
         hounds: &[(7, 1)],
-        gargoyles: &[],
-        gates: &[],
-        warlock: false,
-        warlock_circles: &[],
-        warlock_wards: 0,
+        ..Room::EMPTY
     },
     Room {
         maze: &[
@@ -199,12 +192,8 @@ pub static ROOMS: &[Room] = &[
         exit: (13, 11),
         imps: &[(5, 1), (9, 1)],
         wraiths: &[(11, 5)],
-        hounds: &[],
-        gargoyles: &[],
         gates: &[((1, 11), (13, 1))],
-        warlock: false,
-        warlock_circles: &[],
-        warlock_wards: 0,
+        ..Room::EMPTY
     },
     Room {
         maze: &[
@@ -226,13 +215,8 @@ pub static ROOMS: &[Room] = &[
         runes: &[(7, 11), (7, 1)],
         exit: (13, 11),
         imps: &[(3, 5)],
-        wraiths: &[],
-        hounds: &[],
         gargoyles: &[(7, 5), (7, 8)],
-        gates: &[],
-        warlock: false,
-        warlock_circles: &[],
-        warlock_wards: 0,
+        ..Room::EMPTY
     },
     Room {
         maze: &[
@@ -253,14 +237,11 @@ pub static ROOMS: &[Room] = &[
         player: (1, 1),
         runes: &[(13, 1), (13, 11)],
         exit: (7, 11),
-        imps: &[],
         wraiths: &[(3, 9), (11, 9)],
-        hounds: &[],
-        gargoyles: &[],
-        gates: &[],
         warlock: true,
         warlock_circles: &[(7, 1), (7, 11), (4, 6), (10, 6)],
         warlock_wards: 4,
+        ..Room::EMPTY
     },
 ];
 

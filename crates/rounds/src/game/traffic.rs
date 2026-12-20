@@ -140,6 +140,7 @@ impl Game {
         }
     }
 
+    /// Moves the traffic by its own rules, then checks the bike against it.
     pub(super) fn update_hazards(&mut self, dt: f32) {
         let (bx, bd, speed, safe) = (self.bike_x, self.bike_d, self.speed, self.safe);
         let mut cues = Vec::new();

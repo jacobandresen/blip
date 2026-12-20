@@ -101,9 +101,6 @@ pub struct Art {
 fn c(r: f32, g: f32, b: f32, a: f32) -> Color {
     Color { r, g, b, a }
 }
-fn with_a(col: Color, a: f32) -> Color {
-    Color { a, ..col }
-}
 
 /// A soft radial falloff, white, for every glow and streak.
 fn glow_texture() -> Texture2D {
@@ -510,7 +507,7 @@ impl Art {
         blip.set_offset(0.0, 0.0);
         if let Some((col, tt, life)) = g.magic.tint {
             let k = 1.0 - tt / life;
-            draw_rectangle(0.0, HUD_H as f32, WIN_W as f32, (ROWS as i32 * CELL) as f32, with_a(col, col.a * k));
+            draw_rectangle(0.0, HUD_H as f32, WIN_W as f32, (ROWS as i32 * CELL) as f32, with_alpha(col, col.a * k));
         }
     }
 
@@ -628,13 +625,13 @@ impl Art {
                 let live = i == wl.circle && wl.wards > 0;
                 let col = if wl.sealed[i] { c(0.35, 0.33, 0.4, 1.0) } else if live { c(0.85, 0.45, 1.0, 1.0) } else { c(0.45, 0.25, 0.55, 1.0) };
                 draw_circle_lines(x, y, 13.0, 1.5, col);
-                draw_circle_lines(x, y, 9.0, 1.0, with_a(col, 0.7));
+                draw_circle_lines(x, y, 9.0, 1.0, with_alpha(col, 0.7));
                 // a ring of runes turning between two circles
                 for k in 0..8 {
                     let a = k as f32 / 8.0 * TAU - t * if live { 1.2 } else { 0.2 };
-                    draw_glyph(x + a.cos() * 11.0, y + a.sin() * 11.0, k, 1.6, with_a(col, 0.85));
+                    draw_glyph(x + a.cos() * 11.0, y + a.sin() * 11.0, k, 1.6, with_alpha(col, 0.85));
                 }
-                draw_circle_lines(x, y, 3.0, 1.0, with_a(col, 0.6));
+                draw_circle_lines(x, y, 3.0, 1.0, with_alpha(col, 0.6));
             }
         }
         for r in &g.runes {
@@ -680,7 +677,7 @@ impl Art {
             let col = potion_color(p.kind);
             blip::macroquad::shapes::draw_ellipse(x, y + 9.0 - bob, 6.0, 2.0, 0.0, shadow);
             draw_circle(x, y + 2.0, 6.0, c(0.08, 0.08, 0.12, 0.9));
-            draw_circle(x, y + 3.0, 4.6, with_a(col, 0.9));
+            draw_circle(x, y + 3.0, 4.6, with_alpha(col, 0.9));
             draw_rectangle(x - 2.0, y - 7.0, 4.0, 5.0, c(0.55, 0.6, 0.7, 0.9));
             draw_rectangle(x - 2.5, y - 9.0, 5.0, 2.5, c(0.45, 0.3, 0.18, 1.0));
             draw_circle(x - 2.0, y + 0.5, 1.4, c(1.0, 1.0, 1.0, 0.7));
@@ -746,7 +743,7 @@ impl Art {
                     &self.sprites,
                     (cp.x - SPR / 2.0).round(),
                     (cp.y - SPR / 2.0 - k * 10.0).round(),
-                    with_a(cp.c, heat),
+                    with_alpha(cp.c, heat),
                     DrawTextureParams {
                         dest_size: Some(vec2(SPR, SPR)),
                         source: Some(Rect::new(cp.col as f32 * SPR, cp.row as f32 * SPR, SPR, SPR)),
@@ -755,7 +752,7 @@ impl Art {
                     },
                 );
             }
-            self.glow(cp.x, cp.y - k * 10.0, 20.0, with_a(cp.c, 0.35 * (1.0 - k)));
+            self.glow(cp.x, cp.y - k * 10.0, 20.0, with_alpha(cp.c, 0.35 * (1.0 - k)));
             self.additive(false);
         }
     }
@@ -855,7 +852,7 @@ impl Art {
         for p in &g.potions {
             let (x, y) = center(p.tile);
             let k = 0.7 + 0.3 * (t * 4.0 + p.tile.r as f32).sin();
-            self.glow(x, y + 4.0, 22.0 * k, with_a(potion_color(p.kind), 0.35));
+            self.glow(x, y + 4.0, 22.0 * k, with_alpha(potion_color(p.kind), 0.35));
         }
         // a hasted wizard runs in a wash of blue light
         for idx in 0..2 {
@@ -909,16 +906,16 @@ impl Art {
             let (tx, ty) = staff_tip(w);
             let col = if idx == 0 { c(0.55, 0.85, 1.0, 1.0) } else { c(1.0, 0.7, 0.4, 1.0) };
             let pulse = 0.8 + 0.2 * (t * 5.0 + idx as f32).sin() + w.cast_t * 4.0;
-            self.glow(x + tx, y + ty, 14.0 * pulse, with_a(col, 0.5));
+            self.glow(x + tx, y + ty, 14.0 * pulse, with_alpha(col, 0.5));
             self.glow(x + tx, y + ty, 4.0 * pulse, c(1.0, 1.0, 1.0, 0.9));
             if w.protect > 0.0 {
                 let k = (w.protect / RESPAWN_PROTECT).min(1.0);
                 let r = 20.0 + (t * 6.0).sin() * 1.5;
-                draw_circle_lines(x, y, r, 1.5, with_a(col, 0.6 * k));
-                self.glow(x, y, r + 6.0, with_a(col, 0.18 * k));
+                draw_circle_lines(x, y, r, 1.5, with_alpha(col, 0.6 * k));
+                self.glow(x, y, r + 6.0, with_alpha(col, 0.18 * k));
                 for j in 0..6 {
                     let a = t * 2.0 + j as f32 / 6.0 * TAU;
-                    self.glow(x + a.cos() * r, y + a.sin() * r, 3.0, with_a(col, 0.8 * k));
+                    self.glow(x + a.cos() * r, y + a.sin() * r, 3.0, with_alpha(col, 0.8 * k));
                 }
             }
         }
@@ -1112,12 +1109,12 @@ impl Art {
             let e = 1.0 - (1.0 - k) * (1.0 - k);
             let r = w.r * e;
             let a = (1.0 - k) * w.c.a;
-            draw_circle_lines(w.x, w.y, r, w.width, with_a(w.c, a));
+            draw_circle_lines(w.x, w.y, r, w.width, with_alpha(w.c, a));
             // a soft luminous band behind the bright edge
             let n = (r * 0.35).clamp(12.0, 90.0) as usize;
             for j in 0..n {
                 let ang = j as f32 / n as f32 * TAU;
-                self.glow(w.x + ang.cos() * r * 0.97, w.y + ang.sin() * r * 0.97, w.width * 4.0 + 4.0, with_a(w.c, a * 0.22));
+                self.glow(w.x + ang.cos() * r * 0.97, w.y + ang.sin() * r * 0.97, w.width * 4.0 + 4.0, with_alpha(w.c, a * 0.22));
             }
             if w.glyphs {
                 let n = 12;
@@ -1125,8 +1122,8 @@ impl Art {
                     let ang = j as f32 / n as f32 * TAU + t * 0.8;
                     let gx = w.x + ang.cos() * r;
                     let gy = w.y + ang.sin() * r;
-                    draw_glyph(gx, gy, j, 4.0, with_a(w.c, a));
-                    self.glow(gx, gy, 6.0, with_a(w.c, a * 0.5));
+                    draw_glyph(gx, gy, j, 4.0, with_alpha(w.c, a));
+                    self.glow(gx, gy, 6.0, with_alpha(w.c, a * 0.5));
                 }
             }
         }
@@ -1135,10 +1132,10 @@ impl Art {
             let a = if k < 0.15 { k / 0.15 } else { 1.0 - (k - 0.15) / 0.85 };
             let h = 260.0;
             let wob = 1.0 + 0.08 * (t * 30.0).sin();
-            self.streak(p.x, p.y - h / 2.0 + 8.0, p.w * 3.5 * wob, h * 1.2, 0.0, with_a(p.c, 0.35 * a));
-            self.streak(p.x, p.y - h / 2.0 + 8.0, p.w * 1.6, h, 0.0, with_a(p.c, 0.7 * a));
+            self.streak(p.x, p.y - h / 2.0 + 8.0, p.w * 3.5 * wob, h * 1.2, 0.0, with_alpha(p.c, 0.35 * a));
+            self.streak(p.x, p.y - h / 2.0 + 8.0, p.w * 1.6, h, 0.0, with_alpha(p.c, 0.7 * a));
             self.streak(p.x, p.y - h / 2.0 + 8.0, p.w * 0.6, h, 0.0, c(1.0, 1.0, 0.95, 0.9 * a));
-            self.glow(p.x, p.y, p.w * 2.6, with_a(p.c, 0.8 * a));
+            self.glow(p.x, p.y, p.w * 2.6, with_alpha(p.c, 0.8 * a));
             self.glow(p.x, p.y, p.w * 0.9, c(1.0, 1.0, 1.0, a));
         }
         for p in &m.parts {
@@ -1147,19 +1144,19 @@ impl Art {
             match p.kind {
                 Kind::Spark => {
                     let len = 0.035;
-                    draw_line(p.x, p.y, p.x - p.vx * len, p.y - p.vy * len, p.size, with_a(p.c, a));
-                    self.glow(p.x, p.y, p.size * 2.5, with_a(p.c, a * 0.6));
+                    draw_line(p.x, p.y, p.x - p.vx * len, p.y - p.vy * len, p.size, with_alpha(p.c, a));
+                    self.glow(p.x, p.y, p.size * 2.5, with_alpha(p.c, a * 0.6));
                 }
                 Kind::Mote => {
                     let tw = 0.65 + 0.35 * (p.t * 18.0 + p.spin * 3.0).sin();
-                    self.glow(p.x, p.y, p.size * 3.0, with_a(p.c, a * 0.6 * tw));
+                    self.glow(p.x, p.y, p.size * 3.0, with_alpha(p.c, a * 0.6 * tw));
                     self.glow(p.x, p.y, p.size * 0.9, c(1.0, 1.0, 1.0, a * tw));
                 }
                 Kind::Shard => {
                     let ang = p.spin * p.t;
                     let (ca, sa) = (ang.cos() * p.size, ang.sin() * p.size);
-                    draw_line(p.x - ca, p.y - sa, p.x + ca, p.y + sa, 1.6, with_a(p.c, a));
-                    self.glow(p.x, p.y, p.size * 2.0, with_a(p.c, a * 0.5));
+                    draw_line(p.x - ca, p.y - sa, p.x + ca, p.y + sa, 1.6, with_alpha(p.c, a));
+                    self.glow(p.x, p.y, p.size * 2.0, with_alpha(p.c, a * 0.5));
                 }
                 Kind::Smoke => {}
             }
@@ -1170,7 +1167,7 @@ impl Art {
         for p in m.parts.iter().filter(|p| p.kind == Kind::Smoke) {
             let k = p.t / p.life;
             let r = p.size * (1.0 + k * 1.5);
-            self.glow(p.x, p.y, r * 2.0, with_a(p.c, p.c.a * (1.0 - k)));
+            self.glow(p.x, p.y, r * 2.0, with_alpha(p.c, p.c.a * (1.0 - k)));
         }
     }
 
@@ -1188,8 +1185,8 @@ impl Art {
         let name = chamber_name(g);
         let sz = if blip::text_width(name, 4.0) <= WIN_W as f32 - 24.0 { 4.0 } else { 3.0 };
         let w = (WIN_W as f32 * 0.7) * ink;
-        draw_rectangle(WIN_W as f32 / 2.0 - w / 2.0, cy - 16.0, w, 1.0, with_a(gold, ink * 0.8));
-        draw_rectangle(WIN_W as f32 / 2.0 - w / 2.0, cy + sz * 7.0 + 12.0, w, 1.0, with_a(gold, ink * 0.8));
+        draw_rectangle(WIN_W as f32 / 2.0 - w / 2.0, cy - 16.0, w, 1.0, with_alpha(gold, ink * 0.8));
+        draw_rectangle(WIN_W as f32 / 2.0 - w / 2.0, cy + sz * 7.0 + 12.0, w, 1.0, with_alpha(gold, ink * 0.8));
         if ink >= 1.0 {
             blip.draw_logo(name, WIN_W as f32 / 2.0, cy, sz, BLIP_GOLD);
         } else {
@@ -1293,9 +1290,9 @@ impl Art {
             blip.draw_text("REVEAL", x0 + 24.0, oy - 6.0, 2.0, if frac >= 1.0 { REVEAL_C } else { BLIP_GRAY });
             draw_circle_lines(ox, oy, 8.0, 1.5, c(0.5, 0.45, 0.35, 1.0));
             self.additive(true);
-            self.glow(ox, oy, 7.0 * frac, with_a(REVEAL_C, 0.9));
+            self.glow(ox, oy, 7.0 * frac, with_alpha(REVEAL_C, 0.9));
             if frac >= 1.0 {
-                self.glow(ox, oy, 14.0, with_a(REVEAL_C, 0.3 + 0.2 * (t * 4.0).sin()));
+                self.glow(ox, oy, 14.0, with_alpha(REVEAL_C, 0.3 + 0.2 * (t * 4.0).sin()));
             }
             self.additive(false);
         }
@@ -1510,7 +1507,7 @@ impl Art {
             let (mx, my) = (sx + (hx - sx) * m, sy + (hy - sy) * m - 2.0);
             let seed = (t * 30.0) as i32;
             for (fx, fy, ex, ey, col) in [(sx, sy, mx, my, c(0.55, 0.85, 1.0, 0.95)), (hx, hy, mx, my, c(0.9, 0.55, 1.0, 0.95))] {
-                self.streak((fx + ex) / 2.0, (fy + ey) / 2.0, ((ex - fx).powi(2) + (ey - fy).powi(2)).sqrt() + 6.0, 7.0, (ey - fy).atan2(ex - fx), with_a(col, 0.75));
+                self.streak((fx + ex) / 2.0, (fy + ey) / 2.0, ((ex - fx).powi(2) + (ey - fy).powi(2)).sqrt() + 6.0, 7.0, (ey - fy).atan2(ex - fx), with_alpha(col, 0.75));
                 self.streak((fx + ex) / 2.0, (fy + ey) / 2.0, ((ex - fx).powi(2) + (ey - fy).powi(2)).sqrt(), 2.5, (ey - fy).atan2(ex - fx), c(1.0, 1.0, 1.0, 0.9));
                 for strand in 0..2 {
                     let (mut x, mut y) = (fx, fy);
@@ -1593,9 +1590,9 @@ impl Art {
             let (bx, by, bw, bh) = (118.0, 150.0, 164.0, 44.0);
             // In the blip message box, its tail toward him.
             blip.draw_panel(bx, by - 4.0, bw, bh + 8.0, a);
-            blip.fill_triangle((bx + bw, by + 12.0), (bx + bw, by + 28.0), (bx + bw + 40.0, by + 28.0), with_a(BLIP_CREAM, a));
-            blip.fill_triangle((bx + bw - 2.0, by + 15.0), (bx + bw - 2.0, by + 26.0), (bx + bw + 30.0, by + 26.0), with_a(BLIP_INK, a));
-            let ink = with_a(BLIP_CREAM, a);
+            blip.fill_triangle((bx + bw, by + 12.0), (bx + bw, by + 28.0), (bx + bw + 40.0, by + 28.0), with_alpha(BLIP_CREAM, a));
+            blip.fill_triangle((bx + bw - 2.0, by + 15.0), (bx + bw - 2.0, by + 26.0), (bx + bw + 30.0, by + 26.0), with_alpha(BLIP_INK, a));
+            let ink = with_alpha(BLIP_CREAM, a);
             for (line, y) in [(say.0, by + 6.0), (say.1, by + 24.0)] {
                 blip.draw_text(line, (bx + bw / 2.0 - blip::font::text_width(line, 2.0) / 2.0 + 1.0).round(), y, 2.0, ink);
             }
@@ -1629,7 +1626,7 @@ impl Art {
         // A new tip every four seconds.
         let tip = TIPS[(t / 4.0) as usize % TIPS.len()];
         let fade = ((t / 4.0).fract() * 8.0).min(1.0).min((1.0 - (t / 4.0).fract()) * 8.0);
-        blip.draw_centered_outlined(tip, WIN_W as f32 / 2.0, 522.0, 2.0, c(0.86, 0.66, 0.3, fade), with_a(BLIP_BLACK, fade));
+        blip.draw_centered_outlined(tip, WIN_W as f32 / 2.0, 522.0, 2.0, c(0.86, 0.66, 0.3, fade), with_alpha(BLIP_BLACK, fade));
     }
 }
 

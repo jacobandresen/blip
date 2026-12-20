@@ -3,6 +3,7 @@
 //! light changes as it is played.
 
 use super::*;
+use blip::with_alpha;
 use blip::macroquad::shapes::draw_ellipse;
 use std::f32::consts::PI;
 
@@ -19,8 +20,8 @@ const PALS: [Pal; 4] = [
 pub const LIT: BlipColor = BlipColor { r: 0.99, g: 0.78, b: 0.25, a: 1.0 };
 const LIT_HI: BlipColor = BlipColor { r: 1.0, g: 0.94, b: 0.64, a: 1.0 };
 
-fn rgb(c: (f32, f32, f32)) -> BlipColor { BlipColor { r: c.0, g: c.1, b: c.2, a: 1.0 } }
-fn alpha(c: BlipColor, a: f32) -> BlipColor { BlipColor { a: c.a * a, ..c } }
+use blip::color::from_floats as rgb;
+fn alpha(c: BlipColor, a: f32) -> BlipColor { with_alpha(c, c.a * a) }
 
 pub fn draw(blip: &Blip, g: &Game) {
     match g.state {
@@ -45,9 +46,9 @@ fn draw_sky(blip: &Blip, pal: &Pal, t: f32) {
     // Soft cosmic nebula glow behind the pyramid for deep space atmosphere.
     let neb1 = blip::blend(rgb(pal.off), top, 0.45);
     let neb2 = blip::blend(LIT, top, 0.72);
-    blip.fill_circle(w * 0.5, h * 0.52, 210.0, BlipColor { a: 0.09, ..neb1 });
-    blip.fill_circle(w * 0.34, h * 0.38, 130.0, BlipColor { a: 0.06, ..neb2 });
-    blip.fill_circle(w * 0.68, h * 0.60, 140.0, BlipColor { a: 0.06, ..neb1 });
+    blip.fill_circle(w * 0.5, h * 0.52, 210.0, with_alpha(neb1, 0.09));
+    blip.fill_circle(w * 0.34, h * 0.38, 130.0, with_alpha(neb2, 0.06));
+    blip.fill_circle(w * 0.68, h * 0.60, 140.0, with_alpha(neb1, 0.06));
     // Stars, each twinkling on its own clock with subtle colour temperature and tiny bright halos.
     blip.draw_starfield(0.0, HUD_H, w, h - HUD_H, 56, 0x4b01, t, (0.0, 0.0));
 }

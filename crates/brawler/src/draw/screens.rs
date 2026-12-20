@@ -57,7 +57,7 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
         for k in -2..=2 {
             let a = ang + k as f32 * 0.035;
             blip.draw_line_ex(cx + a.cos() * 60.0, cy + a.sin() * 26.0,
-                cx + a.cos() * 520.0, cy + a.sin() * 520.0, 9.0, BlipColor { a: 0.05, ..sign });
+                cx + a.cos() * 520.0, cy + a.sin() * 520.0, 9.0, with_alpha(sign, 0.05));
         }
     }
 
@@ -73,7 +73,7 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
 
     let glow = tube(now, 0.0);
     for (r, a) in [(150.0f32, 0.045f32), (96.0, 0.05)] {
-        blip.fill_glow_circle(cx, cy + 6.0, r, BlipColor { a: a * glow, ..sign });
+        blip.fill_glow_circle(cx, cy + 6.0, r, with_alpha(sign, a * glow));
     }
     blip.draw_logo("BRAWLER", cx, 22.0, 9.0, blip::BLIP_HEART);
     // Counted off the roster, so the sign is never a fighter behind (it said FIFTEEN after DRAKE joined).
@@ -160,7 +160,7 @@ pub(crate) fn draw_select(blip: &Blip, g: &Game) {
         if versus {
             let lit = if g.locked[side] { 1.0 } else { 0.45 + 0.55 * (g.now * 5.0).sin().max(0.0) };
             let tag = if g.locked[side] { ["P1 READY", "P2 READY"][side] } else { ["P1", "P2"][side] };
-            blip.draw_text(tag, tx, 82.0, 2.0, BlipColor { a: lit, ..col });
+            blip.draw_text(tag, tx, 82.0, 2.0, with_alpha(col, lit));
         }
         // A plate under the words: the stage behind them is not black.
         let plate_w = if versus { 184.0 } else { 268.0 };
@@ -581,8 +581,8 @@ pub(crate) fn draw_vs(blip: &Blip, g: &Game) {
     for row in 0..(h as i32 / 2) {
         let y = row as f32 * 2.0;
         let k = 0.22 + 0.26 * y / h;
-        blip.fill_rect(0.0, y, edge(y), 2.0, BlipColor { a: 0.80, ..shade(tint[0], k) });
-        blip.fill_rect(edge(y), y, w - edge(y), 2.0, BlipColor { a: 0.80, ..shade(tint[1], k) });
+        blip.fill_rect(0.0, y, edge(y), 2.0, with_alpha(shade(tint[0], k), 0.80));
+        blip.fill_rect(edge(y), y, w - edge(y), 2.0, with_alpha(shade(tint[1], k), 0.80));
     }
     stroke(blip, V(edge(0.0), 0.0), V(edge(h), h), 5.0, 5.0, INK);
     stroke(blip, V(edge(0.0), 0.0), V(edge(h), h), 1.5, 1.5, BLIP_WHITE);
@@ -648,7 +648,7 @@ pub(crate) fn draw_vs(blip: &Blip, g: &Game) {
             if beaten { Mood::Hurt } else { Mood::Calm });
         blip.fill_rect(x - 2.0, y0 + cw, cw + 4.0, 4.0, INK);
         if beaten {
-            blip.fill_rect(x, y0, cw, cw, BlipColor { a: 0.55, ..INK });
+            blip.fill_rect(x, y0, cw, cw, with_alpha(INK, 0.55));
             let red = BlipColor { r: 0.95, g: 0.25, b: 0.2, a: 1.0 };
             stroke(blip, V(x + 7.0, y0 + 7.0), V(x + cw - 7.0, y0 + cw - 7.0), 2.2, 2.2, red);
             stroke(blip, V(x + cw - 7.0, y0 + 7.0), V(x + 7.0, y0 + cw - 7.0), 2.2, 2.2, red);

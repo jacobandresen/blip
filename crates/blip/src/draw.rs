@@ -10,7 +10,7 @@ use macroquad::shapes::{
 use macroquad::texture::{draw_texture_ex, DrawTextureParams, Texture2D};
 use macroquad::window::clear_background;
 
-use crate::color::BLIP_CREAM;
+use crate::color::{with_alpha, BLIP_CREAM};
 use crate::math::{scatter, wrap};
 use crate::Blip;
 
@@ -157,7 +157,7 @@ impl Blip {
     /// or tabletop without washing out the edges.
     pub fn fill_spotlight(&self, cx: f32, cy: f32, r: f32, c: Color) {
         draw_circle(cx, cy, r, c);
-        draw_circle(cx, cy, r * 0.62, Color { a: c.a * 0.72, ..c });
+        draw_circle(cx, cy, r * 0.62, with_alpha(c, c.a * 0.72));
     }
 
     /// Draw recessed inner-wall shadows along the top and sides of a sunken court or pit.
@@ -187,9 +187,9 @@ impl Blip {
             let col = match i % 4 {
                 0 => Color::new(0.80, 0.89, 1.0, a),
                 1 => Color::new(1.0, 0.91, 0.76, a),
-                _ => Color { a, ..BLIP_CREAM },
+                _ => with_alpha(BLIP_CREAM, a),
             };
-            if bright { draw_circle(px.round() + 1.0, py.round() + 1.0, 2.8, Color { a: a * 0.22, ..col }); }
+            if bright { draw_circle(px.round() + 1.0, py.round() + 1.0, 2.8, with_alpha(col, a * 0.22)); }
             draw_rectangle(px.round(), py.round(), s, s, col);
         }
     }
@@ -240,7 +240,7 @@ impl Blip {
 }
 
 fn glow_colors(c: Color, halo_alpha: f32) -> (Color, Color) {
-    (Color { a: c.a * halo_alpha, ..c }, Color { a: c.a * 0.35, ..c })
+    (with_alpha(c, c.a * halo_alpha), with_alpha(c, c.a * 0.35))
 }
 
 /// Decode a PNG (usually `include_bytes!`) into a texture that keeps crisp

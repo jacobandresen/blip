@@ -163,7 +163,7 @@ impl Game {
     /// The tune for where the game is: the title's, then one for each stretch of levels (TUNE_FROM).
     fn track(&self) -> usize {
         if self.state == State::Title { return 0; }
-        TUNE_FROM.iter().filter(|&&from| self.sess.level >= from).count()
+        blip::tune_from(self.sess.level, &TUNE_FROM)
     }
 
     #[inline]
@@ -194,6 +194,8 @@ impl Game {
         (0..ROWS).flat_map(|r| (0..COLS).map(move |c| Cell { c, r })).filter(|&f| self.cell_is_free(f)).collect()
     }
 
+    /// Puts food on a free cell, not on the bonus or the shears while another cell is left. False when the board is
+    /// full.
     fn spawn_food(&mut self) -> bool {
         let item_cells = self.free_cells();
         let free: Vec<Cell> = item_cells.iter().copied()
@@ -319,6 +321,7 @@ impl Game {
         next
     }
 
+    /// A short new snake on a row with a clear way ahead.
     fn reset_snake(&mut self) {
         self.build_obstacles();
         self.snake_head = 0;
@@ -453,6 +456,7 @@ fn check_crash(g: &Game, h: Cell) -> Option<&'static str> {
     None
 }
 
+/// Ends the snake, and takes a life.
 fn lose_life(g: &mut Game, sfx: &Sounds, why: &str) {
     blip::bot::add(&format!("death_{why}"), 1.0);
     blip::bot::add(&format!("death_len{}", g.snake_len / 10 * 10), 1.0);

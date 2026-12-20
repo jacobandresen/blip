@@ -104,10 +104,15 @@ pub(super) fn spawn_crossing(g: &mut Game, kind: EnemyKind, form: Formation, hig
     ]);
 }
 
+/// Somewhere along the top edge, `margin` in from the sides, and which way to turn (1 or -1) for the far side.
+fn from_above(margin: f32) -> (f32, f32) {
+    let x = margin + rand_range_f32(0.0, 1.0) * (WIN_W as f32 - margin * 2.0);
+    (x, if x < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 })
+}
+
 /// Down into the fight, a 180-degree turn, and away up the screen.
 pub(super) fn spawn_turn_back(g: &mut Game, kind: EnemyKind, form: Formation) {
-    let x = 110.0 + rand_range_f32(0.0, 1.0) * (WIN_W as f32 - 220.0);
-    let side = if x < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };
+    let (x, side) = from_above(110.0);
     spawn_flight(g, kind, form, x, -70.0, 0.0, &[
         Leg::Straight(1.2 + rand_range_f32(0.0, 1.0) * 0.5),
         Leg::Turn { bank: side * 1.0, by: std::f32::consts::PI },
@@ -155,8 +160,7 @@ pub(super) fn spawn_from_behind(g: &mut Game, kind: EnemyKind, form: Formation) 
 
 /// A defensive circle: into the middle, round a full turn, and out the way it came in.
 pub(super) fn spawn_circle(g: &mut Game, kind: EnemyKind, form: Formation) {
-    let x = 120.0 + rand_range_f32(0.0, 1.0) * (WIN_W as f32 - 240.0);
-    let s = if x < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };
+    let (x, s) = from_above(120.0);
     spawn_flight(g, kind, form, x, -70.0, 0.0, &[
         Leg::Straight(1.1),
         Leg::Turn { bank: s * 0.9, by: std::f32::consts::TAU },
@@ -166,8 +170,7 @@ pub(super) fn spawn_circle(g: &mut Game, kind: EnemyKind, form: Formation) {
 
 /// A lone ace: chases the player's lead point, then breaks away.
 pub(super) fn spawn_ace(g: &mut Game) {
-    let x = 80.0 + rand_range_f32(0.0, 1.0) * (WIN_W as f32 - 160.0);
-    let side = if x < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };
+    let (x, side) = from_above(80.0);
     spawn_flight(g, EnemyKind::Ace, Formation::Solo, x, -70.0, 0.0, &[
         Leg::Pursue(3.4),
         Leg::Turn { bank: side * 1.1, by: 2.2 },
@@ -357,6 +360,7 @@ fn ace_dodge(g: &mut Game, dt: f32) {
     }
 }
 
+/// Flies every flight and the planes in it, and lets those with a clear shot fire.
 pub(super) fn move_enemies(g: &mut Game, dt: f32, allow_fire: bool, sfx: &Sounds) {
     ace_dodge(g, dt);
     update_bandit(g, dt);

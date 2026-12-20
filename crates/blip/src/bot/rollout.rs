@@ -11,11 +11,17 @@
 /// Something moving in a straight line: a box `hw` x `hh` either side of (`x`, `y`), from `from` seconds on.
 #[derive(Copy, Clone, Debug)]
 pub struct Mover {
+    /// Its centre now, across.
     pub x: f32,
+    /// Its centre now, down.
     pub y: f32,
+    /// Pixels a second across.
     pub vx: f32,
+    /// Pixels a second down.
     pub vy: f32,
+    /// Half its width.
     pub hw: f32,
+    /// Half its height.
     pub hh: f32,
     /// Seconds from now until it is there (something not launched yet).
     pub from: f32,
@@ -26,12 +32,17 @@ pub struct Mover {
 }
 
 impl Mover {
+    /// A point that stays where it is.
     pub fn still(x: f32, y: f32) -> Self { Self::moving(x, y, 0.0, 0.0) }
+    /// A point on its way, hitting at full weight.
     pub fn moving(x: f32, y: f32, vx: f32, vy: f32) -> Self {
         Self { x, y, vx, vy, hw: 0.0, hh: 0.0, from: 0.0, weight: 1.0, until: f32::INFINITY }
     }
+    /// As a box `hw` x `hh` either side.
     pub fn sized(self, hw: f32, hh: f32) -> Self { Self { hw, hh, ..self } }
+    /// Mattering this much (see `weight`).
     pub fn weighted(self, weight: f32) -> Self { Self { weight, ..self } }
+    /// There only from `from` seconds on.
     pub fn from(self, from: f32) -> Self { Self { from, ..self } }
     /// It stops moving `until` seconds from now.
     pub fn stops(self, until: f32) -> Self { Self { until, ..self } }
@@ -53,16 +64,18 @@ pub struct Rollout {
     pub margin: f32,
     /// The time between two points of a path.
     pub dt: f32,
-    /// What touching a mover (with the margin) costs, and the soft cost of passing near one, which falls off over
-    /// about `halo_reach` beyond the touch.
+    /// What touching a mover (with the margin) costs.
     pub hit: f32,
+    /// The soft cost of passing near one.
     pub halo: f32,
+    /// How far beyond the touch that cost falls off, about, in pixels.
     pub halo_reach: f32,
     /// How much less the end of the path counts than its start: soonest is worst, the far future is uncertain.
     pub fade: f32,
 }
 
 impl Rollout {
+    /// A 16 x 16 px bot with a 6 px margin: set its own size, and tune the rest only if a game needs it.
     pub const DEFAULT: Self = Self { me: (8.0, 8.0), margin: 6.0, dt: 0.1, hit: 10.0, halo: 1.0, halo_reach: 20.0, fade: 0.6 };
 
     /// The cost of following `path` (the bot's centre every `dt`, starting one step from now) among `movers`.

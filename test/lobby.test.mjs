@@ -669,15 +669,13 @@ test('pageMatch (Blip-Beep mode): offers Start a game with a code as an alternat
 
 // ---- 3. lobby.html ----
 
-function extractLobbyBody() {
-  return lobbyHtml.match(/<body[^>]*>([\s\S]*)<\/body>/)[1];
+/** The lobby page at `url`, with bootPage's other options. */
+function bootLobby(url, options = {}) {
+  return bootPage({ url, docClasses: ['lobby-page'], html: lobbyHtml.match(/<body[^>]*>([\s\S]*)<\/body>/)[1], ...options });
 }
 
 test('lobby.html: defaults to Game lobby (no game list — hosting starts from a game), runs health check, and joins by 4-letter code', async () => {
-  const b = bootPage({
-    url: 'https://example.com/lobby.html?game=kubo',
-    docClasses: ['lobby-page'],
-    html: extractLobbyBody(),
+  const b = bootLobby('https://example.com/lobby.html?game=kubo', {
     checkLobbyResult: { ok: true, relay: true, stun: true, turn: false, reason: null },
   });
   await tick();
@@ -724,10 +722,7 @@ test('lobby.html: defaults to Game lobby (no game list — hosting starts from a
 
 test('lobby.html: when WebRTC/lobby check fails, shows unmistakable alert, switches to Blip-Beep, and recovers on Try again', async () => {
   let healthy = false;
-  const b = bootPage({
-    url: 'https://example.com/lobby.html',
-    docClasses: ['lobby-page'],
-    html: extractLobbyBody(),
+  const b = bootLobby('https://example.com/lobby.html', {
     checkLobbyResult: () => healthy
       ? { ok: true, relay: true, stun: true, turn: false, reason: null }
       : { ok: false, relay: false, stun: false, turn: false, reason: 'norelay' },
@@ -761,11 +756,7 @@ test('lobby.html: when WebRTC/lobby check fails, shows unmistakable alert, switc
 });
 
 test('lobby.html?mode=beep opens directly in Blip-Beep mode without running lobby health check and cleans up on Back to Game lobby', async () => {
-  const b = bootPage({
-    url: 'https://example.com/lobby.html?mode=beep',
-    docClasses: ['lobby-page'],
-    html: extractLobbyBody(),
-  });
+  const b = bootLobby('https://example.com/lobby.html?mode=beep');
   await tick();
   assert.equal(b.doc.querySelector('.lobby').getAttribute('data-mode'), 'beep');
   assert.equal(b.getCheckCalls(), 0, 'opening ?mode=beep skips network probe');
@@ -959,10 +950,7 @@ test('Pre-flight check (lobby.html): waits before joining, opens zero relays whe
   let resolveProbe;
   let state = 'pending';
   const freshCalls = [];
-  const b = bootPage({
-    url: 'https://example.com/lobby.html',
-    docClasses: ['lobby-page'],
-    html: extractLobbyBody(),
+  const b = bootLobby('https://example.com/lobby.html', {
     checkLobbyResult: (opts) => {
       freshCalls.push(!!opts?.fresh);
       if (state === 'pending') return new Promise((r) => { resolveProbe = r; });
@@ -1137,10 +1125,7 @@ test('Manual Blip-Beep opt-in: players on healthy WebRTC can still switch to Bli
   assert.equal(b1.navLog[0].to, '/rally/index.html?app&seat=2');
 
   // 2. lobby.html: shows quiet toggle when healthy, switches to Blip-Beep and focuses Catch the beep, hides when alert is already shown.
-  const b2 = bootPage({
-    url: 'https://example.com/lobby.html',
-    docClasses: ['lobby-page'],
-    html: extractLobbyBody(),
+  const b2 = bootLobby('https://example.com/lobby.html', {
     checkLobbyResult: { ok: true, relay: true, stun: true, turn: false, reason: null },
   });
   await tick();
@@ -1149,10 +1134,7 @@ test('Manual Blip-Beep opt-in: players on healthy WebRTC can still switch to Bli
   assert.equal(b2.doc.querySelector('.lobby').getAttribute('data-mode'), 'beep');
   assert.equal(b2.doc.activeElement, b2.doc.querySelector('.lobby-listen'));
 
-  const b3 = bootPage({
-    url: 'https://example.com/lobby.html',
-    docClasses: ['lobby-page'],
-    html: extractLobbyBody(),
+  const b3 = bootLobby('https://example.com/lobby.html', {
     checkLobbyResult: { ok: false, relay: false, stun: false, turn: false, reason: 'norelay' },
   });
   await tick();

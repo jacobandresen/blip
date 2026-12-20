@@ -11,22 +11,14 @@
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { GAME_SLUGS } from '../test/lib/games.mjs';
 import { buildGames, playBot } from '../test/lib/native-bot.mjs';
+import { gamesNamed, takeFlag, takeOption } from './lib/args.mjs';
 
 const args = process.argv.slice(2);
-const option = (name, fallback) => {
-  const i = args.indexOf(name);
-  if (i < 0) return fallback;
-  const [value] = args.splice(i, 2).slice(1);
-  return value;
-};
-const seconds = Number(option('--seconds', 40));
-const seeds = option('--seeds', '1,2').split(',').map(Number);
-const fuzzAt = args.indexOf('--fuzz');
-const fuzz = fuzzAt >= 0 && args.splice(fuzzAt, 1);
-const games = args.length ? args : GAME_SLUGS;
-for (const game of games) if (!GAME_SLUGS.includes(game)) throw new Error(`no game called ${game}`);
+const seconds = Number(takeOption(args, '--seconds', 40));
+const seeds = takeOption(args, '--seeds', '1,2').split(',').map(Number);
+const fuzz = takeFlag(args, '--fuzz');
+const games = gamesNamed(args);
 if (!buildGames(games)) process.exit(1);
 
 const dir = mkdtempSync(path.join(tmpdir(), 'blip-net-'));

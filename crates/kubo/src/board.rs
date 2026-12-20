@@ -46,6 +46,7 @@ pub struct Board {
 }
 
 impl Board {
+    /// Reads a board from its map (the characters are listed in `levels.rs`).
     pub fn parse(map: &[&str]) -> Board {
         let rows = map.len() as i32;
         let cols = map.iter().map(|r| r.len()).max().unwrap_or(0) as i32;
@@ -90,14 +91,17 @@ impl Board {
 
     pub fn top(&self, c: Cell) -> Option<Top> { self.cube(c).filter(|q| !q.gone).map(|q| q.top) }
 
+    /// Every place on the board, cube or not, row by row.
+    fn grid(&self) -> impl Iterator<Item = Cell> + '_ { (0..self.rows).flat_map(move |r| (0..self.cols).map(move |c| (r, c))) }
+
     /// Every cube still standing, row by row.
     pub fn cells(&self) -> impl Iterator<Item = Cell> + '_ {
-        (0..self.rows).flat_map(move |r| (0..self.cols).map(move |c| (r, c))).filter(|&c| self.solid(c))
+        self.grid().filter(|&c| self.solid(c))
     }
 
     /// Every cube, crumbled ones too (they fall away in view).
     pub fn all_cells(&self) -> impl Iterator<Item = Cell> + '_ {
-        (0..self.rows).flat_map(move |r| (0..self.cols).map(move |c| (r, c))).filter(|&c| self.cube(c).is_some())
+        self.grid().filter(|&c| self.cube(c).is_some())
     }
 
     /// The top centre of cell `c` on screen, on the board or off it.

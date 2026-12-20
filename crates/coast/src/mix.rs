@@ -60,6 +60,7 @@ pub fn heartbeat(pulse: f32) -> f32 {
 }
 
 impl Mix {
+    /// Sets every running sound (engine, tyres, wind, surf, traffic) to what the car does this tick.
     pub fn update(&mut self, g: &Game, sfx: &Sounds, brake: bool, held_gas: bool, dt: f32) {
         let driving = matches!(g.state, State::Count | State::Play | State::Goal | State::TimeUp);
         let car = &g.car;

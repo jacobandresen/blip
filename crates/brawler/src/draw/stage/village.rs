@@ -21,7 +21,7 @@ pub(crate) fn draw_village(blip: &Blip, shake: f32, t: f32, roar: Roar) {
             blip.fill_circle(x, base + shake, r0 + scatter(i, salt ^ 9) * 16.0, leaf);
         }
         blip.fill_rect(0.0, base + shake, WIN_W as f32, HORIZON - base + 8.0, leaf);
-        blip.fill_rect(0.0, base + shake - 4.0, WIN_W as f32, 5.0, BlipColor { a: 0.20, ..low });
+        blip.fill_rect(0.0, base + shake - 4.0, WIN_W as f32, 5.0, with_alpha(low, 0.20));
     }
     let palm = hazed(c(0.10, 0.26, 0.16), low, 0.30);
     for (x, top) in [(232.0f32, 120.0f32), (402.0, 96.0), (470.0, 138.0)] {

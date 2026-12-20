@@ -131,6 +131,8 @@ impl Snake {
         self.path.get(h.at + h.len / 2).copied()
     }
 
+    /// Lays the body from one head position to the next, a sample every SAMPLE px, opening or lengthening a gap as it
+    /// goes.
     fn grow(&mut self, from: Pt, to: Pt) {
         let distance = from.dist(to);
         if distance <= 0.0 {
@@ -286,6 +288,7 @@ impl World {
         d
     }
 
+    /// A place with room around it, and the heading with most room ahead: the best of up to sixty tries.
     fn find_spawn(&self) -> (Pt, f32) {
         let mid = Pt::new(PIT_X + PIT_W / 2.0, PIT_Y + PIT_H / 2.0);
         let mut best = (mid, -1.0);
@@ -336,6 +339,7 @@ impl World {
         }
     }
 
+    /// How far a head could go straight in `dir` before a wall or a body, up to `reach`. Gaps count as open.
     pub fn clearance(&self, who: usize, dir: f32, reach: f32) -> f32 {
         let from = self.snakes[who].head;
         let to = Pt::new(from.x + dir.cos() * reach, from.y + dir.sin() * reach);
@@ -354,6 +358,7 @@ impl World {
         hit.max(0.0)
     }
 
+    /// How far from `from` towards `to` the pit's wall lies; the whole distance if it is not in the way.
     fn wall_hit(&self, from: Pt, to: Pt) -> f32 {
         let (dx, dy) = (to.x - from.x, to.y - from.y);
         let mut t = 1.0f32;
@@ -377,6 +382,8 @@ impl World {
         self.first_hit_with_heads(who, from, to, None)
     }
 
+    /// What a head meets on its way. Where `moving_heads` marks a snake as moving, its first sample is left to
+    /// `heads_meet`.
     fn first_hit_with_heads(&self, who: usize, from: Pt, to: Pt, moving_heads: Option<&[bool]>) -> Hit {
         let r = BODY_R;
         if to.x < PIT_X + r
@@ -409,6 +416,7 @@ impl World {
         gap
     }
 
+    /// One tick: everyone plans a move, meetings are judged on those plans together, then the bodies grow.
     pub fn step(&mut self, dt: f32, steers: &[Steer; SEATS]) {
         if self.over { return; }
         self.fx.update(dt);
@@ -482,6 +490,7 @@ impl World {
         if self.snakes[i].human { blip::bot::add("through", 1.0); }
     }
 
+    /// Takes a snake out of the round, pays whoever it ran into, and takes a life from a person.
     fn eliminate(&mut self, i: usize, killer: Option<usize>) {
         if !self.snakes[i].alive {
             return;
@@ -516,6 +525,7 @@ impl World {
         self.snakes.len() > 1 && (people_down || self.snakes.iter().filter(|s| s.alive).count() <= 1)
     }
 
+    /// Everyone starts again somewhere clear, scores and lives kept; one more snake joins until the pit is full.
     fn next_round(&mut self) {
         self.round += 1;
         self.banner_t = 0.0;

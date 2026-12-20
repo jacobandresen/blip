@@ -1,3 +1,4 @@
+// The kiosk: real decks on every cabinet, and fullscreen that outlasts a page change and an idle return.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';

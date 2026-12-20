@@ -262,6 +262,7 @@ struct Wizard {
 }
 
 impl Wizard {
+    /// A wizard standing on `tile`.
     fn at(tile: Cell) -> Self {
         Wizard {
             tile,
@@ -466,6 +467,7 @@ impl Game {
 
     // ---- room loading ----------------------------------------------------
 
+    /// Sets up the level's chamber.
     fn load_room(&mut self) {
         let room = room_for(self.sess.level);
         self.walls = walls_for(room);
@@ -693,6 +695,7 @@ impl Game {
         }
     }
 
+    /// Takes a life from a wizard, unless just returned; one out of lives waits for a partner to clear the chamber.
     fn hit_wizard(&mut self, idx: usize) {
         if !self.active[idx] || self.wizards[idx].protect > 0.0 || self.state != State::Play {
             return;
@@ -721,6 +724,7 @@ impl Game {
         }
     }
 
+    /// Puts the fallen wizard back at the start, moving any monster that waits there.
     fn respawn(&mut self) {
         let idx = self.dead_index.take().unwrap_or(0);
         let spawn = if idx == 0 { self.player_spawn } else { self.second_spawn() };
@@ -778,6 +782,7 @@ impl Game {
         }
     }
 
+    /// Pays for the chamber, brings a downed partner back, and goes on (after the Warlock, to the bonus).
     fn finish_chamber(&mut self) {
         self.cleared_no_death += 1;
         if !self.died_this_room {

@@ -730,6 +730,8 @@ impl Game {
 /// Order each roster entry once, separating adjacent home groups and keeping
 /// the requested finalists at the end. Fall back to the roster ring if needed.
 pub(crate) fn ordered_ladder(pick: usize, homes: &[usize], finalists: &[usize]) -> Vec<usize> {
+    /// Fills the ladder one opponent at a time, going back when stuck: the finals in their order at the end, and
+    /// never two from one home in a row.
     fn place(ring: &[usize], homes: &[usize], finals: &[usize], out: &mut Vec<usize>) -> bool {
         if out.len() == ring.len() {
             return true;

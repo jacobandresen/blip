@@ -10,22 +10,15 @@
 // --seconds to check that the bot clears the slower levels.
 // Needs cargo; on Linux, xvfb-run or a desktop display.
 
-import { GAME_SLUGS } from '../test/lib/games.mjs';
 import { buildGames, playBot } from '../test/lib/native-bot.mjs';
+import { gamesNamed, takeOption } from './lib/args.mjs';
 
 const ENDLESS = [1, 2, 3, 5, 8, 12];
 
 const args = process.argv.slice(2);
-const option = (name, fallback) => {
-  const i = args.indexOf(name);
-  if (i < 0) return fallback;
-  const [value] = args.splice(i, 2).slice(1);
-  return value;
-};
-const seconds = Number(option('--seconds', 30));
-const fuzz = option('--fuzz', null);
-const games = args.length ? args : GAME_SLUGS;
-for (const game of games) if (!GAME_SLUGS.includes(game)) throw new Error(`no game called ${game}`);
+const seconds = Number(takeOption(args, '--seconds', 30));
+const fuzz = takeOption(args, '--fuzz', null);
+const games = gamesNamed(args);
 
 if (!buildGames(games)) process.exit(1);
 

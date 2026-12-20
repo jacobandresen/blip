@@ -4,6 +4,7 @@
 use super::*;
 
 impl Game {
+    /// Takes the Warlock through his turn: appear, aim, cast, pause, and on to the next circle.
     pub(super) fn update_warlock(&mut self, dt: f32) {
         let Some(wl) = &mut self.warlock else { return };
         if wl.wards <= 0 { return; }
@@ -31,6 +32,7 @@ impl Game {
         }
     }
 
+    /// Moves him to the next circle that is not sealed, with a taunt.
     pub(super) fn warlock_advance(&mut self) {
         let Some(wl) = &mut self.warlock else { return };
         for _ in 0..wl.circles.len() {
@@ -55,6 +57,7 @@ impl Game {
         self.taunt = Some((LINES[rand_int(0, LINES.len() as i32 - 1) as usize].to_string(), 1.8));
     }
 
+    /// Breaks a ward and seals the circle he stood in; the last one opens the way out.
     pub(super) fn hit_warlock(&mut self) {
         let Some(wl) = &mut self.warlock else { return };
         if wl.wards <= 0 {
@@ -99,6 +102,7 @@ impl Game {
         blip::bot::add("whelp", 1.0);
     }
 
+    /// Flies the whelp through the maze until it is hit or its time is up.
     pub(super) fn update_whelp(&mut self, dt: f32) {
         let Some(w) = &mut self.whelp else { return };
         w.left -= dt;
@@ -150,6 +154,7 @@ impl Game {
         Some((lerp(a.0, b.0, w.lerp), lerp(a.1, b.1, w.lerp)))
     }
 
+    /// The whelp is hit: the next chamber pays double.
     pub(super) fn strike_whelp(&mut self) {
         let Some((x, y)) = self.whelp_px() else { return };
         self.whelp = None;

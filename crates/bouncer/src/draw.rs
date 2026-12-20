@@ -2,6 +2,7 @@
 //! screens.
 
 use super::*;
+use blip::with_alpha;
 
 /// A shard: its face as a fan of triangles, then a darker edge so neighbouring shards read apart.
 pub(super) fn draw_shard(blip: &Blip, s: &Shard) {
@@ -101,9 +102,9 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         let accent = drop_color(d.kind);
         for i in 1..=3 {
             let a = 0.28 * (1.0 - i as f32 / 4.0);
-            blip.fill_circle(cx, cy - i as f32 * 7.0, 3.2 - i as f32 * 0.6, BlipColor { a, ..accent });
+            blip.fill_circle(cx, cy - i as f32 * 7.0, 3.2 - i as f32 * 0.6, with_alpha(accent, a));
         }
-        blip.fill_glow_circle(cx, cy, DROP_H * (0.46 + 0.10 * drop_pulse), BlipColor { a: 0.42, ..accent });
+        blip.fill_glow_circle(cx, cy, DROP_H * (0.46 + 0.10 * drop_pulse), with_alpha(accent, 0.42));
         blip.fill_circle(cx + 2.0, cy + 4.0, DROP_H * 0.42, BLIP_SHADOW);
         blip.draw_texture_cell(&drops[d.kind as usize], 0, 1, 0, 1, d.x, d.y, DROP_W, DROP_H, phase.sin() * 0.16);
     }
@@ -179,7 +180,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
             if streak <= 0.0 { break; }
             let back = i as f32 * 6.0 * streak;
             let a = (if aura.is_some() { 0.34 } else { 0.22 }) * streak * (1.0 - i as f32 / 5.0);
-            blip.fill_circle(ball_cx - b.vx / speed * back, ball_cy - b.vy / speed * back, BALL_W as f32 * (0.5 - i as f32 * 0.07), BlipColor { a, ..trail_rgb });
+            blip.fill_circle(ball_cx - b.vx / speed * back, ball_cy - b.vy / speed * back, BALL_W as f32 * (0.5 - i as f32 * 0.07), with_alpha(trail_rgb, a));
         }
         blip.fill_circle(
             ball_cx + (b.vx / speed) * 4.0, ball_cy + (b.vy / speed) * 4.0 + 3.0, BALL_W as f32 * 0.42,
@@ -187,7 +188,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         );
         if let Some((c, alpha, _)) = aura {
             let glow_r = BALL_W as f32 * (0.62 + 0.14 * pulse);
-            blip.fill_glow_circle(ball_cx, ball_cy, glow_r, BlipColor { a: alpha, ..c });
+            blip.fill_glow_circle(ball_cx, ball_cy, glow_r, with_alpha(c, alpha));
         }
         let (col, row, roll) = ball_pose(&b.rot);
         let (bx, by, bs) = (b.x - 1.0, b.y - 1.0, BALL_W as f32 + 2.0);

@@ -22,10 +22,10 @@ pub(crate) fn draw_airbase(blip: &Blip, shake: f32, t: f32, roar: Roar) {
         let w = 80.0 + scatter(i, 0xa2) * 120.0;
         let x = (t * (4.0 + sx * 4.0) + sx * 900.0) % (WIN_W as f32 + 240.0) - 120.0;
         // Layered cumulus puff silhouette instead of flat double-bars.
-        blip.fill_circle(x + w * 0.28, y + 1.0, 11.0, BlipColor { a: 0.88, ..BLIP_WHITE });
-        blip.fill_circle(x + w * 0.52, y - 3.0, 14.0, BlipColor { a: 0.90, ..BLIP_WHITE });
-        blip.fill_circle(x + w * 0.74, y + 2.0, 10.0, BlipColor { a: 0.86, ..BLIP_WHITE });
-        blip.fill_rect(x, y + 2.0, w, 8.0, BlipColor { a: 0.9, ..BLIP_WHITE });
+        blip.fill_circle(x + w * 0.28, y + 1.0, 11.0, with_alpha(BLIP_WHITE, 0.88));
+        blip.fill_circle(x + w * 0.52, y - 3.0, 14.0, with_alpha(BLIP_WHITE, 0.90));
+        blip.fill_circle(x + w * 0.74, y + 2.0, 10.0, with_alpha(BLIP_WHITE, 0.86));
+        blip.fill_rect(x, y + 2.0, w, 8.0, with_alpha(BLIP_WHITE, 0.9));
         blip.fill_rect(x + 14.0, y + 9.0, w * 0.72, 4.0, c(0.84, 0.90, 0.96));
     }
 

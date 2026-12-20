@@ -34,8 +34,11 @@ pub fn window_conf(title: &'static str, width: i32, height: i32) -> Conf {
 /// then call `blip.next_frame().await` at the end of every game loop iteration.
 /// Read `blip.delta_time` each frame to get the elapsed seconds since the last tick.
 pub struct Blip {
+    /// The canvas's width in game pixels.
     pub width:      i32,
+    /// Its height.
     pub height:     i32,
+    /// Seconds since the last frame, at most 0.1.
     pub delta_time: f32,
     rt:             RenderTarget,
     /// What the finished canvas is shown through (scanlines, faults, the curved glass).
@@ -48,6 +51,7 @@ pub struct Blip {
     /// Seconds since this run's score passed the best (infinite while it has not): the HUD's HI follows it then.
     pub(crate) past_best: std::cell::Cell<f32>,
     // ---- screenshot capture (native only) ----
+    /// This run only takes a picture (`BLIP_SCREENSHOT_OUT`): the game sets up its scene and stands still.
     pub screenshot_mode:   bool,
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     screenshot_frame:      u32,
@@ -58,6 +62,7 @@ pub struct Blip {
 }
 
 impl Blip {
+    /// The engine, with a canvas this many game pixels wide and high.
     pub fn new(width: i32, height: i32) -> Self {
         crate::bot::canvas(width as f32, height as f32);
         // sample_count=0 avoids the MSAA resolve path in miniquad, which calls

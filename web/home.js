@@ -30,13 +30,17 @@ function remember(slug) {
 
 /* ---- Icons ---- */
 function medalWords(slug) { return ['', ', bronze medal', ', silver medal', ', gold medal'][blipMedalsWon(slug)]; }
-function gameApp(slug, inDock) {
-  var game = BLIP_GAMES[slug], name = blipTitleCase(game.name);
-  var li = document.createElement('li');
+/* An icon's button, in its place on the screen or in the dock (its parent). */
+function appButton() {
+  var li = document.createElement('li'), button = document.createElement('button');
   li.className = 'app';
-  var button = document.createElement('button');
   button.type = 'button';
   button.className = 'app-button';
+  li.appendChild(button);
+  return button;
+}
+function gameApp(slug, inDock) {
+  var name = blipTitleCase(BLIP_GAMES[slug].name), button = appButton(), li = button.parentNode;
   button.dataset.slug = slug;
   var today = blipToday(), isToday = today.slug === slug;
   button.setAttribute('aria-label', name + (blipTwoPlayer(slug) ? ', 1 or 2 players' : '') + (isToday ? ", today's game" : '') + medalWords(slug));
@@ -47,9 +51,8 @@ function gameApp(slug, inDock) {
     badge.className = 'app-badge' + (isToday ? ' today' : '');
     badge.textContent = !isToday ? '2P' : today.won ? '\u2605 ' + today.row : 'TODAY';
     badge.setAttribute('aria-hidden', 'true');
-    li.appendChild(badge);
+    li.insertBefore(badge, button);
   }
-  li.appendChild(button);
   wirePress(button, function () { launch(slug, button); }, function () { openActions(slug, button); });
   return li;
 }
@@ -57,17 +60,12 @@ function gameApp(slug, inDock) {
 var GEAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#f2f2f7" d="M13.6 2l.5 2.4c.6.2 1.2.5 1.7.9l2.3-.8 1.6 2.8-1.8 1.6c.1.6.1 1.3 0 1.9l1.8 1.6-1.6 2.8-2.3-.8c-.5.4-1.1.7-1.7.9l-.5 2.4h-3.2l-.5-2.4c-.6-.2-1.2-.5-1.7-.9l-2.3.8-1.6-2.8 1.8-1.6a6 6 0 010-1.9L3.3 7.3l1.6-2.8 2.3.8c.5-.4 1.1-.7 1.7-.9L9.4 2zM12 8.2a3.3 3.3 0 100 6.6 3.3 3.3 0 000-6.6z" transform="translate(0 1)"/></svg>';
 
 function systemApp(kind, label, svg, act) {
-  var li = document.createElement('li');
-  li.className = 'app';
-  var button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'app-button';
+  var button = appButton();
   button.id = 'dock-' + kind;
   button.setAttribute('aria-label', label);
   button.innerHTML = '<span class="app-icon icon-' + kind + '">' + svg + '</span><span class="app-label">' + label + '</span>';
   wirePress(button, act, null);
-  li.appendChild(button);
-  return li;
+  return button.parentNode;
 }
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }

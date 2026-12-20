@@ -62,27 +62,22 @@ pub fn kick(buf: &mut [f32], off: usize, vol: f32) {
     }
 }
 
-/// Closed hi-hat — short, bright noise tick.
-pub fn hat(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
-    let n = (SR * 0.045) as usize;
+/// A tick of darkened noise: `secs` long, dying as (1 - k)^`fade`; `tone` is the low-pass's step, `level` its full volume.
+fn tick(buf: &mut [f32], off: usize, rng: &mut Rng, secs: f32, fade: f32, tone: f32, level: f32) {
+    let n = (SR * secs) as usize;
     let mut lp = 0.0;
     for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let e = (1.0 - i as f32 / n as f32).powf(2.2);
-        let noise = dark(&mut lp, rng.next_f32() * 2.0 - 1.0, 0.35);
-        mix_into_f32(buf, off + i, noise * e * vol * 6500.0);
+        let e = (1.0 - i as f32 / n as f32).powf(fade);
+        let noise = dark(&mut lp, rng.noise(), tone);
+        mix_into_f32(buf, off + i, noise * e * level);
     }
 }
 
+/// Closed hi-hat — short, bright noise tick.
+pub fn hat(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) { tick(buf, off, rng, 0.045, 2.2, 0.35, vol * 6500.0); }
+
 /// Open hi-hat — longer decay, washier than the closed hat.
-pub fn open_hat(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
-    let n = (SR * 0.16) as usize;
-    let mut lp = 0.0;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let e = (1.0 - i as f32 / n as f32).powf(1.3);
-        let noise = dark(&mut lp, rng.next_f32() * 2.0 - 1.0, 0.3);
-        mix_into_f32(buf, off + i, noise * e * vol * 5000.0);
-    }
-}
+pub fn open_hat(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) { tick(buf, off, rng, 0.16, 1.3, 0.3, vol * 5000.0); }
 
 /// Clap — a few staggered noise bursts layered together, classic house/techno snap.
 pub fn clap(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
@@ -92,7 +87,7 @@ pub fn clap(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
         for i in 0..burst_n {
             if off + s + i >= buf.len() { break; }
             let e = (1.0 - i as f32 / burst_n as f32).powf(1.8);
-            let noise = rng.next_f32() * 2.0 - 1.0;
+            let noise = rng.noise();
             mix_into_f32(buf, off + s + i, noise * e * vol * 6000.0);
         }
     }
@@ -100,7 +95,7 @@ pub fn clap(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
     let tail_n = (SR * 0.09) as usize;
     for i in 0..tail_n.min(buf.len().saturating_sub(off)) {
         let e = (1.0 - i as f32 / tail_n as f32).powf(2.5);
-        let noise = rng.next_f32() * 2.0 - 1.0;
+        let noise = rng.noise();
         mix_into_f32(buf, off + i, noise * e * vol * 4000.0);
     }
 }
@@ -134,20 +129,19 @@ pub fn bass_note(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32) {
     }
 }
 
-/// The squelch: a saw through a resonant low-pass that snaps shut, wider open on an `accent`.
-pub fn acid(buf: &mut [f32], off: usize, freq: f32, ms: f32, accent: bool, vol: f32) {
+/// The squelch: a saw through a resonant low-pass that opens by `open` Hz and snaps shut.
+pub fn acid(buf: &mut [f32], off: usize, freq: f32, ms: f32, open: f32, vol: f32) {
     let n = ms_to_samples(ms);
     let (att, rel) = ((SR * 0.002) as usize, (n / 5).max(1));
-    let (open, vol) = if accent { (3400.0, vol * 1.25) } else { (1500.0, vol) };
     let (mut low, mut band, mut phase) = (0f32, 0f32, 0f32);
     for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let cutoff = 320.0 + open * (-(i as f32 / SR) / 0.075).exp();
+        let cutoff = 260.0 + open * (-(i as f32 / SR) / 0.075).exp();
         phase += freq / SR;
         phase -= phase.floor();
         // A state-variable filter, just short of singing by itself.
         let f = 2.0 * (PI * cutoff / SR).sin();
         low += f * band;
-        band += f * ((2.0 * phase - 1.0) - low - 0.28 * band);
+        band += f * ((2.0 * phase - 1.0) - low - 0.16 * band);
         mix_into_f32(buf, off + i, (low * 1.5).tanh() * env(i, n, att, rel) * vol * 14000.0);
     }
 }
@@ -232,7 +226,7 @@ pub fn riser(buf: &mut [f32], off: usize, dur_ms: f32, vol: f32, rng: &mut Rng) 
         let e = frac.powf(1.5);
         let cutoff = 200.0 + 2600.0 * frac.powf(1.8);
         let alpha = (1.0 - (-2.0 * PI * cutoff / SR).exp()).clamp(0.0, 1.0);
-        let white = rng.next_f32() * 2.0 - 1.0;
+        let white = rng.noise();
         lp += alpha * (white - lp);
         mix_into_f32(buf, off + i, lp * e * vol * 9000.0);
     }

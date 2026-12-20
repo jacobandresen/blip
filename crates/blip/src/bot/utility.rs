@@ -18,13 +18,19 @@ pub enum Curve {
     Inverse,
     /// The input raised to a power: above 1 cares only near the top, below 1 rises fast and levels off.
     Power(f32),
-    /// An S: little below `mid`, much above it, `steep` saying how sharp the turn is.
-    Logistic { mid: f32, steep: f32 },
+    /// An S: little below `mid`, much above it.
+    Logistic {
+        /// The input that scores one half.
+        mid: f32,
+        /// How sharp the turn is.
+        steep: f32,
+    },
     /// Nothing below the threshold, all of it at and above.
     Step(f32),
 }
 
 impl Curve {
+    /// The score, 0..1, of an input (clamped to 0..1).
     pub fn of(self, x: f32) -> f32 {
         let x = x.clamp(0.0, 1.0);
         match self {
