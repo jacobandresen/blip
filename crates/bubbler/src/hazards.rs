@@ -99,7 +99,7 @@ pub(super) fn update_traps(g: &mut Game, dt: f32, sfx: &Sounds) {
         }
         if g.pin_traps[i].sprung() {
             // Startle any ground plushie that steps onto active pins: a funny hop up!
-            for e in g.enemies.iter_mut() {
+            for e in &mut g.enemies {
                 if !e.active || e.kind == Kind::Ghost || !e.on_ground { continue; }
                 let (ex, ey) = (e.x + E_W * 0.5, e.y + E_H * 0.5);
                 if (ex - tx).abs() < hx + E_W * 0.35 && (ey - ty).abs() < hy + E_H * 0.55 {
@@ -111,7 +111,7 @@ pub(super) fn update_traps(g: &mut Game, dt: f32, sfx: &Sounds) {
                 }
             }
             // Empty bubbles that brush sprung pins pop harmlessly.
-            for b in g.bubbles.iter_mut() {
+            for b in &mut g.bubbles {
                 if !b.active || b.trapped.is_some() { continue; }
                 if (b.x - tx).abs() < hx + b.radius() * 0.8 && (b.y - ty).abs() < hy + b.radius() * 0.8 {
                     b.active = false;

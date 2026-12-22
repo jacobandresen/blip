@@ -75,7 +75,7 @@ pub struct Pose { pub yaw: f32, pub grade: f32, pub roll: f32, pub pitch: f32, p
     pub recline: f32 }
 
 impl Pose {
-    pub fn of(g: &Game) -> Pose {
+    pub fn of(g: &Game) -> Self {
         let c = &g.car;
         let mut yaw = c.yaw();
         let mut dx = 0.0;
@@ -87,7 +87,7 @@ impl Pose {
         }
         let rough = if c.off > 0.0 { 5.0 } else { 1.5 };
         let buzz = (blip::math::hash((c.z / 40.0) as i32, 3, 11) - 0.5) * rough * c.pct().min(1.0) * 2.0;
-        Pose { yaw, grade: grade(&g.road, c), roll: c.roll.at, pitch: c.pitch.at * 0.035, lift: c.bounce.at * 6.0 + buzz,
+        Self { yaw, grade: grade(&g.road, c), roll: c.roll.at, pitch: c.pitch.at * 0.035, lift: c.bounce.at * 6.0 + buzz,
             steer: c.wheel, spin: c.z / WHEEL_R, dx, recline: 0.0 }
     }
 
@@ -739,10 +739,10 @@ const GRAVITY: f32 = 9.8 * 278.0;
 const METRE: f32 = 278.0;
 const HAIR_STEP: f32 = 1.0 / 240.0;
 
-impl Default for Hair { fn default() -> Self { Hair::new() } }
+impl Default for Hair { fn default() -> Self { Self::new() } }
 
 impl Hair {
-    pub fn new() -> Hair {
+    pub fn new() -> Self {
         let head = [PASSENGER_X, HEAD.0, HEAD.1];
         let mut strands = Vec::new();
         for i in 0..STRANDS {
@@ -762,7 +762,7 @@ impl Hair {
             let root = [HEAD_R * 0.75, HEAD_R * 0.45, -HEAD_R * 0.55 + k as f32 * 6.0];
             strands.push(Strand { root, p: vec![[0.0; 3]; 7], v: vec![[0.0; 3]; 7], seg: 15.0 - k as f32 * 2.0, drag: 11.0, col: if k == 0 { [252, 214, 70] } else { [240, 188, 50] }, width: 3.2, scarf: true });
         }
-        let mut h = Hair { strands, wind: 0.0, t: 0.0, acc: 0.0, head, ready: false };
+        let mut h = Self { strands, wind: 0.0, t: 0.0, acc: 0.0, head, ready: false };
         h.rest();
         h
     }

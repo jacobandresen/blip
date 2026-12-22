@@ -17,7 +17,7 @@ pub(crate) const fn p(f: f32, u: f32) -> P { P { f, u } }
 impl P {
     /// Part of the way from here to there. Animation is almost entirely
     /// this, which is why it is the only operator a pose needs.
-    pub(crate) fn to(self, o: P, k: f32) -> P { p(self.f + (o.f - self.f) * k, self.u + (o.u - self.u) * k) }
+    pub(crate) fn to(self, o: Self, k: f32) -> Self { p(self.f + (o.f - self.f) * k, self.u + (o.u - self.u) * k) }
 }
 
 /// A point on screen.
@@ -50,8 +50,8 @@ impl Rig {
     }
     /// A rig standing at (`cx`, `ground`), body turned `fwd` and face turned
     /// `face`.
-    pub(crate) fn upright(cx: f32, ground: f32, fwd: f32, face: f32, scale: f32) -> Rig {
-        Rig { cx, ground, fwd, face, scale }
+    pub(crate) fn upright(cx: f32, ground: f32, fwd: f32, face: f32, scale: f32) -> Self {
+        Self { cx, ground, fwd, face, scale }
     }
 }
 
@@ -298,7 +298,6 @@ pub(crate) fn turn(at: V, pivot: V, ang: f32, fwd: f32) -> V {
 /// A leg and its foot. `heel` is how far the heel is raised, in radians: on
 /// the floor the foot bends at the ball and the toes stay down, the way a
 /// fighter stands on the back foot; in the air the whole foot points.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_leg(blip: &Blip, l: &Look, hip: V, knee: V, ankle: V, fwd: f32, ground: f32, heel: f32) {
     let b = l.bulk;
     let ink = l.ink();
@@ -740,7 +739,6 @@ pub(crate) fn draw_torso(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32) {
 /// The cape: pinned across the shoulders and lying down the back before it
 /// hangs, so it trails behind a body that leans instead of dropping between
 /// the legs; in flight (`level`) it streams straight back along the body.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_cape(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32, level: f32, now: f32, floor: f32) {
     let b = l.bulk;
     let (sx, sy) = unit(hip, neck);

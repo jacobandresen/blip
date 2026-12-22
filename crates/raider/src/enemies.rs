@@ -365,7 +365,7 @@ pub(super) fn move_enemies(g: &mut Game, dt: f32, allow_fire: bool, sfx: &Sounds
     ace_dodge(g, dt);
     update_bandit(g, dt);
     let player = (g.player_x + PLAYER_W as f32 / 2.0, g.player_y + PLAYER_H as f32 / 2.0, g.player_vx);
-    for f in g.flights.iter_mut() {
+    for f in &mut g.flights {
         if f.active { keep_dueling(f); update_flight(f, dt, player); }
     }
     g.gun_cd = (g.gun_cd - dt).max(0.0);

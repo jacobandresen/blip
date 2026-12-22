@@ -59,10 +59,10 @@ pub(super) fn stage_scene(g: &mut Game, scene: &str) {
         g.start_game(true);
         g.state = State::Play;
     }
-    for e in g.enemies.iter_mut() {
+    for e in &mut g.enemies {
         e.pop_in = 1.0;
     }
-    for p in g.p.iter_mut() {
+    for p in &mut g.p {
         p.safe = 0.0;
         p.score = 128_450;
     }

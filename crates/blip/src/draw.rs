@@ -78,14 +78,12 @@ impl Blip {
     }
 
     /// Draw an ellipse outline centred on (`cx`, `cy`) with radii (`rx`, `ry`), rotated `rotation` degrees.
-    #[allow(clippy::too_many_arguments)]
     pub fn draw_ellipse(&self, cx: f32, cy: f32, rx: f32, ry: f32, rotation: f32, width: f32, c: Color) {
         draw_ellipse_lines(cx, cy, rx, ry, rotation, width, c);
     }
 
     /// Draw a capsule from (`x1`, `y1`) to (`x2`, `y2`), tapering from `r1` to `r2`.
     /// Use opaque colours: a translucent one doubles where the round ends overlap the middle.
-    #[allow(clippy::too_many_arguments)]
     pub fn fill_capsule(&self, x1: f32, y1: f32, x2: f32, y2: f32, r1: f32, r2: f32, c: Color) {
         let (dx, dy) = (x2 - x1, y2 - y1);
         let len = (dx * dx + dy * dy).sqrt();
@@ -171,7 +169,6 @@ impl Blip {
 
     /// Draw a deterministic twinkling starfield across `(x, y, w, h)` with subtle warm/cool star tints and
     /// soft halos on the brightest stars. Pass non-zero `drift` for slow parallax motion.
-    #[allow(clippy::too_many_arguments)]
     pub fn draw_starfield(&self, x: f32, y: f32, w: f32, h: f32, count: usize, salt: u32, t: f32, drift: (f32, f32)) {
         for i in 0..count {
             let sx = scatter(i, salt ^ 0x11);
@@ -206,7 +203,6 @@ impl Blip {
     }
 
     /// The same, mirrored when `face` is negative: a figure drawn facing right turns to the way it is going.
-    #[allow(clippy::too_many_arguments)]
     pub fn draw_texture_facing(&self, tex: &Texture2D, x: f32, y: f32, w: f32, h: f32, tint: Color, face: f32) {
         let params = DrawTextureParams { dest_size: Some(vec2(w, h)), flip_x: face < 0.0, ..Default::default() };
         draw_texture_ex(tex, x, y, tint, params);
@@ -214,7 +210,6 @@ impl Blip {
 
     /// Draw cell (`col`, `row`) of a `cols` x `rows` sprite sheet, rotated by `rotation` radians (clockwise)
     /// about its centre.
-    #[allow(clippy::too_many_arguments)]
     pub fn draw_texture_cell(&self, tex: &Texture2D, col: u32, cols: u32, row: u32, rows: u32,
         x: f32, y: f32, w: f32, h: f32, rotation: f32) {
         let (cw, ch) = (tex.width() / cols as f32, tex.height() / rows as f32);
@@ -227,7 +222,6 @@ impl Blip {
     }
 
     /// Draw the `(sx, sy, sw, sh)` pixel region of a texture into the given rectangle; a negative `w` mirrors it.
-    #[allow(clippy::too_many_arguments)]
     pub fn draw_texture_region(&self, tex: &Texture2D, sx: f32, sy: f32, sw: f32, sh: f32,
         x: f32, y: f32, w: f32, h: f32) {
         draw_texture_ex(tex, x, y, WHITE, DrawTextureParams {

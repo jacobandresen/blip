@@ -78,7 +78,7 @@ pub struct Legend {
 }
 
 impl Legend {
-    pub fn new() -> Legend { Legend { car: None, came: false, nitro: false, vx: 0.0, line: 0.0, said: None, came_t: 0.0, clutch: 0.0, gears: 0, lit: None, fire: Default::default() } }
+    pub fn new() -> Self { Self { car: None, came: false, nitro: false, vx: 0.0, line: 0.0, said: None, came_t: 0.0, clutch: 0.0, gears: 0, lit: None, fire: Default::default() } }
     /// Her engine's last misfire: which (0 PLUTT, 1 PRRT) and seconds ago. None on the nitrous.
     pub fn cough(&self) -> Option<(usize, f32)> {
         (!self.nitro && self.car.is_some() && self.came_t >= COUGHS).then(|| (1 - (self.came_t / COUGHS) as usize % 2, self.came_t % COUGHS))
@@ -140,7 +140,7 @@ impl Drive {
 pub fn step(g: &mut Game, dt: f32) {
     if let Some(t) = g.legend.said.as_mut() { *t += dt; }
     if !g.legend.came && g.state == State::Play && g.leg >= 1 && g.car.pct() > 0.7 && g.car.driving() && g.car.boost <= 0.0 { arrive(g); }
-    for f in g.legend.fire.iter_mut() { f.2 += dt; }
+    for f in &mut g.legend.fire { f.2 += dt; }
     while g.legend.fire.front().is_some_and(|f| f.2 > FIRE_SECS) { g.legend.fire.pop_front(); }
     if g.legend.car.is_some() { engine(g, dt); }
     let coughing = g.legend.cough().is_some_and(|(_, t)| t < COUGH);

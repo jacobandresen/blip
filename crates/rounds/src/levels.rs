@@ -6,9 +6,9 @@
 pub enum Side { Left, Right }
 
 impl Side {
-    pub const BOTH: [Side; 2] = [Side::Left, Side::Right];
+    pub const BOTH: [Self; 2] = [Self::Left, Self::Right];
     /// -1 for the left, +1 for the right: the way a throw goes.
-    pub fn sign(self) -> f32 { if self == Side::Left { -1.0 } else { 1.0 } }
+    pub fn sign(self) -> f32 { if self == Self::Left { -1.0 } else { 1.0 } }
     pub fn index(self) -> usize { self as usize }
 }
 
@@ -36,7 +36,7 @@ pub enum Lot {
 }
 
 impl Lot {
-    pub fn is_house(self) -> bool { matches!(self, Lot::House { .. }) }
+    pub fn is_house(self) -> bool { matches!(self, Self::House { .. }) }
 }
 
 /// The route, one character per lot from the start: H a house that takes the paper, h one that does not yet,
@@ -251,8 +251,8 @@ mod tests {
                 assert!((3..ROWS - 3).contains(&(row as usize)), "{}: row {row} is too near an end", day.name);
                 assert!(!matches!(l, Lot::Bridge | Lot::Palace), "{}: {hz:?} on a bridge or the palace square", day.name);
                 match hz {
-                    Hz::Car => assert_eq!(l, Lot::House { drive: true }, "{}: a car with no driveway at {row}", day.name),
-                    Hz::Dog | Hz::Sprinkler => assert!(l.is_house(), "{}: {hz:?} at row {row} has no garden", day.name),
+                    Car => assert_eq!(l, Lot::House { drive: true }, "{}: a car with no driveway at {row}", day.name),
+                    Dog | Sprinkler => assert!(l.is_house(), "{}: {hz:?} at row {row} has no garden", day.name),
                     _ => {}
                 }
             }

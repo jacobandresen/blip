@@ -89,7 +89,7 @@ pub struct Room {
 
 impl Room {
     /// Nobody home: a room names only what is in it.
-    const EMPTY: Room = Room { maze: &[], player: (1, 1), runes: &[], exit: (1, 1), imps: &[], wraiths: &[], hounds: &[], gargoyles: &[],
+    const EMPTY: Self = Self { maze: &[], player: (1, 1), runes: &[], exit: (1, 1), imps: &[], wraiths: &[], hounds: &[], gargoyles: &[],
         gates: &[], warlock: false, warlock_circles: &[], warlock_wards: 0 };
 }
 

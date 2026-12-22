@@ -28,8 +28,6 @@
 //!   (effects and music), and [`png!`] and [`sound!`] embed what they made.
 //! - `main.rs` holds the state and the loop: update by [`Blip::delta_time`], clear, draw, [`Blip::next_frame`].
 //! - `draw.rs` draws the state; `bot.rs` plays the game through the same keys a player presses.
-//!
-//! `docs/blip.md` walks through each part with examples.
 
 #![warn(missing_docs)]
 
@@ -196,7 +194,7 @@ engine! {
     pub use draw::{load_png, load_png_smooth};
     pub use fx::{draw_fireworks, EffectParticle, EffectParticles, Fx, Shake};
     pub use math::{
-        angle_diff, clamp, distance, ease_out_cubic, frame_starts, lerp, rand_int, rand_item, rand_range_f32, rand_seed,
+        angle_diff, clamp, distance, ease_out_cubic, frame_starts, lerp, rand_int, rand_item, rand_range_f32,
         rects_overlap, scatter, segment_circle_overlap, segment_rect_overlap, smoothstep01, spool, sweep_hits,
         swept_from, wrap,
     };

@@ -47,7 +47,7 @@ fn play(g: &Game, b: &mut Bot) {
         State::Over => blip::bot::finish(if g.score_l > g.score_r { "won" } else { "lost" }),
         State::Play => {
             count_returns(g, b);
-            blip::bot::at(crate::LPAD_X + PAD_W * 0.5, g.lpad_y + PAD_H * 0.5);
+            blip::bot::at(LPAD_X + PAD_W * 0.5, g.lpad_y + PAD_H * 0.5);
             pad.climb(g.lpad_y + PAD_H * 0.5, arrival_y(g) + b.aim_error, 4.0);
         }
         State::Point => b.rally = 0,
@@ -64,7 +64,7 @@ fn count_returns(g: &Game, b: &mut Bot) {
         blip::bot::set("longest_rally", (b.rally as f64).max(blip::bot::stat("longest_rally")));
     }
     if g.ball_vx < 0.0 && b.last_vx >= 0.0 {
-        b.aim_error = blip::macroquad::rand::gen_range(-0.42, 0.42) * PAD_H;
+        b.aim_error = macroquad::rand::gen_range(-0.42, 0.42) * PAD_H;
     }
     b.last_vx = g.ball_vx;
 }

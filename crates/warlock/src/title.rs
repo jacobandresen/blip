@@ -92,13 +92,9 @@ fn wall_at(i: i32, j: i32) -> bool {
     // gaps, crossed by walls further off; past that, a random warren
     let near = matches!(
         (i, j),
-        (4, 2..=7) | (4, 10..=15)
-            | (9, 3..=6) | (9, 9..=14)
-            | (0..=2, 9) | (1..=2, 4..=5)
-            | (6..=7, 12) | (11..=13, 11)
-            | (2..=6, 18) | (8..=12, 18)
-            | (6, 19..=22) | (10, 20..=23)
-            | (1..=4, 24) | (7..=11, 25)
+        (4, 2..=7 | 10..=15) | (9, 3..=6 | 9..=14) | (0..=2, 9) | (1..=2, 4..=5) |
+(6..=7, 12) | (11..=13, 11) | (2..=6 | 8..=12, 18) | (6, 19..=22) |
+(10, 20..=23) | (1..=4, 24) | (7..=11, 25)
     );
     if j < 26 {
         return near || i == 0 || i == MAZE_W - 1;
@@ -300,11 +296,11 @@ fn render_maze(img: &mut [V3]) {
 
 /// Paint `col` (a closure of position) wherever the polygon covers.
 fn paint_poly(img: &mut [V3], pts: &[(f32, f32)], f: &dyn Fn(f32, f32) -> Option<V3>) {
-    let (x0, y0, x1, y1) = blip::math::bounds(pts);
+    let (x0, y0, x1, y1) = bounds(pts);
     for y in (y0.floor() as i32).max(0)..=(y1.ceil() as i32).min(H - 1) {
         for x in (x0.floor() as i32).max(0)..=(x1.ceil() as i32).min(W - 1) {
             let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-            if blip::math::in_polygon(pts, px, py) {
+            if in_polygon(pts, px, py) {
                 if let Some(c) = f(px, py) {
                     img[(y * W + x) as usize] = c;
                 }

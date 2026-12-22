@@ -1,6 +1,7 @@
 //! Rally's rules (blip-spec's `rally.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 use blip::input::BLIP_KEY_SPACE;
 
 const DT: f32 = 1.0 / 60.0;
@@ -100,7 +101,6 @@ impl blip::spec::Rules for Court {
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
-        let yes = |b: bool| f64::from(u8::from(b));
         let bat = |y: f32| ((y + PAD_H * 0.5 - PLAY_T) / PLAY_H) as f64;
         Some(match fact {
             "left score" => g.score_l as f64,

@@ -81,7 +81,7 @@ impl Motion {
     pub(crate) fn watch(&mut self, inp: Input, facing: f32, now: f32) {
         let side = (inp.right as i32 - inp.left as i32) as f32 * facing;
         let push = match (inp.down, inp.up) {
-            (_, true) => { *self = Motion::default(); return; }
+            (_, true) => { *self = Self::default(); return; }
             (true, _) if side == 0.0 => Some(Push::Down),
             (true, _) if side > 0.0 && self.held == Some(Push::Down) => Some(Push::Toward),
             (true, _) => return,

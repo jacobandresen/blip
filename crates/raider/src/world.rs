@@ -74,7 +74,7 @@ pub(super) fn update_background(g: &mut Game, dt: f32) {
     g.sea_scroll += sc * dt;
     if land::is_land_level(g) { g.land_dist += sc * dt; }
 
-    for c in g.clouds.iter_mut() {
+    for c in &mut g.clouds {
         c.y += c.speed * g.scroll_k * dt;
         if c.y - c.r > WIN_H as f32 {
             c.y = -c.r;

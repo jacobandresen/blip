@@ -270,7 +270,7 @@ fn combo(me: &Fighter) -> Option<Input> {
 /// Training: the stick's move and the button of the first lesson not done yet, over and over, through the keys.
 pub fn train(g: &Game) {
     let mut pad = Pad::new();
-    if let Some(n) = g.lesson.as_ref().and_then(|l| l.next()).filter(|_| g.p[0].free() || g.p[0].can_cancel()) {
+    if let Some(n) = g.lesson.as_ref().and_then(Lesson::next).filter(|_| g.p[0].free() || g.p[0].can_cancel()) {
         // A step every sixth of a second, let go in between.
         let (step, held) = ((g.now * 6.0) as usize % 6, (g.now * 6.0).fract() < 0.6);
         let side = |toward: bool| if (g.p[0].facing > 0.0) == toward { BLIP_KEY_RIGHT } else { BLIP_KEY_LEFT };

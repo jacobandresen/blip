@@ -24,7 +24,6 @@ pub fn lamps_on(g: &Game) -> bool {
 /// and pedals, a saddle, black swept-back bars with grips and a bell, a rack (or a wicker basket on the front), and
 /// lamps, lit white ahead and red behind when `lit`. `dir` is +1 riding down the screen, -1 up; `wheelbase` is
 /// axle to axle; `bars` how far ahead of `y` the bars are; `steer` turns the front wheel and bars.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn bicycle(blip: &Blip, x: f32, y: f32, dir: f32, wheelbase: f32, bars: f32, steer: f32, frame: [u8; 3], basket: bool, lit: bool) {
     let (front, rear) = (y + dir * wheelbase / 2.0, y - dir * wheelbase / 2.0);
     let bars_y = y + dir * bars;
@@ -75,7 +74,6 @@ pub(super) fn bicycle(blip: &Blip, x: f32, y: f32, dir: f32, wheelbase: f32, bar
 /// A rider sitting up on a bicycle, seen from above as Copenhagen rides: knees rising either side of the frame in
 /// turn, the coat's back over the saddle, shoulders square, arms forward to the grips, the head (a helmet or hair)
 /// on top. `bars` is how far ahead of `y` the bars are.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn rider_on(blip: &Blip, x: f32, y: f32, dir: f32, bars: f32, steer: f32, coat: [u8; 3], head: [u8; 3], t: f32, s: f32) {
     let pedal = (t * 9.0).sin();
     let legs = rgb([44, 48, 64]);

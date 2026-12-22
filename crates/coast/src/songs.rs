@@ -632,7 +632,7 @@ impl Song {
         let mix: Vec<f32> = (0..n).map(|i| k.drums[i] + k.low[i] + k.pads[i] + k.comp[i] + k.tune[i] + wet[i] * room).collect();
         let mut mix = fold_tail(mix, total);
         normalize(&mut mix, 1.0);
-        for v in mix.iter_mut() { *v = (*v * 1.3).tanh() / 1.3f32.tanh(); }
+        for v in &mut mix { *v = (*v * 1.3).tanh() / 1.3f32.tanh(); }
         encode_pcm16_music(&limit_pcm16(&mix, 21_000.0))
     }
 }
@@ -679,7 +679,6 @@ const D7: Ch = (50, [0, 4, 7, 10]);
 const E7: Ch = (40, [0, 4, 7, 10]);
 const G7: Ch = (43, [0, 4, 7, 10]);
 
-#[allow(clippy::too_many_arguments)]
 const fn song(bpm: f32, key: i32, minor: bool, melody: &'static [[i32; 8]], chords: &'static [[Ch; 2]], chorus: &'static [[i32; 8]],
     chorus_chords: &'static [[Ch; 2]], drums: f32, seed: u32, style: Style, voices: [Lead; 3], swing: f32, lift: i32) -> Song {
     let tune = Tune { bpm, key, minor, melody, chords, chorus, chorus_chords, lead: LeadVoice::Synth, alt: LeadVoice::Synth, solo: LeadVoice::Synth,

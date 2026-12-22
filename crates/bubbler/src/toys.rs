@@ -220,9 +220,9 @@ pub(super) fn hop(g: &Game, e: &mut Enemy, dt: f32, fast: f32, target: Option<(f
         e.jump_cd -= dt;
         if e.jump_cd <= 0.0 {
             e.jump_cd = blip::rand_range_f32(0.6, 1.3) / fast;
-            let toward = target.map(|(px, _)| if px > e.x { 1.0 } else { -1.0 }).unwrap_or(e.dir);
+            let toward = target.map_or(e.dir, |(px, _)| if px > e.x { 1.0 } else { -1.0 });
             e.dir = if blip::rand_range_f32(0.0, 1.0) < 0.75 { toward } else { -toward };
-            let high = target.map(|(_, py)| py < e.y - 20.0).unwrap_or(false) || blip::rand_range_f32(0.0, 1.0) < 0.3;
+            let high = target.is_some_and(|(_, py)| py < e.y - 20.0) || blip::rand_range_f32(0.0, 1.0) < 0.3;
             e.crouch = JUMP_TELL;
             hopped = true;
             e.leap = (e.dir * 85.0 * fast, if high { -JUMP_V * 0.98 } else { -300.0 });

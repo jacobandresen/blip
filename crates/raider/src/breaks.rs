@@ -25,7 +25,7 @@ pub(super) fn rejoining(g: &Game) -> bool { g.pair_rest > PAIR_REST - REJOIN_SEC
 pub struct Break { pub t: f32, pub rest: f32, pub dir: f32, pub since: f32 }
 
 impl Break {
-    pub const IDLE: Break = Break { t: 0.0, rest: 0.0, dir: 0.0, since: 99.0 };
+    pub const IDLE: Self = Self { t: 0.0, rest: 0.0, dir: 0.0, since: 99.0 };
 
     /// A press: snap toward `dir` (or away from the middle with no stick), unless still resting.
     fn press(&mut self, dir: f32, x: f32) -> bool {

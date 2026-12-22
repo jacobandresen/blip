@@ -13,11 +13,11 @@ pub(crate) fn curve(p: Vec2) -> Vec2 {
     p * 0.5 + 0.5
 }
 
-pub(crate) const SEAL_FRAGMENT: &str = r#"#version 100
+pub(crate) const SEAL_FRAGMENT: &str = r"#version 100
 void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }
-"#;
+";
 
-pub(crate) const CRT_VERTEX: &str = r#"#version 100
+pub(crate) const CRT_VERTEX: &str = r"#version 100
 attribute vec3 position;
 attribute vec2 texcoord;
 attribute vec4 color0;
@@ -30,11 +30,11 @@ void main() {
     color = color0 / 255.0;
     uv = texcoord;
 }
-"#;
+";
 
 // Fragment floats are highp where the device has it: mediump can be 16 bits
 // (NVIDIA's GLES is), too coarse for screen coordinates on a big canvas.
-pub(crate) const CRT_FRAGMENT: &str = r#"#version 100
+pub(crate) const CRT_FRAGMENT: &str = r"#version 100
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -118,12 +118,12 @@ void main() {
 
     gl_FragColor = vec4(col * color.rgb * mask, 1.0);
 }
-"#;
+";
 
 // Interlaced scanlines in the main blit's fragment shader, not a rectangle
 // per screen row (hundreds of draw calls on a tall window). Reuses
 // CRT_VERTEX.
-pub(crate) const SCANLINE_FRAGMENT: &str = r#"#version 100
+pub(crate) const SCANLINE_FRAGMENT: &str = r"#version 100
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -147,7 +147,7 @@ void main() {
 
     gl_FragColor = vec4(col * color.rgb, 1.0);
 }
-"#;
+";
 
 /// The curved-glass post-process, or None if it does not compile.
 pub(crate) fn glass() -> Option<Material> {
@@ -194,16 +194,16 @@ pub(crate) fn scanlines() -> Option<Material> {
 }
 
 /// A plain copy, unblended: the canvas's own alpha is not to darken what it is copied onto.
-pub(crate) const COPY_FRAGMENT: &str = r#"#version 100
+pub(crate) const COPY_FRAGMENT: &str = r"#version 100
 precision mediump float;
 varying highp vec2 uv;
 uniform sampler2D Texture;
 void main() { gl_FragColor = vec4(texture2D(Texture, uv).rgb, 1.0); }
-"#;
+";
 
 /// Speed: the picture smeared outward from `Centre` (texture coordinates), more the farther out, the middle kept
 /// sharp; toward the edges the colour drains to grey and the light dims, as sight narrows under a strong push.
-pub(crate) const SPEED_FRAGMENT: &str = r#"#version 100
+pub(crate) const SPEED_FRAGMENT: &str = r"#version 100
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -229,7 +229,7 @@ void main() {
     c *= 1.0 - smoothstep(0.3, 0.85, r) * Amount * 0.8;
     gl_FragColor = vec4(c, 1.0);
 }
-"#;
+";
 
 /// The copy and the speed blur (Blip::speed_blur), or None if they do not compile.
 pub(crate) fn speed() -> Option<(Material, Material)> {

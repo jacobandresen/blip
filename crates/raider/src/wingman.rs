@@ -31,16 +31,16 @@ pub(super) struct Wingman {
     pub slot_t: f32, pub tick_t: f32, pub slip_t: f32,
     pub muzzle_t: f32,
     /// Player two's break (breaks.rs).
-    pub brk: crate::breaks::Break,
+    pub brk: Break,
     /// A Top Gun line on the radio, and how long it stays up.
     pub radio: &'static str, pub radio_t: f32,
     pub ammo: i32,
 }
 
 impl Wingman {
-    pub(super) const OFF: Wingman = Wingman { on: false, x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, bank: 0.0, health: PLAYER_HEALTH_MAX,
+    pub(super) const OFF: Self = Self { on: false, x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, bank: 0.0, health: PLAYER_HEALTH_MAX,
         lives: WING_LIVES, weapon: 1, fire_cd: 0.0, grace: 0.0, down_t: 0.0, slot_t: 0.0, tick_t: 0.0, slip_t: 0.0, muzzle_t: 0.0,
-        radio: "", radio_t: 0.0, ammo: ammo::AMMO_MAX, brk: crate::breaks::Break::IDLE };
+        radio: "", radio_t: 0.0, ammo: AMMO_MAX, brk: Break::IDLE };
 
     /// Flying now: joined, not shot down.
     pub(super) fn flying(&self) -> bool { self.on && self.down_t <= 0.0 }
@@ -125,7 +125,7 @@ pub(super) fn fly_wingman(g: &mut Game, dt: f32, sfx: &Sounds) {
         if w.down_t <= 0.0 {
             w.down_t = 0.0;
             w.health = PLAYER_HEALTH_MAX;
-            w.ammo = ammo::AMMO_MAX;
+            w.ammo = AMMO_MAX;
             w.grace = RESPAWN_GRACE;
             place_in_slot(g);
             g.wing.y = PLAYER_MAX_Y;
@@ -150,7 +150,7 @@ pub(super) fn fly_wingman(g: &mut Game, dt: f32, sfx: &Sounds) {
     // The guns: the lead's volley, from the wingman's tier.
     w.fire_cd -= dt;
     w.muzzle_t = (w.muzzle_t - dt).max(0.0);
-    if key_active(BLIP_KEY_J) && w.fire_cd <= 0.0 && w.grace <= 0.0 && ammo::spend(&mut w.ammo) {
+    if key_active(BLIP_KEY_J) && w.fire_cd <= 0.0 && w.grace <= 0.0 && spend(&mut w.ammo) {
         w.fire_cd = weapon_cooldown(w.weapon);
         w.muzzle_t = 0.05;
         let (n, fan, r) = weapon_guns(w.weapon);
@@ -173,7 +173,7 @@ pub(super) fn fly_wingman(g: &mut Game, dt: f32, sfx: &Sounds) {
 fn hold_slot(g: &mut Game, dt: f32, sfx: &Sounds) {
     if !in_formation(g) {
         g.wing.slip_t += dt;
-        if crate::breaks::rejoining(g) || (g.wing.flying() && g.wing.slip_t < SLIP_SECS) { return; }
+        if rejoining(g) || (g.wing.flying() && g.wing.slip_t < SLIP_SECS) { return; }
         if g.wing.slot_t > 6.0 { g.wing.say("DON'T LEAVE YOUR WINGMAN"); }
         g.wing.slot_t = 0.0;
         g.wing.tick_t = 0.0;

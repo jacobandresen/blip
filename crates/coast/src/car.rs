@@ -176,8 +176,8 @@ impl Spring {
 }
 
 impl Player {
-    pub fn new(z: f32) -> Player {
-        Player { z, x: 0.0, speed: 0.0, mode: Mode::Drive, t: 0.0, safe: 0.0, lean: 0.0, scrub: 0.0, off: 0.0, back_x: 0.0,
+    pub fn new(z: f32) -> Self {
+        Self { z, x: 0.0, speed: 0.0, mode: Mode::Drive, t: 0.0, safe: 0.0, lean: 0.0, scrub: 0.0, off: 0.0, back_x: 0.0,
             vx: 0.0, heading: Spring::default(), cam: 0.0, wheel: 0.0, gear: 0, rpm: IDLE_RPM, revving: false, shift: 0.0, from_gear: 0, since_shift: 9.0, braking: false, roll: Spring::default(), pitch: Spring::default(),
             bounce: Spring::default(), felt: 0.0, damage: 0.0, pull: 1.0, nitro: NITRO_START, boost: 0.0 }
     }

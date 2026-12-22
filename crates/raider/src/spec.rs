@@ -1,6 +1,7 @@
 //! Raider's rules (blip-spec's `raider.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 use blip::input::{BLIP_KEY_D, BLIP_KEY_G, BLIP_KEY_J, BLIP_KEY_K, BLIP_KEY_S, BLIP_KEY_W};
 use blip::macroquad::input::KeyCode;
 
@@ -403,7 +404,6 @@ impl blip::spec::Rules for Sky {
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
-        let yes = |b: bool| f64::from(u8::from(b));
         let spec = &BOSS_SPECS[g.boss.tier];
         let gunners = |p: BossPattern| yes(spec.patterns.contains(&p));
         Some(match fact {

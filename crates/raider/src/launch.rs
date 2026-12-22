@@ -102,24 +102,24 @@ fn catapult_steam(g: &mut Game, t: f32, dt: f32) {
     let nose = g.player_y + PLAYER_H as f32 * 0.2;
     let bow = g.ship_y + CARRIER_BOW * g.carrier_scale;
     let crossed = |at: f32| t - dt < at && t >= at;
-    if t > LAUNCH_START_END && t < LAUNCH_SIGNAL_END && blip::rand_range_f32(0.0, 1.0) < dt * 9.0 {
-        let y = blip::rand_range_f32(bow, nose);
-        steam(g, cx + blip::rand_range_f32(-1.5, 1.5), y, 1.5, 10.0, 0.9);
+    if t > LAUNCH_START_END && t < LAUNCH_SIGNAL_END && rand_range_f32(0.0, 1.0) < dt * 9.0 {
+        let y = rand_range_f32(bow, nose);
+        steam(g, cx + rand_range_f32(-1.5, 1.5), y, 1.5, 10.0, 0.9);
     }
     if crossed(LAUNCH_SIGNAL_END) {
         g.shake.start();
         for _ in 0..12 {
-            let side = if blip::rand_range_f32(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
-            let (x, y) = (cx + side * blip::rand_range_f32(8.0, 30.0), g.player_y + blip::rand_range_f32(PLAYER_H as f32 * 0.5, PLAYER_H as f32 * 1.4));
-            steam(g, x, y, blip::rand_range_f32(2.5, 4.5), 16.0, 1.1);
+            let side = if rand_range_f32(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
+            let (x, y) = (cx + side * rand_range_f32(8.0, 30.0), g.player_y + rand_range_f32(PLAYER_H as f32 * 0.5, PLAYER_H as f32 * 1.4));
+            steam(g, x, y, rand_range_f32(2.5, 4.5), 16.0, 1.1);
         }
     }
-    if t > LAUNCH_SIGNAL_END && t < LAUNCH_ROLL_END && blip::rand_range_f32(0.0, 1.0) < dt * 12.0 {
-        steam(g, cx + blip::rand_range_f32(-6.0, 6.0), g.player_y + PLAYER_H as f32 * blip::rand_range_f32(0.8, 1.4), 1.5, 10.0, 0.6);
+    if t > LAUNCH_SIGNAL_END && t < LAUNCH_ROLL_END && rand_range_f32(0.0, 1.0) < dt * 12.0 {
+        steam(g, cx + rand_range_f32(-6.0, 6.0), g.player_y + PLAYER_H as f32 * rand_range_f32(0.8, 1.4), 1.5, 10.0, 0.6);
     }
     if crossed(LAUNCH_ROLL_END) {
         for _ in 0..10 {
-            steam(g, cx + blip::rand_range_f32(-16.0, 16.0), bow + blip::rand_range_f32(-4.0, 10.0), 2.5, 14.0, 0.7);
+            steam(g, cx + rand_range_f32(-16.0, 16.0), bow + rand_range_f32(-4.0, 10.0), 2.5, 14.0, 0.7);
         }
     }
 }

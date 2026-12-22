@@ -30,7 +30,7 @@ pub(super) fn random_velocity(size: ASize, level: i32) -> (f32, f32) {
 
 pub(super) fn spawn_rock(g: &mut Game, x: f32, y: f32, size: ASize, vx: f32, vy: f32) {
     let mut jag = [1.0f32; 10];
-    for j in jag.iter_mut() { *j = rand_range_f32(0.75, 1.25); }
+    for j in &mut jag { *j = rand_range_f32(0.75, 1.25); }
     pool_spawn(&mut g.asteroids, Asteroid {
         active: true, x, y,
         vx, vy,

@@ -152,9 +152,9 @@ enum Track {
 
 impl Track {
     /// Start loading `file` in the background.
-    fn load(file: &str) -> Track {
+    fn load(file: &str) -> Self {
         let file = file.to_string();
-        Track::Loading(start_coroutine(async move {
+        Self::Loading(start_coroutine(async move {
             // A missing file is a quiet game, not a stopped one.
             let wav = crate::pack::unpack(&macroquad::file::load_file(&file).await.ok()?)?;
             let sound = decode(&wav).await?;
@@ -164,9 +164,9 @@ impl Track {
 
     /// Take in what has loaded.
     fn settle(&mut self) {
-        let Track::Loading(c) = self else { return };
+        let Self::Loading(c) = self else { return };
         if let Some(done) = c.retrieve() {
-            *self = match done { Some((s, secs, gain)) => Track::Ready(s, secs, gain), None => Track::Missing };
+            *self = match done { Some((s, secs, gain)) => Self::Ready(s, secs, gain), None => Self::Missing };
         }
     }
 }

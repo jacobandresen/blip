@@ -28,8 +28,8 @@ pub(crate) struct Pose {
 
 impl Pose {
     /// This point moved `k` of the way to `o`.
-    pub(crate) fn to(self, o: Pose, k: f32) -> Pose {
-        Pose {
+    pub(crate) fn to(self, o: Self, k: f32) -> Self {
+        Self {
             hip: self.hip.to(o.hip, k),
             head: self.head.to(o.head, k),
             lead_hand: self.lead_hand.to(o.lead_hand, k),
@@ -110,7 +110,6 @@ pub(crate) struct Style {
 }
 
 /// A `Style`, positionally: what `STYLES` is written in.
-#[allow(clippy::too_many_arguments)]
 pub(crate) const fn style(rate: f32, amp: f32, sink: f32, wide: f32, lean: f32, lead: P, rear: P,
                open: bool, win: Win) -> Style {
     Style { rate, amp, sink, wide, lean, lead, rear, open, win }
@@ -2019,11 +2018,11 @@ impl Gait {
     /// put on the boards, and the cadence follows from it.
     pub(crate) fn step(self) -> f32 {
         match self {
-            Gait::Shuffle => 9.0,
-            Gait::Stomp => 22.0,
-            Gait::Prowl => 14.0,
-            Gait::Scurry => 11.0,
-            Gait::Stride | Gait::Glide | Gait::Skip | Gait::March => STEP,
+            Self::Shuffle => 9.0,
+            Self::Stomp => 22.0,
+            Self::Prowl => 14.0,
+            Self::Scurry => 11.0,
+            Self::Stride | Self::Glide | Self::Skip | Self::March => STEP,
         }
     }
 }
@@ -3142,7 +3141,7 @@ pub(crate) struct Skeleton {
     pub hand_rear: V,
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 impl Skeleton {
     /// The solved bones, with the length each one is supposed to be.
     /// A bone whose ends are not that far apart is a bone that got

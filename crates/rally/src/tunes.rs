@@ -26,7 +26,7 @@ impl Loop {
     fn new(bpm: f32, steps: usize, rng: Rng) -> Self {
         let (step_ms, step_samples) = sixteenth(bpm);
         let buf = vec![0f32; step_samples * steps + SAMPLE_RATE as usize / 4];
-        Loop { buf, rng, step_ms, step_samples, kick_offsets: Vec::new() }
+        Self { buf, rng, step_ms, step_samples, kick_offsets: Vec::new() }
     }
 }
 

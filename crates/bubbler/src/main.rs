@@ -736,8 +736,7 @@ impl Game {
         match self.tiles[r as usize][c as usize] {
             Tile::Block => true,
             Tile::Trapdoor => self.trapdoor_at[r as usize][c as usize]
-                .map(|idx| self.trapdoors[idx].state != DoorState::Open)
-                .unwrap_or(false),
+                .is_some_and(|idx| self.trapdoors[idx].state != DoorState::Open),
             _ => false,
         }
     }
@@ -814,7 +813,6 @@ impl Game {
     }
 
     /// Integrate a body with one-way platforms, slippery slopes, and waterfall currents.
-    #[allow(clippy::too_many_arguments)]
     fn move_body(
         &self, x: &mut f32, y: &mut f32, vx: &mut f32, vy: &mut f32, w: f32, h: f32, was_on_ground: bool, dt: f32,
     ) -> BodyContact {
@@ -940,12 +938,12 @@ blip::sounds!(Sounds {
 /// Ages the sparks, the score pops, the hearts and the shake.
 fn update_fx(g: &mut Game, dt: f32) {
     g.parts.update(dt);
-    for p in g.pops.iter_mut() {
+    for p in &mut g.pops {
         p.t += dt;
         p.y = (p.y - 30.0 * dt).max(HUD + 6.0);
     }
     g.pops.retain(|p| p.t < 1.4);
-    for h in g.hearts.iter_mut() {
+    for h in &mut g.hearts {
         h.t += dt;
         if h.t > 0.0 {
             h.y -= 34.0 * dt;
@@ -1000,7 +998,7 @@ fn update_play(g: &mut Game, dt: f32, inp: [Input; 2], sfx: &Sounds) {
 fn hurry_up(g: &mut Game, sfx: &Sounds) {
     g.hurry = true;
     g.stats.hurries += 1;
-    for e in g.enemies.iter_mut() {
+    for e in &mut g.enemies {
         e.angry = true;
         e.social = Social::None;
         e.social_t = 0.0;
@@ -1016,7 +1014,7 @@ fn room_cleared(g: &mut Game, sfx: &Sounds) {
     g.skull.active = false;
     g.shots.clear();
     g.extend = false;
-    for p in g.p.iter_mut() {
+    for p in &mut g.p {
         if p.joined && p.lives > 0 && p.lives < EXTEND_MAX {
             p.lives += 1;
             g.extend = true;
@@ -1025,7 +1023,7 @@ fn room_cleared(g: &mut Game, sfx: &Sounds) {
     play_sfx(&sfx.clear);
 }
 
-fn conf() -> blip::macroquad::window::Conf {
+fn conf() -> macroquad::window::Conf {
     window_conf("BUBBLER", WIN_W, WIN_H)
 }
 
@@ -1168,11 +1166,11 @@ fn back_to_title(g: &mut Game) {
 /// A round's opening: the gang pops into place, then play.
 fn update_intro(g: &mut Game, dt: f32, sfx: &Sounds) {
     if g.state_t < dt * 1.5 { play_sfx(&sfx.round); }
-    for e in g.enemies.iter_mut() { e.pop_in = (g.state_t / 1.2).min(0.999); }
+    for e in &mut g.enemies { e.pop_in = (g.state_t / 1.2).min(0.999); }
     if g.state_t > 1.8 {
         g.state = State::Play;
         g.state_t = 0.0;
-        for e in g.enemies.iter_mut() { e.pop_in = 1.0; }
+        for e in &mut g.enemies { e.pop_in = 1.0; }
     }
 }
 

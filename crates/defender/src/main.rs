@@ -396,7 +396,7 @@ impl Game {
         self.active_cols = cols;
         self.active_rows = rows;
 
-        for a in self.aliens.iter_mut() { a.alive = false; }
+        for a in &mut self.aliens { a.alive = false; }
 
         let grid_w = cols * (ALIEN_W + ALIEN_XGAP) - ALIEN_XGAP;
         let ox = (WIN_W - grid_w) / 2;
@@ -795,7 +795,7 @@ fn update_over(g: &mut Game, dt: f32) {
     if play_again(&mut g.dead_timer, dt) { g.start_game(); }
 }
 
-fn conf() -> blip::macroquad::window::Conf {
+fn conf() -> macroquad::window::Conf {
     window_conf("DEFENDER", WIN_W, WIN_H)
 }
 

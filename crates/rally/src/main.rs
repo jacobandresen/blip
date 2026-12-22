@@ -194,7 +194,7 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Beeps) {
     let rpad_vy = (g.rpad_y - rpy0) / dt;
 
     let mut ball = Ball { ball_x: g.ball_x, ball_y: g.ball_y, ball_vx: g.ball_vx, ball_vy: g.ball_vy, ball_spd: g.ball_spd };
-    let events = physics::move_ball(&mut ball, dt, g.lpad_y, g.rpad_y, lpad_vy, rpad_vy);
+    let events = move_ball(&mut ball, dt, g.lpad_y, g.rpad_y, lpad_vy, rpad_vy);
     (g.ball_x, g.ball_y, g.ball_vx, g.ball_vy, g.ball_spd) = (ball.ball_x, ball.ball_y, ball.ball_vx, ball.ball_vy, ball.ball_spd);
     g.hit_l = (g.hit_l - dt * 5.0).max(0.0);
     g.hit_r = (g.hit_r - dt * 5.0).max(0.0);
@@ -326,15 +326,15 @@ fn draw_paddle(blip: &Blip, x: f32, y: f32, left: bool, flash: f32) {
     if flash > 0.01 {
         blip.fill_glow_circle(x + PAD_W * 0.5, y + PAD_H * 0.5, PAD_H * 0.55, with_alpha(accent, 0.32 * flash));
     }
-    let body = blip::blend(C_PAD, BLIP_WHITE, flash * 0.7);
+    let body = blend(C_PAD, BLIP_WHITE, flash * 0.7);
     // Outer ink bevel + rounded ends.
     blip.fill_rect(x - 1.0, y - 1.0, PAD_W + 2.0, PAD_H + 2.0, BLIP_INK);
     blip.fill_rect(x, y, PAD_W, PAD_H, body);
     // Shaded back edge & specular highlight along the striking face.
     let face_x = if left { x + PAD_W - 3.0 } else { x };
     let back_x = if left { x } else { x + PAD_W - 3.0 };
-    blip.fill_rect(back_x, y, 3.0, PAD_H, blip::shade(body, 0.72));
-    blip.fill_rect(face_x, y + 2.0, 3.0, PAD_H - 4.0, blip::blend(accent, BLIP_WHITE, flash * 0.5));
+    blip.fill_rect(back_x, y, 3.0, PAD_H, shade(body, 0.72));
+    blip.fill_rect(face_x, y + 2.0, 3.0, PAD_H - 4.0, blend(accent, BLIP_WHITE, flash * 0.5));
     blip.fill_rect(x + 1.0, y + 1.0, PAD_W - 2.0, 3.0, BLIP_WHITE);
 }
 
@@ -363,9 +363,9 @@ fn draw_ball(blip: &Blip, x: f32, y: f32, vx: f32, vy: f32) {
 fn draw_scores(blip: &Blip, score_l: i32, score_r: i32) {
     blip.fill_rect(0.0, 0.0, WIN_W as f32, HUD_H as f32, BlipColor { r: 0.10, g: 0.09, b: 0.15, a: 1.0 });
     blip.fill_rect(0.0, (HUD_H - 1) as f32, WIN_W as f32, 1.0, C_HUD_LINE);
-    let buf_l = format!("{}:{}", score_l, SCORE_WIN);
+    let buf_l = format!("{score_l}:{SCORE_WIN}");
     blip.draw_text(&buf_l, (WIN_W / 2 - 72) as f32, 5.0, 2.0, BLIP_GOLD);
-    let buf_r = format!("{}:{}", score_r, SCORE_WIN);
+    let buf_r = format!("{score_r}:{SCORE_WIN}");
     blip.draw_text(&buf_r, (WIN_W / 2 + 20) as f32, 5.0, 2.0, BLIP_GOLD);
 }
 
@@ -433,7 +433,7 @@ fn draw_over(blip: &Blip, g: &Game) {
     }
 }
 
-fn conf() -> blip::macroquad::window::Conf {
+fn conf() -> macroquad::window::Conf {
     window_conf("RALLY", WIN_W, WIN_H)
 }
 

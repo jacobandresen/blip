@@ -553,7 +553,7 @@ function pageMatch() {
         else if (!hintTimer) hintTimer = setTimeout(function () { hintTimer = null; show(); }, leftC + 50);
       }
     }
-    var saidC = null;
+    var saidC;
     if (s === 'looking' || !s) {
       saidC = CODE_WORDS[ckey] || CODE_WORDS[connectingKey];
       if (ckey === 'guest-quiet' && code) saidC = ['No game found for ' + code + ' yet', saidC[1]];

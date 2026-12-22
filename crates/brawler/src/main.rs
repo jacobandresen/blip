@@ -68,7 +68,7 @@ const CROUCH_H: f32 = 74.0;
 /// so a flying kick sails over a prone body.
 const PRONE_H: f32 = 34.0;
 
-fn main_conf() -> blip::macroquad::window::Conf { window_conf("BRAWLER", WIN_W, WIN_H) }
+fn main_conf() -> macroquad::window::Conf { window_conf("BRAWLER", WIN_W, WIN_H) }
 
 #[blip::macroquad::main(main_conf)]
 async fn main() {
@@ -216,12 +216,12 @@ fn update_round_intro(g: &mut Game, dt: f32) {
     if !g.bowed {
         g.bowed = true;
         g.snd(Sfx::Drums);
-        for f in g.p.iter_mut() { f.act = Act::Bow; f.shown = Act::Bow; f.t = 0.0; }
+        for f in &mut g.p { f.act = Act::Bow; f.shown = Act::Bow; f.t = 0.0; }
     }
     let mut cues = vec![];
     // Who faces whom is known before the bell: DRAKE warms up against LANCER.
     face_off(&mut g.p);
-    for f in g.p.iter_mut() {
+    for f in &mut g.p {
         f.t += dt;
         // DRAKE's opening flourish of the nunchaku hums as it turns.
         let warm = draw::intro_now(f) == draw::Intro::WarmUp;

@@ -125,7 +125,7 @@ impl Stick4 {
     /// The next hop: a push kept from mid-hop, or what is held.
     pub fn take(&mut self) -> Option<Cell> { self.queued.take().or(self.held) }
 
-    pub fn clear(&mut self) { *self = Stick4::default(); }
+    pub fn clear(&mut self) { *self = Self::default(); }
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -175,9 +175,9 @@ impl Default for Hero {
 }
 
 impl Hero {
-    pub fn new() -> Hero {
+    pub fn new() -> Self {
         // An extra life at 10,000 and every 20,000 after: a good player clears about 9,000 a minute.
-        Hero { joined: false, sess: Session::new(LIVES).extend_at(10_000, 20_000), mode: Mode::Out, cell: (0, 0), from: (0, 0), t: 0.0, dur: HOP_SECS,
+        Self { joined: false, sess: Session::new(LIVES).extend_at(10_000, 20_000), mode: Mode::Out, cell: (0, 0), from: (0, 0), t: 0.0, dur: HOP_SECS,
             dir: (1, 1), stick: Stick4::default(), stomp: true, stomping: None, safe: 0.0, missed: false, trail: Vec::new(),
             ride_from: (0.0, 0.0) }
     }

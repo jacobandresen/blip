@@ -23,9 +23,9 @@ fn roll() -> f32 { rand_int(0, 99) as f32 / 100.0 }
 struct Sight { me: Fighter, foe: Fighter, dist: f32, kick_range: f32, jab_range: f32, foe_range: f32 }
 
 impl Sight {
-    fn of(g: &Game) -> Sight {
+    fn of(g: &Game) -> Self {
         let (me, foe) = (g.p[1], g.p[0]);
-        Sight {
+        Self {
             me, foe,
             dist: (foe.x - me.x).abs(),
             kick_range: attack_range(&me, MoveId::HighKick),

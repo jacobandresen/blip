@@ -112,23 +112,23 @@ enum ASize { Large, Medium, Small }
 
 impl ASize {
     fn radius(self) -> f32 {
-        match self { ASize::Large => 40.0, ASize::Medium => 22.0, ASize::Small => 11.0 }
+        match self { Self::Large => 40.0, Self::Medium => 22.0, Self::Small => 11.0 }
     }
     fn speed_range(self) -> (f32, f32) {
         match self {
-            ASize::Large  => (25.0, 55.0),
-            ASize::Medium => (45.0, 95.0),
-            ASize::Small  => (80.0, 150.0),
+            Self::Large  => (25.0, 55.0),
+            Self::Medium => (45.0, 95.0),
+            Self::Small  => (80.0, 150.0),
         }
     }
     fn points(self) -> i32 {
-        match self { ASize::Large => 20, ASize::Medium => 50, ASize::Small => 100 }
+        match self { Self::Large => 20, Self::Medium => 50, Self::Small => 100 }
     }
-    fn child(self) -> Option<ASize> {
+    fn child(self) -> Option<Self> {
         match self {
-            ASize::Large  => Some(ASize::Medium),
-            ASize::Medium => Some(ASize::Small),
-            ASize::Small  => None,
+            Self::Large  => Some(Self::Medium),
+            Self::Medium => Some(Self::Small),
+            Self::Small  => None,
         }
     }
 }
@@ -241,7 +241,7 @@ impl Game {
 
     /// Brings on the level's rocks, clear of the ship.
     fn start_wave(&mut self) {
-        for a in self.asteroids.iter_mut() { a.active = false; }
+        for a in &mut self.asteroids { a.active = false; }
         self.wave_t = 0.0;
         let count = (WAVE_BASE + self.sess.level - 1).min(WAVE_MAX);
         // Clear of the ship, wherever it is: a wave arrives mid-flight the
@@ -290,7 +290,6 @@ fn field_centre() -> (f32, f32) {
 }
 
 /// `n` shards, up to `len` long, thrown from (`x`, `y`) at up to `speed`, carrying half the velocity of what broke.
-#[allow(clippy::too_many_arguments)]
 fn burst(g: &mut Game, x: f32, y: f32, vx: f32, vy: f32, n: usize, len: f32, speed: f32, color: BlipColor) {
     for _ in 0..n {
         let dir = rand_range_f32(0.0, PI * 2.0);
@@ -601,7 +600,7 @@ fn move_bullets(g: &mut Game, dt: f32) -> [bool; MAX_BULLETS] {
 
 /// Crystals drift and fade; the ship flying through one takes its points.
 fn collect_crystals(g: &mut Game, dt: f32, sfx: &Sounds) {
-    for c in g.crystals.iter_mut() {
+    for c in &mut g.crystals {
         c.x = wrap(c.x + c.vx * dt, 0.0, PLAY_W as f32);
         c.y = wrap(c.y + c.vy * dt, PLAY_Y0, PLAY_Y0 + PLAY_H as f32);
         c.ttl -= dt;
@@ -660,7 +659,7 @@ fn update_over(g: &mut Game, dt: f32) {
     if play_again(&mut g.respawn_t, dt) { g.start_game(); }
 }
 
-fn conf() -> blip::macroquad::window::Conf {
+fn conf() -> macroquad::window::Conf {
     window_conf("METEORS", WIN_W, WIN_H)
 }
 

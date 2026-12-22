@@ -1,6 +1,7 @@
 //! Defender's rules (blip-spec's `defender.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 use blip::input::{BLIP_KEY_LEFT, BLIP_KEY_RIGHT};
 use blip::macroquad::input::KeyCode;
 
@@ -190,7 +191,6 @@ impl blip::spec::Rules for Sky {
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
-        let yes = |b: bool| f64::from(u8::from(b));
         let share = |v: f32| v as f64 / SIDE;
         Some(match fact {
             "lives" => g.sess.lives as f64,
@@ -211,7 +211,7 @@ impl blip::spec::Rules for Sky {
             "invaders go" => if g.march_dir > 0 { 2.0 } else { 4.0 },
             "they sank" => share(self.sank),
             "one drop" => {
-                let mut s = Sky::new();
+                let mut s = Self::new();
                 s.g.sess.level = g.sess.level;
                 s.g.start_wave();
                 blip::spec::Rules::when(&mut s, "invaders reach the edge", 1.0);
@@ -228,7 +228,7 @@ impl blip::spec::Rules for Sky {
             "saucer bombs" => yes(g.bullets[UFO_BOMB_IDX].active),
             "charging" => yes(g.ufo_mode == UfoMode::Charging),
             "rays in a hundred saucers" => {
-                let mut s = Sky::new();
+                let mut s = Self::new();
                 s.g.sess.level = g.sess.level;
                 let rays = (0..TRIES).filter(|_| {
                     s.g.laser_used_this_level = g.laser_used_this_level;
@@ -241,7 +241,7 @@ impl blip::spec::Rules for Sky {
             "diver fell" => share(g.diver?.y - self.dive_from.1),
             "diver came nearer" => share((g.diver?.x - self.dive_from.0).abs()),
             "divers come" => {
-                let mut s = Sky::new();
+                let mut s = Self::new();
                 s.g.sess.level = g.sess.level;
                 s.g.start_wave();
                 s.calm();

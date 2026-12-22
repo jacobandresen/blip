@@ -79,7 +79,7 @@ pub fn draw_bar(blip: &Blip, g: &Game, t: f32) {
     }
     // how far along the round
     let (x0, x1) = (if g.two_player { 334.0 } else { 222.0 }, w - 24.0);
-    let k = if g.state == State::Canal { 1.0 - g.timer.remaining() / CANAL_SECS } else { g.bike_d / g.end_d() };
+    let k = if g.state == State::Canal { 1.0 - g.timer.remaining() / CANAL_SECS } else { g.bike_d / END_D };
     blip.fill_rect(x0, ty + 4.0, x1 - x0, 4.0, rgb([70, 62, 80]));
     blip.fill_rect(x0, ty + 4.0, (x1 - x0) * k.clamp(0.0, 1.0), 4.0, rgb([240, 190, 90]));
     blip.fill_circle(x0 + (x1 - x0) * k.clamp(0.0, 1.0), ty + 6.0, 4.0, rgb([236, 110, 60]));

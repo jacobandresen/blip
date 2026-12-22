@@ -1403,7 +1403,7 @@ fn farm_tile() -> Vec<u8> {
             }
             let edge = d2 - d1; // distance to the boundary, roughly
             let (crop, rows) = CROPS[(blip::math::hash(best as i32, 3, 0xFA43) * CROPS.len() as f32) as usize % CROPS.len()];
-            let ang = blip::math::hash(best as i32, 5, 0xFA44) * std::f32::consts::PI;
+            let ang = blip::math::hash(best as i32, 5, 0xFA44) * PI;
             let stripe = ((fx * ang.cos() + fy * ang.sin()) * 1.4).sin();
             let n = pfbm(fx, fy, 16, 0xFA45, 3) - 0.5;
             let mut c = (crop.0 * (1.0 + stripe * rows * 0.2 + n * 0.25), crop.1 * (1.0 + stripe * rows * 0.15 + n * 0.25),

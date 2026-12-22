@@ -14,7 +14,7 @@ pub(crate) struct Roar {
 
 impl Roar {
     /// Nothing has happened yet.
-    pub(crate) const QUIET: Roar = Roar { at: f32::NEG_INFINITY, loud: 0.0, n: 0 };
+    pub(crate) const QUIET: Self = Self { at: f32::NEG_INFINITY, loud: 0.0, n: 0 };
 
     /// How far one of the crowd (`i`, `salt`) is into answering this roar at `now`: 0 at rest, up to 1.
     /// Each has their own delay, keeps it up for their own time, and may not bother at all for a small blow,
@@ -110,11 +110,11 @@ pub(crate) struct View { pub(crate) x: f32, pub(crate) zoom: f32 }
 pub(crate) const ZOOM_MAX: f32 = 1.3;
 
 impl View {
-    pub(crate) const WIDE: View = View { x: WIN_W as f32 / 2.0, zoom: 1.0 };
+    pub(crate) const WIDE: Self = Self { x: WIN_W as f32 / 2.0, zoom: 1.0 };
 
     /// Where the camera wants to be: both fighters in, with room ahead of each for a kick, and the top of a leap
     /// clear of the health bars.
-    pub(crate) fn aim(p: &[Fighter; 2]) -> View {
+    pub(crate) fn aim(p: &[Fighter; 2]) -> Self {
         let (w, h) = (WIN_W as f32, WIN_H as f32);
         let room = 90.0 * (p[0].size() + p[1].size());
         let span = (p[0].x - p[1].x).abs() + room;
@@ -125,12 +125,12 @@ impl View {
         // BLIP_BOT_NEAR draws hit boxes in canvas pixels, so its frames keep the whole stage.
         let zoom = if blip::bot::var("BLIP_BOT_NEAR").is_some() { 1.0 } else { zoom };
         let half = w / 2.0 / zoom;
-        View { x: ((p[0].x + p[1].x) / 2.0).clamp(half, w - half), zoom }
+        Self { x: ((p[0].x + p[1].x) / 2.0).clamp(half, w - half), zoom }
     }
 
     /// Ease toward the aim: about a fifth of a second to settle, so a jump swells the view instead of jolting it.
     pub(crate) fn follow(&mut self, p: &[Fighter; 2], dt: f32) {
-        let aim = View::aim(p);
+        let aim = Self::aim(p);
         let k = 1.0 - (-dt * 7.0).exp();
         self.zoom += (aim.zoom - self.zoom) * k;
         let half = WIN_W as f32 / 2.0 / self.zoom;
@@ -358,7 +358,7 @@ pub(crate) enum CpuPlan {
 impl Game {
     /// A fresh game at the title screen.
     pub(crate) fn new() -> Self {
-        Game {
+        Self {
             state: State::Title,
             sess: Session::new(1),
             p: [Fighter::new(0, 200.0, 1.0), Fighter::new(1, 440.0, -1.0)],
@@ -512,11 +512,11 @@ impl Game {
                 Barrel { x: 200.0 + i as f32 * 85.0, hp: BARREL_HP, ..none }
             };
         }
-        for b in self.bolts.iter_mut() {
+        for b in &mut self.bolts {
             b.active = false;
         }
         self.drivebys = [DriveBy::default(); 2];
-        for s in self.hitspark.iter_mut() {
+        for s in &mut self.hitspark {
             s.ttl = 0.0;
         }
         self.helpers = [None; 6];
@@ -584,14 +584,14 @@ impl Game {
         self.p[1] = Fighter::new(b, 440.0, -1.0);
         self.p[0].rounds = r0;
         self.p[1].rounds = r1;
-        for b in self.bolts.iter_mut() {
+        for b in &mut self.bolts {
             b.active = false;
         }
         self.helpers = [None; 6];
-        for s in self.hitspark.iter_mut() {
+        for s in &mut self.hitspark {
             s.ttl = 0.0;
         }
-        for w in self.pops.iter_mut() {
+        for w in &mut self.pops {
             w.ttl = 0.0;
         }
         self.fruit.ttl = 0.0;
@@ -717,7 +717,7 @@ impl Game {
     pub(crate) fn spark(&mut self, x: f32, y: f32, big: bool, blocked: bool) {
         let life = if big { 0.26 } else { 0.17 };
         let fresh = Spark { x, y, ttl: life, life, blocked };
-        for s in self.hitspark.iter_mut() {
+        for s in &mut self.hitspark {
             if s.ttl <= 0.0 {
                 *s = fresh;
                 return;

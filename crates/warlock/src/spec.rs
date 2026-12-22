@@ -1,6 +1,7 @@
 //! Warlock's rules (blip-spec's `warlock.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 use macroquad::prelude::KeyCode;
 
 const DT: f32 = 1.0 / 60.0;
@@ -276,7 +277,6 @@ impl blip::spec::Rules for Tower {
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
-        let yes = |b: bool| f64::from(u8::from(b));
         let here = g.wizards[0].tile;
         let share = |of: i32, all: i32, per: f64| f64::from(of) / f64::from(all.max(1)) * per;
         let potions = self.pockets[0] + self.pockets[1] + self.pockets[2];

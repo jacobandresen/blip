@@ -6,7 +6,6 @@ use blip::with_alpha;
 
 /// The saucer at `x`,`y`, `w` by `h`: its body, then its rim lights, yellow and
 /// white by turns, turned `frame` steps round the disc.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_saucer(blip: &Blip, saucer: &Texture2D, x: f32, y: f32, w: f32, h: f32, frame: usize, tint: BlipColor) {
     blip.draw_texture_tinted(saucer, x, y, w, h, tint);
     let (sx, sy) = (w / UFO_W, h / UFO_H);
@@ -142,7 +141,7 @@ pub(super) fn hash(n: u32) -> u32 {
 /// crescent moon, a two-layered city skyline with blinking beacons, and a textured grass strip.
 pub(super) fn draw_backdrop(blip: &Blip, now: f32) {
     let (top, bottom) = (PLAY_Y as f32, GROUND_Y as f32);
-    blip.fill_bands(0.0, top, WIN_W as f32, bottom - top, 12, |k| blip::blend(BLIP_NIGHT, BLIP_DUSK, k * k));
+    blip.fill_bands(0.0, top, WIN_W as f32, bottom - top, 12, |k| blend(BLIP_NIGHT, BLIP_DUSK, k * k));
     // Subtle city light-pollution glow rising behind the skyline.
     blip.fill_bands(0.0, bottom - 76.0, WIN_W as f32, 76.0, 8, |k| BlipColor { r: 0.36, g: 0.28, b: 0.48, a: 0.16 * k * k });
     blip.draw_starfield(0.0, PLAY_Y as f32, WIN_W as f32, (GROUND_Y - 86 - PLAY_Y) as f32, 84, 0xdef1, now, (0.0, 0.0));
@@ -157,7 +156,7 @@ pub(super) fn draw_backdrop(blip: &Blip, now: f32) {
     blip.fill_circle(mx - 3.0, my + 10.0, 2.2, BlipColor { r: 0.84, g: 0.80, b: 0.68, a: 0.55 });
     blip.fill_circle(mx + 7.0, my - 5.0, 16.0, BLIP_NIGHT);
     // Distant silhouetted skyline behind the foreground rooftops for real urban depth.
-    let far_house = blip::blend(BLIP_DUSK, BLIP_NIGHT, 0.45);
+    let far_house = blend(BLIP_DUSK, BLIP_NIGHT, 0.45);
     let mut fx = 0.0;
     let mut fi = 0u32;
     while fx < WIN_W as f32 {
@@ -177,13 +176,13 @@ pub(super) fn draw_backdrop(blip: &Blip, now: f32) {
     }
     let mut x = 0.0;
     let mut i = 0u32;
-    let house = blip::blend(BLIP_DUSK, BLIP_INK, 0.45);
+    let house = blend(BLIP_DUSK, BLIP_INK, 0.45);
     while x < WIN_W as f32 {
         let h = hash(1000 + i);
         let (w, tall) = (18.0 + (h % 20) as f32, 14.0 + ((h >> 8) % 34) as f32);
         let top = GROUND_Y as f32 - 1.0 - tall;
         blip.fill_rect(x, top, w - 2.0, tall, house);
-        blip.fill_rect(x, top, w - 2.0, 2.0, blip::blend(house, BLIP_PLUM, 0.35));
+        blip.fill_rect(x, top, w - 2.0, 2.0, blend(house, BLIP_PLUM, 0.35));
         for wy in (0..(tall as i32 - 6)).step_by(7) {
             for wx in (3..(w as i32 - 5)).step_by(6) {
                 let wh = hash(h ^ (wy as u32 * 31 + wx as u32));
@@ -198,7 +197,7 @@ pub(super) fn draw_backdrop(blip: &Blip, now: f32) {
         i += 1;
     }
     // The grass the cannon rolls on, below the ground line, with subtle turf shading.
-    let turf = blip::blend(BLIP_LEAF, BLIP_INK, 0.55);
+    let turf = blend(BLIP_LEAF, BLIP_INK, 0.55);
     blip.fill_rect(0.0, GROUND_Y as f32 + 1.0, WIN_W as f32, (WIN_H - GROUND_Y) as f32, turf);
     blip.fill_rect(0.0, GROUND_Y as f32 + 1.0, WIN_W as f32, 4.0, BlipColor { r: 0.0, g: 0.0, b: 0.0, a: 0.24 });
 }
@@ -215,8 +214,8 @@ pub(super) struct Art {
 }
 
 impl Art {
-    pub(super) fn load() -> Art {
-        Art {
+    pub(super) fn load() -> Self {
+        Self {
             player: load_png(blip::png!("player_ship")),
             alien: [
                 [load_png(blip::png!("alien_squid_a")), load_png(blip::png!("alien_squid_b"))],
@@ -315,7 +314,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         blip.draw_texture_tinted(bullet, b.x, b.y, 4.0, 12.0, BLIP_CREAM);
     }
 
-    for e in g.explosions.iter() {
+    for e in &g.explosions {
         if !e.active { continue; }
         let alpha = (e.ttl / e.max_ttl).clamp(0.0, 1.0);
         let tc = BlipColor { r: 1.0, g: 1.0, b: 1.0, a: alpha };

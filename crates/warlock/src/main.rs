@@ -17,6 +17,7 @@ mod hud;
 mod potions;
 use hud::*;
 mod wizards;
+use wizards::{bolt_pressed, reveal_pressed};
 mod foes;
 use monsters::*;
 
@@ -79,10 +80,10 @@ enum Dir {
 impl Dir {
     fn delta(self) -> (i32, i32) {
         match self {
-            Dir::Up => (0, -1),
-            Dir::Down => (0, 1),
-            Dir::Left => (-1, 0),
-            Dir::Right => (1, 0),
+            Self::Up => (0, -1),
+            Self::Down => (0, 1),
+            Self::Left => (-1, 0),
+            Self::Right => (1, 0),
         }
     }
 }
@@ -264,7 +265,7 @@ struct Wizard {
 impl Wizard {
     /// A wizard standing on `tile`.
     fn at(tile: Cell) -> Self {
-        Wizard {
+        Self {
             tile,
             from: tile,
             lerp: 1.0,
@@ -384,6 +385,10 @@ struct Game {
     pulse_t: f32,
     /// The chamber's title card: counts down from INTRO_SECS as it fades.
     intro: f32,
+}
+
+fn enemy_px(e: &Enemy) -> (f32, f32) {
+    lerp_px(e.from, e.tile, e.lerp)
 }
 
 impl Game {
@@ -587,7 +592,7 @@ impl Game {
         // A playtest can start with fewer lives (BLIP_BOT_LIVES), to reach game over soon.
         let lives = blip::bot::num("LIVES").map_or(LIVES_START, |n| n as i32);
         self.sess.reset(lives);
-        blip::bot::levels(levels::ROOMS.len());
+        blip::bot::levels(ROOMS.len());
         self.lives = [lives, LIVES_START];
         self.active = [true, false];
         self.two_player = false;
@@ -638,10 +643,6 @@ impl Game {
         (0..2).any(|i| i != exclude && self.active[i] && self.wizards[i].tile == tile)
     }
 
-    fn enemy_px(&self, e: &Enemy) -> (f32, f32) {
-        lerp_px(e.from, e.tile, e.lerp)
-    }
-
     fn enemy_occupied(&self, c: Cell) -> bool {
         self.enemies.iter().any(|e| !e.gone && e.tile == c)
     }
@@ -671,7 +672,7 @@ impl Game {
         let r2 = r * r;
         let mut victim = None;
         for e in self.enemies.iter().filter(|e| !e.gone) {
-            let (ex, ey) = self.enemy_px(e);
+            let (ex, ey) = enemy_px(e);
             for k in 0..2 {
                 if !self.active[k] {
                     continue;
@@ -843,7 +844,7 @@ impl Game {
     /// Game over offers a continue: a bolt within CONTINUE_SECS tries the same chamber again with full lives (and
     /// the score afresh); otherwise the run's best is reported and the title returns.
     fn check_over_again(&mut self, dt: f32) {
-        match self.cont.update(dt, self.bolt_pressed(0)) {
+        match self.cont.update(dt, bolt_pressed(0)) {
             Some(true) => {
                 self.sess.play_on(LIVES_START);
                 self.lives = [LIVES_START, LIVES_START];
@@ -867,15 +868,15 @@ impl Game {
         self.update_ambience(dt);
         if blip::two_players_allowed() && key_pressed(BLIP_KEY_J) {
             self.start_two();
-        } else if self.fire_start() {
+        } else if Self::fire_start() {
             self.start_game();
         }
     }
 
     /// Player one's bolt (F, Space, or the deck's first button) starts a game
     /// from the title or the game-over screen, for the coin it costs.
-    fn fire_start(&self) -> bool {
-        if !self.bolt_pressed(0) {
+    fn fire_start() -> bool {
+        if !bolt_pressed(0) {
             return false;
         }
         web::spend_coin();
@@ -959,7 +960,7 @@ fn room_taunt(level: i32) -> String {
 
 // ---- entry ----------------------------------------------------------------
 
-fn conf() -> blip::macroquad::window::Conf {
+fn conf() -> macroquad::window::Conf {
     window_conf("WARLOCK", WIN_W, WIN_H)
 }
 

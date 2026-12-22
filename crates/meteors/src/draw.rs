@@ -51,7 +51,7 @@ pub(super) fn outlined_shape(blip: &Blip, centre: (f32, f32), pts: &[(f32, f32)]
         blip.fill_circle(p.0, p.1, rim, BLIP_INK);
     }
     // The shaded side, then the face shifted toward the light, which leaves a dark crescent at the bottom right.
-    blip.fill_fan(centre, pts, blip::shade(fill, 0.68));
+    blip.fill_fan(centre, pts, shade(fill, 0.68));
     let lit: Vec<(f32, f32)> = pts.iter()
         .map(|&(x, y)| (centre.0 + (x - centre.0) * 0.82 - 1.5, centre.1 + (y - centre.1) * 0.82 - 1.5)).collect();
     blip.fill_fan((centre.0 - 1.5, centre.1 - 1.5), &lit, fill);
@@ -144,7 +144,6 @@ pub(super) fn draw_mushroom(blip: &Blip, x: f32, y: f32, w: f32, lean: f32, c: B
 
 /// A thread from `p` to `q`, shading from `c0` to `c1`: a faint bowed line
 /// with a brighter pulse `pulse` of the way along it.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_thread(blip: &Blip, p: (f32, f32), q: (f32, f32), bow: f32, pulse: f32, c0: BlipColor, c1: BlipColor, a: f32) {
     const N: usize = 14;
     let (dx, dy) = (q.0 - p.0, q.1 - p.1);
@@ -240,9 +239,9 @@ pub(super) fn draw_rock(blip: &Blip, a: &Asteroid, level: i32, t: f32) {
         let pts: Vec<(f32, f32)> = lines.iter().map(|&(p, _)| at(p)).collect();
         outlined_shape(blip, (a.x, a.y), &pts, c, 2.0);
         let r = a.size.radius();
-        let hi = blip::blend(c, BLIP_WHITE, 0.34);
-        let cr_dark = blip::shade(c, 0.56);
-        let cr_mid = blip::shade(c, 0.74);
+        let hi = blend(c, BLIP_WHITE, 0.34);
+        let cr_dark = shade(c, 0.56);
+        let cr_mid = shade(c, 0.74);
         // Subtle sunlit ridge along the upper-left facet.
         if pts.len() >= 4 {
             let (p0, p1) = (pts[0], pts[pts.len() / 2]);

@@ -3,13 +3,35 @@
 
 use super::*;
 
+pub(super) fn bolt_pressed(idx: usize) -> bool {
+    if idx == 0 {
+        key_pressed(BLIP_KEY_F) || key_pressed(BLIP_KEY_SPACE)
+    } else {
+        key_pressed(BLIP_KEY_J)
+    }
+}
+pub(super) fn bolt_held(idx: usize) -> bool {
+    if idx == 0 {
+        key_held(BLIP_KEY_F) || key_held(BLIP_KEY_SPACE)
+    } else {
+        key_held(BLIP_KEY_J)
+    }
+}
+pub(super) fn reveal_pressed(idx: usize) -> bool {
+    if idx == 0 {
+        key_pressed(BLIP_KEY_G) || key_pressed(BLIP_KEY_BUTTON2)
+    } else {
+        key_pressed(BLIP_KEY_K)
+    }
+}
+
 impl Game {
     /// Each wizard in play casts what the buttons ask: a bolt (held, again as it recharges) and reveal.
     pub(super) fn cast_spells(&mut self) {
         for i in 0..2 {
             if !self.active[i] || self.in_intro() { continue; }
-            if self.bolt_pressed(i) || (self.bolt_held(i) && self.wizards[i].bolt_cd <= 0.0) { self.cast_bolt(i); }
-            if self.reveal_pressed(i) { self.reveal(i); }
+            if bolt_pressed(i) || (bolt_held(i) && self.wizards[i].bolt_cd <= 0.0) { self.cast_bolt(i); }
+            if reveal_pressed(i) { self.reveal(i); }
         }
     }
 
@@ -43,28 +65,6 @@ impl Game {
             Some(Dir::Right)
         } else {
             None
-        }
-    }
-
-    pub(super) fn bolt_pressed(&self, idx: usize) -> bool {
-        if idx == 0 {
-            key_pressed(BLIP_KEY_F) || key_pressed(BLIP_KEY_SPACE)
-        } else {
-            key_pressed(BLIP_KEY_J)
-        }
-    }
-    pub(super) fn bolt_held(&self, idx: usize) -> bool {
-        if idx == 0 {
-            key_held(BLIP_KEY_F) || key_held(BLIP_KEY_SPACE)
-        } else {
-            key_held(BLIP_KEY_J)
-        }
-    }
-    pub(super) fn reveal_pressed(&self, idx: usize) -> bool {
-        if idx == 0 {
-            key_pressed(BLIP_KEY_G) || key_pressed(BLIP_KEY_BUTTON2)
-        } else {
-            key_pressed(BLIP_KEY_K)
         }
     }
 

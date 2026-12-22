@@ -1,6 +1,6 @@
 // Compiled by build.rs.
 
-use blip::song::{Groove, Song, H, R};
+use blip::song::{Chord, Groove, Song, H, R};
 
 // ---- music: two tunes on the pluck ---------------------------------------
 // Synthesised on the device (see `song`): A minor pentatonic, the same notes
@@ -9,6 +9,12 @@ use blip::song::{Groove, Song, H, R};
 use blip::cosy::{self, Tone, Voice};
 use blip::Asset;
 use blip::song::chords::{AM, C, DM, EM, F, G};
+
+/// Both tunes' chords, two to a bar.
+const CHORDS: &[[Chord; 2]] = &[
+    [AM, AM], [AM, G], [C, C], [G, G], [AM, AM], [F, F], [DM, EM], [AM, AM],
+    [F, F], [C, C], [AM, AM], [EM, EM], [F, F], [G, G], [DM, EM], [AM, AM],
+];
 
 /// The slow tune: a coiled figure, hypnotic, the way a charmer's line hangs.
 pub fn coil_song() -> Song<'static> {
@@ -32,24 +38,7 @@ pub fn coil_song() -> Song<'static> {
             [74, H, 72, H, 69, H, 72, H],
             [69, H, H, H, R, R, R, R],
         ],
-        chords: &[
-            [AM, AM],
-            [AM, G],
-            [C, C],
-            [G, G],
-            [AM, AM],
-            [F, F],
-            [DM, EM],
-            [AM, AM],
-            [F, F],
-            [C, C],
-            [AM, AM],
-            [EM, EM],
-            [F, F],
-            [G, G],
-            [DM, EM],
-            [AM, AM],
-        ],
+        chords: CHORDS,
         lead: Voice::Pluck,
         lead_vol: 0.5,
         harmony: Some((Voice::Bell, -12)),
@@ -82,24 +71,7 @@ pub fn hunt_song() -> Song<'static> {
             [74, 72, 69, 72, 74, 76, 79, H],
             [69, H, H, H, R, R, R, R],
         ],
-        chords: &[
-            [AM, AM],
-            [AM, G],
-            [C, C],
-            [G, G],
-            [AM, AM],
-            [F, F],
-            [DM, EM],
-            [AM, AM],
-            [F, F],
-            [C, C],
-            [AM, AM],
-            [EM, EM],
-            [F, F],
-            [G, G],
-            [DM, EM],
-            [AM, AM],
-        ],
+        chords: CHORDS,
         lead: Voice::Pluck,
         lead_vol: 0.36,
         harmony: Some((Voice::Bell, -12)),

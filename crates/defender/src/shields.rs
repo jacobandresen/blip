@@ -37,7 +37,7 @@ pub(super) fn hit_shields(g: &mut Game, bullet_starts: &[(f32, f32); N_BULLETS],
 
 /// The formation plows through any shield blocks in its path as it marches down, as in the classic game.
 pub(super) fn plow_shields(g: &mut Game) {
-    for a in g.aliens.iter() {
+    for a in &g.aliens {
         if !a.alive { continue; }
         for (s, r, c) in blocks() {
             if !g.shields[s].alive[r][c] { continue; }

@@ -340,7 +340,6 @@ pub(super) fn draw_bakery(blip: &Blip, s: usize, y: f32, t: f32) {
     blip.fill_rect(mbx - 2.5, mby - 1.0, 5.0, 2.0, rgb(GOLD));
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_house(blip: &Blip, g: &Game, s: usize, r: usize, y: f32, dy: f32, drive: bool, t: f32) {
     let h = g.houses[s][r];
     let k = r * 2 + s;

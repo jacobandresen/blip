@@ -118,7 +118,7 @@ fn crossings(g: &Game) -> Vec<Crossing> {
     out
 }
 
-const RING_PX: f32 = super::ring::RING;
+const RING_PX: f32 = ring::RING;
 /// The ship's speed as the bot counts on it, a little under its best.
 const PACE: f32 = 3.0;
 

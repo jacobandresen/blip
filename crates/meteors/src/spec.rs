@@ -1,6 +1,7 @@
 //! Meteors' rules (blip-spec's `meteors.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 use blip::input::{BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_UP};
 use blip::macroquad::input::KeyCode;
 
@@ -89,8 +90,8 @@ impl Field {
     }
 
     /// In a hundred tries, how many times `happens`.
-    fn in_a_hundred(&self, mut happens: impl FnMut(&mut Field) -> bool) -> f64 {
-        let mut f = Field::new();
+    fn in_a_hundred(&self, mut happens: impl FnMut(&mut Self) -> bool) -> f64 {
+        let mut f = Self::new();
         (f.g.sess.level, f.g.sess.score) = (self.g.sess.level, self.g.sess.score);
         100.0 * (0..TRIES).filter(|_| happens(&mut f)).count() as f64 / TRIES as f64
     }
@@ -208,7 +209,6 @@ impl blip::spec::Rules for Field {
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
-        let yes = |b: bool| f64::from(u8::from(b));
         let shots = |mine: bool| pool_iter(&g.bullets).filter(move |b| b.from_player == mine);
         if let Some(s) = fact.strip_prefix("crystals in a hundred ").and_then(|f| f.strip_suffix(" rocks")).and_then(size) { return Some(self.crystals_from(s)); }
         if let Some(s) = fact.strip_suffix(" rocks").and_then(size) { return Some(self.count(Some(s))); }

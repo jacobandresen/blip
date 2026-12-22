@@ -35,7 +35,7 @@ impl Pt {
     pub fn new(x: f32, y: f32) -> Self {
         Self { x, y }
     }
-    pub fn dist(self, o: Pt) -> f32 {
+    pub fn dist(self, o: Self) -> f32 {
         blip::distance(self.x, self.y, o.x, o.y)
     }
 }
@@ -197,6 +197,25 @@ pub struct World {
     pub round_wait: f32,
 }
 
+/// How far from `from` towards `to` the pit's wall lies; the whole distance if it is not in the way.
+fn wall_hit(from: Pt, to: Pt) -> f32 {
+    let (dx, dy) = (to.x - from.x, to.y - from.y);
+    let mut t = 1.0f32;
+    if dx > 0.0001 {
+        t = t.min((PIT_X + PIT_W - BODY_R - from.x) / dx);
+    }
+    if dx < -0.0001 {
+        t = t.min((PIT_X + BODY_R - from.x) / dx);
+    }
+    if dy > 0.0001 {
+        t = t.min((PIT_Y + PIT_H - BODY_R - from.y) / dy);
+    }
+    if dy < -0.0001 {
+        t = t.min((PIT_Y + BODY_R - from.y) / dy);
+    }
+    t.clamp(0.0, 1.0) * from.dist(to)
+}
+
 impl World {
     pub fn new(humans: usize) -> Self {
         let humans = humans.clamp(1, 2);
@@ -268,10 +287,6 @@ impl World {
         self.snakes.iter().find(|s| s.seat == seat).map_or(0, |s| s.lives)
     }
 
-    pub fn speed_base(&self) -> f32 {
-        GLIDE
-    }
-
     pub fn humans_out(&self) -> bool {
         self.snakes.iter().any(|s| s.human) && !self.snakes.iter().any(|s| s.human && s.lives > 0)
     }
@@ -314,7 +329,7 @@ impl World {
     fn open_heading(&self, p: Pt) -> f32 {
         let ahead = |q: Pt, a: f32| Pt::new(q.x + a.cos() * 120.0, q.y + a.sin() * 120.0);
         let score = |a: f32| {
-            let wall = self.wall_hit(p, ahead(p, a)).min(120.0);
+            let wall = wall_hit(p, ahead(p, a)).min(120.0);
             let mine = ahead(p, a);
             let apart = self
                 .snakes
@@ -343,7 +358,7 @@ impl World {
     pub fn clearance(&self, who: usize, dir: f32, reach: f32) -> f32 {
         let from = self.snakes[who].head;
         let to = Pt::new(from.x + dir.cos() * reach, from.y + dir.sin() * reach);
-        let mut hit = self.wall_hit(from, to);
+        let mut hit = wall_hit(from, to);
         for (j, s) in self.snakes.iter().enumerate() {
             let skip = if j == who { SELF_SKIP } else { 0 };
             for (i, q) in s.path.iter().enumerate().skip(skip) {
@@ -356,25 +371,6 @@ impl World {
             }
         }
         hit.max(0.0)
-    }
-
-    /// How far from `from` towards `to` the pit's wall lies; the whole distance if it is not in the way.
-    fn wall_hit(&self, from: Pt, to: Pt) -> f32 {
-        let (dx, dy) = (to.x - from.x, to.y - from.y);
-        let mut t = 1.0f32;
-        if dx > 0.0001 {
-            t = t.min((PIT_X + PIT_W - BODY_R - from.x) / dx);
-        }
-        if dx < -0.0001 {
-            t = t.min((PIT_X + BODY_R - from.x) / dx);
-        }
-        if dy > 0.0001 {
-            t = t.min((PIT_Y + PIT_H - BODY_R - from.y) / dy);
-        }
-        if dy < -0.0001 {
-            t = t.min((PIT_Y + BODY_R - from.y) / dy);
-        }
-        t.clamp(0.0, 1.0) * from.dist(to)
     }
 
     #[cfg(test)]
@@ -459,7 +455,7 @@ impl World {
     /// Each live viper turns as steered and moves on at the round's speed; where it would go, and what it would meet
     /// on the way (tested against where the others' heads are now).
     fn plan_moves(&mut self, dt: f32, steers: &[Steer; SEATS]) -> [Option<Move>; MAX_SNAKES] {
-        let speed = self.speed_base();
+        let speed = GLIDE;
         let mut moving_heads = [false; MAX_SNAKES];
         for (i, snake) in self.snakes.iter().enumerate() { moving_heads[i] = snake.alive; }
         let mut moves = [None; MAX_SNAKES];

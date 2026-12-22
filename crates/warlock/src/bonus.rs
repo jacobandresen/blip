@@ -87,7 +87,7 @@ impl Game {
             return;
         }
 
-        let Some(who) = (0..2).find(|&i| (i == 0 || self.active[1]) && self.reveal_pressed(i) && self.wizards[i].reveal_cd <= 0.0) else {
+        let Some(who) = (0..2).find(|&i| (i == 0 || self.active[1]) && reveal_pressed(i) && self.wizards[i].reveal_cd <= 0.0) else {
             return;
         };
         self.touch_stone(who, &stones, &seq, expect);

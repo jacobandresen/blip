@@ -196,7 +196,7 @@ function returnToCabinet(event) {
     var back = document.createElement('a');
     back.className = 'app-back';
     back.href = blipFrontendUrl();
-    back.innerHTML = '<svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' + 'Home';
+    back.innerHTML = '<svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Home';
     back.addEventListener('click', returnToCabinet);
     document.body.appendChild(back);
   }
@@ -754,7 +754,7 @@ function fillCanvas() {
       .getPropertyValue('--cabinet-width')) || innerWidth - 32;
     var screenWidth = phone ? innerWidth : Math.min(innerWidth - 32, cabinetWidth) - screenInset * 2;
     w = Math.max(0, Math.min(w, screenWidth));
-    gl = gr = (innerWidth - w) / 2;
+    gl = (innerWidth - w) / 2;
   }
   var h = window.innerHeight - TOPBAR_H - MARQUEE_H - GAP - screenInset * 2;
   var screenTop = MARQUEE_H + GAP + screenInset;

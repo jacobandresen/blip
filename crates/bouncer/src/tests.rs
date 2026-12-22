@@ -111,7 +111,7 @@ fn the_nearest_brick_is_the_one_closest_to_the_ball() {
     (g.ball_x, g.ball_y) = (x, y + 40.0);
     let (bx, by) = g.nearest_brick().unwrap();
     assert_eq!((bx, by), (x + BRICK_W as f32 / 2.0, y + BRICK_H as f32 / 2.0));
-    for b in g.bricks.iter_mut() { b.alive = false; }
+    for b in &mut g.bricks { b.alive = false; }
     assert!(g.nearest_brick().is_none());
 }
 

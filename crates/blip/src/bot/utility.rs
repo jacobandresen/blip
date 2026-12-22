@@ -34,11 +34,11 @@ impl Curve {
     pub fn of(self, x: f32) -> f32 {
         let x = x.clamp(0.0, 1.0);
         match self {
-            Curve::Linear => x,
-            Curve::Inverse => 1.0 - x,
-            Curve::Power(k) => x.powf(k),
-            Curve::Logistic { mid, steep } => 1.0 / (1.0 + (-(x - mid) * steep).exp()),
-            Curve::Step(at) => if x >= at { 1.0 } else { 0.0 },
+            Self::Linear => x,
+            Self::Inverse => 1.0 - x,
+            Self::Power(k) => x.powf(k),
+            Self::Logistic { mid, steep } => 1.0 / (1.0 + (-(x - mid) * steep).exp()),
+            Self::Step(at) => if x >= at { 1.0 } else { 0.0 },
         }
     }
 }

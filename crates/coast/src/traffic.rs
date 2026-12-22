@@ -80,8 +80,8 @@ impl Car {
     /// Its speed along the road, negative coming the other way.
     pub fn vz(&self) -> f32 { if self.oncoming { -self.speed } else { self.speed } }
     /// A car with the given place, pace and look, settled in its lane.
-    pub fn new(z: f32, lane: usize, cruise: f32, model: Model, colour: usize, id: u32) -> Car {
-        Car { z, lane, to: lane, signal: 0.0, shift: 0.0, speed: cruise, cruise, model, colour, branch: 0, think: 9.0, passed: false,
+    pub fn new(z: f32, lane: usize, cruise: f32, model: Model, colour: usize, id: u32) -> Self {
+        Self { z, lane, to: lane, signal: 0.0, shift: 0.0, speed: cruise, cruise, model, colour, branch: 0, think: 9.0, passed: false,
             id, oncoming: lane == ONCOMING_LANE, dodge: 0.0, flash: 0.0, brake: 0.0 }
     }
     pub fn width(&self) -> f32 { WIDTHS[self.model as usize] }

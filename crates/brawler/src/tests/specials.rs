@@ -106,7 +106,7 @@ pub(crate) fn turtle_call(hold: fn(f32) -> Input) -> (Game, Vec<(i32, bool, bool
         let holds = [Input::default(), hold(g.p[1].facing)];
         landed.extend(update_helpers(&mut g, F, holds));
         advance(&mut g.p[1], F);
-        if g.helpers.iter().all(|h| h.is_none()) { break; }
+        if g.helpers.iter().all(Option::is_none) { break; }
     }
     (g, landed)
 }
@@ -128,7 +128,7 @@ pub(crate) fn a_turtles_first_special_of_the_round_calls_the_other_three() {
     assert!(!other.calling);
 
     let (g, landed) = turtle_call(|_| Input::default());
-    assert!(g.helpers.iter().all(|h| h.is_none()), "a helper never left the stage");
+    assert!(g.helpers.iter().all(Option::is_none), "a helper never left the stage");
     assert_eq!(landed.len(), 3, "the three did not each land a blow: {landed:?}");
     assert!(landed.iter().all(|&(dmg, blocked, _)| dmg > 0 && !blocked));
     assert!(landed[2].2, "the last of them did not put the opponent down");

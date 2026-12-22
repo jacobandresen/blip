@@ -20,6 +20,8 @@ pub const BAR_H: f32 = 30.0;
 pub const BIKE_Y: f32 = 392.0;
 /// One lot along the street, px.
 pub const LOT: f32 = 110.0;
+/// How far along the street the day ends.
+pub const END_D: f32 = (ROWS - 2) as f32 * LOT;
 
 // The street across, px: houses, front gardens, fences, pavements, bike lanes and the road, mirrored.
 pub const WALL: [f32; 2] = [84.0, 396.0];
@@ -393,7 +395,6 @@ impl Game {
     fn worth(&self, pts: i32) -> i32 { if self.weather() == Weather::Bundles { pts * 2 } else { pts } }
     /// How far along today's route the bike is, 0..1: the morning brightens with it.
     pub fn progress(&self) -> f32 { (self.bike_d / (ROWS as f32 * LOT)).clamp(0.0, 1.0) }
-    pub fn end_d(&self) -> f32 { (ROWS - 2) as f32 * LOT }
 
     /// A new game: the week from Monday (a bot run may start on another day).
     pub fn start(&mut self, two: bool) {
@@ -544,7 +545,7 @@ impl Game {
             self.end_game();
             return;
         }
-        if self.bike_d >= self.end_d() { self.end_day(); }
+        if self.bike_d >= END_D { self.end_day(); }
     }
 
     /// Is the bike on a bridge, nose or tail?

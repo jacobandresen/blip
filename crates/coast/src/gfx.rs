@@ -21,17 +21,17 @@ impl Shape {
     /// Top and bottom, in sprite pixels.
     fn span(&self) -> (f32, f32) {
         match self {
-            Shape::Rect(_, y, _, h) => (*y, y + h),
-            Shape::Ellipse(_, cy, _, ry) => (cy - ry, cy + ry),
-            Shape::Poly(p) => p.iter().fold((f32::MAX, f32::MIN), |(a, b), q| (a.min(q.1), b.max(q.1))),
+            Self::Rect(_, y, _, h) => (*y, y + h),
+            Self::Ellipse(_, cy, _, ry) => (cy - ry, cy + ry),
+            Self::Poly(p) => p.iter().fold((f32::MAX, f32::MIN), |(a, b), q| (a.min(q.1), b.max(q.1))),
         }
     }
 
     fn inside(&self, x: f32, y: f32) -> bool {
         match self {
-            Shape::Rect(x0, y0, w, h) => x >= *x0 && x < x0 + w && y >= *y0 && y < y0 + h,
-            Shape::Ellipse(cx, cy, rx, ry) => ((x - cx) / rx).powi(2) + ((y - cy) / ry).powi(2) <= 1.0,
-            Shape::Poly(p) => blip::math::in_polygon(p, x, y),
+            Self::Rect(x0, y0, w, h) => x >= *x0 && x < x0 + w && y >= *y0 && y < y0 + h,
+            Self::Ellipse(cx, cy, rx, ry) => ((x - cx) / rx).powi(2) + ((y - cy) / ry).powi(2) <= 1.0,
+            Self::Poly(p) => blip::math::in_polygon(p, x, y),
         }
     }
 }
@@ -43,8 +43,8 @@ enum Fill { Flat(Rgb), Down(Rgb, Rgb, f32, f32) }
 impl Fill {
     fn at(self, y: f32) -> Rgb {
         match self {
-            Fill::Flat(c) => c,
-            Fill::Down(a, b, y0, y1) => {
+            Self::Flat(c) => c,
+            Self::Down(a, b, y0, y1) => {
                 let t = ((y - y0) / (y1 - y0).max(0.001)).clamp(0.0, 1.0);
                 [0, 1, 2].map(|k| (a[k] as f32 + (b[k] as f32 - a[k] as f32) * t) as u8)
             }
@@ -302,7 +302,6 @@ impl Dice {
 
 /// Foliage: \`n\` leaf clusters inside the ellipse (cx, cy, rx, ry) over a shaded mass, each cluster lit by where it sits
 /// (the sun up and to the left, shade low and to the right), the shaded ones painted first so the lit ones heap on them.
-#[allow(clippy::too_many_arguments)]
 fn crown(p: &mut Paint, cx: f32, cy: f32, rx: f32, ry: f32, base: Rgb, n: usize, size: f32, seed: u32, mass: bool) {
     let mut d = Dice(seed);
     if mass { p.oval(cx, cy, rx * 0.92, ry * 0.92, shade(base, 0.55)); }
@@ -462,7 +461,6 @@ fn dune_grass() -> Vec<u8> {
 /// A house seen three-quarters on from the road, as a driver passes it: the sunlit front, the gable end in shade
 /// receding to the left, the roof's tiles in courses with the eaves' shadow under them, framed windows with their
 /// sills, glass bright with the sky at the top, the door on its step, the plinth.
-#[allow(clippy::too_many_arguments)]
 fn three_quarter(w: u32, h: u32, wall: Rgb, roof: Rgb, side_x: f32, front: (f32, f32), eave: f32, ridge: f32, ground: f32,
     chimney: bool, boards: bool) -> Paint {
     let mut p = Paint::new(w, h);

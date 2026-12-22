@@ -218,7 +218,7 @@ pub(crate) fn nobody_gets_stuck_in_a_state_they_cannot_leave() {
         [a, a]
     };
     let mut p = spar(0, 2, 200.0, 60 * 12, &mut mash);
-    for f in p.iter_mut() {
+    for f in &mut p {
         // Give each one a second of no input; they should come to rest.
         for _ in 0..60 { advance(f, F); }
         assert!(f.free() || f.act == Act::Attack,
@@ -297,7 +297,7 @@ pub(crate) fn a_called_turtle_gang_plays_out_in_the_real_round() {
     let mut g = round(turtle, 0);
     play(&mut g, 400, |f, _| [if f == 0 { special() } else { Input::default() }, Input::default()]);
     assert!(g.sounds.iter().any(|&(s, _)| s == Sfx::Whistle), "nobody whistled");
-    assert!(g.helpers.iter().all(|h| h.is_none()), "a helper is still on the stage");
+    assert!(g.helpers.iter().all(Option::is_none), "a helper is still on the stage");
     assert!(g.p[1].health < FIGHTERS[0].health, "three turtles and not a mark on him");
     assert_eq!(g.p[0].health, FIGHTERS[turtle].health);
 

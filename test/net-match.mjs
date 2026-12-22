@@ -169,13 +169,6 @@ async function statusIs(page, s, timeout = 20000) {
     throw new Error(`no "${s}" within ${timeout} ms; statuses and beep states seen: ${JSON.stringify(seen)}`);
   }
 }
-async function soundIs(page, s, timeout = 20000) {
-  try {
-    await page.waitForFunction((s) => document.documentElement.getAttribute('data-net-sound') === s, s, { timeout });
-  } catch (e) {
-    throw new Error(`no beep state "${s}" within ${timeout} ms; seen: ${JSON.stringify(await page.evaluate(() => window.__sounds).catch(() => 'page gone'))}`);
-  }
-}
 /** Starts the page's beep: a tap on its button, unless it has started by itself. */
 async function pairUp(page) {
   // 20 s: a phone slow to load its game (8 s on purpose below) shows its button only once the game runs
@@ -395,10 +388,6 @@ test('a match whose two sides differ is stopped, not played on', async (t) => {
 });
 
 // ---- Real devices, mocked: speakers, clocks, music, people ----
-
-/** A device whose sound runs at `rate` Hz (its microphone too). */
-const soundAt = (rate) => `(() => { const AC = window.AudioContext; window.AudioContext = function (o) { return new AC({ ...(o || {}), sampleRate: ${rate} }); };
-  window.AudioContext.prototype = AC.prototype; })()`;
 
 test('the game is hushed while pairing (its music would drown the beep) and sounds again once linked', async (t) => {
   const { host, guest } = await table(t, { wait: false });

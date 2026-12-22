@@ -116,7 +116,7 @@ pub enum Controls {
 impl Controls {
     /// The wording for whichever it is.
     pub fn pick<'a>(self, keys: &'a str, pad: &'a str, touch: &'a str) -> &'a str {
-        match self { Controls::Keys => keys, Controls::Pad => pad, Controls::Touch => touch }
+        match self { Self::Keys => keys, Self::Pad => pad, Self::Touch => touch }
     }
 }
 

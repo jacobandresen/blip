@@ -1,6 +1,7 @@
 //! Bubbler's rules (blip-spec's `bubbler.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 
 const DT: f32 = 1.0 / 60.0;
 const NEVER: f32 = 9999.0;
@@ -201,7 +202,6 @@ impl blip::spec::Rules for Room {
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
         let p = &g.p[0];
-        let yes = |b: bool| f64::from(u8::from(b));
         let tiles = |v: f32| (v / TILE) as f64;
         let mood = |m: Social| yes(others(g).any(|e| e.social == m));
         Some(match fact {

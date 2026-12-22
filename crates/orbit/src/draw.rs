@@ -30,8 +30,8 @@ const SKY: [([u8; 3], [u8; 3]); 8] = [
 pub struct Art { foes: Texture2D, ships: Texture2D, rock: Texture2D, planets: Texture2D, glow: Texture2D }
 
 impl Art {
-    pub fn load() -> Art {
-        Art { foes: blip::load_png_smooth(blip::png!("foes")), ships: blip::load_png_smooth(blip::png!("ships")),
+    pub fn load() -> Self {
+        Self { foes: blip::load_png_smooth(blip::png!("foes")), ships: blip::load_png_smooth(blip::png!("ships")),
             rock: blip::load_png_smooth(blip::png!("rock")), planets: blip::load_png_smooth(blip::png!("planets")),
             glow: blip::load_png_smooth(blip::png!("glow")) }
     }

@@ -33,7 +33,7 @@ const SUB_PX: f32 = CELL as f32 / SUB as f32;
 const AMBIENT: [f32; 3] = [0.30, 0.32, 0.46];
 pub const TORCH_LIGHT: [f32; 3] = [1.25, 0.72, 0.34];
 
-const VERT: &str = r#"#version 100
+const VERT: &str = r"#version 100
 attribute vec3 position;
 attribute vec2 texcoord;
 attribute vec4 color0;
@@ -46,8 +46,8 @@ void main() {
     color = color0 / 255.0;
     uv = texcoord;
 }
-"#;
-const FRAG: &str = r#"#version 100
+";
+const FRAG: &str = r"#version 100
 precision mediump float;
 varying lowp vec2 uv;
 varying lowp vec4 color;
@@ -55,7 +55,7 @@ uniform sampler2D Texture;
 void main() {
     gl_FragColor = color * texture2D(Texture, uv);
 }
-"#;
+";
 
 fn material(color: BlendState) -> Option<Material> {
     load_material(
@@ -149,7 +149,7 @@ impl Art {
                 vignette[y * LW + x] = 1.0 - 0.35 * (dx * dx + dy * dy).min(1.6) / 1.6;
             }
         }
-        Art {
+        Self {
             tiles,
             floor,
             sprites,
@@ -197,7 +197,6 @@ impl Art {
         self.sprite_sized(col, row, x, y, SPR, flip, tint);
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn sprite_sized(&self, col: u32, row: u32, x: f32, y: f32, size: f32, flip: bool, tint: Color) {
         draw_texture_ex(
             &self.sprites,
@@ -213,7 +212,6 @@ impl Art {
         );
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn sprite_rot(&self, col: u32, row: u32, x: f32, y: f32, size: f32, rot: f32, tint: Color) {
         draw_texture_ex(
             &self.sprites,
@@ -239,7 +237,7 @@ impl Art {
             &self.tiles,
             x,
             y,
-            blip::macroquad::color::WHITE,
+            macroquad::color::WHITE,
             DrawTextureParams {
                 dest_size: Some(vec2(CELL as f32, sh)),
                 source: Some(Rect::new(col as f32 * 32.0, row as f32 * 32.0 + sy, 32.0, sh)),
@@ -490,7 +488,7 @@ impl Art {
                 &self.light_tex,
                 0.0,
                 HUD_H as f32,
-                blip::macroquad::color::WHITE,
+                macroquad::color::WHITE,
                 DrawTextureParams { dest_size: Some(vec2(WIN_W as f32, (ROWS as i32 * CELL) as f32)), ..Default::default() },
             );
             gl_use_default_material();
@@ -513,7 +511,7 @@ impl Art {
 
     fn draw_stone(&self, g: &Game) {
         let wall = |c: i32, r: i32| !Walls::in_bounds(c, r) || g.walls.get(c, r);
-        draw_texture_ex(&self.floor, 0.0, HUD_H as f32, blip::macroquad::color::WHITE, DrawTextureParams::default());
+        draw_texture_ex(&self.floor, 0.0, HUD_H as f32, macroquad::color::WHITE, DrawTextureParams::default());
         for r in 0..ROWS as i32 {
             for cc in 0..COLS as i32 {
                 let x = (cc * CELL) as f32;
@@ -564,7 +562,7 @@ impl Art {
                 }
             }
         }
-        let white = blip::macroquad::color::WHITE;
+        let white = macroquad::color::WHITE;
         for &tc in &g.torches {
             let (x, y) = torch_flame(tc);
             self.sprite(0, 5, x, y + 8.0, false, white);
@@ -606,7 +604,7 @@ impl Art {
     }
 
     fn draw_floor_pieces(&self, g: &Game, t: f32) {
-        let white = blip::macroquad::color::WHITE;
+        let white = macroquad::color::WHITE;
         // the stair well down
         if g.state != State::Bonus && g.state != State::Title {
             let (x, y) = center(g.exit);
@@ -652,7 +650,7 @@ impl Art {
         let shadow = c(0.0, 0.0, 0.0, 0.45);
         let mut feet: Vec<(f32, f32, f32)> = Vec::new();
         for e in g.enemies.iter().filter(|e| !e.gone && (e.kind != EnemyKind::Wraith || e.visible)) {
-            let (x, y) = g.enemy_px(e);
+            let (x, y) = enemy_px(e);
             let w = if e.kind == EnemyKind::Imp { 7.0 } else { 10.0 };
             feet.push((x, y + if e.kind == EnemyKind::Imp { 15.0 } else { 13.0 }, w));
         }
@@ -663,7 +661,7 @@ impl Art {
             }
         }
         for (x, y, w) in feet {
-            blip::macroquad::shapes::draw_ellipse(x, y, w, 3.0, 0.0, shadow);
+            macroquad::shapes::draw_ellipse(x, y, w, 3.0, 0.0, shadow);
         }
 
         // potions: a little glass flask, liquid glowing within, bobbing on the floor
@@ -675,7 +673,7 @@ impl Art {
             let bob = (t * 3.0 + p.tile.c as f32).sin() * 1.5;
             let y = y + 2.0 + bob;
             let col = potion_color(p.kind);
-            blip::macroquad::shapes::draw_ellipse(x, y + 9.0 - bob, 6.0, 2.0, 0.0, shadow);
+            macroquad::shapes::draw_ellipse(x, y + 9.0 - bob, 6.0, 2.0, 0.0, shadow);
             draw_circle(x, y + 2.0, 6.0, c(0.08, 0.08, 0.12, 0.9));
             draw_circle(x, y + 3.0, 4.6, with_alpha(col, 0.9));
             draw_rectangle(x - 2.0, y - 7.0, 4.0, 5.0, c(0.55, 0.6, 0.7, 0.9));
@@ -691,15 +689,15 @@ impl Art {
         self.draw_corpses(&g.magic);
         self.draw_warlock(g, t);
         for e in g.enemies.iter().filter(|e| !e.gone) {
-            self.draw_enemy(g, e, t);
+            self.draw_enemy(e, t);
         }
         if let (Some(w), Some((x, y))) = (&g.whelp, g.whelp_px()) {
             let f = (t * 12.0) as u32 % 3;
             let swoop = (t * 7.0).sin() * 3.0 - 6.0;
-            blip::macroquad::shapes::draw_ellipse(x, y + 14.0, 8.0, 2.5, 0.0, c(0.0, 0.0, 0.0, 0.3));
+            macroquad::shapes::draw_ellipse(x, y + 14.0, 8.0, 2.5, 0.0, c(0.0, 0.0, 0.0, 0.3));
             // it flickers in its last second, about to fly off
             if w.left > 1.0 || blip::blink_at(t, 12.0) {
-                self.sprite(f, 4, x, y + swoop, w.face_left, blip::macroquad::color::WHITE);
+                self.sprite(f, 4, x, y + swoop, w.face_left, macroquad::color::WHITE);
             }
         }
         for idx in 0..2 {
@@ -757,8 +755,8 @@ impl Art {
         }
     }
 
-    fn draw_enemy(&self, g: &Game, e: &Enemy, t: f32) {
-        let (x, y) = g.enemy_px(e);
+    fn draw_enemy(&self, e: &Enemy, t: f32) {
+        let (x, y) = enemy_px(e);
         let ph = (e.tile.c * 3 + e.tile.r * 5) as f32;
         match e.kind {
             EnemyKind::Imp => {
@@ -921,7 +919,7 @@ impl Art {
         }
         // monster eyes and auras
         for e in g.enemies.iter().filter(|e| !e.gone) {
-            let (x, y) = g.enemy_px(e);
+            let (x, y) = enemy_px(e);
             let fl = if e.face_left { -1.0 } else { 1.0 };
             match e.kind {
                 EnemyKind::Imp => {
@@ -1281,7 +1279,7 @@ impl Art {
             let col = if idx == 0 { WIZ_ROBE } else { WIZ_ROBE2 };
             blip.draw_text(if idx == 0 { "P1" } else { "P2" }, x0, yy - 4.0, 2.0, col);
             for k in 0..g.lives[idx].clamp(0, 6) {
-                self.sprite_sized(1 + idx as u32, 5, x0 + 40.0 + k as f32 * 18.0, yy + 3.0, 22.0, false, blip::macroquad::color::WHITE);
+                self.sprite_sized(1 + idx as u32, 5, x0 + 40.0 + k as f32 * 18.0, yy + 3.0, 22.0, false, macroquad::color::WHITE);
             }
             // reveal: a crystal that fills as it recharges
             let cd = g.wizards[idx].reveal_cd;
@@ -1303,9 +1301,9 @@ impl Art {
             let monsters = g.enemies.iter().filter(|e| !e.gone).count() as i32
                 + if g.warlock.as_ref().is_some_and(|w| w.wards > 0) { 1 } else { 0 };
             let runes = g.runes.iter().filter(|r| !r.cleansed).count() as i32;
-            self.sprite_sized(0, 2, x0 + 10.0, yy + 3.0, 26.0, false, blip::macroquad::color::WHITE);
+            self.sprite_sized(0, 2, x0 + 10.0, yy + 3.0, 26.0, false, macroquad::color::WHITE);
             blip.draw_number(monsters, x0 + 28.0, yy - 4.0, 2.0, BLIP_WHITE);
-            self.sprite_sized(3, 4, x0 + 76.0, yy + 3.0, 26.0, false, blip::macroquad::color::WHITE);
+            self.sprite_sized(3, 4, x0 + 76.0, yy + 3.0, 26.0, false, macroquad::color::WHITE);
             blip.draw_number(runes, x0 + 94.0, yy - 4.0, 2.0, BLIP_WHITE);
             let (msg, col) = if g.whelp.is_some() {
                 ("WHELP!", FIREBALL)
@@ -1325,7 +1323,7 @@ impl Art {
     // ---- title -----------------------------------------------------------------------
 
     fn draw_title(&self, blip: &Blip, t: f32) {
-        let white = blip::macroquad::color::WHITE;
+        let white = macroquad::color::WHITE;
         draw_texture_ex(&self.title, 0.0, 0.0, white, DrawTextureParams { dest_size: Some(vec2(WIN_W as f32, WIN_H as f32)), ..Default::default() });
 
         // the storm: every few seconds a forked bolt, and the sky flashes
@@ -1402,8 +1400,8 @@ impl Art {
             self.glow(ex, ey, 3.5, c(1.0, 0.85, 1.0, burn.min(1.0)));
         }
         // the inscription round the arch wakes letter by letter, the light running along it
-        let strokes = crate::runes::strokes();
-        let n = crate::runes::letters() as f32;
+        let strokes = runes::strokes();
+        let n = runes::letters() as f32;
         let head = (t * 0.35).fract() * (n + 6.0) - 3.0;
         for &(i, a, b) in &strokes {
             let lag = head - i as f32;

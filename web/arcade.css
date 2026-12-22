@@ -373,7 +373,7 @@ body.cabinet-page .screen-bezel {bottom:0!important}
 /* Today's game: a gold sign hung askew on the marquee's corner, lit. */
 .machine-today {position:absolute;z-index:6;left:-5%;top:-2.6%;transform:translateZ(2px) rotate(-9deg);padding:7px 9px 6px;
   border:3px solid #09080c;border-radius:6px;background:linear-gradient(#ffe27a,#ffbf2e);color:#2a1c05;
-  font:400 12px/1 'Press Start 2P','Courier New',monospace;white-space:nowrap;box-shadow:0 2px 0 #09080c,0 0 18px #ffc83399;pointer-events:none}
+  font:400 12px/1 'Press Start 2P','Courier New',monospace;white-space:nowrap;box-shadow:0 2px 0 #09080c,0 0 18px #ffc83399}
 /* A vinyl sticker on the cabinet's front, put on by hand just above and right of Start: askew, die-cut with a
    white edge, a sheen, one corner peeling, lit as dimly as the cabinet around it. */
 .machine-sticker {position:absolute;z-index:5;left:calc(50% + 14px);top:calc(69.5% - 30px);transform:translateZ(1px) rotate(-13deg) skewX(-3deg);

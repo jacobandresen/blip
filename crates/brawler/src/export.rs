@@ -63,7 +63,7 @@ pub(crate) fn pose_art(blip: &Blip, folder: &Path) {
 }
 
 /// One tight, symmetric crop for every cell preserves the feet and mirroring anchors.
-fn pack(raw: &blip::macroquad::texture::Image) -> (u32, u32, Vec<u8>) {
+fn pack(raw: &macroquad::texture::Image) -> (u32, u32, Vec<u8>) {
     let (cw, ch) = (CELL_W as usize, CELL_H as usize);
     let mut half = 0usize;
     let (mut top, mut bottom) = (ch, 0usize);

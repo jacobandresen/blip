@@ -3,7 +3,6 @@
 
 use super::*;
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn player_dust(g: &mut Game, x: f32, y: f32, speed: (f32, f32), lift: (f32, f32), life: f32, alpha: f32, size: f32) {
     for side in [-1.0, 1.0] {
         g.parts.push(blip::EffectParticle {

@@ -131,8 +131,8 @@ fn target_ahead(g: &Game) -> bool {
 fn fly_slot(g: &Game, pad: &mut Pad) {
     let side = if g.wing.x >= g.player_x { 1.0 } else { -1.0 };
     let side = if g.player_x + side * 74.0 < 0.0 || g.player_x + side * 74.0 > (WIN_W - PLAYER_W) as f32 { -side } else { side };
-    let (tx, ty) = (g.player_x + side * (wingman::SLOT_DX.0 + wingman::SLOT_DX.1) / 2.0,
-        g.player_y + (wingman::slot_dy(g).0 + wingman::slot_dy(g).1) / 2.0);
+    let (tx, ty) = (g.player_x + side * (SLOT_DX.0 + SLOT_DX.1) / 2.0,
+        g.player_y + (slot_dy(g).0 + slot_dy(g).1) / 2.0);
     pad.arrive(g.wing.x, g.wing.vx, tx, 6.0, PLAYER_SPEED, 30.0, BLIP_KEY_LEFT, BLIP_KEY_RIGHT);
     pad.arrive(g.wing.y, g.wing.vy, ty, 6.0, PLAYER_SPEED * 0.8, 30.0, BLIP_KEY_UP, BLIP_KEY_DOWN);
     pad.hold(BLIP_KEY_J);
@@ -186,7 +186,7 @@ fn threats(g: &Game) -> Vec<Mover> {
         for d in [-12.0f32, 0.0, 12.0] { threats.push(Mover::still(f.x + f.vx * k + d, f.y + f.vy * k)); }
     }
     threats.extend(g.flak_bursts.iter().filter(|b| b.active && b.t < FLAK_LETHAL).map(|b| Mover::still(b.x, b.y)));
-    for l in g.boss.lasers[..g.boss.n_lasers].iter() {
+    for l in &g.boss.lasers[..g.boss.n_lasers] {
         if !g.boss.active || l.hp <= 0 || l.phase == LaserPhase::Cooling { continue; }
         let (x, y) = mount_pos(g, l.fx, l.fy);
         let (s, c) = l.angle.sin_cos();

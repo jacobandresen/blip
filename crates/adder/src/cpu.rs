@@ -4,7 +4,7 @@
 
 use blip::angle_diff;
 
-use crate::arena::{Pt, Steer, World};
+use crate::arena::{Pt, Steer, World, GLIDE};
 
 /// How far a snake looks ahead when it is deciding where to go.
 const LOOK: f32 = 70.0;
@@ -49,7 +49,7 @@ fn look(w: &World, who: usize) -> f32 {
 pub fn steer_cpu(w: &World, who: usize) -> Steer {
     let s = &w.snakes[who];
     let want = quarry(w, who).map(|q| (q.y - s.head.y).atan2(q.x - s.head.x));
-    let need = w.speed_base() * SAFE_SECS * 1.3;
+    let need = GLIDE * SAFE_SECS * 1.3;
     let look = look(w, who);
     let mut best_safe = (0.0f32, f32::MIN);
     let mut best_any = (0.0f32, f32::MIN);

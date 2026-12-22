@@ -124,7 +124,7 @@ pub struct Road {
 
 impl Road {
     /// A trip from stage `first`: its first stage built.
-    pub fn new(first: usize) -> Road {
+    pub fn new(first: usize) -> Self {
         let mut apart = Vec::new();
         let (mut off, mut d) = (0.0f32, 0.0f32);
         for k in 0..FORK + DRAW + 2 {
@@ -132,7 +132,7 @@ impl Road {
             off += d;
             if k < FORK { d += FORK_CURVE; }
         }
-        let mut r = Road { segs: Vec::new(), props: Vec::new(), cards: Vec::new(), cans: Vec::new(), route: Vec::new(), taken: Vec::new(),
+        let mut r = Self { segs: Vec::new(), props: Vec::new(), cards: Vec::new(), cans: Vec::new(), route: Vec::new(), taken: Vec::new(),
             starts: Vec::new(), split: Vec::new(), goal: None, apart };
         r.build(first);
         r
@@ -377,7 +377,7 @@ impl Road {
     /// The road from the camera: one slice a segment, nearest first.
     pub fn project(&self, cam: &Cam, out: &mut Vec<Slice>) {
         out.clear();
-        let base = Road::index(cam.z);
+        let base = Self::index(cam.z);
         let pct = cam.z / SEG - base as f32;
         let mut x = 0.0f32;
         let mut dx = -self.curve(base) * pct;

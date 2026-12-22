@@ -207,7 +207,7 @@ pub(crate) const VS_SECS: f32 = 2.6;
 impl Fighter {
     /// Fighter `who` standing at `x`, facing `facing`, at full health.
     pub(crate) fn new(who: usize, x: f32, facing: f32) -> Self {
-        Fighter {
+        Self {
             who, x, y: FLOOR_Y, vy: 0.0, vx: 0.0, facing,
             health: FIGHTERS[who].health,
             act: Act::Idle, t: 0.0, mv: MoveId::LowPunch, hit_done: false, hit_clean: false,
@@ -586,9 +586,9 @@ pub(crate) enum Slip {
 
 impl Slip {
     #[cfg(test)]
-    pub(crate) const ALL: [Slip; 5] = [Slip::Wobble, Slip::Trip, Slip::Topple, Slip::Hop, Slip::Skid];
+    pub(crate) const ALL: [Self; 5] = [Self::Wobble, Self::Trip, Self::Topple, Self::Hop, Self::Skid];
     /// How long it lasts.
-    pub(crate) fn secs(self) -> f32 { if self == Slip::Wobble { 0.34 } else { 0.8 } }
+    pub(crate) fn secs(self) -> f32 { if self == Self::Wobble { 0.34 } else { 0.8 } }
 }
 
 /// Which button a move is thrown with: false punch, true kick; none for a special or a throw, which end a combo.

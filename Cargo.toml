@@ -30,6 +30,24 @@ png = "0.17"
 blip = { path = "crates/blip" }
 blip-net = { git = "https://github.com/jacobandresen/blip-net", tag = "v1.4.0" }
 
+[workspace.lints.rust]
+unused = { level = "deny", priority = -1 }
+unused_qualifications = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+cloned_instead_of_copied = "deny"
+explicit_iter_loop = "deny"
+map_unwrap_or = "deny"
+needless_raw_string_hashes = "deny"
+redundant_closure_for_method_calls = "deny"
+uninlined_format_args = "deny"
+unnested_or_patterns = "deny"
+unused_self = "deny"
+use_self = "deny"
+# Drawing and sound calls take a position, a size and colours one by one.
+too_many_arguments = "allow"
+
 [profile.release]
 opt-level = "z"
 lto = true

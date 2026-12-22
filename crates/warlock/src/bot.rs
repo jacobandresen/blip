@@ -94,7 +94,7 @@ fn hit_boxes(g: &Game) {
     if !g.active[0] || g.wizards[0].protect > 0.0 { return; }
     let half = TOUCH_R / 2.0;
     let (wx, wy) = g.wizard_px(0);
-    let mut hazards: Vec<Mover> = g.enemies.iter().filter(|e| !e.gone).map(|e| { let (x, y) = g.enemy_px(e); Mover::still(x, y).sized(half, half) }).collect();
+    let mut hazards: Vec<Mover> = g.enemies.iter().filter(|e| !e.gone).map(|e| { let (x, y) = enemy_px(e); Mover::still(x, y).sized(half, half) }).collect();
     hazards.extend(g.fires.iter().filter(|f| !f.gone).map(|f| { let (x, y) = art::proj_px(f); Mover::still(x, y).sized(half, half) }));
     blip::bot::near(&[Mover::still(wx, wy).sized(half, half)], &hazards);
 }

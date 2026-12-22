@@ -22,7 +22,7 @@ pub(crate) fn every_fight_is_at_the_opponents_home_and_every_stage_is_somebodys(
     }
     for (stage, stage_name) in STAGE_NAMES.iter().enumerate() {
         assert!((0..ROSTER).any(|who| home_of(who) == stage),
-            "nobody lives at {}", stage_name);
+            "nobody lives at {stage_name}");
     }
     // Two players meet at player two's.
     let mut g = Game { pick: 0, pick2: 5, ..Game::new() };
@@ -236,7 +236,7 @@ pub(crate) fn roster_order_visits_each_other_entry_and_keeps_finalists_last() {
     let homes = [1, 0, 2, 3, 3, 3, 3, 6, 4, 5];
     let finalists = [8, 9];
     for pick in 0..homes.len() {
-        let order = crate::game::ordered_ladder(pick, &homes, &finalists);
+        let order = ordered_ladder(pick, &homes, &finalists);
         let expected = (1..homes.len()).map(|step| (pick + step) % homes.len()).collect::<Vec<_>>();
         assert_eq!(order.len(), homes.len() - 1);
         assert_eq!(order.iter().copied().collect::<std::collections::HashSet<_>>().len(), order.len());
@@ -245,7 +245,7 @@ pub(crate) fn roster_order_visits_each_other_entry_and_keeps_finalists_last() {
         let ends = finalists.iter().copied().filter(|who| expected.contains(who)).collect::<Vec<_>>();
         assert_eq!(&order[order.len() - ends.len()..], &ends);
     }
-    assert!(crate::game::ordered_ladder(0, &[], &finalists).is_empty());
+    assert!(ordered_ladder(0, &[], &finalists).is_empty());
 }
 
 #[test]

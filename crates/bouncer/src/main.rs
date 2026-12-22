@@ -556,8 +556,8 @@ fn ball_lost(g: &mut Game, sfx: &Sounds) {
 
 /// Hit bricks settle; broken halves fall under gravity until they leave the screen.
 fn shake_and_tumble(g: &mut Game, dt: f32) {
-    for b in g.bricks.iter_mut() { b.wobble = (b.wobble - dt * 3.5).max(0.0); }
-    for s in g.shards.iter_mut() {
+    for b in &mut g.bricks { b.wobble = (b.wobble - dt * 3.5).max(0.0); }
+    for s in &mut g.shards {
         // Lighter than real gravity, so the pieces are seen to tumble before they leave.
         s.vy += 520.0 * dt;
         s.x += s.vx * dt;
@@ -595,7 +595,7 @@ fn update_over(g: &mut Game, dt: f32) {
     }
 }
 
-fn conf() -> blip::macroquad::window::Conf {
+fn conf() -> macroquad::window::Conf {
     window_conf("BOUNCER", WIN_W, WIN_H)
 }
 

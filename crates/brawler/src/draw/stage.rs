@@ -27,7 +27,7 @@ pub(crate) use temple::*;
 pub(crate) use village::*;
 
 std::thread_local! {
-    static FILM_POSTER: blip::macroquad::texture::Texture2D =
+    static FILM_POSTER: macroquad::texture::Texture2D =
         blip::load_png(blip::png!("film_poster"));
 }
 
@@ -1256,7 +1256,6 @@ pub(crate) fn hazed(c: BlipColor, sky: BlipColor, k: f32) -> BlipColor { blend(c
 /// A row of onlookers: small, dense, overlapping silhouettes below the
 /// fighters' heads, so they read as a crowd and not more fighters. They bob
 /// out of step and stand up for a big hit.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_crowd(blip: &Blip, ground: f32, h: f32, c: BlipColor, t: f32, salt: u32, n: usize,
               roar: Roar) {
     let mass = ground - h * 0.42;
@@ -1425,14 +1424,12 @@ fn draw_soft_shadow(blip: &Blip, cx: f32, ground: f32, half_w: f32) {
 }
 
 /// A distant bird silhouette: two tapered wing strokes meeting at `(x, y)`.
-#[allow(clippy::too_many_arguments)]
 fn draw_bird(blip: &Blip, x: f32, y: f32, span: f32, flap: f32, w0: f32, w1: f32, col: BlipColor) {
     stroke(blip, V(x - span, y - flap), V(x, y), w0, w1, col);
     stroke(blip, V(x + span, y - flap), V(x, y), w0, w1, col);
 }
 
 /// Flat layered dusk cloud bars (dark upper silhouette, warm sunlit belly) drifting slowly across the sky.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_dusk_clouds(blip: &Blip, shift: f32, t: f32, n: usize, salt: u32,
                                y0: f32, y_span: f32, w0: f32, w_span: f32, top: BlipColor, belly: BlipColor) {
     for i in 0..n {
@@ -1446,7 +1443,6 @@ pub(super) fn draw_dusk_clouds(blip: &Blip, shift: f32, t: f32, n: usize, salt: 
 }
 
 /// Three-puff daytime cumulus clouds drifting slowly across the sky.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_puff_clouds(blip: &Blip, shift: f32, t: f32, n: usize, salt: u32,
                                y0: f32, y_span: f32, scale: f32, col: BlipColor) {
     for i in 0..n {
@@ -1460,7 +1456,6 @@ pub(super) fn draw_puff_clouds(blip: &Blip, shift: f32, t: f32, n: usize, salt: 
 }
 
 /// A silhouette range of mountains (`rounded: false`) or hills (`rounded: true`), drawn as stepped bars.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_mountain_range(blip: &Blip, shift: f32, base: f32, amp: f32, step: f32,
                                   salt: u32, col: BlipColor, rounded: bool) {
     let n = (WIN_W as f32 / step) as usize + 2;

@@ -188,7 +188,7 @@ impl Game {
             EnemyKind::Gargoyle => SCORE_GARGOYLE,
         };
         self.add_points(pts);
-        let (x, y) = self.enemy_px(&e);
+        let (x, y) = enemy_px(&e);
         let col = match e.kind {
             EnemyKind::Imp => IMP,
             EnemyKind::Wraith => WRAITH,
