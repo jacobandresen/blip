@@ -22,12 +22,12 @@ pub enum Aim {
 impl Aim {
     pub fn words(self) -> String {
         match self {
-            Aim::Swirls(1) => "GET ONE WHOLE SWIRL".into(),
-            Aim::Swirls(n) => format!("GET {n} WHOLE SWIRLS"),
-            Aim::SpareRocks(_) => "LEAVE THE ROCKS ALONE".into(),
-            Aim::Gates(n) => format!("OPEN {n} GATES"),
-            Aim::KeepShip => "BRING THE SHIP BACK WHOLE".into(),
-            Aim::FullCannon => "FIRE ONE FULL CANNON".into(),
+            Self::Swirls(1) => "GET ONE WHOLE SWIRL".into(),
+            Self::Swirls(n) => format!("GET {n} WHOLE SWIRLS"),
+            Self::SpareRocks(_) => "LEAVE THE ROCKS ALONE".into(),
+            Self::Gates(n) => format!("OPEN {n} GATES"),
+            Self::KeepShip => "BRING THE SHIP BACK WHOLE".into(),
+            Self::FullCannon => "FIRE ONE FULL CANNON".into(),
         }
     }
 }

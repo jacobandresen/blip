@@ -265,7 +265,7 @@ mod tests {
         // rather than as the phrase closing.
         for idx in 0..4 {
             let answer = phrase_note(&HOOK, 3, idx);
-            let lowest = HOOK.iter().cloned().fold(f32::MAX, f32::min);
+            let lowest = HOOK.iter().copied().fold(f32::MAX, f32::min);
             assert!(answer > lowest, "answer {answer} fell below the riff");
             assert!(answer < lowest * 4.0, "answer {answer} is more than two octaves up");
         }

@@ -84,7 +84,7 @@ fn env_num(key: &str, default: f32) -> f32 {
 }
 
 fn with<R>(f: impl FnOnce(&mut Run) -> R) -> R {
-    let mut run = RUN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut run = RUN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let run = run.get_or_insert_with(|| Run {
         on: std::env::var_os("BLIP_BOT").is_some(),
         held: Vec::new(),

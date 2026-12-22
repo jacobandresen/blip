@@ -337,7 +337,7 @@ fn reverb(send: &[f32]) -> Vec<f32> {
     for ms in [5.0, 1.7] {
         let d = (ms / 1000.0 * SR) as usize;
         let mut line = vec![0.0f32; d];
-        for v in wet.iter_mut() {
+        for v in &mut wet {
             let k = line.len();
             let idx = (v as *const f32 as usize / 4) % k;
             let _ = idx;
@@ -458,7 +458,7 @@ impl Tune {
     /// turn up and back, as a singer varies a second verse.
     fn vary(&self, line: &[i32; 8], rng: &mut Rng) -> Vec<Note> {
         let mut out = Vec::new();
-        for (at, len, m) in Tune::notes(line) {
+        for (at, len, m) in Self::notes(line) {
             if len >= 4 && rng.next_f32() < 0.6 {
                 let half = len / 2;
                 out.push((at, half, m));
@@ -589,8 +589,8 @@ impl Tune {
             let (line, voice): (Vec<Note>, LeadVoice) = match pl.part {
                 Part::Solo => { let (l, end) = self.solo_bar(bb, here, solo_at, &mut rng); solo_at = end; (l, self.solo) }
                 Part::A if pl.vary => (self.vary(&self.melody[bb], &mut rng), self.alt),
-                Part::A => (Tune::notes(&self.melody[bb]), self.lead),
-                _ => (Tune::notes(&self.chorus[bb]), self.lead),
+                Part::A => (Self::notes(&self.melody[bb]), self.lead),
+                _ => (Self::notes(&self.chorus[bb]), self.lead),
             };
             let s16 = e / 2;
             for (at16, len16, m) in line {
@@ -620,13 +620,12 @@ impl Tune {
         let mut mix = fold_tail(mix, total);
         normalize(&mut mix, 1.0);
         // Glue: a little tape-like saturation.
-        for v in mix.iter_mut() { *v = (*v * 1.3).tanh() / 1.3f32.tanh(); }
+        for v in &mut mix { *v = (*v * 1.3).tanh() / 1.3f32.tanh(); }
         encode_pcm16_music(&limit_pcm16(&mix, 21_000.0))
     }
 
     /// A bar of the intro: the hats alone, then the kick and the bass coming in under the pads' swell, a fill into
     /// the verse.
-    #[allow(clippy::too_many_arguments)]
     fn intro(&self, b0: usize, e: usize, bb: usize, chords: [Ch; 2], drums: &mut [f32], low: &mut [f32], pads: &mut [f32], rng: &mut Rng) {
         let dv = self.drums;
         for s in 0..8 { hat(drums, b0 + s * e, if s % 2 == 1 { 0.1 } else { 0.06 } * dv, false, rng); }
@@ -646,7 +645,6 @@ impl Tune {
 
     /// A bar of the breakdown: pads swelling, the piano on the off-beats and the bass held, the drums gone, then a
     /// kick on every beat and a snare rolling up into the verse.
-    #[allow(clippy::too_many_arguments)]
     fn breakdown(&self, b0: usize, e: usize, bb: usize, chords: [Ch; 2], drums: &mut [f32], low: &mut [f32], pads: &mut [f32],
         keys: &mut [f32], rng: &mut Rng) {
         let dv = self.drums;
@@ -906,12 +904,12 @@ fn engine_load(rpm: f32, dull: f32, load: f32) -> Vec<f32> {
             if pass == 2 { parts[0][i] = a; parts[1][i] = b; parts[2][i] = c; parts[3][i] = tone; }
         }
     }
-    for p in parts.iter_mut() { let r = rms(p); if r > 0.0 { for v in p.iter_mut() { *v /= r; } } }
+    for p in &mut parts { let r = rms(p); if r > 0.0 { for v in p.iter_mut() { *v /= r; } } }
     let weights = [1.0, 0.55 + 0.2 * load, (0.1 + 0.55 * hi) * (0.3 + 0.7 * load) * (1.0 - dull), 0.3 + 0.3 * load];
     let mut out: Vec<f32> = (0..n).map(|i| (0..4).map(|k| parts[k][i] * weights[k]).sum::<f32>()).collect();
     normalize(&mut out, 1.0);
     let drive = 1.2 + 1.0 * load;
-    for v in out.iter_mut() { *v = (*v * drive).tanh(); }
+    for v in &mut out { *v = (*v * drive).tanh(); }
     if dull > 0.0 {
         // Heard through the air: the top rolled off, settled over three loops as above.
         let mut lp = Svf::default();
@@ -919,7 +917,7 @@ fn engine_load(rpm: f32, dull: f32, load: f32) -> Vec<f32> {
         for pass in 0..3 { for i in 0..n { let y = lp.step(src[i], 700.0, 0.8).0; if pass == 2 { out[i] = y; } } }
     }
     let r = rms(&out);
-    for v in out.iter_mut() { *v *= 0.3 / r; }
+    for v in &mut out { *v *= 0.3 / r; }
     out
 }
 
@@ -1000,18 +998,18 @@ fn v8(rpm: f32, load: f32) -> Vec<f32> {
             if pass == 2 { parts[0][i] = boom; parts[1][i] = body; parts[2][i] = rasp; parts[3][i] = tick; parts[4][i] = roar; parts[5][i] = crank; }
         }
     }
-    for p in parts.iter_mut() { let r = rms(p); if r > 0.0 { for v in p.iter_mut() { *v /= r; } } }
+    for p in &mut parts { let r = rms(p); if r > 0.0 { for v in p.iter_mut() { *v /= r; } } }
     // The body well up: a phone's speaker plays nothing of the boom, so the growl has to live in the low middle.
     let weights = [1.0, 0.75 + 0.35 * load, (0.12 + 0.55 * hi) * (0.3 + 0.7 * load), 0.05 + 0.06 * (1.0 - load), 0.3 * load * (0.3 + hi), 0.14];
     let mut out: Vec<f32> = (0..n).map(|i| (0..6).map(|k| parts[k][i] * weights[k]).sum::<f32>()).collect();
     normalize(&mut out, 1.0);
     // Driven harder one way than the other, as an exhaust is: the even harmonics are the snarl.
     let drive = 1.6 + 1.8 * load;
-    for v in out.iter_mut() { *v = (*v * drive + 0.35 * load).tanh(); }
+    for v in &mut out { *v = (*v * drive + 0.35 * load).tanh(); }
     let mean = out.iter().sum::<f32>() / n as f32;
-    for v in out.iter_mut() { *v -= mean; }
+    for v in &mut out { *v -= mean; }
     let r = rms(&out);
-    for v in out.iter_mut() { *v *= 0.3 / r; }
+    for v in &mut out { *v *= 0.3 / r; }
     out
 }
 
@@ -1242,7 +1240,7 @@ fn gull_sfx(kind: u32) -> Vec<u8> {
     // Air and distance: the top softened, farther for the pair; an echo off the water and the cliffs.
     let mut lp = Svf::default();
     let cut = if kind == 2 { 2600.0 } else { 4200.0 };
-    for v in buf.iter_mut() { *v = lp.step(*v, cut, 0.9).0; }
+    for v in &mut buf { *v = lp.step(*v, cut, 0.9).0; }
     for (d, g) in [(secs(0.11), 0.2), (secs(0.29), 0.1)] { for i in (d..buf.len()).rev() { buf[i] += buf[i - d] * g; } }
     normalize(&mut buf, 1.0);
     encode_pcm16_half(&limit_pcm16(&buf, 16_000.0))

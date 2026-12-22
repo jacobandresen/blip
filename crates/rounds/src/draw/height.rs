@@ -18,14 +18,14 @@ pub fn lift(x: f32, y: f32, h: f32) -> (f32, f32) {
     // The lean is the camera's: more across the screen than up it, whichever way the street has been turned.
     let v = vanish();
     let (dx, dy) = (x - v.0, y - v.1);
-    let (s, c) = TURNED.with(|a| a.get()).sin_cos();
+    let (s, c) = TURNED.with(std::cell::Cell::get).sin_cos();
     let (sx, sy_) = ((dx * c - dy * s) * h * LEAN, (dx * s + dy * c) * h * LEAN_ALONG);
     (x + sx * c + sy_ * s, y - sx * s + sy_ * c)
 }
 
 pub(super) fn tri(a: (f32, f32), b: (f32, f32), c: (f32, f32), col: BlipColor) {
     use blip::macroquad::math::vec2;
-    blip::macroquad::shapes::draw_triangle(vec2(a.0, a.1), vec2(b.0, b.1), vec2(c.0, c.1), col);
+    macroquad::shapes::draw_triangle(vec2(a.0, a.1), vec2(b.0, b.1), vec2(c.0, c.1), col);
 }
 
 pub(super) fn quad(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32), col: BlipColor) {
@@ -37,7 +37,6 @@ pub(super) fn mix2(a: (f32, f32), b: (f32, f32), k: f32) -> (f32, f32) { (a.0 + 
 
 /// A box standing on the ground, `hw` x `hh` either side of (`x`, `y`), `lo` to `hi` up: its walls that face the
 /// camera, then its top.
-#[allow(clippy::too_many_arguments)]
 pub fn block(x: f32, y: f32, hw: f32, hh: f32, lo: f32, hi: f32, wall: BlipColor, top: BlipColor) {
     let c = [(x - hw, y - hh), (x + hw, y - hh), (x + hw, y + hh), (x - hw, y + hh)];
     let b: Vec<_> = c.iter().map(|p| lift(p.0, p.1, lo)).collect();

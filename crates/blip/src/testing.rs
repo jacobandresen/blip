@@ -12,8 +12,8 @@ static RANDOM: Mutex<()> = Mutex::new(());
 /// parallel, so a test that depends on them takes this first, or it passes or fails by scheduling.
 pub fn seeded(seed: u64) -> MutexGuard<'static, ()> {
     // A poisoned lock only means another seeded test failed; this one can still run.
-    let guard = RANDOM.lock().unwrap_or_else(|e| e.into_inner());
-    crate::rand_seed(seed);
+    let guard = RANDOM.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    crate::math::rand_seed(seed);
     guard
 }
 

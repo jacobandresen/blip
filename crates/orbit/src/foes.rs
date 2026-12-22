@@ -147,12 +147,12 @@ pub fn update(g: &mut Game, dt: f32, sfx: &Sounds) {
         g.sent += 1;
         g.next_swirl += if pairs { if g.sent % 2 == 1 { 1.0 } else { SWIRL_EVERY * 2.0 - 1.0 } } else { SWIRL_EVERY } / g.bps();
     }
-    let all_in = g.sent == SWIRLS && g.foes.iter().all(|f| f.settled());
+    let all_in = g.sent == SWIRLS && g.foes.iter().all(Foe::settled);
     if all_in { g.settled_t += dt; }
 
     // ---- everyone flies ----
     let clock = g.wave_t;
-    for f in g.foes.iter_mut() {
+    for f in &mut g.foes {
         f.t += dt * speed;
         let (a, d) = f.at(0.0, clock, speed);
         let ((x0, y0), (x1, y1)) = (xy(f.a, f.d), xy(a, d));
@@ -184,7 +184,7 @@ fn dives(g: &mut Game, dt: f32, all_in: bool, p: &levels::Press, sfx: &Sounds) {
     let ships: Vec<f32> = g.ships.iter().filter(|s| s.alive).map(|s| s.a).collect();
     let leaving = g.settled_t > LEAVE_AFTER;
     let (beat, tell) = (g.on(1.0), (TELL_BEATS - 0.5) / g.bps() * p.speed * g.calm());
-    for f in g.foes.iter_mut() {
+    for f in &mut g.foes {
         if f.fly != Fly::Tell || !beat || f.t < tell { continue; }
         let aim = ships.get(f.slot % ships.len().max(1)).map_or(1.0, |&s| angle_diff(f.a, s));
         // Never straight at the ship from the far side in one sweep: the curve is one the eye can follow.
@@ -233,6 +233,6 @@ pub const BOLT_V: f32 = 0.62;
 
 pub fn update_bolts(g: &mut Game, dt: f32) {
     let v = BOLT_V * press(g.wave).speed.min(1.15) * g.calm();
-    for b in g.bolts.iter_mut() { b.d += rush(v, b.d) * dt; }
+    for b in &mut g.bolts { b.d += rush(v, b.d) * dt; }
     g.bolts.retain(|b| b.d < 1.4);
 }

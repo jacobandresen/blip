@@ -684,7 +684,7 @@ impl Theme<'_> {
         let mut buf = fold_tail(buf, body);
         // Fight music: crisp and full, with a gentle low-pass to sit clean at half-rate.
         low_pass(&mut buf[..body], 6800.0);
-        for v in buf[..body].iter_mut() {
+        for v in &mut buf[..body] {
             *v *= 2.35;
         }
         soft_limit_to_pcm16(&buf[..body], MIX_KNEE)
@@ -995,7 +995,6 @@ pub fn crowd_wav(long: bool) -> Vec<u8> {
 
 /// Noise through a resonant band-pass (state-variable filter) at `center`
 /// Hz, rising in `attack` and dying with time constant `decay` (seconds).
-#[allow(clippy::too_many_arguments)]
 fn band(buf: &mut [f32], at: f32, center: f32, q: f32, amp: f32, attack: f32, decay: f32, rng: &mut Rng) {
     let off = (at * SR) as usize;
     let n = ((attack + decay * 6.0) * SR) as usize;
@@ -1048,7 +1047,6 @@ fn knock(buf: &mut [f32], at: f32, f: f32, amp: f32, tau: f32) {
 }
 
 /// Synthesize a formant-shaped voice from `f0` to `f1`; `breath` controls the noise mix.
-#[allow(clippy::too_many_arguments)]
 fn voice(
     buf: &mut [f32],
     at: f32,
@@ -1893,7 +1891,7 @@ pub fn walkout_wav() -> Vec<u8> {
     }
     let mut buf = fold_tail(buf, body);
     low_pass(&mut buf[..body], 6800.0);
-    for v in buf[..body].iter_mut() {
+    for v in &mut buf[..body] {
         *v *= 1.85;
     }
     encode_pcm16_music(&soft_limit_to_pcm16(&buf[..body], MIX_KNEE))

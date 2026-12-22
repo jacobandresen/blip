@@ -71,7 +71,7 @@ fn set_sun(day: f32) {
 
 /// Where the shadow of a thing `h` units tall falls, from under it.
 fn sun(h: f32) -> (f32, f32) {
-    let (x, y) = SUN.with(|s| s.get());
+    let (x, y) = SUN.with(std::cell::Cell::get);
     (x * h, y * h)
 }
 
@@ -80,8 +80,8 @@ fn set_view(d: f32, x: f32) { VIEW.with(|v| v.set((d, x))); }
 
 /// Put `what`, standing at (`x`, `y`) in the street's picture, aside to draw upright on the screen.
 fn stand(x: f32, y: f32, what: Stand) {
-    let (_, ax) = VIEW.with(|v| v.get());
-    let ang = TURNED.with(|a| a.get());
+    let (_, ax) = VIEW.with(std::cell::Cell::get);
+    let ang = TURNED.with(std::cell::Cell::get);
     let (qx, qy) = (x - ax, y - BIKE_Y);
     let (s, c) = ang.sin_cos();
     let at = (240.0 + qx * c - qy * s, BIKE_Y + qx * s + qy * c);
@@ -238,7 +238,7 @@ pub fn draw_street(blip: &Blip, g: &Game, t: f32, seg: u8) {
     for &(r, side) in STOPS {
         if visible.contains(&r) { bus_stop(blip, g, r, side, t); }
     }
-    for &r in JUNCTIONS.iter() {
+    for &r in &JUNCTIONS {
         if visible.contains(&r) { traffic_lights(g, r); }
     }
     if visible.contains(&STATUE_ROW) || visible.contains(&(STATUE_ROW - 1)) { stand(240.0, sy(statue_d()) + STATUE_HALF, Stand::Statue); }
@@ -251,7 +251,6 @@ pub fn draw_street(blip: &Blip, g: &Game, t: f32, seg: u8) {
 
 /// A Movia city bus in height: yellow sides with red ends and a black band of windows, the roof's grey units, the
 /// windscreen and orange destination board at the front, the line on it.
-#[allow(clippy::too_many_arguments)]
 fn bus(blip: &Blip, x: f32, y: f32, up: bool, long: bool, line: &str, doors: bool, blink: bool, t: f32) {
     let (hw, hl, hh) = (13.0, if long { 60.0 } else { 44.0 }, 28.0);
     let yellow = [246, 194, 34];
@@ -683,7 +682,7 @@ pub fn draw_weather(blip: &Blip, g: &Game, t: f32) {
     // the low sun ahead and to the right leaves the right-hand houses' fronts and their pavement in shade, a band
     // that draws back to the houses as the sun climbs (not while the view turns at the corner)
     let k = 1.0 - daylight(g);
-    if k > 0.05 && TURNED.with(|a| a.get()).abs() < 0.01 && g.state != State::Canal {
+    if k > 0.05 && TURNED.with(std::cell::Cell::get).abs() < 0.01 && g.state != State::Canal {
         let edge = CURB[1] + 40.0 - 70.0 * k;
         blip.fill_rect(edge, top, w - edge, bottom - top, rgba([24, 26, 52], 0.20 * k));
         blip.fill_rect(edge - 4.0, top, 4.0, bottom - top, rgba([24, 26, 52], 0.10 * k));

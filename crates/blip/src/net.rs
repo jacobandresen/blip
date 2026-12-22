@@ -76,7 +76,7 @@ const GUEST_KEYS: [(KeyCode, KeyCode); 12] = {
 };
 
 fn with<R>(f: impl FnOnce(&mut Net) -> R) -> R {
-    let mut net = NET.lock().unwrap_or_else(|e| e.into_inner());
+    let mut net = NET.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     f(net.get_or_insert_with(open))
 }
 
@@ -288,7 +288,7 @@ mod transport {
         (Mode::Off, 0, 0)
     }
     /// Takes the match to record or to replay from BLIP_NET_RECORD and BLIP_NET_REPLAY.
-    pub fn files(n: &mut Net) {
+    pub(crate) fn files(n: &mut Net) {
         use std::io::Write;
         if let Ok(path) = std::env::var("BLIP_NET_RECORD") {
             n.file = std::fs::File::create(&path).ok();

@@ -14,27 +14,27 @@ const OUTLINE_OFFSETS: [(f32, f32); 8] = [
     (-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0),
 ];
 
-impl Blip {
-    /// Draw a single character at pixel position (`x`, `y`). Unknown characters are silently skipped.
-    fn draw_char(&self, c: char, x: f32, y: f32, sz: f32, color: Color) {
-        let Some(idx) = glyph_index(c) else { return };
-        // A rectangle per run of lit pixels in a row: the same pixels as one a pixel, in fewer draws.
-        for (row, bits) in FONT[idx].iter().enumerate() {
-            let mut col = 0;
-            while col < 5 {
-                if bits & (1 << (4 - col)) == 0 { col += 1; continue; }
-                let start = col;
-                while col < 5 && bits & (1 << (4 - col)) != 0 { col += 1; }
-                draw_rectangle(x + start as f32 * sz, y + row as f32 * sz, (col - start) as f32 * sz, sz, color);
-            }
+/// Draw a single character at pixel position (`x`, `y`). Unknown characters are silently skipped.
+fn draw_char(c: char, x: f32, y: f32, sz: f32, color: Color) {
+    let Some(idx) = glyph_index(c) else { return };
+    // A rectangle per run of lit pixels in a row: the same pixels as one a pixel, in fewer draws.
+    for (row, bits) in FONT[idx].iter().enumerate() {
+        let mut col = 0;
+        while col < 5 {
+            if bits & (1 << (4 - col)) == 0 { col += 1; continue; }
+            let start = col;
+            while col < 5 && bits & (1 << (4 - col)) != 0 { col += 1; }
+            draw_rectangle(x + start as f32 * sz, y + row as f32 * sz, (col - start) as f32 * sz, sz, color);
         }
     }
+}
 
+impl Blip {
     /// Draw a left-aligned string. Each character is 6×sz pixels wide (5 pixels + 1 gap).
     pub fn draw_text(&self, text: &str, x: f32, y: f32, sz: f32, color: Color) {
         let mut cx = x;
         for c in text.chars() {
-            self.draw_char(c, cx, y, sz, color);
+            draw_char(c, cx, y, sz, color);
             cx += 6.0 * sz;
         }
     }

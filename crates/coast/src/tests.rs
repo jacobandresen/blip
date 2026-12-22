@@ -106,7 +106,7 @@ fn a_car_signals_before_it_moves_and_never_overlaps_another() {
     g.car.z = 0.0;
     let mut signalled: std::collections::HashMap<u32, f32> = Default::default();
     for _ in 0..(40.0 / STEP) as usize {
-        traffic::step(&mut g.cars, &g.road, &g.car, None, STEP);
+        step(&mut g.cars, &g.road, &g.car, None, STEP);
         for c in &g.cars {
             if c.to != c.lane && c.shift == 0.0 { *signalled.entry(c.id).or_insert(0.0) += STEP; }
             if c.shift > 0.0 { assert!(signalled.get(&c.id).copied().unwrap_or(0.0) >= SIGNAL_SECS - 0.02, "car {} moved without its signal", c.id); }
@@ -273,7 +273,7 @@ fn the_car_points_where_it_steers_and_its_body_rolls_away() {
         most = most.max(p.yaw());
     }
     for _ in 0..(1.0 / STEP) as usize { p.step(&road, Controls { steer: 1.0, gas: true, brake: false }, STEP); }
-    assert!(most < 0.2, "a lane change turns it by less than 12°: {}", most);
+    assert!(most < 0.2, "a lane change turns it by less than 12°: {most}");
     assert!(p.yaw() < most * 0.5, "the chase camera comes round after it: {} of {}", p.yaw(), most);
 }
 
@@ -301,7 +301,7 @@ fn yaw_trace() {
 fn engine_drive() {
     use crate::tunes::{ENGINE_BANDS, ENGINE_HIGH, ENGINE_LOW};
     use std::f32::consts::FRAC_PI_2;
-    let sounds = crate::tunes::sounds();
+    let sounds = tunes::sounds();
     let bands = |kind: &str| -> Vec<Vec<i16>> {
         (0..ENGINE_BANDS).map(|k| {
             let (_, wav) = sounds.iter().find(|(n, _)| *n == format!("sounds/{kind}{k}.wav")).unwrap();

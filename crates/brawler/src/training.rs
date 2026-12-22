@@ -57,7 +57,7 @@ pub(crate) fn update_training(g: &mut Game, dt: f32, inp: Input, both: bool) {
     l.partner += dt;
     g.clock = ROUND_SECS;
     // Nobody tires and nobody is beaten here, and the brothers come whenever they are called.
-    for f in g.p.iter_mut() { f.health = f.arch().health; }
+    for f in &mut g.p { f.health = f.arch().health; }
     (g.p[0].special_rest, g.p[0].dizzy) = (0.0, 0.0);
     // Punches up close stay punches while the combo is being learned.
     if l.next() == Some(3) { g.p[1].throw_rest = 0.2; }

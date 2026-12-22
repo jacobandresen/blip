@@ -41,10 +41,10 @@ impl Stick {
     /// The arrow key and the letter key for this direction.
     const fn keys(self) -> [KeyCode; 2] {
         match self {
-            Stick::Up => [BLIP_KEY_UP, BLIP_KEY_W],
-            Stick::Down => [BLIP_KEY_DOWN, BLIP_KEY_S],
-            Stick::Left => [BLIP_KEY_LEFT, BLIP_KEY_A],
-            Stick::Right => [BLIP_KEY_RIGHT, BLIP_KEY_D],
+            Self::Up => [BLIP_KEY_UP, BLIP_KEY_W],
+            Self::Down => [BLIP_KEY_DOWN, BLIP_KEY_S],
+            Self::Left => [BLIP_KEY_LEFT, BLIP_KEY_A],
+            Self::Right => [BLIP_KEY_RIGHT, BLIP_KEY_D],
         }
     }
     /// Either key held ([`key_held`]).

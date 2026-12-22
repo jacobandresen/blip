@@ -570,7 +570,7 @@ function pollGamepad(onDown, onUp) {
       if (ay >  DEADZONE) want['ArrowDown']  = true;
 
       var now = performance.now();
-      for (var any in want) { lastInput = now; break; }
+      if (Object.keys(want).length) lastInput = now;
       setLamp(now - lastInput < IDLE_MS ? 'active' : 'idle');
       var code;
       for (code in want) {

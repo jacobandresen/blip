@@ -176,7 +176,7 @@ fn doors(g: &Game) -> Vec<(Door, f32)> {
                 // a subscriber on a last heart would be lost: it matters most
                 (Outcome::Letterbox, if h.hearts <= 1 { 1.0 } else { 0.8 })
             } else if !h.sub && !h.sampled && spare > 2 && !subscriber_near(g, side, door_d(row)) {
-                (Outcome::Sample, 0.85 * utility::Curve::Power(0.5).of(norm(spare as f32, 2.0, 8.0)))
+                (Outcome::Sample, 0.85 * Curve::Power(0.5).of(norm(spare as f32, 2.0, 8.0)))
             } else { continue };
             let pick = |want| band(g, side, want, row).map(|(lo, hi)| {
                 // well inside the band, nearer the middle of the street
@@ -312,9 +312,9 @@ fn turn_left(g: &Game, pad: &mut Pad) {
 fn hit_boxes(g: &Game) {
     let seg = g.seg();
     let (ix, iy) = (CRASH_INSET.0 / 2.0, CRASH_INSET.1 / 2.0);
-    let me = Mover::still(g.bike_x, crate::draw::sy(g.bike_d)).sized(BIKE_HW - ix, BIKE_HL - iy);
+    let me = Mover::still(g.bike_x, draw::sy(g.bike_d)).sized(BIKE_HW - ix, BIKE_HL - iy);
     let hazards: Vec<Mover> = g.hazards.iter().filter(|h| !h.gone && h.seg == seg && h.solid())
-        .map(|h| { let (hw, hl) = h.size(); Mover::still(h.x, crate::draw::sy(h.d)).sized(hw - ix, hl - iy) }).collect();
+        .map(|h| { let (hw, hl) = h.size(); Mover::still(h.x, draw::sy(h.d)).sized(hw - ix, hl - iy) }).collect();
     blip::bot::near(&[me], &hazards);
 }
 

@@ -138,8 +138,8 @@ impl Default for Game {
 }
 
 impl Game {
-    pub fn new() -> Game {
-        Game { state: State::Title, state_t: 0.0, board: Board::parse(STAGES[0].map), p: [Hero::new(), Hero::new()],
+    pub fn new() -> Self {
+        Self { state: State::Title, state_t: 0.0, board: Board::parse(STAGES[0].map), p: [Hero::new(), Hero::new()],
             two_up: false, level: 1, stage: 0, speed: 1.0, enemies: Vec::new(), spawn_t: Vec::new(), chain: Vec::new(),
             fx: Fx::new(), shake: Shake::new(0.3, 4.0), over_wait: Timer::default(), clear_from: (0, 0), tally: [Vec::new(), Vec::new()],
             streak: [blip::Streak::new(STREAK_PER, STREAK_MAX); 2], star: None, stars: 0, stage_t: 0.0, five_t: 9.0,
@@ -172,7 +172,7 @@ impl Game {
         self.star = None;
         self.stars = 0;
         self.stage_t = 0.0;
-        for s in self.streak.iter_mut() { s.miss(); }
+        for s in &mut self.streak { s.miss(); }
         for k in 0..2 {
             let h = &mut self.p[k];
             h.sess.level = self.level;
@@ -515,7 +515,7 @@ fn stomp(g: &mut Game, i: usize, sfx: &Sounds) {
     g.fx.ring(x, y, 70.0, 0.4, BLIP_CREAM);
     blip::bot::add("stomps", 1.0);
     let mut stunned = 0;
-    for e in g.enemies.iter_mut() {
+    for e in &mut g.enemies {
         let at = e.at();
         let near = (at.0 - c.0).abs() <= 1 && (at.1 - c.1).abs() <= 2;
         // A comet is streaking past: nothing to stun.
@@ -578,7 +578,7 @@ fn lose_life(g: &mut Game, i: usize, sfx: &Sounds) {
     g.p[i].missed = true;
     g.streak[i].miss();
     let result = g.p[i].sess.lose_life();
-    for e in g.enemies.iter_mut() { e.gone = true; }
+    for e in &mut g.enemies { e.gone = true; }
     update_enemies(g, 0.0, sfx);
     for (k, f) in STAGES[g.stage].foes.iter().enumerate() { g.spawn_t[k] = f.first.min(4.0); }
     if result == LifeResult::StillAlive {
@@ -587,7 +587,7 @@ fn lose_life(g: &mut Game, i: usize, sfx: &Sounds) {
         return;
     }
     g.p[i].mode = Mode::Out;
-    if g.p.iter().any(|h| h.playing()) { return; }
+    if g.p.iter().any(Hero::playing) { return; }
     // Everyone is out: the continue is offered first.
     g.state = State::Over;
     g.state_t = 0.0;
@@ -633,7 +633,7 @@ fn begin_clear(g: &mut Game, sfx: &Sounds) {
     g.state = State::Clear;
     g.state_t = 0.0;
     play_sfx(&sfx.clear);
-    for e in g.enemies.iter_mut() { e.gone = true; }
+    for e in &mut g.enemies { e.gone = true; }
     update_enemies(g, 0.0, sfx);
     blip::bot::add("cleared", 1.0);
     let bonus = STAGES[g.stage].bonus;
@@ -658,7 +658,7 @@ fn begin_clear(g: &mut Game, sfx: &Sounds) {
 }
 
 fn update_clear(g: &mut Game, dt: f32, skip: bool) {
-    for h in g.p.iter_mut() { h.t += dt; }
+    for h in &mut g.p { h.t += dt; }
     if g.state_t >= CLEAR_SECS || (skip && g.state_t >= CLEAR_SKIP) {
         g.level += 1;
         blip::bot::reached_level(g.level);
@@ -708,7 +708,7 @@ fn starts(inp: &Input) -> bool {
     true
 }
 
-fn conf() -> blip::macroquad::window::Conf {
+fn conf() -> macroquad::window::Conf {
     window_conf("KUBO", WIN_W, WIN_H)
 }
 
@@ -721,7 +721,7 @@ fn stage_card(g: &mut Game) {
     g.state = State::Play;
     let cells: Vec<Cell> = g.board.cells().collect();
     for (k, c) in cells.iter().enumerate() { if k % 3 != 1 && c.0 < 5 { g.board.light(*c); } }
-    for q in cells.iter() { if let Some(q) = g.board.cube_mut(*q) { q.since = 9.0; } }
+    for q in &cells { if let Some(q) = g.board.cube_mut(*q) { q.since = 9.0; } }
     g.p[0].sess.score = 2470;
     let h = &mut g.p[0];
     h.from = (3, 8);
@@ -731,7 +731,7 @@ fn stage_card(g: &mut Game) {
     h.dur = 9.0;
     spawn(g, Kind::Dice);
     spawn(g, Kind::Dimmer);
-    for e in g.enemies.iter_mut() { e.arrive = 0.0; e.t = 0.0; }
+    for e in &mut g.enemies { e.arrive = 0.0; e.t = 0.0; }
 }
 
 #[blip::macroquad::main(conf)]

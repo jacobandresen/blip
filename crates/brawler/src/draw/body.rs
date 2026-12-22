@@ -766,7 +766,7 @@ pub(crate) fn draw_fight(blip: &Blip, g: &Game) {
         }
     }
 
-    for b in g.bolts.iter() {
+    for b in &g.bolts {
         if !b.active { continue; }
         // While he is still staring, the laser runs unbroken from his eyes;
         // after that it is a pulse trailing the way it came.

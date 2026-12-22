@@ -1,6 +1,7 @@
 //! Coast's rules (blip-spec's `coast.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 use crate::props::Kind;
 
 /// A lane's width, in road half-widths.
@@ -209,7 +210,6 @@ impl blip::spec::Rules for Trip {
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
-        let yes = |b: bool| f64::from(u8::from(b));
         let across = f64::from((g.car.x - self.from) / LANE);
         let st = g.stage();
         let id = g.road.route[g.leg.min(g.road.route.len() - 1)];

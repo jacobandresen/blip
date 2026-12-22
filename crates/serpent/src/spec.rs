@@ -1,6 +1,7 @@
 //! Serpent's rules (blip-spec's `serpent.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 use blip::input::{BLIP_KEY_DOWN, BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_SPACE, BLIP_KEY_UP};
 use blip::macroquad::input::KeyCode;
 
@@ -134,7 +135,6 @@ impl blip::spec::Rules for Table {
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
-        let yes = |b: bool| f64::from(u8::from(b));
         let obstacles = &g.obstacles[..g.obstacle_count];
         Some(match fact {
             "lives" => g.sess.lives as f64,

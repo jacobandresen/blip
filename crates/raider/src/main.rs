@@ -843,24 +843,24 @@ impl Game {
         // The carrier rearms the flight.
         self.ammo = AMMO_MAX;
         self.wing.ammo = AMMO_MAX;
-        for c in self.crates.iter_mut() { c.active = false; }
+        for c in &mut self.crates { c.active = false; }
         self.crate_timer.start(12.0);
         self.raft_timer.start(12.0);
         self.rescued = 0;
-        for r in self.rafts.iter_mut() { r.active = false; }
-        for b in self.bullets.iter_mut() { b.active = false; }
-        for c in self.casings.iter_mut() { c.active = false; }
-        for b in self.enemy_bullets.iter_mut() { b.active = false; }
-        for e in self.enemies.iter_mut() { e.active = false; }
-        for p in self.powerups.iter_mut() { p.active = false; }
-        for h in self.health_pickups.iter_mut() { h.active = false; }
-        for e in self.explosions.iter_mut() { e.active = false; }
-        for w in self.wrecks.iter_mut() { w.active = false; }
-        for d in self.debris.iter_mut() { d.active = false; }
-        for s in self.splashes.iter_mut() { s.active = false; }
-        for p in self.puffs.iter_mut() { p.active = false; }
-        for b in self.flak.iter_mut() { b.active = false; }
-        for b in self.flak_bursts.iter_mut() { b.active = false; }
+        for r in &mut self.rafts { r.active = false; }
+        for b in &mut self.bullets { b.active = false; }
+        for c in &mut self.casings { c.active = false; }
+        for b in &mut self.enemy_bullets { b.active = false; }
+        for e in &mut self.enemies { e.active = false; }
+        for p in &mut self.powerups { p.active = false; }
+        for h in &mut self.health_pickups { h.active = false; }
+        for e in &mut self.explosions { e.active = false; }
+        for w in &mut self.wrecks { w.active = false; }
+        for d in &mut self.debris { d.active = false; }
+        for s in &mut self.splashes { s.active = false; }
+        for p in &mut self.puffs { p.active = false; }
+        for b in &mut self.flak { b.active = false; }
+        for b in &mut self.flak_bursts { b.active = false; }
         self.boss.active = false;
         self.barrier.active = false;
         self.wave_kills = 0;
@@ -894,7 +894,7 @@ impl Game {
         self.launch_t = 0.0;
         self.carrier_scale = 1.0;
         self.ship_y = 0.0;
-        for f in self.flights.iter_mut() { f.active = false; }
+        for f in &mut self.flights { f.active = false; }
         self.bandit = (0.0, 0.0);
         self.bandit_rest = 0.0;
         self.duel = Duel::Waiting;
@@ -1213,7 +1213,7 @@ fn update_over(g: &mut Game, dt: f32) {
     }
 }
 
-fn conf() -> blip::macroquad::window::Conf {
+fn conf() -> macroquad::window::Conf {
     window_conf("RAIDER", WIN_W, WIN_H)
 }
 
@@ -1306,8 +1306,8 @@ struct Art {
 }
 
 impl Art {
-    fn load() -> Art {
-        Art {
+    fn load() -> Self {
+        Self {
             player: load_png(blip::png!("player_plane")),
             title_backdrop: load_png(blip::png!("title_backdrop")),
             enemies: [load_png(blip::png!("enemy_grunt")), load_png(blip::png!("enemy_weaver")), load_png(blip::png!("enemy_ace"))],
@@ -1338,10 +1338,10 @@ fn state_sounds(g: &mut Game, prev: State, sfx: &Sounds) {
     if prev != State::Won && g.state == State::Won { g.sess.report(); }
     let flying = |s: State| matches!(s, State::Launch | State::Play);
     if !flying(prev) && flying(g.state) {
-        for e in sfx.engine.iter() { play_sound(e, PlaySoundParams { looped: true, volume: 0.0 }); }
+        for e in &sfx.engine { play_sound(e, PlaySoundParams { looped: true, volume: 0.0 }); }
     }
     if flying(prev) && !flying(g.state) {
-        for e in sfx.engine.iter() { stop_sound(e); }
+        for e in &sfx.engine { stop_sound(e); }
     }
     if flying(g.state) {
         for (e, v) in sfx.engine.iter().zip(engine_mix(g)) { set_sound_volume(e, v); }

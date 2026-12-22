@@ -20,7 +20,7 @@ impl Art {
         let load = blip::load_png;
         // the toys are drawn at twice their size and shown smoothed, soft like felt
         let soft = |texture: Texture2D| {
-            texture.set_filter(blip::macroquad::texture::FilterMode::Linear);
+            texture.set_filter(macroquad::texture::FilterMode::Linear);
             texture
         };
         Self {
@@ -94,7 +94,6 @@ impl Art {
 
     /// A dragon, its feet at `foot`, turned the way `face` points. `squash` above 1 stretches it tall
     /// (a jump), below 1 flattens it (a landing), keeping its volume; `blink` shuts its eyes.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn player(
         &self, blip: &Blip, x: f32, foot: f32, player: usize, scale: f32, face: f32, squash: f32, blink: bool,
     ) {
@@ -109,11 +108,11 @@ impl Art {
             for ex in [13.5, 20.5] {
                 let u = if face < 0.0 { 32.0 - ex } else { ex };
                 let (cx, cy) = (left + u * kx, top + 15.5 * ky);
-                blip::macroquad::shapes::draw_ellipse(
+                macroquad::shapes::draw_ellipse(
                     cx, cy, 2.8 * kx, 3.6 * ky, 0.0,
                     BlipColor::from_rgba(body.0, body.1, body.2, 255),
                 );
-                blip::macroquad::shapes::draw_line(
+                macroquad::shapes::draw_line(
                     cx - 2.2 * kx, cy + 0.8 * ky, cx + 2.2 * kx, cy + 0.8 * ky, 1.4 * ky,
                     BlipColor::from_rgba(40, 25, 45, 255),
                 );
@@ -123,7 +122,6 @@ impl Art {
 
     /// A trapped toy, its body's middle at `cx`,`cy`, stretched `sx` wide and `sy` tall (squashed into its
     /// bubble), tipped by `tilt` radians as it wriggles.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn toy_in_bubble(
         &self, kind: Kind, angry: bool, cx: f32, cy: f32, sx: f32, sy: f32, tilt: f32, live: Live,
     ) {
@@ -134,7 +132,6 @@ impl Art {
 
     /// A free toy standing at (`x`,`y`) in its hit box, drawn `scale` big and squashed `sx` x `sy`, rocked `tilt`
     /// radians about its feet (so it waddles), turned the way `face` points.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn enemy(
         &self,
         kind: Kind,
@@ -153,22 +150,21 @@ impl Art {
     }
 
     /// A toy's sprite, then its live arms and, mid-blink, its eyelids, all turned `tilt` about `pivot`.
-    #[allow(clippy::too_many_arguments)]
     fn toy(
         &self, kind: Kind, angry: bool, (left, top, w, h): (f32, f32, f32, f32), flip: bool, tilt: f32,
         pivot: (f32, f32), alpha: f32, live: Live,
     ) {
         use blip::macroquad::shapes::{draw_circle, draw_ellipse, draw_line};
-        blip::macroquad::texture::draw_texture_ex(
+        macroquad::texture::draw_texture_ex(
             &self.enemies[kind as usize][usize::from(angry)],
             left,
             top,
             BlipColor::new(1.0, 1.0, 1.0, alpha),
-            blip::macroquad::texture::DrawTextureParams {
-                dest_size: Some(blip::macroquad::math::vec2(w, h)),
+            macroquad::texture::DrawTextureParams {
+                dest_size: Some(macroquad::math::vec2(w, h)),
                 flip_x: flip,
                 rotation: tilt,
-                pivot: Some(blip::macroquad::math::vec2(pivot.0, pivot.1)),
+                pivot: Some(macroquad::math::vec2(pivot.0, pivot.1)),
                 ..Default::default()
             },
         );
@@ -215,7 +211,7 @@ impl Art {
                 draw_line(arc[1].0, arc[1].1, arc[2].0, arc[2].1, 1.3 * k, rgb(lash, 1.0));
                 if kind == Kind::Clever {
                     // keep the glasses rim gleaming over closed lids
-                    blip::macroquad::shapes::draw_circle_lines(p.0, p.1, 7.2 * k, 1.6 * k, rgb((250, 212, 108), 1.0));
+                    macroquad::shapes::draw_circle_lines(p.0, p.1, 7.2 * k, 1.6 * k, rgb((250, 212, 108), 1.0));
                 }
             }
         }

@@ -146,7 +146,7 @@ pub(crate) fn health_stops_at_zero() {
 pub(crate) fn nobody_leaves_the_stage() {
     let mut p = [at(0, WALL_MARGIN, 1.0), at(1, WIN_W as f32 - WALL_MARGIN, -1.0)];
     push_apart(&mut p, 40.0);
-    for f in p.iter() {
+    for f in &p {
         assert!(f.x >= WALL_MARGIN - 0.01 && f.x <= WIN_W as f32 - WALL_MARGIN + 0.01,
             "a fighter was pushed off the stage to {}", f.x);
     }

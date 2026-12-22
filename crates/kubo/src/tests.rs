@@ -94,7 +94,7 @@ fn two_heroes_start_on_cubes_of_their_own() {
         g.start_game(true);
         g.level = level;
         g.load_stage();
-        assert!(g.p.iter().all(|h| h.playing()));
+        assert!(g.p.iter().all(Hero::playing));
         assert_ne!(g.p[0].cell, g.p[1].cell, "stage {level}");
         assert!(g.board.solid(g.p[1].cell), "stage {level}: player two stands on a cube");
     }

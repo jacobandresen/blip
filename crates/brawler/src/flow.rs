@@ -141,11 +141,11 @@ fn select_menu(g: &mut Game, m: [MenuIn; 2]) -> Option<Cue> {
 /// One frame of the bonus round. Returns what happened to a barrel this
 /// frame, for the sound: struck, or broken.
 pub(crate) fn update_bonus(g: &mut Game, dt: f32, inp: Input) -> Option<bool> {
-    for b in g.barrels.iter_mut() {
+    for b in &mut g.barrels {
         b.hit_t += dt;
         if b.broke_t >= 0.0 { b.broke_t += dt; }
     }
-    super::fight::tick_sparks(g, dt);
+    tick_sparks(g, dt);
     if g.shake > 0.0 { g.shake -= dt; }
     // Decided: the tally shows, then the ladder goes on.
     if g.bonus_done > 0.0 {

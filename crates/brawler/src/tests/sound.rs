@@ -43,12 +43,12 @@ pub(crate) fn dominant(wav: &[u8], lo: f32, hi: f32) -> (f32, f32) {
         })
         .collect();
     let mean = bins.iter().map(|b| b.1).sum::<f32>() / n as f32;
-    let peak = bins.iter().cloned().fold((0.0, 0.0), |a, b| if b.1 > a.1 { b } else { a });
+    let peak = bins.iter().copied().fold((0.0, 0.0), |a, b| if b.1 > a.1 { b } else { a });
     (peak.0, peak.1 / mean.max(1e-9))
 }
 
 pub(crate) fn asset(name: &str) -> Vec<u8> {
-    crate::tunes::sounds().into_iter()
+    tunes::sounds().into_iter()
         .find(|(n, _)| n.ends_with(name))
         .unwrap_or_else(|| panic!("no asset {name}")).1
 }
@@ -88,8 +88,8 @@ pub(crate) fn the_crowd_reacts_for_longer_than_it_takes_to_notice() {
     // Thirty-odd onlookers have been drawn watching every round in
     // silence. A cheer that is over before the eye reaches them is the
     // same as no cheer.
-    let cheer = crate::tunes::crowd_wav(false);
-    let roar = crate::tunes::crowd_wav(true);
+    let cheer = tunes::crowd_wav(false);
+    let roar = tunes::crowd_wav(true);
     assert!(wav_seconds(&cheer) > 0.6, "the knockdown cheer is {:.2}s", wav_seconds(&cheer));
     assert!(wav_seconds(&roar) > wav_seconds(&cheer) * 1.5,
         "a KO gets no more of a reaction than a knockdown");
@@ -112,16 +112,16 @@ pub(crate) fn building_the_crowd_is_quick_enough_to_do_at_startup() {
     // megabyte that never crosses the wire — which is only a good trade
     // if the player does not wait for it.
     let t = std::time::Instant::now();
-    std::hint::black_box(crate::tunes::crowd_wav(false));
-    std::hint::black_box(crate::tunes::crowd_wav(true));
+    std::hint::black_box(tunes::crowd_wav(false));
+    std::hint::black_box(tunes::crowd_wav(true));
     let ms = t.elapsed().as_millis();
     assert!(ms < 400, "the crowd took {ms}ms to build");
 }
 
 #[test]
 pub(crate) fn the_hood_and_walkout_tracks_are_their_own_grooves() {
-    let hood = crate::tunes::theme_wav(8);
-    let walkout = crate::tunes::walkout_wav();
+    let hood = tunes::theme_wav(8);
+    let walkout = tunes::walkout_wav();
     assert!(wav_seconds(&hood) > ROUND_SECS, "THE HOOD theme ends before the round");
     assert!(wav_seconds(&walkout) > 30.0, "the walkout groove is too short to loop");
     assert_ne!(hood, walkout, "the walkout is just THE HOOD again");

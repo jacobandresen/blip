@@ -481,11 +481,11 @@ pub(super) fn draw_glass(x: f32, y: f32, rx: f32, ry: f32, owner: usize, body: f
     // Soft lower-right bounce sheen inside the soap film.
     let r = (rx + ry) / 2.0;
     draw_ellipse(x + r * 0.22, y + r * 0.28, rx * 0.56, ry * 0.34, -22.0, rgba(1.0, 0.86, 0.98, 0.14));
-    blip::macroquad::shapes::draw_ellipse_lines(x, y, rx, ry, 0.0, 1.8, rim);
-    blip::macroquad::shapes::draw_ellipse_lines(x, y, (rx - 1.4).max(1.0), (ry - 1.4).max(1.0), 0.0, 0.9, rgba(1.0, 1.0, 1.0, 0.28));
+    macroquad::shapes::draw_ellipse_lines(x, y, rx, ry, 0.0, 1.8, rim);
+    macroquad::shapes::draw_ellipse_lines(x, y, (rx - 1.4).max(1.0), (ry - 1.4).max(1.0), 0.0, 0.9, rgba(1.0, 1.0, 1.0, 0.28));
     draw_ellipse(x - r * 0.38, y - r * 0.42, r * 0.32, r * 0.17, -35.0, rgba(1.0, 1.0, 1.0, 0.88));
-    blip::macroquad::shapes::draw_circle(x - r * 0.52, y - r * 0.12, (r * 0.08).max(1.1), rgba(1.0, 1.0, 1.0, 0.55));
-    blip::macroquad::shapes::draw_circle(x + r * 0.45, y + r * 0.35, 1.3, rgba(1.0, 1.0, 1.0, 0.65));
+    macroquad::shapes::draw_circle(x - r * 0.52, y - r * 0.12, (r * 0.08).max(1.1), rgba(1.0, 1.0, 1.0, 0.55));
+    macroquad::shapes::draw_circle(x + r * 0.45, y + r * 0.35, 1.3, rgba(1.0, 1.0, 1.0, 0.65));
 }
 
 /// Candy colours, picked per drop so a shower of them is a pick-and-mix.
@@ -611,7 +611,7 @@ pub(super) fn draw_skull(s: &Skull, ox: f32, oy: f32, t: f32) {
         draw_circle(x + sgn * 4.5, y - 1.0, 1.4, hsv(t * 0.5, 0.7, 1.0, 1.0));
     }
     for k in -1..=1 {
-        blip::macroquad::shapes::draw_rectangle(x + k as f32 * 3.0 - 1.0, y + 7.0, 2.0, 4.0, rgba(0.2, 0.1, 0.3, 1.0));
+        macroquad::shapes::draw_rectangle(x + k as f32 * 3.0 - 1.0, y + 7.0, 2.0, 4.0, rgba(0.2, 0.1, 0.3, 1.0));
     }
 }
 
@@ -714,16 +714,16 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
         let (x, y) = (s.x + ox, s.y + oy);
         if s.spark {
             let a = (4.0 - s.t).clamp(0.0, 1.0);
-            blip::macroquad::shapes::draw_circle(x, y, 7.0, rgba(1.0, 0.45, 0.8, 0.25 * a));
-            blip::macroquad::shapes::draw_poly(x, y, 4, 5.0, t * 400.0, rgba(1.0, 0.7, 0.95, a));
-            blip::macroquad::shapes::draw_circle(x, y, 2.0, rgba(1.0, 1.0, 1.0, a));
+            macroquad::shapes::draw_circle(x, y, 7.0, rgba(1.0, 0.45, 0.8, 0.25 * a));
+            macroquad::shapes::draw_poly(x, y, 4, 5.0, t * 400.0, rgba(1.0, 0.7, 0.95, a));
+            macroquad::shapes::draw_circle(x, y, 2.0, rgba(1.0, 1.0, 1.0, a));
         } else {
             // a rolling rock: the highlight turns as it goes
-            blip::macroquad::shapes::draw_circle(x + 1.0, y + 2.0, 6.0, rgba(0.1, 0.05, 0.15, 0.4));
-            blip::macroquad::shapes::draw_circle(x, y, 6.0, col((150, 120, 110), 1.0));
+            macroquad::shapes::draw_circle(x + 1.0, y + 2.0, 6.0, rgba(0.1, 0.05, 0.15, 0.4));
+            macroquad::shapes::draw_circle(x, y, 6.0, col((150, 120, 110), 1.0));
             let a = s.x / 6.0;
-            blip::macroquad::shapes::draw_circle(x + a.cos() * 2.5, y + a.sin() * 2.5, 1.6, col((110, 85, 80), 1.0));
-            blip::macroquad::shapes::draw_circle(x - 2.0, y - 2.2, 1.5, rgba(1.0, 0.95, 0.9, 0.7));
+            macroquad::shapes::draw_circle(x + a.cos() * 2.5, y + a.sin() * 2.5, 1.6, col((110, 85, 80), 1.0));
+            macroquad::shapes::draw_circle(x - 2.0, y - 2.2, 1.5, rgba(1.0, 0.95, 0.9, 0.7));
         }
     }
     for p in g.parts.iter() {
@@ -731,12 +731,12 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
         let c = with_alpha(p.data.c, p.data.c.a * a);
         if p.data.ring {
             let r = p.data.size + (1.0 - a) * 16.0;
-            blip::macroquad::shapes::draw_circle_lines(p.x + ox, p.y + oy, r, 2.0 * a + 0.5, c);
+            macroquad::shapes::draw_circle_lines(p.x + ox, p.y + oy, r, 2.0 * a + 0.5, c);
         } else if p.data.star {
             let r = p.data.size * (0.6 + 0.4 * a);
-            blip::macroquad::shapes::draw_poly(p.x + ox, p.y + oy, 4, r, t * 200.0, c);
+            macroquad::shapes::draw_poly(p.x + ox, p.y + oy, 4, r, t * 200.0, c);
         } else {
-            blip::macroquad::shapes::draw_circle(p.x + ox, p.y + oy, p.data.size, c);
+            macroquad::shapes::draw_circle(p.x + ox, p.y + oy, p.data.size, c);
         }
     }
     for h in &g.hearts {
@@ -1060,8 +1060,8 @@ pub(super) fn draw(blip: &Blip, art: &art::Art, g: &Game, hi: i32) {
                     for j in 0..12 {
                         let (cx, cy) = (i as f32 * 60.0, j as f32 * 57.0);
                         let r = wipe * 46.0 * (0.8 + 0.2 * ((i * 7 + j * 3) % 5) as f32 / 4.0);
-                        blip::macroquad::shapes::draw_circle(cx, cy, r, col(pal.sky0, 1.0));
-                        blip::macroquad::shapes::draw_circle_lines(cx, cy, r, 2.0, col(pal.glow, 0.5 * wipe));
+                        macroquad::shapes::draw_circle(cx, cy, r, col(pal.sky0, 1.0));
+                        macroquad::shapes::draw_circle_lines(cx, cy, r, 2.0, col(pal.glow, 0.5 * wipe));
                     }
                 }
             }

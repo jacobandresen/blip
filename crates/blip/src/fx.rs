@@ -72,7 +72,7 @@ pub struct Shake { left: f32, secs: f32, amp: f32 }
 
 impl Shake {
     /// A shake of `secs` seconds and `amp` canvas pixels, not started.
-    pub const fn new(secs: f32, amp: f32) -> Shake { Shake { left: 0.0, secs, amp } }
+    pub const fn new(secs: f32, amp: f32) -> Self { Self { left: 0.0, secs, amp } }
     /// Shake from now, from the top if it was shaking.
     pub fn start(&mut self) { self.left = self.secs; }
     /// `dt` seconds pass; call it every frame.

@@ -149,7 +149,7 @@ or a level the bot cannot start.
 
 Every bot run also reports fun measures (`fun_*`; [FUN.md](crates/blip/src/bot/FUN.md)): a game whose player can be hit
 gives its bot a `blip::bot::near` hook with the hit boxes its collision code tests (one named source for both). A mechanic tweak carries a brief comment with
-the measured reason; [FUN-LOG.md](crates/blip/src/bot/FUN-LOG.md) keeps the early takeaways and is not maintained.
+the measured reason.
 
 ## Conventions
 

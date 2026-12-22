@@ -308,7 +308,6 @@ fn draw_star(blip: &Blip, g: &Game, t: f32) {
 
 /// Kubo, feet at (x, y): a round body in its colour with a cream belly, big eyes looking the way it hops, two feet
 /// and an antenna with a little light on it. `sx`, `sy` squash and stretch it.
-#[allow(clippy::too_many_arguments)]
 pub fn draw_kubo(blip: &Blip, x: f32, y: f32, colour: BlipColor, look: Cell, sx: f32, sy: f32, a: f32) {
     // At 11 px Kubo read small beside a 56 px cube; 13 keeps the cube top in view round it.
     let r = 13.0;
@@ -621,7 +620,7 @@ fn draw_clear(blip: &Blip, g: &Game) {
     if g.state_t < 1.0 { return; }
     let a = ((g.state_t - 1.0) / 0.25).min(1.0);
     let (w, cx) = (WIN_W as f32, WIN_W as f32 / 2.0);
-    let rows = g.tally.iter().map(|t| t.len()).max().unwrap_or(0).max(1) as f32;
+    let rows = g.tally.iter().map(Vec::len).max().unwrap_or(0).max(1) as f32;
     let h = 96.0 + rows * 22.0;
     let top = WIN_H as f32 * 0.36 - h / 2.0;
     blip.draw_panel(w * 0.12, top, w * 0.76, h, a);

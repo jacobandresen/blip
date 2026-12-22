@@ -262,7 +262,6 @@ pub(crate) fn draw_poster(blip: &Blip, g: &Game) {
 
 /// A framed head and shoulders, `pw` square with its top-left at
 /// (`cx - pw / 2`, `py`), looking away from `side`.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_bust(blip: &Blip, a: &Archetype, cx: f32, py: f32, pw: f32, side: f32, back: BlipColor, mood: Mood) {
     let z = pw / 128.0;
     blip.fill_rect(cx - pw / 2.0 - 4.0, py - 4.0, pw + 8.0, pw + 8.0, INK);

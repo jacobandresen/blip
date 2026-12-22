@@ -122,8 +122,8 @@ pub struct Game {
 }
 
 impl Game {
-    fn new() -> Game {
-        Game { state: State::Title, state_t: 0.0, ships: [Ship::new(TAU * 0.25), Ship::new(TAU * 0.25 + 0.5)], two_up: false,
+    fn new() -> Self {
+        Self { state: State::Title, state_t: 0.0, ships: [Ship::new(TAU * 0.25), Ship::new(TAU * 0.25 + 0.5)], two_up: false,
             sess: Session::new(LIVES).extend_at(EXTRA_LIFE.0, EXTRA_LIFE.1), wave: 0, wave_t: 0.0, beat: 0.0, was: 0.0, streak: Streak::new(1, STREAK_MAX),
             foes: Vec::new(), swirls: [Swirl::default(); SWIRLS], chain: Default::default(), sent: 0, next_swirl: 0.0, next_dive: 0.0, settled_t: 0.0, clear_t: 0.0,
             shots: Vec::new(), blasts: Vec::new(), bolts: Vec::new(), rocks: Vec::new(), gates: Vec::new(), next_rock: 0.0, next_gate: 0.0,
@@ -331,7 +331,7 @@ fn update_arrive(g: &mut Game, dt: f32) {
     g.sent = 0;
     // A bar to count in, and the first flight on the next one.
     g.next_swirl = 4.0 * 60.0 / BONUS_BPM;
-    for s in g.ships.iter_mut() { s.alive = s.joined; }
+    for s in &mut g.ships { s.alive = s.joined; }
     g.set(State::Bonus);
     g.count_in();
 }
@@ -351,7 +351,7 @@ fn update_bonus(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
         g.sent += 1;
         g.next_swirl += FLIGHT_EVERY;
     }
-    for f in g.foes.iter_mut() {
+    for f in &mut g.foes {
         f.t += dt * 1.1;
         let (a, d) = f.at(0.0, 0.0, 1.0);
         let ((x0, y0), (x1, y1)) = (ring::xy(f.a, f.d), ring::xy(a, d));
@@ -375,7 +375,7 @@ fn update_bonus(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
 }
 
 fn help(g: &mut Game, help: Help) {
-    for s in g.ships.iter_mut() {
+    for s in &mut g.ships {
         match help {
             Help::Coffee => s.shield = true,
             Help::Toolbox => s.twin = true,
@@ -469,7 +469,7 @@ fn update(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
     g.shake.tick(dt);
 }
 
-fn conf() -> blip::macroquad::window::Conf { window_conf("ORBIT", WIN_W, WIN_H) }
+fn conf() -> macroquad::window::Conf { window_conf("ORBIT", WIN_W, WIN_H) }
 
 /// The arcade's card: a swirl coming round, a gate and a rock on their way, the ship firing.
 fn stage_card(g: &mut Game) {

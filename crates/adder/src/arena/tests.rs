@@ -92,7 +92,6 @@ fn all_seats_and_rounds_move_at_the_same_speed() {
     w.snakes.push(Snake::new(1, false, Pt::new(200.0, 400.0), 0.0));
     w.round = 12;
     w.step(0.1, &[Steer::default(); SEATS]);
-    assert_eq!(w.speed_base(), GLIDE);
     assert!((w.snakes[0].head.x - 208.5).abs() < 0.001);
     assert!((w.snakes[1].head.x - 208.5).abs() < 0.001);
 }

@@ -1,6 +1,7 @@
 //! Adder's rules (blip-spec's `adder.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 use arena::{Hole, Pt, Snake, PIT_H, PIT_W, PIT_X, PIT_Y, SAMPLE, START_S};
 use std::f32::consts::{FRAC_PI_2, PI};
 
@@ -175,7 +176,6 @@ impl blip::spec::Rules for Pit {
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let w = &self.g.world;
-        let yes = |b: bool| f64::from(u8::from(b));
         let heading = |i: usize| ((w.snakes[i].heading + FRAC_PI_2).to_degrees().round().rem_euclid(360.0)) as f64;
         let gaps = |s: &Snake| s.holes.len() as f64;
         let rivals = || w.snakes.iter().filter(|s| !s.human);

@@ -472,8 +472,6 @@ html {
   right:0;
   height:calc(var(--cabinet-fascia-height) + env(safe-area-inset-top,0px));
   align-items:center;
-  background:
-    var(--cabinet-shell);
 }
 #marquee-bar.jukebox-marquee #marquee-name {
   top:calc(6px + env(safe-area-inset-top,0px));
@@ -584,7 +582,7 @@ body.cabinet-page::after {
 @media (max-width:520px) {
   #marquee-bar.jukebox-marquee #marquee-name {
     --flip:clamp(10px,calc((100vw - 296px) / 6.4),19px);
-    left:calc(50% - 34px);top:calc(env(safe-area-inset-top,0px) + 8px);
+    top:calc(env(safe-area-inset-top,0px) + 8px);
     height:44px;min-height:0;font-size:var(--flip);
   }
 }
@@ -608,7 +606,7 @@ body:has(#glcanvas) #card-button {
 
 #controls-card {
   position:fixed;left:50%;z-index:160;width:min(460px,calc(100vw - 32px));box-sizing:border-box;
-  top:calc(var(--marquee-h) + env(safe-area-inset-top,0px) + 14px);text-align:center;font-family:'Courier New',monospace;
+  top:calc(var(--cabinet-fascia-height) + env(safe-area-inset-top,0px) + 14px);text-align:center;font-family:'Courier New',monospace;
   transform:translate(-50%,-24px);opacity:0;visibility:hidden;pointer-events:none;
   transition:transform .5s cubic-bezier(.25,.8,.25,1),opacity .4s,visibility 0s .5s;
 }
@@ -820,7 +818,6 @@ canvas {
    may lap over it: no vignette, no edge trim, and the bar's glows, the coin
    slot's swell and the logo's hint are cut off at the bar's own bottom. */
 :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) body::after { display: none; }
-:is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) #marquee-bar { box-shadow: none; }
 :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) .blip-logo {
   clip-path: inset(0 -80px);
   transform: none !important;
@@ -1185,23 +1182,13 @@ canvas {
     var(--plastic-grain),
     linear-gradient(110deg, rgba(255,255,255,.04), transparent 35% 75%, rgba(0,0,0,.14)),
     linear-gradient(180deg, #353542 0%, #2a2a36 22%, #22212b 68%, #1a1a22 100%);
-     --cabinet-fascia-height:60px;
- --cab: 50, 200, 50; /* Height of the marquee strip, and so of the BLIP logo and coin slot
-     mounted on its ends; one variable so they cannot drift apart. Redefined
-     per breakpoint below. */
-  --marquee-h: var(--cabinet-fascia-height); --marquee-gap: 8px;}
+     --cabinet-fascia-height:60px; /* the marquee strip, and so the logo and coin slot on its ends */
+     --cab: 50, 200, 50;
+}
 
 /* Shrink controls in landscape / short screens */
 @media (max-height: 450px) {
-  :root { --marquee-gap: 6px; }
   #marquee-bar { gap: 8px; }
-}
-
-/* Phones — a fatter marquee strip so the BLIP logo and coin slot over its
-   ends are easy thumb targets (blip.css bumps those to a 46px box). The
-   bezel follows it down. */
-@media (max-width: 480px) {
-  :root { --marquee-h: var(--cabinet-fascia-height); }
 }
 
 /* "Add to Home Screen": the game's icon and how to save it. */
@@ -1245,7 +1232,7 @@ canvas {
 /* A phone on its side has no height to spare on the card. */
 :root[data-layout="landscape"] .cc-install { display: none; }
 :root[data-layout="landscape"] #controls-card {
-  top: calc(var(--marquee-h) + env(safe-area-inset-top, 0px) + 10px);
+  top: calc(var(--cabinet-fascia-height) + env(safe-area-inset-top, 0px) + 10px);
   padding: 12px 10px 8px;
 }
 
@@ -1273,9 +1260,9 @@ canvas {
 :root[data-appstyle] .app-back {
   position: fixed; z-index: 520; display: flex; align-items: center; gap: 5px;
   left: calc(env(safe-area-inset-left, 0px) + 8px);
-  top: calc(env(safe-area-inset-top, 0px) + (var(--cabinet-fascia-height, 52px) - 44px) / 2);
+  top: calc(env(safe-area-inset-top, 0px) + (var(--cabinet-fascia-height) - 44px) / 2);
   height: 44px; padding: 0 8px;
-  color: var(--app-tint); font: 400 17px/1 var(--app-font); text-decoration: none;
+  font: 400 17px/1 var(--app-font); text-decoration: none;
   -webkit-tap-highlight-color: transparent;
 }
 :root[data-appstyle] .app-back svg { width: 11px; height: 19px; }
@@ -1356,7 +1343,7 @@ canvas {
 :root[data-appstyle] #marquee-bar.jukebox-marquee #marquee-name {
   flex-direction: column; gap: 3px; width: min(230px, calc(100vw - 210px)); padding: 0;
   /* The same 44px line as the back button beside it. */
-  top: calc(env(safe-area-inset-top, 0px) + (var(--cabinet-fascia-height, 52px) - 44px) / 2) !important;
+  top: calc(env(safe-area-inset-top, 0px) + (var(--cabinet-fascia-height) - 44px) / 2) !important;
   height: 44px !important; min-height: 44px !important;
 }
 :root[data-appstyle] #marquee-name[data-best]::before {
@@ -1460,7 +1447,6 @@ body {--room-floor-at:91vh}
 :root[data-layout="landscape"],:root[data-bare],:root[data-fullscreen]:not([data-has-touch]) {--machine-speaker-band:0px}
 :root[data-machine]:not([data-appstyle],[data-deck-preview]) body {
   background:var(--machine-body);
-  box-shadow:inset 6px 0 var(--trim),inset -6px 0 var(--trim),inset 8px 0 #0008,inset -8px 0 #0008;
 }
 :root[data-machine]:not([data-appstyle]) #arcade-bezel {
   top:calc(var(--cabinet-fascia-height) + env(safe-area-inset-top,0px) + var(--machine-speaker-band,0px));

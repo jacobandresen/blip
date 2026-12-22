@@ -75,7 +75,7 @@ pub(super) fn march(g: &mut Game, dt: f32, sfx: &Sounds) {
         }
         if g.march_drop_next {
             let drop = lerp(MARCH_DROP_FIRST, MARCH_DROP, ((g.sess.level - 1) as f32 / 3.0).min(1.0));
-            for a in g.aliens.iter_mut() {
+            for a in &mut g.aliens {
                 if a.alive { a.y += drop; }
             }
             g.march_dir = -g.march_dir;
@@ -83,7 +83,7 @@ pub(super) fn march(g: &mut Game, dt: f32, sfx: &Sounds) {
         } else {
             let step = (ALIEN_W / 3) as f32;
             let mut hit_edge = false;
-            for a in g.aliens.iter_mut() {
+            for a in &mut g.aliens {
                 if !a.alive { continue; }
                 a.x += step * g.march_dir as f32;
                 a.anim ^= 1;
@@ -189,7 +189,7 @@ pub(super) fn break_alien(g: &mut Game, ax: f32, ay: f32, kind: usize, shot_x: f
 }
 
 pub(super) fn update_chips(g: &mut Game, dt: f32) {
-    for c in g.chips.iter_mut() {
+    for c in &mut g.chips {
         c.vy += 380.0 * dt;
         c.x += c.vx * dt;
         c.y += c.vy * dt;

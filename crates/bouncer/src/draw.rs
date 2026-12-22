@@ -62,7 +62,7 @@ pub(super) struct Art {
 }
 
 impl Art {
-    pub(super) fn load() -> Art {
+    pub(super) fn load() -> Self {
         let paddle = load_png_smooth(blip::png!("paddle"));
         let ball = load_png_smooth(blip::png!("ball"));
         let drops = DROP_PNGS.map(load_png_smooth);
@@ -73,7 +73,7 @@ impl Art {
             load_png(blip::png!("brick_steel")), load_png(blip::png!("brick_steel_cracked")),
             load_png(blip::png!("brick_bomb")),
         ];
-        Art { paddle, ball, shade, brick, drops }
+        Self { paddle, ball, shade, brick, drops }
     }
 }
 

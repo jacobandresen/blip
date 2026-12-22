@@ -169,7 +169,7 @@ test('changing controller style releases a held touch direction', async (t) => {
 });
 
 test('control choices and card fit an iPhone landscape safe area', async (t) => {
-  const { page, origin, cdp } = await openPhone(t, { width: 844, height: 390 }, { insets: { top: 0, bottom: 21, left: 47, right: 47 } });
+  const { page, origin } = await openPhone(t, { width: 844, height: 390 }, { insets: { top: 0, bottom: 21, left: 47, right: 47 } });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const slug of ['meteors', 'brawler']) {
     await page.goto(`${origin}/${slug}/index.html`);

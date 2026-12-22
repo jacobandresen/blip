@@ -88,7 +88,7 @@ fn track(g: &Game) -> Option<usize> {
     }
 }
 
-fn conf() -> blip::macroquad::window::Conf {
+fn conf() -> macroquad::window::Conf {
     window_conf("ROUNDS", WIN_W, WIN_H)
 }
 
@@ -185,7 +185,7 @@ fn pose_for_screenshot(g: &mut Game) {
 /// The title: the street rolls by under it until a coin (or two, with player two's J) starts a day.
 fn update_title(g: &mut Game, dt: f32, t: f32) {
     g.bike_d += 50.0 * dt;
-    if g.bike_d > g.end_d() { g.bike_d = LOT; }
+    if g.bike_d > END_D { g.bike_d = LOT; }
     g.bike_x = 240.0 + (t * 0.7).sin() * 40.0;
     if blip::two_players_allowed() && key_pressed(BLIP_KEY_J) {
         web::spend_coin();

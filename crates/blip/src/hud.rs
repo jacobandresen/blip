@@ -170,7 +170,6 @@ impl Blip {
     }
 
     /// The level-clear screen over the game's backdrop: fireworks, a headline logo and `LEVEL <level>` in a box.
-    #[allow(clippy::too_many_arguments)]
     pub fn draw_level_clear(
         &self,
         title: &str,
@@ -194,7 +193,6 @@ impl Blip {
 
     /// The screen a game ends on, won or lost: `title` (GAME OVER, YOU WON),
     /// the score, the best, and the prompt to play again once `ready`.
-    #[allow(clippy::too_many_arguments)]
     pub fn draw_end_screen(&self, title: &str, score: i32, hi: i32, headline: Color, best: Color, prompt: Color, ready: bool) {
         let h = self.height as f32;
         self.draw_attract_bar();

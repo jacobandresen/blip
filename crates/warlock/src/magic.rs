@@ -151,7 +151,6 @@ impl Magic {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn spawn(&mut self, kind: Kind, x: f32, y: f32, vx: f32, vy: f32, life: f32, size: f32, c: BlipColor) {
         self.parts.push(Particle {
             kind,
@@ -189,7 +188,6 @@ impl Magic {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn wave(&mut self, x: f32, y: f32, r: f32, life: f32, width: f32, c: BlipColor, glyphs: bool) {
         self.waves.push(Wave { x, y, t: 0.0, life, r, width, c, glyphs });
     }
@@ -278,7 +276,6 @@ impl Magic {
         self.shake = self.shake.max(2.0);
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn corpse(&mut self, x: f32, y: f32, col: u32, row: u32, flip: bool, life: f32, c: BlipColor) {
         self.corpses.push(Corpse { x, y, col, row, flip, t: 0.0, life, c });
     }

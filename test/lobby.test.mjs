@@ -29,7 +29,7 @@ const GAMES = {
 function createDom({ html = '', docClasses = [], url = 'https://example.com/rally/index.html' } = {}) {
   const doc = { activeElement: null, readyState: 'complete', visibilityState: 'visible', _listeners: {} };
 
-  function makeClassList(el) {
+  function makeClassList() {
     const set = new Set();
     return {
       _set: set,
@@ -145,7 +145,7 @@ function createDom({ html = '', docClasses = [], url = 'https://example.com/rall
       querySelectorAll(sel) { return findAll(this, sel); },
       getContext() { return null; },
     };
-    el.classList = makeClassList(el);
+    el.classList = makeClassList();
     el.dataset = new Proxy({}, {
       get(_, prop) { return el.attrs.get('data-' + String(prop).replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())); },
       set(_, prop, val) { el.attrs.set('data-' + String(prop).replace(/[A-Z]/g, (m) => '-' + m.toLowerCase()), String(val)); return true; },
@@ -363,7 +363,7 @@ function bootPage({
       createdSignals.relay.push(sig);
       return sig;
     } : undefined,
-    BeepSignal: (seat, game, code, onCode, onOther) => {
+    BeepSignal: (seat, game, code) => {
       let state = 'idle', onState = () => {}, pending = null, quieted = false, closed = false;
       const sig = {
         seat, game, code,

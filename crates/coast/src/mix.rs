@@ -95,7 +95,7 @@ impl Mix {
             // A shift up with the throttle open: the exhaust's blat as the revs drop.
             if car.gear > self.was_gear && held_gas && car.rpm > RED_RPM * 0.55 { play_sfx_volume(&sfx.shift, 0.35 + 0.25 * pct); }
         } else {
-            for e in self.engine.iter_mut() { e.stop(); }
+            for e in &mut self.engine { e.stop(); }
         }
         self.was_gear = car.gear;
         // The tyres.
@@ -113,7 +113,7 @@ impl Mix {
         self.wind_whistle.set_late(0, &sfx.wind_whistle, 0.1 * ((pct - 0.45) / 0.55).max(0.0));
         // The sea, on whichever side, faded between stages as the look is.
         let (from, to, t) = g.road.look(car.seg());
-        let wet = |l: &levels::Look| if l.water != 0 { 1.0 } else { 0.0 };
+        let wet = |l: &Look| if l.water != 0 { 1.0 } else { 0.0 };
         let sea = wet(from) + (wet(to) - wet(from)) * t;
         if matches!(g.state, State::Radio | State::Results) { self.surf.stop(); } else { self.surf.set_late(0, &sfx.surf, 0.22 * sea); }
         // The nearest car of the traffic, ahead or behind, its pitch raised as it closes in and lowered as it falls

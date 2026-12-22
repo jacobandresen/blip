@@ -573,7 +573,7 @@ pub(crate) fn no_elbow_sticks_out_behind_the_back() {
             let back = (from.0 - el.0) * f.facing;
             let hand = ((from.0 - hd.0) * f.facing).max(0.0);
             if back - hand > most {
-                bad.push(format!("{label}: {n} elbow {:.0}px behind, hand only {hand:.0}px", back));
+                bad.push(format!("{label}: {n} elbow {back:.0}px behind, hand only {hand:.0}px"));
             }
         }
     }
@@ -897,8 +897,8 @@ pub(crate) fn a_flying_kick_looks_the_same_however_it_was_asked_for() {
         }
         peaks.push(peak);
     }
-    let (lo, hi) = (peaks.iter().cloned().fold(f32::MAX, f32::min),
-                    peaks.iter().cloned().fold(0.0f32, f32::max));
+    let (lo, hi) = (peaks.iter().copied().fold(f32::MAX, f32::min),
+                    peaks.iter().copied().fold(0.0f32, f32::max));
     assert!(hi - lo < 10.0, "the arc peaks between {lo:.0} and {hi:.0}px depending on \
         when it was asked for: {peaks:?}");
 }
@@ -1140,19 +1140,19 @@ pub(crate) fn a_theme_outlasts_the_round_it_plays_under() {
     // A stage theme longer than the round, so no loop seam is heard (a
     // four-bar loop repeats six times in a round).
     for which in 0..2 {
-        let secs = wav_seconds(&crate::tunes::theme_wav(which));
+        let secs = wav_seconds(&tunes::theme_wav(which));
         assert!(secs > ROUND_SECS,
             "stage theme {which} is {secs:.0}s against a {ROUND_SECS:.0}s round");
     }
     // The menu is not a round, but it is somewhere people sit.
-    let secs = wav_seconds(&crate::tunes::theme_wav(2));
+    let secs = wav_seconds(&tunes::theme_wav(2));
     assert!(secs > 25.0, "the select theme is only {secs:.0}s");
 }
 
 #[test]
 pub(crate) fn the_three_themes_are_actually_different() {
     // Three calls to the same synthesiser could easily be three copies.
-    let w: Vec<Vec<u8>> = (0..3).map(crate::tunes::theme_wav).collect();
+    let w: Vec<Vec<u8>> = (0..3).map(tunes::theme_wav).collect();
     for i in 0..3 {
         for j in i + 1..3 {
             assert_ne!(w[i], w[j], "themes {i} and {j} are the same audio");
@@ -1168,7 +1168,7 @@ pub(crate) fn building_the_themes_is_quick_enough_to_do_at_startup() {
     // They are synthesised on the device instead of shipped, which is
     // only a good trade if the player does not wait for it.
     let t = std::time::Instant::now();
-    for which in 0..3 { std::hint::black_box(crate::tunes::theme_wav(which)); }
+    for which in 0..3 { std::hint::black_box(tunes::theme_wav(which)); }
     let ms = t.elapsed().as_millis();
     // Generous, because this runs in a debug build too; release is
     // about a quarter of a second for all three.

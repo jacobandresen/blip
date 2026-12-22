@@ -373,11 +373,11 @@ test('a gamepad stick walks at the pace it is pushed', async (t) => {
   atOwnPace(t);
   const walk = async (push) => {
     const { page, origin } = await openPage(t, { viewport: DESK });
-    await page.addInitScript((x) => {
+    await page.addInitScript(() => {
       const pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
       window.__pad = pad;
       navigator.getGamepads = () => [pad];
-    }, push);
+    });
     await page.goto(`${origin}/index.html`);
     await machineReady(page);
     await page.evaluate((x) => { window.__pad.axes[0] = x; }, push);

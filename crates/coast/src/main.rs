@@ -154,20 +154,20 @@ impl Default for Game {
 }
 
 impl Game {
-    pub fn new() -> Game {
+    pub fn new() -> Self {
         let road = Road::new(0);
-        let mut g = Game { state: State::Title, state_t: 0.0, car: Player::new(DEMO_Z), road, cars: Vec::new(), next_id: 0,
+        let mut g = Self { state: State::Title, state_t: 0.0, car: Player::new(DEMO_Z), road, cars: Vec::new(), next_id: 0,
             time: START_TIME, sess: Session::new(1), cues: Vec::new(), fx: Fx::new(), shake: Shake::new(0.4, 5.0), radio: 0,
             leg: 0, sky_x: 0.0, streak: Streak::new(CLOSE_PER, CLOSE_MAX), acc: 0.0, metres: 0.0, points: 0.0, cards: 0,
             closes: 0, bumps: 0, crashes: 0, panic: 0.0, nitros: 0, quarter: None, tracks: Default::default(), push: 0.0, rush: 0.0, pulse: 0.0, dirt: 0.0, dirt_col: [180, 160, 120], time_bonus: 0, splits: Vec::new(), trip_t: 0.0, over_wait: Timer::default(),
             demo: true, plan: None, rumble_t: 0.0, legend: legend::Legend::new() };
-        traffic::spawn(&mut g.cars, &g.road, 0, g.car.z, &mut g.next_id);
+        spawn(&mut g.cars, &g.road, 0, g.car.z, &mut g.next_id);
         g
     }
 
     /// A fresh trip from the start line, on station `radio`.
     pub fn start_trip(&mut self, radio: usize) {
-        *self = Game { radio, demo: false, car: Player::new(start_z()), ..Game::new() };
+        *self = Self { radio, demo: false, car: Player::new(start_z()), ..Self::new() };
         self.sess.reset(1);
         self.state = State::Count;
         blip::bot::levels(COLUMNS);
@@ -237,7 +237,7 @@ impl Game {
             State::Title => {
                 self.drive(bot::autopilot(self), dt);
                 // The title's drive starts over after two forks.
-                if self.road.route.len() > 2 { *self = Game::new(); }
+                if self.road.route.len() > 2 { *self = Self::new(); }
             }
             State::Radio => {}
             State::Count => {
@@ -323,8 +323,8 @@ impl Game {
             self.crashes += 1;
             blip::bot::add("hit_crash", 1.0);
         }
-        traffic::oncoming(&mut self.cars, &self.road, Road::index(was_z), self.car.seg(), &mut self.next_id);
-        if traffic::step(&mut self.cars, &self.road, &self.car, self.legend.car.as_ref().filter(|_| self.legend.nitro).map(|c| c.z), dt) { self.cues.push(Cue::Horn); }
+        oncoming(&mut self.cars, &self.road, Road::index(was_z), self.car.seg(), &mut self.next_id);
+        if step(&mut self.cars, &self.road, &self.car, self.legend.car.as_ref().filter(|_| self.legend.nitro).map(|c| c.z), dt) { self.cues.push(Cue::Horn); }
         legend::step(self, dt);
         if self.state == State::Play || self.state == State::Title { self.meet_traffic(); }
         let travelled = (self.car.z - was_z) * METRES;
@@ -385,7 +385,7 @@ impl Game {
     fn meet_traffic(&mut self) {
         let p = &self.car;
         let mut bump = None;
-        for c in self.cars.iter_mut() {
+        for c in &mut self.cars {
             let s = self.road.seg(c.seg());
             if s.fork.is_some_and(|_| self.road.taken[s.leg] != 0 && c.branch != self.road.taken[s.leg]) { continue; }
             let cx = c.frame_x(&self.road);
@@ -445,8 +445,8 @@ impl Game {
         }
         // A street racer joins the road far ahead, to be caught up with at the last fork.
         if let Some(Some(split)) = self.road.split.get(COLUMNS - 2) {
-            let at = split - traffic::RACER_BEFORE;
-            if from < at && at <= to { traffic::racer(&mut self.cars, &self.road, at, &mut self.next_id); }
+            let at = split - RACER_BEFORE;
+            if from < at && at <= to { racer(&mut self.cars, &self.road, at, &mut self.next_id); }
         }
         let s = self.road.seg(to);
         if s.fork.is_some() && self.road.taken[s.leg] == 0 {
@@ -466,8 +466,8 @@ impl Game {
                 let zone_end = (split + FORK) as f32 * SEG;
                 let road = &self.road;
                 self.cars.retain(|c| !(c.z >= zone_end && c.branch != side));
-                traffic::spawn(&mut self.cars, road, road.route.len() - 1, self.car.z, &mut self.next_id);
-                if let Some(goal) = self.road.goal { traffic::crew(&mut self.cars, goal, &mut self.next_id); }
+                spawn(&mut self.cars, road, road.route.len() - 1, self.car.z, &mut self.next_id);
+                if let Some(goal) = self.road.goal { crew(&mut self.cars, goal, &mut self.next_id); }
                 self.cues.push(Cue::Fork);
                 blip::bot::add(if side < 0 { "went_left" } else { "went_right" }, 1.0);
             }
@@ -518,7 +518,7 @@ impl Game {
         self.leg += 1;
         self.car.damage = (self.car.damage - REPAIR).max(0.0);
         let st = self.stage();
-        self.time += st.time * crate::levels::TIME_SHARE;
+        self.time += st.time * TIME_SHARE;
         let (col, _) = place(self.road.route[self.leg]);
         self.sess.add_score(STAGE_BONUS * col as i32);
         self.splits.push(self.trip_t);
@@ -569,13 +569,13 @@ pub fn start_z() -> f32 { (GATE_AT - 6) as f32 * SEG }
 /// The stick pushed up is the gas, the second button or the stick back the brake, fire the nitrous. On a touch screen,
 /// with no stick to push, the throttle is open unless braking. (An open throttle for everyone helped random input as
 /// much as play: the fun report's skill fell from 1.0 to 0.74.)
-const GAS: [blip::macroquad::input::KeyCode; 2] = [BLIP_KEY_UP, BLIP_KEY_W];
-const BRAKE: [blip::macroquad::input::KeyCode; 4] = [BLIP_KEY_BUTTON2, BLIP_KEY_G, BLIP_KEY_DOWN, BLIP_KEY_S];
-const FIRE: [blip::macroquad::input::KeyCode; 2] = [BLIP_KEY_SPACE, BLIP_KEY_F];
+const GAS: [macroquad::input::KeyCode; 2] = [BLIP_KEY_UP, BLIP_KEY_W];
+const BRAKE: [macroquad::input::KeyCode; 4] = [BLIP_KEY_BUTTON2, BLIP_KEY_G, BLIP_KEY_DOWN, BLIP_KEY_S];
+const FIRE: [macroquad::input::KeyCode; 2] = [BLIP_KEY_SPACE, BLIP_KEY_F];
 
 fn read() -> Input {
-    let held = |keys: &[blip::macroquad::input::KeyCode]| keys.iter().any(|&k| key_held(k));
-    let pressed = |keys: &[blip::macroquad::input::KeyCode]| keys.iter().any(|&k| key_pressed(k));
+    let held = |keys: &[macroquad::input::KeyCode]| keys.iter().any(|&k| key_held(k));
+    let pressed = |keys: &[macroquad::input::KeyCode]| keys.iter().any(|&k| key_pressed(k));
     let (l, r) = (held(&[BLIP_KEY_LEFT, BLIP_KEY_A]), held(&[BLIP_KEY_RIGHT, BLIP_KEY_D]));
     Input {
         ctl: Controls { steer: r as i32 as f32 - l as i32 as f32, gas: held(&GAS) || web::controls() == web::Controls::Touch, brake: held(&BRAKE) },
@@ -628,7 +628,7 @@ fn play_cues(g: &mut Game, sfx: &Sounds) {
     }
 }
 
-fn conf() -> blip::macroquad::window::Conf {
+fn conf() -> macroquad::window::Conf {
     window_conf("COAST", WIN_W, WIN_H)
 }
 

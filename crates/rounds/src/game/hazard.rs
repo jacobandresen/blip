@@ -198,9 +198,9 @@ pub struct Traffic {
 }
 
 impl Traffic {
-    pub(super) fn of(hazards: &[Hazard]) -> Traffic {
+    pub(super) fn of(hazards: &[Hazard]) -> Self {
         let live = || hazards.iter().filter(|h| !h.gone);
-        Traffic {
+        Self {
             riders: live().filter(|h| h.rider()).map(|h| (h.x, h.d, h.seg)).collect(),
             vans: live().filter(|h| h.kind == Hz::Van && h.solid()).map(|h| (h.x, h.d, h.seg)).collect(),
             vehicles: live().filter(|h| h.solid() && h.vehicle())

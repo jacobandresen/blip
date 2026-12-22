@@ -48,8 +48,8 @@ pub struct Ship {
 }
 
 impl Ship {
-    pub fn new(a: f32) -> Ship {
-        Ship { joined: false, alive: false, a, vel: 0.0, way: 1.0, carry: false, stick: (0, 0), cool: 0.0, twin: false, shield: false,
+    pub fn new(a: f32) -> Self {
+        Self { joined: false, alive: false, a, vel: 0.0, way: 1.0, carry: false, stick: (0, 0), cool: 0.0, twin: false, shield: false,
             charge: 0.0, safe: 0.0, back: Timer::default(), shot_t: 9.0 }
     }
 

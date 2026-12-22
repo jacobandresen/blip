@@ -42,14 +42,14 @@ pub fn lay_batteries() -> Vec<Battery> {
     let gun = |k: usize| FlakGun { angle: 0.0, reload: 1.0 + (k % 5) as f32 * 0.6, flash: 0.0 };
     let mut v = Vec::new();
     for k in 0..BELT_GUNS {
-        let d = BELT.0 + (BELT.1 - BELT.0) * (k as f32 + blip::rand_range_f32(0.0, 1.0) * 0.6) / BELT_GUNS as f32;
-        v.push(Battery { x: blip::rand_range_f32(24.0, WIN_W as f32 - 24.0), d, gun: gun(k), hp: BATTERY_HP });
+        let d = BELT.0 + (BELT.1 - BELT.0) * (k as f32 + rand_range_f32(0.0, 1.0) * 0.6) / BELT_GUNS as f32;
+        v.push(Battery { x: rand_range_f32(24.0, WIN_W as f32 - 24.0), d, gun: gun(k), hp: BATTERY_HP });
     }
     let mut d = BELT.1 + INLAND_GAP;
     let mut k = BELT_GUNS;
     while d < INLAND_END {
-        v.push(Battery { x: blip::rand_range_f32(24.0, WIN_W as f32 - 24.0), d, gun: gun(k), hp: BATTERY_HP });
-        d += blip::rand_range_f32(0.7, 1.3) * INLAND_GAP;
+        v.push(Battery { x: rand_range_f32(24.0, WIN_W as f32 - 24.0), d, gun: gun(k), hp: BATTERY_HP });
+        d += rand_range_f32(0.7, 1.3) * INLAND_GAP;
         k += 1;
     }
     v
@@ -129,7 +129,7 @@ fn draw_city(blip: &Blip, city_tex: &Texture2D, cy: f32, d_top: f32, city: f32) 
         let src_h = (bottom - top) / h * city_tex.height();
         draw_texture_ex(city_tex, 0.0, top, BLIP_WHITE, DrawTextureParams {
             dest_size: Some(vec2(w, bottom - top)),
-            source: Some(blip::macroquad::math::Rect::new(0.0, 0.0, city_tex.width(), src_h)),
+            source: Some(macroquad::math::Rect::new(0.0, 0.0, city_tex.width(), src_h)),
             ..Default::default()
         });
     }

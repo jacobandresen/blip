@@ -98,14 +98,14 @@ pub(super) fn draw_boats(blip: &Blip, g: &Game, boat_tex: &Texture2D) {
 pub(super) fn draw_clouds(blip: &Blip, g: &Game, cloud_tex: &[Texture2D; 3]) {
     // Long cloud banks rather than round puffs, big enough for a plane to vanish into. Their shadows fall on the
     // sea well off to the lower right: the clouds fly higher than the planes, so the offset is several times theirs.
-    for c in g.clouds.iter() {
+    for c in &g.clouds {
         let tex = &cloud_tex[c.variant as usize % cloud_tex.len()];
         let (w, h) = (c.r * 3.6, c.r * 1.7);
         let k = c.r / 36.0;
         blip.draw_texture_tinted(tex, c.x - w / 2.0 + PLANE_SHADOW_DX * 4.0 * k, c.y - h / 2.0 + PLANE_SHADOW_DY * 4.0 * k, w, h,
             BlipColor::new(0.02, 0.06, 0.14, 0.32));
     }
-    for c in g.clouds.iter() {
+    for c in &g.clouds {
         let tex = &cloud_tex[c.variant as usize % cloud_tex.len()];
         let (w, h) = (c.r * 3.6, c.r * 1.7);
         blip.draw_texture(tex, c.x - w / 2.0, c.y - h / 2.0, w, h);
@@ -199,7 +199,6 @@ pub(super) fn draw_flak_bursts(blip: &Blip, g: &Game) {
 
 /// A round in flight: a slug laid along its velocity, a dark jacket with a
 /// lighter tip, and a faint streak of its motion. No tracers.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_slug(blip: &Blip, x: f32, y: f32, vx: f32, vy: f32, len: f32, wid: f32, body: BlipColor) {
     let v = vx.hypot(vy).max(1.0);
     let (dx, dy) = (vx / v, vy / v);
@@ -282,7 +281,6 @@ fn draw_vortices(blip: &Blip, e: &Enemy) {
 }
 
 /// Draw a bank-foreshortened aircraft; nose-down sprites rotate by `-heading`.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_plane(tex: &Texture2D, x: f32, y: f32, w: f32, h: f32, heading: f32, bank: f32, tint: BlipColor) {
     let ww = w * (0.55 + 0.45 * bank.cos());
     draw_texture_ex(tex, x + (w - ww) / 2.0, y, tint, DrawTextureParams {
@@ -863,7 +861,7 @@ pub(super) fn draw_formation(blip: &Blip, g: &Game) {
     }
     // The badge stays while a slip keeps the clock (red, blinking), turns gold at X3, and a bar fills toward it.
     if on || g.wing.slot_t > 0.0 {
-        let tight = g.wing.slot_t >= wingman::TIGHT_SECS;
+        let tight = g.wing.slot_t >= TIGHT_SECS;
         let col = if !on { if blip::blink(8.0) { BLIP_RED } else { BLIP_CREAM } } else if tight { BLIP_GOLD } else if blip::blink(4.0) { BLIP_CYAN } else { BLIP_CREAM };
         let text = format!("FORMATION X{}", if tight { 3 } else { 2 });
         let (cx, cy) = ((WIN_W / 2) as f32, (HUD_H + 34) as f32);
@@ -871,14 +869,14 @@ pub(super) fn draw_formation(blip: &Blip, g: &Game) {
         if !tight {
             let w = 120.0;
             blip.fill_rect(cx - w / 2.0, cy + 14.0, w, 3.0, BlipColor::new(0.0, 0.0, 0.0, 0.5));
-            blip.fill_rect(cx - w / 2.0, cy + 14.0, w * g.wing.slot_t / wingman::TIGHT_SECS, 3.0, BLIP_GOLD);
+            blip.fill_rect(cx - w / 2.0, cy + 14.0, w * g.wing.slot_t / TIGHT_SECS, 3.0, BLIP_GOLD);
         }
     }
     if !on {
         // Where the slot is: a faint ring off the nearer wing, so the wingman can find it.
         let side = if g.wing.x >= g.player_x { 1.0 } else { -1.0 };
         let sx = g.player_x + PLAYER_W as f32 / 2.0 + side * (SLOT_DX.0 + SLOT_DX.1) / 2.0;
-        let (lo, hi) = wingman::slot_dy(g);
+        let (lo, hi) = slot_dy(g);
         let sy = g.player_y + PLAYER_H as f32 / 2.0 + (lo + hi) / 2.0;
         if sx > 10.0 && sx < WIN_W as f32 - 10.0 {
             blip.draw_circle(sx, sy, 16.0 + 2.0 * (blip::now() * 4.0).sin(), 1.5, BlipColor::new(0.6, 0.85, 1.0, 0.35));
@@ -1053,14 +1051,14 @@ pub(super) fn draw_bottom_hud(blip: &Blip, g: &Game) {
     let hp_color = if hp_frac > 0.6 { BLIP_LEAF } else if hp_frac > 0.3 { BLIP_GOLD } else { BLIP_HEART };
     blip.draw_panel(bar_x - 40.0, bar_y - 9.0, bar_w + 50.0, bar_h + 18.0, 1.0);
     blip.draw_text("HP", bar_x - 30.0, bar_y - 3.0, 2.0, BLIP_CREAM);
-    blip.fill_rect(bar_x, bar_y, bar_w, bar_h, blip::shade(BLIP_HEART, 0.35));
+    blip.fill_rect(bar_x, bar_y, bar_w, bar_h, shade(BLIP_HEART, 0.35));
     blip.fill_rect(bar_x, bar_y, bar_w * hp_frac, bar_h, hp_color);
-    blip.fill_rect(bar_x, bar_y, bar_w * hp_frac, 2.0, blip::blend(hp_color, BLIP_CREAM, 0.5));
+    blip.fill_rect(bar_x, bar_y, bar_w * hp_frac, 2.0, blend(hp_color, BLIP_CREAM, 0.5));
     // The belt: a gold bar over the health, blinking BINGO AMMO when low and WINCHESTER when empty.
     let af = g.ammo as f32 / AMMO_MAX as f32;
     blip.draw_panel(bar_x - 40.0, bar_y - 33.0, bar_w + 50.0, bar_h + 16.0, 1.0);
     blip.draw_text("AM", bar_x - 30.0, bar_y - 27.0, 2.0, BLIP_CREAM);
-    blip.fill_rect(bar_x, bar_y - 24.0, bar_w, 6.0, blip::shade(BLIP_GOLD, 0.3));
+    blip.fill_rect(bar_x, bar_y - 24.0, bar_w, 6.0, shade(BLIP_GOLD, 0.3));
     blip.fill_rect(bar_x, bar_y - 24.0, bar_w * af, 6.0, if low(g.ammo) { BLIP_HEART } else { BLIP_GOLD });
     if g.state == State::Play && blip::blink(3.0) {
         if g.ammo <= 0 { blip.draw_message("WINCHESTER - NO AMMO", (WIN_W / 2) as f32, (WIN_H - 100) as f32, 2.0, BLIP_HEART, 1.0); }
@@ -1072,7 +1070,7 @@ pub(super) fn draw_bottom_hud(blip: &Blip, g: &Game) {
         let f = if g.wing.flying() { (g.wing.health as f32 / PLAYER_HEALTH_MAX as f32).clamp(0.0, 1.0) } else { 0.0 };
         blip.draw_panel(x - 40.0, bar_y - 9.0, bar_w + 50.0 + 6.0 * g.wing.lives as f32, bar_h + 18.0, 1.0);
         blip.draw_text("P2", x - 30.0, bar_y - 3.0, 2.0, WING_TINT);
-        blip.fill_rect(x, bar_y, bar_w, bar_h, blip::shade(BLIP_HEART, 0.35));
+        blip.fill_rect(x, bar_y, bar_w, bar_h, shade(BLIP_HEART, 0.35));
         blip.fill_rect(x, bar_y, bar_w * f, bar_h, WING_TINT);
         for i in 0..g.wing.lives { blip.fill_rect(x + bar_w + 4.0 + 6.0 * i as f32, bar_y + 1.0, 4.0, 6.0, BLIP_CREAM); }
         let wf = g.wing.ammo as f32 / AMMO_MAX as f32;

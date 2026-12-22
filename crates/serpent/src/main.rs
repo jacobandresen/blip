@@ -64,12 +64,12 @@ fn cell_centre(c: Cell) -> (f32, f32) {
 enum Dir { Up, Right, Down, Left }
 
 impl Dir {
-    fn opposite(self) -> Dir {
+    fn opposite(self) -> Self {
         match self {
-            Dir::Up => Dir::Down,
-            Dir::Down => Dir::Up,
-            Dir::Left => Dir::Right,
-            Dir::Right => Dir::Left,
+            Self::Up => Self::Down,
+            Self::Down => Self::Up,
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
         }
     }
 }
@@ -436,7 +436,7 @@ fn step_snake(g: &mut Game, sfx: &Sounds) {
     g.steps_since_food += 1;
     // The run breaks the step the window closes (not at the next meal), so the HUD's multiple is never one already lost.
     if g.steps_since_food > STREAK_STEPS { g.streak.miss(); }
-    for k in g.gulps.iter_mut() { *k += 1.0; }
+    for k in &mut g.gulps { *k += 1.0; }
     let len = g.snake_len as f32;
     g.gulps.retain(|&k| k < len);
 
@@ -579,7 +579,7 @@ fn update_over(g: &mut Game, dt: f32) {
     if play_again(&mut g.dead_timer, dt) { g.start_game(); }
 }
 
-fn conf() -> blip::macroquad::window::Conf {
+fn conf() -> macroquad::window::Conf {
     window_conf("SERPENT", WIN_W, WIN_H)
 }
 

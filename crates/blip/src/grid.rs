@@ -16,21 +16,21 @@ pub enum Step { Up, Right, Down, Left }
 
 impl Step {
     /// The order a search tries them in, so ties break the same way every time.
-    pub const ALL: [Step; 4] = [Step::Up, Step::Down, Step::Left, Step::Right];
+    pub const ALL: [Self; 4] = [Self::Up, Self::Down, Self::Left, Self::Right];
 
     /// Column and row change.
     pub fn delta(self) -> Cell {
-        match self { Step::Up => (0, -1), Step::Right => (1, 0), Step::Down => (0, 1), Step::Left => (-1, 0) }
+        match self { Self::Up => (0, -1), Self::Right => (1, 0), Self::Down => (0, 1), Self::Left => (-1, 0) }
     }
 
     /// The arrow key that takes it.
     pub fn key(self) -> KeyCode {
-        match self { Step::Up => BLIP_KEY_UP, Step::Right => BLIP_KEY_RIGHT, Step::Down => BLIP_KEY_DOWN, Step::Left => BLIP_KEY_LEFT }
+        match self { Self::Up => BLIP_KEY_UP, Self::Right => BLIP_KEY_RIGHT, Self::Down => BLIP_KEY_DOWN, Self::Left => BLIP_KEY_LEFT }
     }
 
     /// The way back.
-    pub fn back(self) -> Step {
-        match self { Step::Up => Step::Down, Step::Right => Step::Left, Step::Down => Step::Up, Step::Left => Step::Right }
+    pub fn back(self) -> Self {
+        match self { Self::Up => Self::Down, Self::Right => Self::Left, Self::Down => Self::Up, Self::Left => Self::Right }
     }
 
     /// The cell one step from `at`.

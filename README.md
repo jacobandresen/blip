@@ -25,8 +25,6 @@ Fourteen arcade games in the browser, written in Rust on the small `blip` engine
 | [Coast](https://jacobandresen.github.io/blip/coast/) | Race the clock on a summer road trip, left or right at every fork |
 | [Orbit](https://jacobandresen.github.io/blip/orbit/) | Fly the rim of a tunnel of stars, a hundred light-hours home on one coin |
 
-**Want to add one?** Suggest a [game tribute](https://github.com/jacobandresen/blip/issues/new?template=game_tribute.md), pick up an [open issue](https://github.com/jacobandresen/blip/issues), or make a game: [CONTRIBUTING.md](CONTRIBUTING.md) shows how, by hand or with a coding agent.
-
 The arcade is a room of cabinets: insert a coin and play. The Home Screen is the same games as phone apps, free to play. Best scores stay in your browser.
 
 ## Play with a friend
@@ -63,8 +61,3 @@ The browser suites, the bots' playthroughs and the fun report are in [AGENTS.md]
 ## Deploy
 
 A push to `main` publishes `web/` to GitHub Pages. Each pull request gets a preview at `pr-preview/pr-<number>/`.
-
-## Contributing
-
-New games and fixes are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) lists the ways to help, from a
-bug report to a whole new tribute.

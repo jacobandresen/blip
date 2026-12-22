@@ -11,3 +11,6 @@ blip = { workspace = true }
 
 [build-dependencies]
 blip = { path = "../blip", default-features = false }
+
+[lints]
+workspace = true

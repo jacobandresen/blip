@@ -504,7 +504,6 @@ fitRoom();
   var cam={x:0,y:0,z:0};
   // While the eye walks in, what it has left behind is not drawn: machines two or more along once it is under way,
   // the neighbours' decks once half-way (each costs a frame at this pace; all are out of view by then).
-  var walking=false;
   function walkHides(distance){return walking&&distance>=1.5&&cam.z>150;}
   function camera(){return 'translate3d('+cam.x.toFixed(1)+'px,'+cam.y.toFixed(1)+'px,'+cam.z.toFixed(1)+'px)';}
   // cam3d: this frame's camera() (poseCards).
@@ -644,7 +643,6 @@ fitRoom();
   function arriveAisle() {
     grid.removeAttribute('data-aisle-moving');
     stride=0;
-    var previous=idx;
     idx=BlipAisle.index(aisle.pos,cards.length);
     navActive=true;
     highlight();
@@ -920,7 +918,7 @@ fitRoom();
     if(suppressClick){suppressClick=false;window.clearTimeout(suppressClickTimer);return;}
     var card=e.target.closest&&e.target.closest('.card');
     if(card&&!card.classList.contains('card-focused')){if(focusArcadeCard)focusArcadeCard(card);return;}
-    if(onScreen(e)){activate();return;}
+    if(onScreen(e))activate();
   });
 
   // Trackpad swipe or mouse wheel walks the aisle; small decaying momentum events after a step are absorbed.

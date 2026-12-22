@@ -18,23 +18,23 @@ pub(crate) enum Plan {
 
 impl Plan {
     pub(crate) fn name(self) -> &'static str {
-        match self { Plan::Pressure => "pressure", Plan::Spacing => "spacing", Plan::Zoning => "zoning", Plan::JumpIn => "jump_in" }
+        match self { Self::Pressure => "pressure", Self::Spacing => "spacing", Self::Zoning => "zoning", Self::JumpIn => "jump_in" }
     }
     /// Zoning needs a special that is thrown (the laser has rules of its own).
-    pub(crate) fn open_to(f: &Fighter) -> &'static [Plan] {
+    pub(crate) fn open_to(f: &Fighter) -> &'static [Self] {
         if f.arch().special == Special::ChiBolt && !f.flies() {
-            &[Plan::Pressure, Plan::Spacing, Plan::Zoning, Plan::JumpIn]
+            &[Self::Pressure, Self::Spacing, Self::Zoning, Self::JumpIn]
         } else {
-            &[Plan::Pressure, Plan::Spacing, Plan::JumpIn]
+            &[Self::Pressure, Self::Spacing, Self::JumpIn]
         }
     }
-    pub(crate) fn pick(f: &Fighter) -> Plan {
-        blip::rand_item(Plan::open_to(f)).unwrap_or(Plan::Pressure)
+    pub(crate) fn pick(f: &Fighter) -> Self {
+        blip::rand_item(Self::open_to(f)).unwrap_or(Self::Pressure)
     }
     /// The same, from `salt` instead of the shared random numbers: a round starting must not draw on them, or
     /// every test that starts one shifts the numbers under a simulation running beside it.
-    pub(crate) fn pick_by(f: &Fighter, salt: u32) -> Plan {
-        let open = Plan::open_to(f);
+    pub(crate) fn pick_by(f: &Fighter, salt: u32) -> Self {
+        let open = Self::open_to(f);
         let h = salt.wrapping_mul(0x9E37_79B9).rotate_left(13).wrapping_mul(0x85EB_CA6B);
         open[(h >> 16) as usize % open.len()]
     }

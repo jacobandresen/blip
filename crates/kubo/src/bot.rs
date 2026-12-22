@@ -268,6 +268,6 @@ fn report(g: &Game) {
     // A body standing on its cube: half the cube top wide, from its feet to its head. Boxes on cubes a hop apart come
     // within 10 px (a close call) and never touch.
     let boxed = |c: Cell| { let (x, y) = g.board.xy(c); Mover::still(x, y - 9.0).sized(HALF_W / 2.0, 16.0) };
-    let hazards: Vec<Mover> = g.enemies.iter().filter_map(|e| e.occupies()).map(boxed).collect();
+    let hazards: Vec<Mover> = g.enemies.iter().filter_map(Enemy::occupies).map(boxed).collect();
     blip::bot::near(&[boxed(at)], &hazards);
 }

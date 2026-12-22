@@ -1,6 +1,7 @@
 //! Bouncer's rules (blip-spec's `bouncer.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 use blip::input::{BLIP_KEY_LEFT, BLIP_KEY_RIGHT};
 use blip::macroquad::input::KeyCode;
 
@@ -207,7 +208,6 @@ impl blip::spec::Rules for Wall {
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
-        let yes = |b: bool| f64::from(u8::from(b));
         let kind = |k: usize| g.bricks.iter().filter(|b| b.alive && b.kind == k).count() as f64;
         let angle = g.ball_vx.atan2(g.ball_vy.abs()).to_degrees();
         Some(match fact {

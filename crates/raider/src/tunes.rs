@@ -606,7 +606,7 @@ pub fn title_wav() -> Vec<u8> {
         }
         // the hook line, brass doubled by a guitar an octave down
         if in_hook {
-            for &(s, f, len) in LINE.iter() {
+            for &(s, f, len) in &LINE {
                 if s / 16 == sec_bar {
                     let off = bar_off + (s % 16) * step;
                     synth(&mut buf, off, &[f, f * 2.0], step_ms * len * 0.95, 0.5, true);
@@ -810,8 +810,8 @@ fn gen_tone(freq: f32, dur_ms: f32, amp: f32) -> Vec<i16> {
         let mut e = 1.0_f32;
         if i < fade { e = i as f32 / fade as f32; }
         if i + fade > n { e = (n - i) as f32 / fade as f32; }
-        let fund = (2.0 * std::f32::consts::PI * freq * t).sin();
-        let third = (2.0 * std::f32::consts::PI * freq * 3.0 * t).sin() / 3.0;
+        let fund = (2.0 * PI * freq * t).sin();
+        let third = (2.0 * PI * freq * 3.0 * t).sin() / 3.0;
         let shaped = (fund * 0.8 + third * 0.3).tanh();
         s.push((e * amp * 27000.0 * shaped) as i16);
     }
@@ -898,10 +898,10 @@ fn boss_warning_sfx() -> Vec<u8> {
     let mut phase = 0.0f32;
     for i in 0..n {
         let t = i as f32 / n as f32;
-        let freq = 500.0 + (t * std::f32::consts::PI * 2.0).sin() * 220.0; // wobbles ~280-720Hz
+        let freq = 500.0 + (t * PI * 2.0).sin() * 220.0; // wobbles ~280-720Hz
         phase += freq / SR;
         let env = if t < 0.05 { t / 0.05 } else if t > 0.85 { (1.0 - t) / 0.15 } else { 1.0 };
-        let wave = (2.0 * std::f32::consts::PI * phase).sin();
+        let wave = (2.0 * PI * phase).sin();
         s.push((env * 0.4 * 27000.0 * wave) as i16);
     }
     encode_pcm16_mono(&s)
@@ -1420,10 +1420,10 @@ fn barrier_hum_sfx() -> Vec<u8> {
     let mut s = Vec::with_capacity(n);
     for i in 0..n {
         let t = i as f32 / SR;
-        let fund = (2.0 * std::f32::consts::PI * f0 * t).sin();
-        let harm = (2.0 * std::f32::consts::PI * f0 * 2.0 * t).sin() * 0.4;
-        let buzz = (2.0 * std::f32::consts::PI * f0 * 3.0 * t).sin() * 0.22;
-        let trem = 0.75 + 0.25 * (2.0 * std::f32::consts::PI * trem_hz * t).sin();
+        let fund = (2.0 * PI * f0 * t).sin();
+        let harm = (2.0 * PI * f0 * 2.0 * t).sin() * 0.4;
+        let buzz = (2.0 * PI * f0 * 3.0 * t).sin() * 0.22;
+        let trem = 0.75 + 0.25 * (2.0 * PI * trem_hz * t).sin();
         let shaped = ((fund + harm + buzz) * 0.5).tanh();
         s.push((shaped * trem * 16_000.0) as i16);
     }
@@ -1435,7 +1435,7 @@ fn barrier_hum_sfx() -> Vec<u8> {
 /// fits whole cycles into 400 ms, so it loops without a click.
 fn barrier_hum2_sfx() -> Vec<u8> {
     let n = ms_to_samples(400.0);
-    let tau = 2.0 * std::f32::consts::PI;
+    let tau = 2.0 * PI;
     let mut s = Vec::with_capacity(n);
     for i in 0..n {
         let t = i as f32 / SR;

@@ -9,7 +9,7 @@ pub(super) fn fire_laser(g: &mut Game) -> bool {
     let bx0 = g.ufo_laser_x + UFO_W / 2.0 - LASER_HIT_W / 2.0;
     let bx1 = bx0 + LASER_HIT_W;
 
-    for a in g.aliens.iter_mut() {
+    for a in &mut g.aliens {
         if !a.alive { continue; }
         if a.x < bx1 && a.x + ALIEN_W as f32 > bx0 {
             a.alive = false;
@@ -25,7 +25,7 @@ pub(super) fn fire_laser(g: &mut Game) -> bool {
         y += 26.0;
     }
 
-    for s in g.shields.iter_mut() {
+    for s in &mut g.shields {
         for r in 0..SHIELD_ROWS {
             for c in 0..SHIELD_COLS {
                 if !s.alive[r][c] { continue; }

@@ -87,10 +87,10 @@ pub fn update(g: &mut Game, dt: f32, sfx: &Sounds) {
         }
     }
     let k = press(g.wave).speed.min(1.2) * calm;
-    for r in g.rocks.iter_mut() {
+    for r in &mut g.rocks {
         if r.tell > 0.0 { r.tell -= dt; } else { r.d += rush(ROCK_V * k, r.d) * dt; }
     }
-    for q in g.gates.iter_mut() {
+    for q in &mut g.gates {
         if q.tell > 0.0 { q.tell -= dt; } else { q.d += rush(GATE_V * k, q.d) * dt; }
     }
     g.rocks.retain(|r| r.d < 1.4);
@@ -118,7 +118,7 @@ fn update_buoys(g: &mut Game, dt: f32, sfx: &Sounds) {
         if b.left[k] { shot = Some(b.at(k, 0.0)); }
     }
     if b.t >= BUOY_STAY + 0.5 || !b.left.contains(&true) { g.buoys = None; }
-    if let Some((a, d)) = shot { if g.bolts.len() < press(g.wave).shots { g.bolts.push(foes::Bolt { a, d }); } }
+    if let Some((a, d)) = shot { if g.bolts.len() < press(g.wave).shots { g.bolts.push(Bolt { a, d }); } }
 }
 
 pub fn rock_radius(d: f32) -> f32 { ROCK_R * size(d) }

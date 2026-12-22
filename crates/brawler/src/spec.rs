@@ -1,6 +1,7 @@
 //! Brawler's rules (blip-spec's `brawler.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 
 /// What the other does while nothing else is asked of them.
 #[derive(Copy, Clone, PartialEq)]
@@ -352,7 +353,6 @@ impl blip::spec::Rules for Bout {
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
-        let yes = |b: bool| f64::from(u8::from(b));
         let (me, foe) = (&g.p[0], &g.p[1]);
         let a = me.arch();
         let ladders = || (0..ROSTER).map(|pick| Game { pick, ..Game::new() }.build_ladder());

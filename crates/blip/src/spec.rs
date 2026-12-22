@@ -27,6 +27,9 @@ pub trait Rules {
     fn place(&self, _row: i32, _column: i32) -> Option<&'static str> { None }
 }
 
+/// A fact that is so or not, as a spec counts it: 1 or 0.
+pub fn yes(so: bool) -> f64 { f64::from(so) }
+
 /// Each case is played with this many different seeds, so a rule about something random is not passed by luck.
 const SEEDS: u64 = 3;
 
@@ -54,11 +57,11 @@ const VERSION: &str = "v1.0.0";
 /// `target/` the first time.
 fn read(game: &str) -> String {
     use std::path::{Path, PathBuf};
-    let dir = std::env::var_os("BLIP_SPEC").map(PathBuf::from).unwrap_or_else(|| {
+    let dir = std::env::var_os("BLIP_SPEC").map_or_else(|| {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/blip-spec").join(VERSION);
         if !dir.is_dir() { fetch(&dir); }
         dir
-    });
+    }, PathBuf::from);
     let file = dir.join(game).with_extension("spec");
     std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
 }

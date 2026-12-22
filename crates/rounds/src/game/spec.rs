@@ -1,6 +1,7 @@
 //! Rounds' rules (blip-spec's `rounds.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 use blip::input::BLIP_KEY_SPACE;
 
 const DT: f32 = 1.0 / 60.0;
@@ -119,7 +120,7 @@ impl Ride {
     }
 
     fn finish_day(&mut self) {
-        self.g.bike_d = self.g.end_d();
+        self.g.bike_d = END_D;
         self.frame(0.0, 0.0);
     }
 
@@ -224,7 +225,6 @@ impl blip::spec::Rules for Ride {
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
-        let yes = |b: bool| f64::from(u8::from(b));
         let hazard = g.hazards.first();
         Some(match fact {
             "lives" => g.sess.lives as f64,

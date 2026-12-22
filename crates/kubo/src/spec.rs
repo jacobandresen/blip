@@ -1,6 +1,7 @@
 //! Kubo's rules (blip-spec's `kubo.spec`) played on the game.
 
 use super::*;
+use blip::spec::yes;
 use blip::input::{BLIP_KEY_A, BLIP_KEY_D, BLIP_KEY_DOWN, BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_S, BLIP_KEY_SPACE, BLIP_KEY_UP, BLIP_KEY_W};
 use blip::macroquad::input::KeyCode;
 
@@ -137,7 +138,6 @@ impl blip::spec::Rules for Stair {
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
         let (h, second) = (&g.p[0], &g.p[1]);
-        let yes = |b: bool| f64::from(u8::from(b));
         if let Some((k, _)) = fact.strip_suffix(" due in").and_then(|n| self.foe(n)) { return Some(g.spawn_t[k] as f64); }
         if let Some((_, f)) = fact.strip_prefix("another ").and_then(|f| f.strip_suffix(" after")).and_then(|n| self.foe(n)) { return Some(f.every as f64); }
         Some(match fact {

@@ -47,10 +47,10 @@ pub struct Board {
 
 impl Board {
     /// Reads a board from its map (the characters are listed in `levels.rs`).
-    pub fn parse(map: &[&str]) -> Board {
+    pub fn parse(map: &[&str]) -> Self {
         let rows = map.len() as i32;
         let cols = map.iter().map(|r| r.len()).max().unwrap_or(0) as i32;
-        let mut b = Board { rows, cols, cubes: vec![None; (rows * cols) as usize], balloons: Vec::new(), start: (0, 0), ox: 0.0, oy: 0.0 };
+        let mut b = Self { rows, cols, cubes: vec![None; (rows * cols) as usize], balloons: Vec::new(), start: (0, 0), ox: 0.0, oy: 0.0 };
         for (r, line) in map.iter().enumerate() {
             for (c, ch) in line.chars().enumerate() {
                 let cell = (r as i32, c as i32);

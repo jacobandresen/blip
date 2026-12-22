@@ -4,6 +4,7 @@ use blip::angle_diff;
 
 use super::levels::Path;
 use super::*;
+use blip::spec::yes;
 
 const DT: f32 = 1.0 / 60.0;
 const NEVER: f32 = 9999.0;
@@ -238,7 +239,6 @@ impl blip::spec::Rules for Flight {
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
         let s = &g.ships[0];
-        let yes = |b: bool| f64::from(u8::from(b));
         let stop = &STOPS[g.stop()];
         Some(match fact {
             "lives" => g.sess.lives as f64,

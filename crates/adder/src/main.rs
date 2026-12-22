@@ -177,7 +177,7 @@ fn update_over(g: &mut Game, dt: f32) {
     if play_again(&mut g.timer, dt) { g.start_game(); }
 }
 
-fn conf() -> blip::macroquad::window::Conf {
+fn conf() -> macroquad::window::Conf {
     window_conf("ADDER", WIN_W, WIN_H)
 }
 
@@ -233,7 +233,7 @@ const SAND: BlipColor = BlipColor { r: 0.60, g: 0.52, b: 0.36, a: 1.0 };
 /// Dead trails stay solid; passable gaps keep the seat's colour at 23% brightness.
 fn draw_viper(blip: &Blip, s: &arena::Snake) {
     let c = s.colour();
-    let gap = blip::shade(c, 0.23);
+    let gap = shade(c, 0.23);
     let thick = arena::BODY_R * 2.0;
     let pts = || s.path.iter().enumerate().rev().map(|(i, p)| (p.x, p.y, s.in_hole(i)));
     // A dark edge under the body and a light stripe along its back; gaps keep only their dim stroke.
@@ -258,7 +258,7 @@ fn draw_viper(blip: &Blip, s: &arena::Snake) {
     let (px, py) = (-dy, dx);
     let at = |f: f32, w: f32| (s.head.x + dx * f + px * w, s.head.y + dy * f + py * w);
     let at_s = |f: f32, w: f32| (s.head.x + 2.5 + dx * f + px * w, s.head.y + 3.5 + dy * f + py * w);
-    let dark = blip::shade(c, 0.52);
+    let dark = shade(c, 0.52);
     blip.fill_glow_circle(s.head.x, s.head.y, 13.0, with_alpha(c, 0.22));
     blip.fill_quad(at_s(7.0, 0.0), at_s(-2.5, 6.5), at_s(-9.0, 0.0), at_s(-2.5, -6.5), BLIP_SHADOW);
     blip.fill_quad(at(7.2, 0.0), at(-2.5, 6.6), at(-9.0, 0.0), at(-2.5, -6.6), dark);
