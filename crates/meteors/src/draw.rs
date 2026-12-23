@@ -237,17 +237,27 @@ pub(super) fn draw_rock(blip: &Blip, a: &Asteroid, level: i32, t: f32) {
     if !flower {
         // A sculpted asteroid: ink rim, shaded stone body, lit top-left facet, surface fracture line, and recessed craters.
         let pts: Vec<(f32, f32)> = lines.iter().map(|&(p, _)| at(p)).collect();
-        outlined_shape(blip, (a.x, a.y), &pts, c, 2.0);
+        for i in 0..pts.len() {
+            let (p, q) = (pts[i], pts[(i + 1) % pts.len()]);
+            blip.draw_line_ex(p.0, p.1, q.0, q.1, 4.0, BLIP_INK);
+            blip.fill_circle(p.0, p.1, 2.0, BLIP_INK);
+        }
+        // Cut like a stone: a face turned to us, and a slope down to each edge, light or dark by how it lies to the sun
+        // at the top left. The light stays put while the rock turns, so it tumbles rather than spins.
+        let brow = |p: (f32, f32)| (a.x + (p.0 - a.x) * 0.58 - 1.0, a.y + (p.1 - a.y) * 0.58 - 1.0);
+        for i in 0..pts.len() {
+            let (p, q) = (pts[i], pts[(i + 1) % pts.len()]);
+            let (nx, ny) = (q.1 - p.1, p.0 - q.0);
+            let lie = -(nx * 0.6 + ny * 0.8) / nx.hypot(ny).max(0.01);
+            let slope = if lie > 0.0 { blend(c, BLIP_WHITE, 0.32 * lie) } else { shade(c, 1.0 + 0.55 * lie) };
+            blip.fill_quad(p, q, brow(q), brow(p), slope);
+        }
+        let face: Vec<(f32, f32)> = pts.iter().map(|&p| brow(p)).collect();
+        blip.fill_fan((a.x - 1.0, a.y - 1.0), &face, shade(c, 0.90));
         let r = a.size.radius();
         let hi = blend(c, BLIP_WHITE, 0.34);
         let cr_dark = shade(c, 0.56);
         let cr_mid = shade(c, 0.74);
-        // Subtle sunlit ridge along the upper-left facet.
-        if pts.len() >= 4 {
-            let (p0, p1) = (pts[0], pts[pts.len() / 2]);
-            let mid = ((p0.0 + p1.0) * 0.5 - 1.0, (p0.1 + p1.1) * 0.5 - 1.0);
-            blip.draw_line(a.x + (p0.0 - a.x) * 0.55, a.y + (p0.1 - a.y) * 0.55, mid.0, mid.1, cr_dark);
-        }
         // Sculpted craters: dark recessed bowl + lit bottom-right inner rim catching the top-left sunlight.
         for (k, (dx, dy, kr)) in [(0.30f32, 0.24f32, 0.17f32), (-0.22, -0.32, 0.14), (0.05, -0.05, 0.10)].into_iter().enumerate() {
             if k == 2 && r < 18.0 { continue; }
@@ -321,18 +331,27 @@ pub(super) fn draw_crystal(blip: &Blip, c: &Crystal, t: f32) {
     blip.fill_circle(c.x - 1.0, c.y - 2.0, 1.5 + (t * 6.0).sin().abs() * 1.0, BLIP_CREAM);
 }
 
-/// Three layers of stars drifting at different speeds over subtle deep-space nebula clouds, with warm/cool tints.
+/// Three layers of stars drifting at different speeds, with warm/cool tints.
 pub(super) fn draw_stars(blip: &Blip, t: f32) {
-    // Faint cosmic dust nebula wisps for spatial depth even on Wave 1.
-    blip.fill_circle(PLAY_W as f32 * 0.24, PLAY_Y0 + PLAY_H as f32 * 0.32, 160.0, BlipColor { r: 0.22, g: 0.18, b: 0.42, a: 0.14 });
-    blip.fill_circle(PLAY_W as f32 * 0.76, PLAY_Y0 + PLAY_H as f32 * 0.68, 180.0, BlipColor { r: 0.14, g: 0.26, b: 0.38, a: 0.12 });
     blip.draw_starfield(0.0, PLAY_Y0, PLAY_W as f32, PLAY_H as f32, 120, 0x4e70, t, (8.0, 3.2));
 }
 
-pub(super) fn draw_play(blip: &Blip, g: &Game, blot: &Texture2D) {
+/// A dim planet far behind the field, another each wave: its place, size and colour are the wave's own, and it slides
+/// by slower than the stars. Dark enough that no rock is lost against it.
+fn draw_planet(blip: &Blip, planet: &Texture2D, level: i32, t: f32) {
+    let pick = |salt: u32| blip::scatter(level.max(0) as usize, salt);
+    let size = 192.0 + 96.0 * (pick(0x31) * 2.0).round();
+    let x = if level % 2 == 1 { 0.70 } else { 0.24 } * PLAY_W as f32 + 24.0 * (t * 0.02).sin();
+    let y = PLAY_Y0 + PLAY_H as f32 * (0.24 + 0.46 * pick(0x32));
+    let tint = hsv(0.60 + 0.17 * level as f32, 0.45, 0.55, 0.42);
+    blip.draw_texture_tinted(planet, (x - size / 2.0).round(), (y - size / 2.0).round(), size, size, tint);
+}
+
+pub(super) fn draw_play(blip: &Blip, g: &Game, blot: &Texture2D, planet: &Texture2D) {
     let t = blip::now();
     blip.clear(BLIP_NIGHT);
     draw_stars(blip, t);
+    draw_planet(blip, planet, g.sess.level, t);
     draw_haze(blip, blot, &g.asteroids, g.sess.level, t);
     for a in pool_iter(&g.asteroids) { draw_rock(blip, a, g.sess.level, t); }
     for d in pool_iter(&g.debris) {

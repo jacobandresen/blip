@@ -9,8 +9,8 @@ pub(super) fn draw_board(blip: &Blip, field: &Texture2D) {
     blip.draw_texture(field, 0.0, HUD_H as f32, field.width(), field.height());
     let (w, h) = (WIN_W as f32, (WIN_H - HUD_H) as f32);
     // Warm dappled sunlight pools filtering across the meadow lawn.
-    blip.fill_circle(w * 0.30, HUD_H as f32 + h * 0.32, 130.0, BlipColor { r: 1.0, g: 0.96, b: 0.65, a: 0.065 });
-    blip.fill_circle(w * 0.72, HUD_H as f32 + h * 0.68, 120.0, BlipColor { r: 1.0, g: 0.96, b: 0.65, a: 0.055 });
+    blip.fill_soft_circle(w * 0.30, HUD_H as f32 + h * 0.32, 180.0, BlipColor { r: 1.0, g: 0.96, b: 0.65, a: 0.14 });
+    blip.fill_soft_circle(w * 0.72, HUD_H as f32 + h * 0.68, 170.0, BlipColor { r: 1.0, g: 0.96, b: 0.65, a: 0.12 });
     draw_cloud_shadow(blip, blip::now());
     draw_butterflies(blip, blip::now());
     draw_owl(blip, blip::now());

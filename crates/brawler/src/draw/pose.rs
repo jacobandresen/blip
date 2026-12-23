@@ -1653,12 +1653,36 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
     }
 }
 
-/// Who throws from the ground up and hangs loose (`blow_in_turn`, `Limp` in body.rs): RYUKA first, on trial.
-pub(crate) fn supple(who: usize) -> bool { FIGHTERS[who].name == "RYUKA" }
+/// How a body hands a blow on and how loose it hangs: `chain`, how far the hips run ahead of the fist (0 all at once,
+/// 1 RYUKA's); `pace`, the springs of the head and arms (over 1 quicker home); `slack`, how far they may stray.
+pub(crate) struct Supple { pub(crate) chain: f32, pub(crate) pace: f32, pub(crate) slack: f32 }
+
+pub(crate) fn supple(who: usize) -> Supple {
+    let (chain, pace, slack) = match FIGHTERS[who].name {
+        // Weight: the body goes, and the arm comes along after it.
+        "GAMMA" => (1.25, 0.70, 1.3),
+        "BRUTUS" => (0.95, 0.78, 1.2),
+        "AURELIA" => (1.1, 0.90, 1.0),
+        // Quick and loose.
+        "KESTREL" => (0.9, 1.10, 1.1),
+        "WEBBER" => (0.9, 1.05, 1.35),
+        "JADE" => (1.0, 1.10, 0.9),
+        "LANCER" => (0.9, 1.05, 0.9),
+        // Tight: nothing moves that need not.
+        "VERMEER" => (0.5, 1.0, 1.0),
+        "KITE" => (0.8, 1.25, 0.6),
+        "MACK" => (1.1, 1.25, 0.7),
+        "DRAKE" => (0.9, 1.45, 0.6),
+        "ZENITH" => (0.5, 1.20, 0.4),
+        "REGENT" => (0.4, 1.30, 0.35),
+        _ => (1.0, 1.0, 1.0),
+    };
+    Supple { chain, pace, slack }
+}
 
 /// Is this a blow thrown standing, one limb after another?
 fn in_turn(f: &Fighter) -> bool {
-    supple(f.who) && !f.airborne() && matches!(f.mv, MoveId::LowPunch | MoveId::HighPunch | MoveId::Hook | MoveId::Haymaker
+    !f.airborne() && matches!(f.mv, MoveId::LowPunch | MoveId::HighPunch | MoveId::Hook | MoveId::Haymaker
         | MoveId::Uppercut | MoveId::LowKick | MoveId::HighKick | MoveId::Roundhouse | MoveId::Roundkick)
 }
 
@@ -1670,7 +1694,9 @@ fn blow_in_turn(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
     attack_pose(q, f, m, ext);
     if !(0.0..1.0).contains(&ext) { return; }
     // The pose with the blow `early` (over 1) or late (under 1) on its way.
+    let chain = supple(f.who).chain;
     let at = |early: f32| {
+        let early = early.powf(chain);
         let mut o = from;
         attack_pose(&mut o, f, m, if early >= 1.0 { 1.0 - (1.0 - ext).powf(early) } else { ext.powf(1.0 / early) });
         o
@@ -1686,9 +1712,13 @@ fn blow_in_turn(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
         let (feet, hip, fist) = (at(2.6), at(1.9), at(0.6));
         (q.lead_foot, q.rear_foot, q.rear_heel) = (feet.lead_foot, feet.rear_foot, feet.rear_heel);
         q.hip = hip.hip;
-        q.head = at(1.3).head;
+        // A haymaker comes round past the face: sooner or later than its own path and it is drawn over it.
+        if f.mv == MoveId::Haymaker { return; }
+        // (The guard goes with the head it covers: as late as the fist, it was drawn over the face.)
+        let trunk = at(1.3);
+        q.head = trunk.head;
         q.twist = hip.twist;
-        (q.lead_hand, q.rear_hand) = (fist.lead_hand, fist.rear_hand);
+        (q.lead_hand, q.rear_hand) = if f.alt_punch { (trunk.lead_hand, fist.rear_hand) } else { (fist.lead_hand, trunk.rear_hand) };
     }
 }
 

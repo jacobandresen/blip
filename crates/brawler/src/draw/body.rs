@@ -14,7 +14,7 @@ std::thread_local! {
 
 /// The pose `q` of `f`, drawn in slot `i`, with what hangs loose where its springs have it.
 pub(crate) fn hang_loose(f: &Fighter, now: f32, q: &mut Pose, hitstop: bool, i: usize) {
-    if supple(f.who) { LIMP.with_borrow_mut(|all| all[i % 6].follow(f, now, q, hitstop)); }
+    LIMP.with_borrow_mut(|all| all[i % 6].follow(f, now, q, hitstop));
 }
 
 /// The head and both hands on springs behind the pose, so they start late, swing a little past and settle, and are
@@ -44,12 +44,13 @@ impl Limp {
             // Until a blow has landed the hands are the pose's own: the fist is where it hits.
             let m = f.scaled(move_data(f.mv));
             let striking = f.act == Act::Attack && f.t <= (m.startup + m.active) * F;
+            let Supple { pace, slack, .. } = supple(f.who);
             let steps = (dt / 0.004).ceil().max(1.0);
             let h = dt / steps;
             for (k, to) in to.into_iter().enumerate() {
                 if k > 0 && striking { (self.at[k], self.v[k]) = (to, P { f: 0.0, u: 0.0 }); continue; }
                 // Radians a second, damping, and how far it may stray: the head is held by the neck.
-                let (w, z, far) = if k == 0 { (46.0, 0.50, 3.0) } else { (34.0, 0.42, 7.0) };
+                let (w, z, far) = if k == 0 { (46.0 * pace, 0.50, 3.0 * slack) } else { (34.0 * pace, 0.42, 7.0 * slack) };
                 self.v[k].f -= jolt;
                 for _ in 0..steps as i32 {
                     self.v[k].f += (w * w * (to.f - self.at[k].f) - 2.0 * z * w * self.v[k].f) * h;

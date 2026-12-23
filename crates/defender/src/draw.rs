@@ -147,9 +147,7 @@ pub(super) fn draw_backdrop(blip: &Blip, now: f32) {
     blip.draw_starfield(0.0, PLAY_Y as f32, WIN_W as f32, (GROUND_Y - 86 - PLAY_Y) as f32, 84, 0xdef1, now, (0.0, 0.0));
     // A glowing crescent moon with soft atmospheric halo and faint maria craters.
     let (mx, my) = (56.0, PLAY_Y as f32 + 52.0);
-    for (r, a) in [(42.0f32, 0.06f32), (28.0, 0.11)] {
-        blip.fill_circle(mx, my, r, BlipColor { r: 0.88, g: 0.90, b: 1.0, a });
-    }
+    blip.fill_soft_circle(mx, my, 62.0, BlipColor { r: 0.88, g: 0.90, b: 1.0, a: 0.50 });
     blip.fill_circle(mx, my, 19.0, BLIP_INK);
     blip.fill_circle(mx, my, 18.0, BLIP_CREAM);
     blip.fill_circle(mx - 7.0, my + 4.0, 3.2, BlipColor { r: 0.84, g: 0.80, b: 0.68, a: 0.65 });
