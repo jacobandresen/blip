@@ -3,6 +3,7 @@
 
 use macroquad::color::{Color, WHITE};
 use macroquad::math::{vec2, Rect};
+use macroquad::models::{draw_mesh, Mesh, Vertex};
 use macroquad::shapes::{
     draw_circle, draw_circle_lines, draw_ellipse, draw_ellipse_lines, draw_line, draw_rectangle, draw_rectangle_lines,
     draw_triangle,
@@ -13,6 +14,7 @@ use macroquad::window::clear_background;
 use crate::color::{with_alpha, BLIP_CREAM};
 use crate::math::{scatter, wrap};
 use crate::Blip;
+use std::f32::consts::TAU;
 
 impl Blip {
     /// Fill the canvas with a solid colour. Call this at the start of your draw pass.
@@ -83,7 +85,6 @@ impl Blip {
     }
 
     /// Draw a capsule from (`x1`, `y1`) to (`x2`, `y2`), tapering from `r1` to `r2`.
-    /// Use opaque colours: a translucent one doubles where the round ends overlap the middle.
     pub fn fill_capsule(&self, x1: f32, y1: f32, x2: f32, y2: f32, r1: f32, r2: f32, c: Color) {
         let (dx, dy) = (x2 - x1, y2 - y1);
         let len = (dx * dx + dy * dy).sqrt();
@@ -92,20 +93,25 @@ impl Blip {
             if r1 >= r2 { draw_circle(x1, y1, r1, c) } else { draw_circle(x2, y2, r2, c) }
             return;
         }
-        // The two ends joined along their outer tangents: a tangent touches each circle where its normal n has
-        // n·u = (r1 - r2) / len. Three primitives, where a row of circles a third of a radius apart took fifteen
-        // for a limb (Brawler's crowd halved the frame rate on a slow CPU drawn that way).
-        let (ux, uy) = (dx / len, dy / len);
-        let s = (r1 - r2) / len;
-        let co = (1.0 - s * s).max(0.0).sqrt();
-        let (ax, ay) = (-uy * co + ux * s, ux * co + uy * s);
-        let (bx, by) = (uy * co + ux * s, -ux * co + uy * s);
-        let (p1a, p2a) = (vec2(x1 + ax * r1, y1 + ay * r1), vec2(x2 + ax * r2, y2 + ay * r2));
-        let (p1b, p2b) = (vec2(x1 + bx * r1, y1 + by * r1), vec2(x2 + bx * r2, y2 + by * r2));
-        draw_triangle(p1a, p2a, p2b, c);
-        draw_triangle(p1a, p2b, p1b, c);
-        draw_circle(x1, y1, r1, c);
-        draw_circle(x2, y2, r2, c);
+        // One outline round both ends, as a fan: each end is the arc between the outer tangents, which touch the
+        // circles where the normal makes an angle of acos((r1 - r2) / len) with the axis. (A strip and two whole
+        // circles hid half of each circle and took twice the triangles.)
+        let tilt = ((r1 - r2) / len).acos();
+        let along = dy.atan2(dx);
+        let mut vertices = Vec::with_capacity(22);
+        for (x, y, r, from, span) in [
+            (x1, y1, r1, along + tilt, TAU - 2.0 * tilt),
+            (x2, y2, r2, along - tilt, 2.0 * tilt),
+        ] {
+            // (An end under 2.5 pixels shows no more than five sides.)
+            let sides = if r < 2.5 { 5 } else { 10 };
+            for i in 0..=sides {
+                let (s, c0) = (from + span * i as f32 / sides as f32).sin_cos();
+                vertices.push(Vertex::new(x + r * c0, y + r * s, 0.0, 0.0, 0.0, c));
+            }
+        }
+        let indices = (1..vertices.len() as u16 - 1).flat_map(|i| [0, i, i + 1]).collect();
+        draw_mesh(&Mesh { vertices, indices, texture: None });
     }
 
     /// Fill the triangle `a`, `b`, `c`.
@@ -130,7 +136,7 @@ impl Blip {
     /// Even ray counts cover the full circle.
     pub fn fill_sunburst(&self, cx: f32, cy: f32, rays: usize, turn: f32, reach: f32, colors: [Color; 2]) {
         if rays == 0 || reach <= 0.0 { return; }
-        let step = std::f32::consts::TAU / rays as f32;
+        let step = TAU / rays as f32;
         let half = step * 0.5;
         for j in 0..rays {
             let c = colors[j % 2];

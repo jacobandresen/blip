@@ -90,7 +90,7 @@ pub(crate) fn draw_gallery(blip: &Blip, now: f32) {
             // has to read.
             Act::Attack => [m.startup * F * 0.35, m.startup * F * 0.7, m.startup * F,
                             (m.startup + m.active) * F, total * 0.8][k],
-            Act::Knockdown => [0.05, 0.22, 0.31, 0.95, 1.12][k],
+            Act::Knockdown => [0.05, 0.16, 0.30, 0.42, 0.95][k],
             Act::Hitstun => [0.02, 0.06, 0.12, 0.2, 0.3][k],
             // Everything else gets a time sweep too, so the sheet shows
             // whether a pose moves.
@@ -119,8 +119,19 @@ pub(crate) fn draw_gallery(blip: &Blip, now: f32) {
         if let Some((_, s)) = slip.into_iter().find(|s| s.0 == label) {
             (f.slip, f.stumble, f.t) = (s, s.secs() * (0.95 - 0.2 * k as f32), 0.5);
         }
+        // (Before the first habit, so that the sheet shows the stance.)
+        if label == "IDLE" { f.t = 0.2 + 0.2 * k as f32; }
         if label == "HABIT" { f.t = 1.25 + 0.2 * k as f32; }
         if label == "TURN" { f.turn = 1.0 - k as f32 / 4.0; }
+        // A fall is played out from the blow, so the sheet shows the arc as well as the pose.
+        if act == Act::Knockdown || label == "KO" {
+            let until = f.t;
+            f.t = 0.0;
+            let (height, speed) = match label { "SWEPT" => (14.0, 70.0), "THROWN" => (34.0, 60.0), "KO" => (66.0, 170.0), _ => (44.0, 150.0) };
+            f.launch(-1.0, height, speed);
+            while f.t < until { advance(&mut f, F); }
+            f.x = x;
+        }
         if act == Act::Air {
             f.y = FLOOR_Y - 70.0;
             f.soar = k as f32 / 4.0;

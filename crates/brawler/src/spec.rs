@@ -89,6 +89,7 @@ impl Bout {
 
     /// Stand the two so that a blow reaching `reach` lands.
     fn place(&mut self, reach: f32) {
+        for f in &mut self.g.p { f.push = 0.0; }
         (self.damage, self.landed) = (0, 0);
         let gap = if self.alone { STAGE } else { self.distance.map_or(reach * 0.9, |d| d * STAGE) };
         let p = &mut self.g.p;

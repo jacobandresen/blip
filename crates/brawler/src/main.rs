@@ -1,6 +1,9 @@
 //! One-on-one fighter with fourteen characters and CPU or local two-player modes.
 //! Attack heights, frame data and poses share the same move definitions.
 
+// The pose gallery stands in for the game, so most of the game is unused in it.
+#![cfg_attr(feature = "gallery", allow(dead_code, unused_imports, unused_variables))]
+
 // The effects and music are made by build.rs; the tests check them here.
 #[cfg(test)]
 mod tunes;
@@ -47,6 +50,8 @@ use sound::{throat_of, Sfx, Sounds};
 const WIN_W: i32 = 640;
 const WIN_H: i32 = 400;
 const FLOOR_Y: f32 = 330.0;
+/// Where a special's name comes up: on the empty floor in front of the fighters, clear of faces, bars and the hit count.
+const CALL_Y: f32 = FLOOR_Y + 46.0;
 /// How close a fighter's centre may get to the edge. The wall matters:
 /// cornering someone is half of what a round is about, so the box has to
 /// be tight enough that a corner is a real place to be.

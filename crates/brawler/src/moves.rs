@@ -12,6 +12,10 @@ pub(crate) const MATCH_END: f32 = 3.6;
 /// How long the title is left alone before the attract mode starts.
 pub(crate) const ATTRACT_AFTER: f32 = 12.0;
 pub(crate) const GRAVITY: f32 = 1500.0;
+/// How long a knocked-down body is in the air by default, seconds.
+pub(crate) const FALL: f32 = 0.34;
+/// How fast a shove bleeds off, per second: most of it is spent in a tenth of a second.
+pub(crate) const SHOVE_DRAG: f32 = 14.0;
 pub(crate) const JUMP_VY: f32 = -600.0;
 /// The flying kick's arc: lower than a jump and much faster forward.
 pub(crate) const FLY_VY: f32 = -372.0;

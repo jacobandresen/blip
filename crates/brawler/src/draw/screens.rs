@@ -91,7 +91,9 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
             blip.fill_glow_circle(head.0 + 2.0, head.1, 21.0, rgba(a.trim, 0.55));
         }
         let look = Look { bulk: a.bulk.min(1.15), size: 1.0, ..look_of(a, 0.0) };
+        light_from(Some(1.0));
         draw_head(blip, &look, 1.0, head, V(head.0 - 3.0, head.1 + 15.0), Mood::Calm);
+        light_from(None);
     }
 
     // The controls. Two buttons: punch, then kick; the stick picks the height. A friend plays on their own device with
@@ -207,7 +209,9 @@ pub(crate) fn draw_select(blip: &Blip, g: &Game) {
         // Faces all one size here, whatever the fighter's.
         let look = Look { bulk: a.bulk, size: 1.0, ..look_of(a, 0.0) };
         let head = V(cx - 2.0, y0 + 14.0);
+        light_from(Some(1.0));
         draw_head(blip, &look, 1.0, head, V(head.0 - 3.0, head.1 + 16.0), Mood::Calm);
+        light_from(None);
         blip.fill_rect(x, y0 + ch - 16.0, cw, 16.0, BlipColor { r: 0.07, g: 0.07, b: 0.10, a: 1.0 });
         let name_size = select_info_size(a.name, cw - 4.0);
         blip.draw_text(a.name, cx - text_w(a.name, name_size) / 2.0, y0 + ch - 15.0, name_size,
@@ -267,16 +271,21 @@ pub(crate) fn draw_bust(blip: &Blip, a: &Archetype, cx: f32, py: f32, pw: f32, s
     blip.fill_rect(cx - pw / 2.0 - 4.0, py - 4.0, pw + 8.0, pw + 8.0, INK);
     blip.fill_rect(cx - pw / 2.0, py, pw, pw, back);
     // No wind in the frame: a headband's tails would fly out of it.
-    let look = Look { bulk: a.bulk * 3.0 * z, size: 3.0 * z, wind: (0.0, 1.0), ..look_of(a, 0.0) };
+    let look = Look { bulk: a.bulk * 3.0 * z, size: 3.0 * z, wind: (0.0, 1.0), whip: (0.0, 1.0), ..look_of(a, 0.0) };
     // (DRAKE's head sits lower in the frame: his neck is short and thick.)
     let head = V(cx - side * 8.0 * z, py + if a.build == Build::Track { 58.0 } else { 50.0 } * z);
     let neck = V(head.0 + side * 8.0 * z, py + pw - 22.0 * z);
     // Shoulders across the foot of the frame, under the head.
     let (l, r) = (V(cx - 34.0 * z, py + pw + 4.0 * z), V(cx + 34.0 * z, py + pw + 4.0 * z));
     let bare = matches!(a.build, Build::Bare | Build::Giant | Build::Turtle | Build::Duelist);
-    stroke(blip, l, r, 30.0 * z + LINE, 30.0 * z + LINE, INK);
-    stroke(blip, l, r, 30.0 * z, 30.0 * z, look.c(if bare { look.skin } else { look.cloth }));
+    // Lit as the fighters in the ring are, and the shoulders last: the neck goes down into them.
+    light_from(Some(-side));
     draw_head(blip, &look, -side, head, neck, mood);
+    let top = look.c(if bare { look.skin } else { look.cloth });
+    stroke(blip, l, r, 30.0 * z + LINE, 30.0 * z + LINE, INK);
+    stroke(blip, l, r, 30.0 * z, 30.0 * z, top);
+    cel(blip, &[(l, r, 30.0 * z, 30.0 * z)], top);
+    light_from(None);
     // The shoulders run out of the frame; the sill squares them off.
     blip.fill_rect(cx - pw / 2.0 - 4.0, py + pw, pw + 8.0, 36.0 * z, INK);
     blip.draw_rect(cx - pw / 2.0, py, pw, pw, rgb(a.accent()));
@@ -435,7 +444,12 @@ pub(crate) fn draw_bonus(blip: &Blip, g: &Game) {
 
     stamp(blip, if formless(g.p[0].who) { "BREAK THE BOARDS" } else { "BONUS ROUND" }, 14.0, 3.0, BLIP_YELLOW);
     // (Enter the Dragon's line, under DRAKE's.)
-    if formless(g.p[0].who) { blip.draw_centered("BOARDS DON'T HIT BACK", 44.0, 1.0, PALE); }
+    if formless(g.p[0].who) { 
+        // (Either side of the clock, which stood on it.)
+        let (left, mid) = ("BOARDS DON'T", WIN_W as f32 / 2.0);
+        blip.draw_text(left, mid - 34.0 - text_w(left, 1.0), 58.0, 1.0, PALE);
+        blip.draw_text("HIT BACK", mid + 34.0, 58.0, 1.0, PALE);
+    }
     let grey = PALE;
     blip.draw_text(&format!("SCORE {}", g.sess.score), 16.0, 16.0, 1.0, grey);
     let down = g.barrels.iter().filter(|b| b.broke_t >= 0.0).count();
@@ -640,11 +654,14 @@ pub(crate) fn draw_vs(blip: &Blip, g: &Game) {
         let (beaten, next) = (rung < g.opponent_index, rung == g.opponent_index);
         blip.fill_rect(x - 2.0, y0 - 2.0, cw + 4.0, cw + 4.0, INK);
         blip.fill_rect(x, y0, cw, cw, shade(rgb(a.color), 0.4));
-        // No wind in the frame: a headband's tails would fly out of it.
-        let look = Look { bulk: a.bulk * 0.9, size: 0.9, wind: (0.0, 1.0), ..look_of(a, 0.0) };
+        // No wind in the frame: a headband's tails would fly out of it, and a long braid is drawn up short.
+        let hang = if matches!(a.build, Build::Tunic | Build::Commando) { -0.7 } else { 1.0 };
+        let look = Look { bulk: a.bulk * 0.9, size: 0.9, wind: (0.0, hang), whip: (0.0, hang), ..look_of(a, 0.0) };
         let head = V(x + cw / 2.0 - 1.0, y0 + 18.0);
+        light_from(Some(-1.0));
         draw_head(blip, &look, -1.0, head, V(head.0 + 3.0, head.1 + 15.0),
             if beaten { Mood::Hurt } else { Mood::Calm });
+        light_from(None);
         blip.fill_rect(x - 2.0, y0 + cw, cw + 4.0, 4.0, INK);
         if beaten {
             blip.fill_rect(x, y0, cw, cw, with_alpha(INK, 0.55));

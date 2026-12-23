@@ -84,6 +84,12 @@ pub(crate) struct Fighter {
     /// The blow that put this fighter down, for how they fall: a throw turns the body over in the air, a
     /// sweep takes the legs and drops it where it stood, an uppercut launches it. Drawing state only.
     pub(crate) downed_by: MoveId,
+    /// Carried up and coming down head first under whoever has hold of them (BRUTUS' and GAMMA's grabs).
+    pub(crate) driven: bool,
+    /// Seconds this fall spends in the air, from the arc it was launched on (see `launch`).
+    pub(crate) fall: f32,
+    /// Speed along the floor left over from a blow, px/s: it slides a fighter back and bleeds off (see `shove`).
+    pub(crate) push: f32,
     /// Bows whatever their own way of opening a round (the beaten, at the ending). Drawing state only.
     pub(crate) bows: bool,
     /// Seconds left of a taunt: DRAKE, having put somebody down, flicks a thumb across his nose and beckons.
@@ -218,7 +224,7 @@ impl Fighter {
             shown_air: false, shown_vy: 0.0, prev_air: false, prev_vy: 0.0,
             prev_act: Act::Idle, prev_mv: MoveId::LowPunch, prev_t: 0.0, blend: 0.0,
             blend_len: POSE_BLEND, land: 0.0, land_force: 0.0, struck_legs: false, struck_body: false, struck_force: 1.0,
-            downed_by: MoveId::LowPunch, bows: false, taunt: 0.0, strikes: 0, shown_facing: facing, turn: 0.0,
+            downed_by: MoveId::LowPunch, driven: false, fall: FALL, push: 0.0, bows: false, taunt: 0.0, strikes: 0, shown_facing: facing, turn: 0.0,
             soar: 0.0, stomp: false, parry_t: 0.0, throw_rest: 0.0, special_rest: 0.0, tired: false, special_worn: false, trick: 0,
             webbed: 0.0, web_hits: 0, web_rest: 0.0, called: false, calling: false, aim: None,
             alt_punch: false, alt_kick: false, stumble_roll: 0, stumble: 0.0, slip: Slip::Wobble, walked: 0.0, stagger: 0.0,
@@ -227,6 +233,19 @@ impl Fighter {
             foe_size: FIGHTERS[who].size,
             foe: who,
         }
+    }
+
+    /// Knocked off their feet: thrown `height` px up and back at `speed` px/s toward `dir`, both less for a heavier
+    /// body, and falling under the same gravity as a jump.
+    pub(crate) fn launch(&mut self, dir: f32, height: f32, speed: f32) {
+        let a = self.arch();
+        let weight = (a.bulk * a.size.sqrt()).clamp(0.8, 1.4);
+        self.vy = -(2.0 * GRAVITY * height / weight).sqrt();
+        self.vx = dir * speed / weight;
+        self.push = 0.0;
+        self.driven = false;
+        self.stomp = false;
+        self.fall = self.air_time();
     }
 
     /// Lose their footing as `slip`, unless already doing so.
