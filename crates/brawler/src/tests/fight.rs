@@ -79,7 +79,8 @@ fn ten_mack_circuits_run_every_rung_through_the_fight_loop() {
             g.start_match(rung);
             g.state = State::Fight;
             let mut frames = 0;
-            while g.p[0].rounds < 2 && g.p[1].rounds < 2 && frames < 8100 {
+            // (Three rounds to the bell are 8100 frames of clock; the freezes on hits come on top.)
+            while g.p[0].rounds < 2 && g.p[1].rounds < 2 && frames < 9000 {
                 let before = g.p[0].rounds + g.p[1].rounds;
                 let p = bot::fight(&g, F);
                 if p.special || p.trick.is_some() { specials += 1; }

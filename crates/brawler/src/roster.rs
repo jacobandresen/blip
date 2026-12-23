@@ -226,9 +226,9 @@ pub(crate) const FIGHTERS: [Archetype; 17] = [
     // yellow suit with the black stripe of Game of Death, as the user asked him to look like Bruce Lee.
     Archetype {
         // (Health 94 and power 1.04 had him winning 32% of CPU rounds against the field, not a master. With the
-        // intercepting fist and his flowing chains, 110 and 1.08 put him at 58%; the giant is still too much.)
+        // intercepting fist and his flowing chains, 110 and 1.08 put him at 58%; the giant is still too much. With knockdowns that fly, 1.08 took 72%: 1.05.)
         name: "DRAKE", health: 110, walk: 196.0, back_walk: 164.0, jump_scale: 1.14,
-        power: 1.08, reach: 1.06, special: Special::Nunchaku, special_name: "NUNCHAKU",
+        power: 1.05, reach: 1.06, special: Special::Nunchaku, special_name: "NUNCHAKU",
         more: [(Special::OneInch, "ONE-INCH PUNCH"), (Special::TalonKick, "FLYING SIDE KICK")],
         combo: ("PKK", "WATER WHEEL"),
         color: (0.98, 0.80, 0.12), trim: (0.10, 0.09, 0.10),

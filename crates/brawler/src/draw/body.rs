@@ -6,6 +6,98 @@ use super::*;
 std::thread_local! {
     /// Drawing the second of two of the same fighter: the alternate colours, as an arcade gives player two.
     pub(crate) static SECOND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// What hangs loose on each fighter drawn, by slot.
+    static LOOSE: std::cell::RefCell<[Loose; 6]> = const { std::cell::RefCell::new([Loose::STILL; 6]) };
+    /// The head and hands of each fighter drawn, by slot.
+    static LIMP: std::cell::RefCell<[Limp; 6]> = const { std::cell::RefCell::new([Limp::STILL; 6]) };
+}
+
+/// The pose `q` of `f`, drawn in slot `i`, with what hangs loose where its springs have it.
+pub(crate) fn hang_loose(f: &Fighter, now: f32, q: &mut Pose, hitstop: bool, i: usize) {
+    if supple(f.who) { LIMP.with_borrow_mut(|all| all[i % 6].follow(f, now, q, hitstop)); }
+}
+
+/// The head and both hands on springs behind the pose, so they start late, swing a little past and settle, and are
+/// left behind when the body is stopped or thrown. Drawing only: the rules never read it.
+#[derive(Copy, Clone)]
+struct Limp { who: usize, facing: f32, x: f32, vx: f32, now: f32, at: [P; 3], v: [P; 3] }
+
+impl Limp {
+    const STILL: Self = Self { who: usize::MAX, facing: 0.0, x: 0.0, vx: 0.0, now: 0.0, at: [P { f: 0.0, u: 0.0 }; 3], v: [P { f: 0.0, u: 0.0 }; 3] };
+
+    /// The pose `q` of `f` at `now`, its loose parts a little behind it.
+    fn follow(&mut self, f: &Fighter, now: f32, q: &mut Pose, hitstop: bool) {
+        let to = [q.head, q.lead_hand, q.rear_hand];
+        let dt = now - self.now;
+        let same = self.who == f.who && self.facing == f.facing && (0.0..0.1).contains(&dt) && (f.x - self.x).abs() < 40.0;
+        // Hands with hold of somebody, or a body on the boards, are where the pose has them.
+        let free = matches!(f.act, Act::Idle | Act::Walk | Act::Crouch | Act::Block | Act::Hitstun | Act::Air)
+            || (f.act == Act::Attack && !matches!(f.mv, MoveId::Throw | MoveId::Special | MoveId::Trick(_)));
+        if !same || !free || down_time(f).is_some() {
+            *self = Self { who: f.who, facing: f.facing, x: f.x, vx: 0.0, now, at: to, v: Self::STILL.v };
+            return;
+        }
+        if dt > 0.0 {
+            // The body stopping short or knocked back leaves them going the way they were.
+            let vx = if hitstop { self.vx } else { (f.x - self.x) / dt };
+            let jolt = ((vx - self.vx) * f.facing * 0.4).clamp(-90.0, 90.0);
+            // Until a blow has landed the hands are the pose's own: the fist is where it hits.
+            let m = f.scaled(move_data(f.mv));
+            let striking = f.act == Act::Attack && f.t <= (m.startup + m.active) * F;
+            let steps = (dt / 0.004).ceil().max(1.0);
+            let h = dt / steps;
+            for (k, to) in to.into_iter().enumerate() {
+                if k > 0 && striking { (self.at[k], self.v[k]) = (to, P { f: 0.0, u: 0.0 }); continue; }
+                // Radians a second, damping, and how far it may stray: the head is held by the neck.
+                let (w, z, far) = if k == 0 { (46.0, 0.50, 3.0) } else { (34.0, 0.42, 7.0) };
+                self.v[k].f -= jolt;
+                for _ in 0..steps as i32 {
+                    self.v[k].f += (w * w * (to.f - self.at[k].f) - 2.0 * z * w * self.v[k].f) * h;
+                    self.v[k].u += (w * w * (to.u - self.at[k].u) - 2.0 * z * w * self.v[k].u) * h;
+                    self.at[k].f += self.v[k].f * h;
+                    self.at[k].u += self.v[k].u * h;
+                }
+                let (df, du) = (self.at[k].f - to.f, self.at[k].u - to.u);
+                let d = df.hypot(du);
+                if d > far { self.at[k] = P { f: to.f + df * far / d, u: to.u + du * far / d }; }
+            }
+            self.vx = vx;
+        }
+        (self.x, self.now) = (f.x, now);
+        [q.head, q.lead_hand, q.rear_hand] = self.at;
+    }
+}
+
+/// Cloth and hair on two springs: the near half is pulled by the wind of the fighter's own movement, the far half by
+/// the near one, so it lags, swings past and settles. Drawing only: the rules never read it.
+#[derive(Copy, Clone)]
+struct Loose { who: usize, facing: f32, x: f32, now: f32, at: [(f32, f32); 2], v: [(f32, f32); 2] }
+
+impl Loose {
+    const STILL: Self = Self { who: usize::MAX, facing: 0.0, x: 0.0, now: 0.0, at: [(0.0, 0.0); 2], v: [(0.0, 0.0); 2] };
+
+    /// Pulled toward `wind` up to the time `now`.
+    fn follow(&mut self, f: &Fighter, now: f32, wind: (f32, f32)) {
+        let dt = now - self.now;
+        // Somebody else, or a jump in time or place: hang as the wind has it.
+        if self.who != f.who || !(0.0..0.15).contains(&dt) || (f.x - self.x).abs() > 60.0 {
+            *self = Self { at: [wind; 2], ..Self::STILL };
+        } else {
+            if self.facing != f.facing { for k in 0..2 { self.at[k].0 *= -1.0; self.v[k].0 *= -1.0; } }
+            let steps = (dt / 0.004).ceil().max(1.0);
+            let h = dt / steps;
+            for _ in 0..steps as i32 {
+                // Radians a second and damping: about a third of a second a swing, two swings to settle.
+                for (k, to, w, z) in [(0, wind, 17.0, 0.42), (1, self.at[0], 13.0, 0.30)] {
+                    let ax = w * w * (to.0 - self.at[k].0) - 2.0 * z * w * self.v[k].0;
+                    let ay = w * w * (to.1 - self.at[k].1) - 2.0 * z * w * self.v[k].1;
+                    self.v[k] = (self.v[k].0 + ax * h, self.v[k].1 + ay * h);
+                    self.at[k] = (self.at[k].0 + self.v[k].0 * h, self.at[k].1 + self.v[k].1 * h);
+                }
+            }
+        }
+        (self.who, self.facing, self.x, self.now) = (f.who, f.facing, f.x, now);
+    }
 }
 
 /// A fighter's colours as the second copy of them on screen: DRAKE in black with yellow stripes, everyone else
@@ -77,7 +169,10 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
 
     let flash = if hitstop > 0.0 && f.act == Act::Hitstun { 0.5 }
                 else if invulnerable(f) && ((now * 30.0) as i32) % 2 == 0 { 0.3 }
-                else { 0.0 };
+                // A special gathering before it goes, or a counter waiting for its blow: the whole body flashes. It is the tell.
+                else if f.countering() || (f.throwing(f.special()) && f.t < f.scaled(move_data(MoveId::Special)).startup * F) {
+                    if ((now * 20.0) as i32) % 2 == 0 { 0.38 } else { 0.0 }
+                } else { 0.0 };
     // Loose ends trail: back when moving forward, whipped back on attacks,
     // bounced on landings, down on the way up, up on the way down, with a small flutter at rest.
     let (atk_drift, atk_rise) = if f.act == Act::Attack {
@@ -122,41 +217,26 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
     let rise = (if f.airborne() { f.vy } else { 0.0 }) + atk_rise + land_drop;
     let wind = (-(drift / 260.0).clamp(-1.0, 1.0) * 0.65 + (now * 5.0 + i as f32).sin() * 0.06,
                 -(rise / 600.0).clamp(-1.0, 1.0) * 0.7);
+    let [wind, whip] = LOOSE.with_borrow_mut(|all| {
+        let l = &mut all[i % 6];
+        l.follow(f, now, wind);
+        l.at
+    });
     // A blink every three seconds or so, the two fighters out of step.
     let blink = (now * 0.31 + i as f32 * 0.37).fract() < 0.035;
     let claw = ARTS[f.who] == Art::HungGar;
     // DRAKE fights on with the suit top torn away once he has taken real punishment (under 45%).
     let torn = formless(f.who) && (f.health as f32) < a.health as f32 * 0.45;
-    let near = Look { wind, blink, prone, floor: FLOOR_Y + shift, claw, torn, scars: torn, ..look_of(&a, flash) };
+    let near = Look { wind, whip, blink, prone, floor: FLOOR_Y + shift, claw, torn, scars: torn, ..look_of(&a, flash) };
     let near = if SECOND.get() { second_look(near) } else { near };
     let far = Look { far: true, tone: FAR, ..near };
 
-    if shadow && a.build == Build::Uniform && f.act == Act::Attack && f.mv == MoveId::Special {
-        let pulse = 38.0 + 4.0 * (now * 14.0).sin();
-        blip.fill_glow_circle(f.x, f.y + shift - 60.0, pulse,
-            BlipColor { r: 0.62, g: 0.22, b: 0.94, a: 0.53 });
-    }
-
-    // A special gathers before it goes: a glow in the fighter's own colour swells through the startup.
-    // It is the tell (the laser has the eyes, and Regent his own violet).
-    if shadow && f.act == Act::Attack && f.mv == MoveId::Special && a.build != Build::Uniform
-        && f.special() != Special::LaserVision {
-        let start = f.scaled(move_data(MoveId::Special)).startup * F;
-        if f.t < start + 3.0 * F {
-            let k = (f.t / start).min(1.0);
-            let fade = if f.t > start { 1.0 - (f.t - start) / (3.0 * F) } else { 1.0 };
-            // Half white, so a red trim does not read as the rage behind a fighter.
-            let (r, g, b) = a.trim;
-            let (r, g, b) = (0.5 + 0.5 * r, 0.5 + 0.5 * g, 0.5 + 0.5 * b);
-            blip.fill_glow_circle(f.x, f.y + shift - f.height() * 0.5, f.height() * (0.16 + 0.14 * k),
-                BlipColor { r, g, b, a: (0.12 + 0.24 * k) * fade });
-        }
-    }
+    if shadow { draw_afterimages(blip, f, &a, now, shift, i); }
 
     // Dust off the boards where a body lands. Knockdowns are the one
     // moment the floor is part of the fight.
     // (On landing, at the end of the fall.)
-    if let Some(t) = down_time(f).map(|t| t - (FALL - 0.04)).filter(|t| (0.0..0.26).contains(t)) {
+    if let Some(t) = down_time(f).map(|t| t - (f.fall - 0.02)).filter(|t| (0.0..0.26).contains(t)) {
         let k = (1.0 - t / 0.26).max(0.0);
         for j in 0..5 {
             let dx = (j as f32 - 2.0) * 13.0 - f.facing * 14.0;
@@ -207,8 +287,8 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
                 BlipColor { r: 0.66, g: 0.60, b: 0.52, a: 0.45 * (1.0 - k) });
         }
     }
-    // Sent sliding by the one-inch punch: dust kicked up along the boards behind the body.
-    if f.act == Act::Knockdown && f.vx.abs() > 80.0 {
+    // A body skidding after its fall: dust kicked up along the boards behind the body.
+    if matches!(f.act, Act::Knockdown | Act::Defeat) && !f.airborne() && f.vx.abs() > 40.0 {
         let k = (f.vx.abs() / 560.0).min(1.0);
         for j in 0..3 {
             let back = f.x - f.vx.signum() * (10.0 + 14.0 * j as f32);
@@ -264,15 +344,6 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
         }
     }
 
-    // Rage: a red heat behind the fighter, beating.
-    if f.enraged() && !matches!(f.act, Act::Defeat | Act::Victory | Act::Bow) {
-        let beat = 0.5 + 0.5 * (now * 9.0).sin();
-        // DRAKE's is gold, not red: a dragon's heat, not a temper.
-        let heat = if formless(f.who) { BlipColor { r: 1.0, g: 0.72, b: 0.12, a: 0.18 + 0.12 * beat } }
-                   else { BlipColor { r: 1.0, g: 0.18, b: 0.10, a: 0.20 + 0.12 * beat } };
-        blip.fill_glow_circle(f.x, f.y + shift - f.height() * 0.5, f.height() * (0.42 + 0.06 * beat), heat);
-    }
-
     // A turtle guarding low is drawn as what it is: a shell on the boards
     // with a pair of eyes under the rim. The shell ram is the same shell off
     // the boards and spinning, the mask coming round and going away again.
@@ -307,13 +378,15 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
         return;
     }
 
-    let q = pose_of(now, f, i);
+    let mut q = pose_of(now, f, i);
+    hang_loose(f, now, &mut q, hitstop > 0.0, i);
     let k = skeleton(rig, &q);
     light_from(Some(rig.fwd));
     if matches!(a.build, Build::Caped | Build::Uniform) {
         draw_cape(blip, &far, k.hip, k.neck, rig.fwd, if prone { 1.0 } else { f.soar }, now, FLOOR_Y + shift);
     }
-    draw_leg(blip, &far, k.hip_rear, k.knee_rear, k.ankle_rear, rig.fwd, rig.ground, q.rear_heel);
+    draw_flurry(blip, f, &far, &k, q.open, rig);
+    draw_leg(blip, &far, None, k.hip_rear, k.knee_rear, k.ankle_rear, rig.fwd, rig.ground, q.rear_heel);
     // DRAKE's nunchaku, tucked in the back of his waistband when they are not in his hand.
     let in_hand = (f.act == Act::Attack && f.mv == MoveId::Special && f.special() == Special::Nunchaku)
         || (f.act == Act::Victory && f.t < 1.6 && f.stumble_roll.is_multiple_of(4) && !plucking(f)) || (f.act == Act::Bow && intro_now(f) != Intro::WarmUp && f.t > 0.15 && f.t < 0.6)
@@ -335,17 +408,11 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
     draw_arm(blip, &far, k.sh_rear, k.elbow_rear, k.hand_rear, q.open, rig.fwd);
     draw_torso(blip, &near, k.hip, k.neck, rig.fwd);
     draw_head(blip, &near, rig.face, k.head, k.neck, mood_of(f));
-    draw_leg(blip, &near, k.hip_lead, k.knee_lead, k.ankle_lead, rig.fwd, rig.ground, q.lead_heel);
-    // The near thigh grows out of the pelvis: without this its outline
-    // closes across the hip and draws a buttock on the side of the body.
-    {
-        let b = near.bulk;
-        let (sx, sy) = unit(k.hip, k.neck);
-        let from = V(k.hip.0 - sx * b, k.hip.1 - sy * b);
-        let hip_c = near.c(if near.build == Build::Turtle { near.skin } else { near.cloth });
-        stroke(blip, from, along(k.hip_lead, k.knee_lead, 0.24), 6.8 * b, 6.4 * b, hip_c);
-    }
+    let (sx, sy) = unit(k.hip, k.neck);
+    let seat = V(k.hip.0 - sx * near.bulk, k.hip.1 - sy * near.bulk);
+    draw_leg(blip, &near, Some(seat), k.hip_lead, k.knee_lead, k.ankle_lead, rig.fwd, rig.ground, q.lead_heel);
     draw_belt(blip, &near, k.hip, k.neck, rig.fwd);
+    if !prone { draw_arm_shadow(blip, &near, k.hip, k.neck, [k.sh_lead, k.elbow_lead, k.hand_lead]); }
     draw_arm(blip, &near, k.sh_lead, k.elbow_lead, k.hand_lead, q.open, rig.fwd);
     light_from(None);
     if (f.act == Act::Attack && f.mv == MoveId::Special && f.special() == Special::Nunchaku)
@@ -378,9 +445,8 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
         if f.t < (stare + 6.0) * F {
             let r = head_r(a.bulk) * a.size;
             let eye = V(k.head.0 + rig.face * 0.5 * r, k.head.1 - 0.08 * r);
-            blip.fill_glow_circle(eye.0, eye.1, 6.0 + 12.0 * charge,
-                BlipColor { r: 1.0, g: 0.16, b: 0.12, a: 0.5 });
-            blip.fill_circle(eye.0, eye.1, 2.0 + 2.0 * charge, BlipColor { r: 1.0, g: 0.3, b: 0.2, a: 1.0 });
+            blip.fill_circle(eye.0, eye.1, 3.0 + 5.0 * charge, BlipColor { r: 1.0, g: 0.16, b: 0.12, a: 1.0 });
+            blip.fill_circle(eye.0, eye.1, 1.0 + 3.0 * charge, BLIP_WHITE);
         }
     }
 
@@ -397,9 +463,117 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
         }
     }
 
+    if shadow { draw_special_mark(blip, f, &a, shift, &k); }
     // Crisp arcade motion smear arcs for heavy & signature strikes across the roster.
     if f.act == Act::Attack {
         draw_strike_trail(blip, f, &a, rig, now, i, &k);
+    }
+}
+
+/// What only one kind of special does to the air or the floor round it, each a single solid shape: LANCER's whirl, the
+/// fire behind a rising fist, the boards thrown up by a fist on the floor.
+fn draw_special_mark(blip: &Blip, f: &Fighter, a: &Archetype, shift: f32, k: &Skeleton) {
+    if f.act != Act::Attack || f.mv != MoveId::Special || f.calling { return; }
+    let m = f.scaled(move_data(MoveId::Special));
+    let since = f.t - m.startup * F;
+    let z = a.size;
+    match f.special() {
+        // The heel's path right round the body, seen a little from above.
+        Special::TalonKick if a.build == Build::Duelist && (-0.06..0.30).contains(&since) => {
+            let head = -(since + 0.06) * 26.0;
+            let at = |ang: f32| V(f.x + f.facing * ang.cos() * 66.0 * z, f.y + shift - (72.0 - ang.sin() * 15.0) * z);
+            for s in 0..14 {
+                let (r1, r2) = (5.5 * (1.0 - s as f32 / 14.0), 5.5 * (1.0 - (s + 1) as f32 / 14.0));
+                stroke(blip, at(head + s as f32 * 0.24), at(head + (s + 1) as f32 * 0.24), r1 * z, r2 * z, BLIP_WHITE);
+            }
+        }
+        Special::Rise if f.airborne() && f.vy < 60.0 => {
+            let fist = k.hand_lead;
+            let long = ((FLOOR_Y - f.y) * 1.3).clamp(0.0, 92.0) * z;
+            let hot = blend(rgb(a.trim), BlipColor { r: 1.0, g: 0.45, b: 0.08, a: 1.0 }, 0.5);
+            let foot = |far: f32| V(fist.0 - f.facing * 16.0 * z * far, fist.1 + long * far);
+            stroke(blip, fist, foot(1.0), 12.0 * z, 1.0, hot);
+            stroke(blip, fist, foot(0.65), 7.5 * z, 1.0, blend(hot, BLIP_YELLOW, 0.8));
+        }
+        // Slabs of the floor heaved up in a row away from the fist, the nearest first.
+        Special::Quake if (0.0..0.42).contains(&since) => {
+            for j in 0..4 {
+                let age = (since - 0.03 * j as f32) / 0.32;
+                if !(0.0..1.0).contains(&age) { continue; }
+                let x = f.x + f.facing * (46.0 + 27.0 * j as f32) * z.max(0.8);
+                let high = (46.0 - 8.0 * j as f32) * (std::f32::consts::PI * age.sqrt()).sin();
+                let foot = V(x, FLOOR_Y + shift + 2.0);
+                // A broken corner of a slab: a lit face and a shaded one.
+                let tip = (x + f.facing * 12.0, foot.1 - high);
+                let (near, mid, far) = ((x - f.facing * 13.0, foot.1), (x + f.facing * 5.0, foot.1), (x + f.facing * 14.0, foot.1));
+                blip.fill_triangle((near.0 - f.facing * 3.0, near.1), (tip.0, tip.1 - 5.0), (far.0 + f.facing * 3.0, far.1), INK);
+                blip.fill_triangle(near, tip, mid, BlipColor { r: 0.66, g: 0.60, b: 0.54, a: 1.0 });
+                blip.fill_triangle(mid, tip, far, BlipColor { r: 0.40, g: 0.35, b: 0.34, a: 1.0 });
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A special that carries the body leaves solid images of it behind, each further back and darker, as Street Fighter II
+/// Turbo's supers do; REGENT flies in a violet flame besides.
+fn draw_afterimages(blip: &Blip, f: &Fighter, a: &Archetype, now: f32, shift: f32, idx: usize) {
+    if f.act != Act::Attack || f.mv != MoveId::Special || f.calling || a.build == Build::Turtle { return; }
+    if !matches!(f.special(), Special::BullRush | Special::TalonKick | Special::Rise | Special::Slide) { return; }
+    let m = f.scaled(move_data(MoveId::Special));
+    let (start, end) = (m.startup * F, (m.startup + m.active + 8.0) * F);
+    if f.t < start || f.t > end { return; }
+    let z = a.size;
+    let tint = rgb(a.accent());
+    if f.special() == Special::BullRush && a.build == Build::Uniform {
+        let (nose, tail) = (V(f.x + f.facing * 74.0 * z, f.y + shift - 68.0 * z), V(f.x - f.facing * 104.0 * z, f.y + shift - 62.0 * z));
+        let flick = 2.0 * (now * 40.0).sin();
+        stroke(blip, nose, tail, (31.0 + flick) * z, 5.0 * z, BlipColor { r: 0.50, g: 0.14, b: 0.86, a: 0.55 });
+        stroke(blip, nose, along(nose, tail, 0.8), (22.0 - flick) * z, 3.0 * z, BlipColor { r: 0.86, g: 0.52, b: 1.0, a: 0.60 });
+        return;
+    }
+    for n in [3.0f32, 2.0, 1.0] {
+        let back = (n * 3.0 * F).min(f.t);
+        let mut was = *f;
+        was.t -= back;
+        was.x -= f.vx * back;
+        was.y = (f.y - f.vy * back).min(FLOOR_Y);
+        draw_silhouette(blip, &was, a, now - back, shift, idx, 0.0, blend(tint, blip::BLIP_NIGHT, 0.25 + 0.2 * n));
+    }
+}
+
+/// A flurry's other blows, seen at once behind the one that lands: whole limbs in the dark, one high and one low,
+/// changing places with every strike.
+fn draw_flurry(blip: &Blip, f: &Fighter, far: &Look, k: &Skeleton, open: bool, rig: Rig) {
+    if f.act != Act::Attack || f.mv != MoveId::Special || f.special() != Special::Flurry { return; }
+    let Some((n, _)) = f.stick_strike() else { return };
+    let kicks = far.build == Build::Suit;
+    let (root, z) = (if kicks { k.hip_lead } else { k.sh_lead }, f.size());
+    let ghost = Look { tone: 0.52, ..*far };
+    for (rise, reach) in if n % 2 == 0 { [(30.0, 42.0), (-24.0, 48.0)] } else { [(20.0, 50.0), (-32.0, 40.0)] } {
+        let tip = V(root.0 + rig.fwd * reach * z, root.1 - rise * z);
+        let bones = if kicks { (THIGH, SHIN) } else { (UARM, FARM) };
+        let (dx, dy) = unit(root, tip);
+        // (Knees bend up, elbows down.)
+        let side = if kicks { V(dy * rig.fwd, -dx * rig.fwd) } else { V(-dy * rig.fwd, dx * rig.fwd) };
+        let (mid, end) = solve(root, tip, bones.0 * z, bones.1 * z, KNEE_SHUT, side);
+        if kicks { draw_leg(blip, &ghost, None, root, mid, end, rig.fwd, rig.ground, -0.6) } else { draw_arm(blip, &ghost, root, mid, end, open, rig.fwd) }
+    }
+}
+
+/// The whole body in one flat colour, `grow` pixels fatter than it is.
+#[allow(clippy::too_many_arguments)]
+fn draw_silhouette(blip: &Blip, f: &Fighter, a: &Archetype, now: f32, shift: f32, idx: usize, grow: f32, c: BlipColor) {
+    let k = skeleton(Rig::upright(f.x, f.y + shift, f.facing, f.facing, a.size), &pose_of(now, f, idx));
+    let (z, w) = (a.size, a.size * a.bulk);
+    stroke(blip, k.hip, k.neck, 9.0 * w + grow, 11.0 * w + grow, c);
+    blip.fill_circle(k.head.0, k.head.1, 12.0 * z + grow, c);
+    // (Only to the shin: round the ankle it stood below the boards as a ball.)
+    let shin = |knee: V, ankle: V| along(knee, ankle, 0.72);
+    for (from, mid, to, r) in [(k.hip_lead, k.knee_lead, shin(k.knee_lead, k.ankle_lead), 6.5),
+                               (k.hip_rear, k.knee_rear, shin(k.knee_rear, k.ankle_rear), 6.5), (k.sh_lead, k.elbow_lead, k.hand_lead, 5.0), (k.sh_rear, k.elbow_rear, k.hand_rear, 5.0)] {
+        stroke(blip, from, mid, r * w + grow, 0.85 * r * w + grow, c);
+        stroke(blip, mid, to, 0.85 * r * w + grow, 0.75 * r * w + grow, c);
     }
 }
 
@@ -483,7 +657,10 @@ fn draw_strike_trail(blip: &Blip, f: &Fighter, a: &Archetype, rig: Rig, now: f32
     };
     let tint = blend(rgb(a.accent()), BLIP_WHITE, 0.55);
     let mut prev = pick_point(k, f);
-    for step in 1..=3 {
+    // A special kick's swoosh is broad and solid: one clear crescent to read the move by.
+    let special = leg && f.mv == MoveId::Special;
+    let (steps, broad) = if special { (6, 2.6) } else { (3, 1.0) };
+    for step in 1..=steps {
         let mut was = *f;
         was.t = (f.t - step as f32 * F * 0.75).max(0.0);
         let sk = skeleton(rig, &pose_of(now - step as f32 * F * 0.75, &was, idx));
@@ -491,9 +668,11 @@ fn draw_strike_trail(blip: &Blip, f: &Fighter, a: &Archetype, rig: Rig, now: f32
         // Guard against tiny jitter or discontinuous wraps.
         let d = dist(prev, cur);
         if d < 2.0 * z || d > 52.0 * z { break; }
-        let w1 = (3.4 - step as f32 * 0.75) * z * a.bulk.min(1.2);
-        let w2 = (2.6 - step as f32 * 0.70).max(0.5) * z * a.bulk.min(1.2);
-        let alpha = (0.48 - step as f32 * 0.12) * fade;
+        let along = 3.0 * step as f32 / steps as f32;
+        let w1 = (3.4 - along * 0.75) * z * a.bulk.min(1.2) * broad;
+        let w2 = (2.6 - along * 0.70).max(0.5) * z * a.bulk.min(1.2) * broad;
+        // (Solid, or the overlapping rounds show through as beads.)
+        let alpha = if special { if fade > 0.3 { 1.0 } else { 0.0 } } else { (0.48 - along * 0.12) * fade };
         stroke(blip, prev, cur, w1, w2, with_alpha(tint, alpha.max(0.0)));
         prev = cur;
     }
@@ -583,7 +762,7 @@ pub(crate) fn draw_bolt(blip: &Blip, who: usize, at: V, dir: f32, now: f32, from
         }
         // A four-pointed star.
         "SHURIKEN" => {
-            for (r, c) in [(10.0, INK), (8.0, BlipColor { r: 0.80, g: 0.84, b: 0.90, a: 1.0 })] {
+            for (r, c) in [(14.0, INK), (11.5, BlipColor { r: 0.80, g: 0.84, b: 0.90, a: 1.0 })] {
                 for j in 0..2 {
                     let ang = spin + j as f32 * std::f32::consts::FRAC_PI_2;
                     stroke(blip, arm(ang, r), arm(ang + std::f32::consts::PI, r), r * 0.14, r * 0.14, c);
@@ -594,35 +773,37 @@ pub(crate) fn draw_bolt(blip: &Blip, who: usize, at: V, dir: f32, now: f32, from
         }
         "LASER VISION" => {
             let red = BlipColor { r: 1.0, g: 0.16, b: 0.12, a: 1.0 };
-            stroke(blip, from, at, 2.6, 3.4, red);
-            stroke(blip, from, at, 1.0, 1.4, BLIP_WHITE);
-            blip.fill_circle(at.0, at.1, 5.0, red);
-            blip.fill_circle(at.0, at.1, 2.2, BLIP_WHITE);
+            stroke(blip, from, at, 4.0, 6.5, red);
+            stroke(blip, from, at, 1.8, 3.2, BLIP_WHITE);
+            blip.fill_circle(at.0, at.1, 9.0, red);
+            blip.fill_circle(at.0, at.1, 5.0, BLIP_WHITE);
         }
         // A ball of web on the end of its line.
         "WEB SHOT" => {
-            stroke(blip, V(at.0 - dir * 30.0, at.1), at, 0.8, 1.6, BLIP_WHITE);
-            blip.fill_circle(at.0, at.1, 8.0, INK);
-            blip.fill_circle(at.0, at.1, 6.2, BLIP_WHITE);
+            stroke(blip, from, at, 2.4, 3.6, INK);
+            stroke(blip, from, at, 1.2, 2.2, BLIP_WHITE);
+            // The end of it opens into a net on the way.
+            for (r, c) in [(12.0, INK), (10.2, BLIP_WHITE)] {
+                for j in 0..4 {
+                    let ang = j as f32 * std::f32::consts::FRAC_PI_4;
+                    let grow = if r > 11.0 { 2.6 } else { 1.3 };
+                    stroke(blip, arm(ang, r), arm(ang + std::f32::consts::PI, r), grow, grow, c);
+                }
+                blip.fill_circle(at.0, at.1, r * 0.55, c);
+            }
         }
         // A ball of fire with its tail licking back behind it: flat colour
         // inside one outline, hottest at the front.
         _ => {
             let hot = rgb(a.trim);
-            let tail = |k: f32| {
-                let lick = (now * 34.0 + k * 2.1).sin() * 2.2;
-                (V(at.0 - dir * (7.0 + 7.0 * k), at.1 + lick * k * 0.5), 6.6 - 1.8 * k)
-            };
-            for pass in 0..2 {
-                let (grow, col) = if pass == 0 { (LINE, INK) } else { (0.0, hot) };
-                for k in [3.0f32, 2.0, 1.0] {
-                    let (v, r) = tail(k);
-                    blip.fill_circle(v.0, v.1, r + grow, col);
-                }
-                blip.fill_circle(at.0, at.1, 8.5 + grow, col);
+            // Two tongues of flame, one whole shape with the ball.
+            let lick = (now * 34.0).sin() * 4.0;
+            let tongues = [V(at.0 - dir * 44.0, at.1 - 3.0 + lick), V(at.0 - dir * 30.0, at.1 + 8.0 - lick)];
+            for (grow, col) in [(LINE, INK), (0.0, hot)] {
+                for t in tongues { stroke(blip, at, t, 13.0 + grow, 1.0 + grow, col); }
             }
-            blip.fill_circle(at.0 + dir * 1.0, at.1, 5.6, blend(hot, BLIP_YELLOW, 0.7));
-            blip.fill_circle(at.0 + dir * 2.0, at.1, 2.8, BLIP_WHITE);
+            stroke(blip, V(at.0 + dir, at.1), V(at.0 - dir * 22.0, at.1 + lick * 0.4), 8.8, 1.0, blend(hot, BLIP_YELLOW, 0.7));
+            blip.fill_circle(at.0 + dir * 3.0, at.1, 4.8, BLIP_WHITE);
         }
     }
 }
@@ -697,16 +878,14 @@ pub(crate) fn draw_fruit(blip: &Blip, kind: usize, x: f32, ground: f32) {
 /// Everything on the stage during a round: dust, fruit, fighters, helpers,
 /// bolts, splashes and words.
 pub(crate) fn draw_fight(blip: &Blip, g: &Game) {
-    // DRAKE gathering a special: for its startup the stage dims around him and a warm glow comes up behind,
-    // the moment a whole arcade looks at one fighter.
-    for f in g.p.iter().filter(|f| formless(f.who) && f.act == Act::Attack && f.mv == MoveId::Special) {
+    // Somebody gathering their own special (any of DRAKE's): for its startup the stage dims around them, the moment a
+    // whole arcade looks at one fighter. DRAKE's is darker.
+    for f in g.p.iter().filter(|f| (f.trick == 0 || formless(f.who)) && !f.calling && f.act == Act::Attack && f.mv == MoveId::Special) {
         let start = f.scaled(move_data(MoveId::Special)).startup * F;
         if f.t >= start + 4.0 * F { continue; }
         let k = (f.t / (start * 0.4)).min(1.0) * (1.0 - ((f.t - start) / (4.0 * F)).clamp(0.0, 1.0));
         // Over the scenery the camera shows (a camera-sized margin either side).
-        blip.fill_rect(-200.0, -200.0, WIN_W as f32 + 400.0, FLOOR_Y + 200.0, BlipColor { r: 0.02, g: 0.01, b: 0.04, a: 0.62 * k });
-        let c = V(f.x, f.y - f.height() * 0.55);
-        blip.fill_glow_circle(c.0, c.1, f.height() * 0.55, BlipColor { r: 1.0, g: 0.62, b: 0.12, a: 0.42 * k });
+        blip.fill_rect(-200.0, -200.0, WIN_W as f32 + 400.0, FLOOR_Y + 200.0, BlipColor { r: 0.02, g: 0.01, b: 0.04, a: if formless(f.who) { 0.62 } else { 0.42 } * k });
     }
     // The one-inch punch landing: a white ring bursting from the fist, gone in a quarter of a second.
     for f in g.p.iter().filter(|f| formless(f.who) && f.act == Act::Attack && f.mv == MoveId::Special
@@ -744,7 +923,9 @@ pub(crate) fn draw_fight(blip: &Blip, g: &Game) {
     for driveby in g.drivebys.iter().filter(|driveby| driveby.active) {
         draw_lowrider(blip, driveby, g.shake_px());
     }
-    for i in 0..2 { draw_fighter(blip, g, i); }
+    // (Whoever is striking goes in front, as in the old cabinets.)
+    let front = usize::from(g.p[1].act == Act::Attack && g.p[0].act != Act::Attack || matches!(g.p[0].act, Act::Knockdown | Act::Defeat));
+    for i in [1 - front, front] { draw_fighter(blip, g, i); }
     let shake = g.shake_px();
     for (k, h) in g.helpers.iter().enumerate() {
         if let Some(h) = h.filter(|h| h.wait <= 0.0) { draw_body(blip, &h.f, g.now, shake, 0.0, 2 + k, true); }
@@ -775,6 +956,9 @@ pub(crate) fn draw_fight(blip: &Blip, g: &Game) {
         let tail = V(b.x - b.vx / speed * 54.0, b.y - b.vy / speed * 54.0);
         let from = if f.arch().special == Special::DriveBy {
             tail
+        } else if f.throwing(Special::ChiBolt) && f.arch().build == Build::Spider {
+            // (The web is one line from the wrist until the hand drops.)
+            skeleton(Rig::upright(f.x, f.y + shake, f.facing, f.facing, f.size()), &pose_of(g.now, f, b.owner)).hand_lead
         } else if f.act == Act::Attack && f.mv == MoveId::Special {
             V(f.x + f.facing * 14.0 * f.size(), f.y - 104.0 * f.size())
         } else {
@@ -811,7 +995,9 @@ pub(crate) fn draw_words(blip: &Blip, g: &Game) {
         let rise = (1.1 - g.combo_t) * 26.0;
         if g.combo_t > 0.25 || blip::blink_at(g.now, 20.0) {
             let (x, y) = g.view.screen(f.x, f.y - STAND_H * f.size());
-            stamp_at(blip, &text, x, y - 26.0 - rise, 2.0,
+            // (Above any other word that is up.)
+            let lift = if g.pops.iter().any(|w| w.ttl > 0.0 && w.y < FLOOR_Y) { 46.0 } else { 26.0 };
+            stamp_at(blip, &text, x, y - lift - rise, 2.0,
                 BlipColor { r: 1.0, g: 0.85, b: 0.25, a: 1.0 });
         }
     }

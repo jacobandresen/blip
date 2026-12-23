@@ -36,8 +36,15 @@
 //! | 35 | the round opening at the Colosseum, both warming up |
 //! | 36 | LANCER against LANCER: the second in navy |
 //! | 37 | training |
+//! | 38 | a trick as it plays (BLIP_WHO the fighter, BLIP_TRICK 0 to 2 or a plain blow of `BLOWS` from 3, BLIP_AT frames in, BLIP_GAP further apart) |
 
 use super::*;
+
+/// A whole number from the environment, 0 without one.
+fn env_number(name: &str) -> usize { std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(0) }
+
+/// The plain blows scene 38 can show.
+const BLOWS: [MoveId; 7] = [MoveId::LowPunch, MoveId::HighPunch, MoveId::LowKick, MoveId::HighKick, MoveId::Uppercut, MoveId::Hook, MoveId::Haymaker];
 
 /// Set this frame's scene up. Called every frame of a screenshot run with
 /// the count of frames so far.
@@ -103,6 +110,7 @@ pub(crate) fn pose(g: &mut Game, shot_frame: &mut u32) {
             30 => (0, 12, 9),
             31 | 34 | 35 => (12, 13, 10),
             10 => (4, 0, 2),
+            38 => (env_number("BLIP_WHO"), usize::from(env_number("BLIP_WHO") == 0), 1),
             _ => (0, 5, 4),
         };
         if *shot_frame == 1 {
@@ -147,6 +155,27 @@ pub(crate) fn pose(g: &mut Game, shot_frame: &mut u32) {
         if *shot_frame == 4 && matches!(scene, 1 | 9 | 10 | 17 | 18 | 22 | 24) {
             g.p[0].called = matches!(scene, 18 | 22);
             g.p[0].start_attack(MoveId::Special);
+        }
+        if *shot_frame == 1 && scene == 38 {
+            // (A grab or a rising fist starts closer.)
+            let blow = env_number("BLIP_TRICK").checked_sub(3).map(|n| BLOWS[n % BLOWS.len()]);
+            let trick = if blow.is_some() { 0 } else { env_number("BLIP_TRICK") };
+            let near = blow.is_none() && matches!(FIGHTERS[a].trick(trick).0, Special::Grab | Special::Rise);
+            (g.p[0].x, g.p[1].x) = (270.0, if near { 318.0 } else { 350.0 } + env_number("BLIP_GAP") as f32);
+            g.p[0].called = trick != 1;
+            // (Standing a moment first, for what hangs loose to settle.)
+            let settle = |g: &mut Game| {
+                g.now += F;
+                for (i, f) in g.p.iter().enumerate() { draw::hang_loose(f, g.now, &mut draw::pose_of(g.now, f, i), g.hitstop > 0.0, i); }
+            };
+            settle(g);
+            g.p[0].start_attack(blow.unwrap_or(MoveId::Trick(trick as u8)));
+            // (A counter needs a blow to answer.)
+            if blow.is_none() && FIGHTERS[a].trick(trick).0 == Special::Counter { g.p[1].start_attack(MoveId::Haymaker); }
+            for _ in 0..env_number("BLIP_AT") {
+                if g.state != State::Fight { break; } step_fight(g, F, Input::default(), Input::default());
+                settle(g);
+            }
         }
         if *shot_frame == 4 && scene == 2 {
             g.p[0].y = FLOOR_Y - 130.0;

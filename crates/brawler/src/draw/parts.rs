@@ -82,7 +82,7 @@ pub(crate) const PALE: BlipColor = blip::BLIP_CREAM;
 pub(crate) const LINE: f32 = 2.0;
 
 /// How much darker the far arm and leg are: the one shadow tone.
-pub(crate) const FAR: f32 = 0.80;
+pub(crate) const FAR: f32 = 0.72;
 
 /// What the face is doing. An expression says who just got hit faster than
 /// a health bar does.
@@ -110,6 +110,8 @@ pub(crate) struct Look {
     /// Which way loose ends trail, in head radii: against the way the fighter
     /// is moving.
     pub(crate) wind: (f32, f32),
+    /// The same for their far ends, which come after.
+    pub(crate) whip: (f32, f32),
     /// Hair and ribbons rest against this floor instead of passing through it.
     pub(crate) floor: f32,
     pub(crate) prone: bool,
@@ -197,8 +199,20 @@ pub(crate) fn light_from(fwd: Option<f32>) {
 pub(crate) fn shape(blip: &Blip, caps: &[Cap], fill: BlipColor, ink: BlipColor) {
     let lw = line_w();
     for &(a, b, r1, r2) in caps { stroke(blip, a, b, r1 + lw, r2 + lw, ink); }
-    for &(a, b, r1, r2) in caps { stroke(blip, a, b, r1, r2, fill); }
+    // (Lit, the darkest tone covers the same ground.)
+    if LIGHT.get().is_none() {
+        for &(a, b, r1, r2) in caps { stroke(blip, a, b, r1, r2, fill); }
+    }
     cel(blip, caps, fill);
+}
+
+/// A `stroke` without its round ends, which do not show on one a pixel or two wide and are most of the cost.
+fn strip(blip: &Blip, a: V, b: V, r1: f32, r2: f32, c: BlipColor) {
+    let d = dist(a, b);
+    if d < 0.5 { return stroke(blip, a, b, r1, r2, c); }
+    let (nx, ny) = (-(b.1 - a.1) / d, (b.0 - a.0) / d);
+    blip.fill_quad((a.0 + nx * r1, a.1 + ny * r1), (b.0 + nx * r2, b.1 + ny * r2),
+        (b.0 - nx * r2, b.1 - ny * r2), (a.0 - nx * r1, a.1 - ny * r1), c);
 }
 
 /// The shadow and glint of `shape` over pieces already filled with `fill`.
@@ -216,16 +230,35 @@ pub(crate) fn cel(blip: &Blip, caps: &[Cap], fill: BlipColor) {
         (V(a.0 + nx * r1 * k, a.1 + ny * r1 * k), V(b.0 + nx * r2 * k, b.1 + ny * r2 * k), r1 * keep, r2 * keep)
     };
     let (light, dusk) = TINT.get();
-    let dark = blend(shade(fill, 0.70), dusk, 0.16);
-    for &(a, b, r1, r2) in caps {
-        let (p, q, s1, s2) = inset(a, b, r1, r2, away(a, b), 0.45, 0.55);
-        stroke(blip, p, q, s1, s2, dark);
+    // Round forms, darkest first: each tone a slimmer copy of the piece moved further into the light, all the pieces
+    // of one tone together so the joints do not show.
+    let core = blend(shade(fill, 0.52), dusk, 0.24);
+    let half = blend(shade(fill, 0.76), dusk, 0.12);
+    // (Dark cloth and hair shine less: at full strength the highlight on black read as grey spots.)
+    let sheen = 0.35 + 0.65 * (0.3 * fill.r + 0.6 * fill.g + 0.1 * fill.b).sqrt();
+    // The crowd, drawn in a thinner line, is too small and dim to show more than the shade, the colour and one light:
+    // with every tone on everybody a frame took 28% longer to draw than before the round shading.
+    let small = line_w() < LINE;
+    let tones = [(core, 0.0, 1.0, 0.0), (half, 0.14, 0.86, 0.0), (fill, 0.30, 0.68, 0.0),
+                                       (blend(fill, light, 0.22 * sheen), 0.46, 0.40, 2.6),
+                                       (blend(fill, light, 0.52 * sheen), 0.58, 0.15, 4.6)];
+    for (n, (tone, shift, keep, least)) in tones.into_iter().enumerate() {
+        if small && matches!(n, 1 | 4) { continue; }
+        for &(a, b, r1, r2) in caps.iter().filter(|c| c.2.max(c.3) >= least) {
+            let (nx, ny) = away(a, b);
+            let (p, q, s1, s2) = inset(a, b, r1, r2, (-nx, -ny), shift, keep);
+            // (The lights stop short of the ends, or a joint shines twice.)
+            let end = if least > 0.0 { 0.12 } else { 0.0 };
+            let line = if n == 4 { strip } else { stroke };
+            line(blip, along(p, q, end), along(p, q, 1.0 - end), s1, s2, tone);
+        }
     }
-    let lit = blend(fill, light, 0.30);
-    for &(a, b, r1, r2) in caps.iter().filter(|c| c.2.min(c.3) >= 3.0) {
-        let (nx, ny) = away(a, b);
-        let (p, q, s1, s2) = inset(a, b, r1, r2, (-nx, -ny), 0.58, 0.20);
-        stroke(blip, along(p, q, 0.15), along(p, q, 0.85), s1, s2, lit);
+    if small { return; }
+    // Light thrown back off the floor and the scenery, along the dark edge: it turns the form away from the eye.
+    let bounce = blend(half, light, 0.16);
+    for &(a, b, r1, r2) in caps.iter().filter(|c| c.2.min(c.3) >= 4.4) {
+        let (p, q, s1, s2) = inset(a, b, r1, r2, away(a, b), 0.88, 0.09);
+        strip(blip, along(p, q, 0.2), along(p, q, 0.8), s1, s2, bounce);
     }
 }
 
@@ -298,7 +331,10 @@ pub(crate) fn turn(at: V, pivot: V, ang: f32, fwd: f32) -> V {
 /// A leg and its foot. `heel` is how far the heel is raised, in radians: on
 /// the floor the foot bends at the ball and the toes stay down, the way a
 /// fighter stands on the back foot; in the air the whole foot points.
-pub(crate) fn draw_leg(blip: &Blip, l: &Look, hip: V, knee: V, ankle: V, fwd: f32, ground: f32, heel: f32) {
+/// `seat`, for the near leg, is the middle of the pelvis it grows out of: shaded as one with the thigh, or the outline
+/// closes across the hip. (Shaded by itself, the joint was a ball on the thigh.)
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_leg(blip: &Blip, l: &Look, seat: Option<V>, hip: V, knee: V, ankle: V, fwd: f32, ground: f32, heel: f32) {
     let b = l.bulk;
     let ink = l.ink();
     let (skin, cloth, trim) = (l.c(l.skin), l.c(l.cloth), l.c(l.trim));
@@ -341,35 +377,54 @@ pub(crate) fn draw_leg(blip: &Blip, l: &Look, hip: V, knee: V, ankle: V, fwd: f3
     };
     let swell = along(knee, ankle, 0.30);
     let thigh = (hip, knee, top * b, mid * b);
+    let root = seat.map(|s| (s, along(hip, knee, 0.24), 6.8 * b, 6.4 * b));
+    let rooted = |caps: &[Cap], fill: BlipColor| {
+        for &(a, c, r1, r2) in caps { stroke(blip, a, c, r1 + lw, r2 + lw, ink); }
+        let all: Vec<Cap> = root.iter().chain(caps).copied().collect();
+        for &(a, c, r1, r2) in &all { stroke(blip, a, c, r1, r2, fill); }
+        cel(blip, &all, fill);
+    };
+    // Trunks or a kilt over a bare thigh, `k` of the way to the knee.
+    let trunks = |k: f32, end: f32| {
+        let all: Vec<Cap> = root.into_iter().chain([(hip, along(hip, knee, k), top * b, end * b)]).collect();
+        for &(a, c, r1, r2) in &all { stroke(blip, a, c, r1, r2, cloth); }
+        cel(blip, &all, cloth);
+    };
     let shin = [(knee, swell, mid * b, calf * b), (swell, ankle, calf * b, thin * b)];
     match l.build {
         // Loose black trousers gathered at the ankle, and cloth shoes on white soles.
         Build::Tunic => {
             let pants = l.c(BlipColor { r: 0.12, g: 0.11, b: 0.13, a: 1.0 });
-            shape(blip, &[(hip, knee, (top + 0.8) * b, (mid + 1.0) * b), (knee, swell, (mid + 1.0) * b, (calf + 0.8) * b),
-                (swell, ankle, (calf + 0.8) * b, (thin + 1.2) * b)], pants, ink);
+            rooted(&[(hip, knee, (top + 0.8) * b, (mid + 1.0) * b), (knee, swell, (mid + 1.0) * b, (calf + 0.8) * b),
+                (swell, ankle, (calf + 0.8) * b, (thin + 1.2) * b)], pants);
             shape(blip, &[foot[0], foot[1]], l.c(BlipColor { r: 0.10, g: 0.09, b: 0.10, a: 1.0 }), ink);
         }
         Build::Gladiator => {
             shape(blip, &[thigh, shin[0], shin[1]], skin, ink);
+            trunks(0.42, 9.2);
             let cuff = along(knee, ankle, 0.18);
             shape(blip, &[(cuff, ankle, 7.6 * b, 5.0 * b), foot[0], foot[1]], trim, ink);
         }
         // Bare legs and feet, one skin: knee pads, or trousers torn at the knee.
         Build::Turtle | Build::Giant => {
-            shape(blip, &[thigh, shin[0], shin[1], foot[0], foot[1]], skin, ink);
-            if l.build == Build::Turtle { blip.fill_circle(knee.0, knee.1, mid * b, trim); }
-            else { stroke(blip, hip, along(hip, knee, 0.85), top * b, (mid + 0.4) * b, cloth); }
+            let leg = [thigh, shin[0], shin[1], foot[0], foot[1]];
+            if l.build == Build::Turtle {
+                rooted(&leg, skin);
+                blip.fill_circle(knee.0, knee.1, mid * b, trim);
+            } else {
+                shape(blip, &leg, skin, ink);
+                trunks(0.85, mid + 0.4);
+            }
         }
         // Loose trousers to the shin, bare below; the duelist's karate trousers come down to the ankle.
         Build::Gi | Build::Duelist => {
             let hem = along(swell, ankle, if l.build == Build::Duelist { 0.90 } else { 0.72 });
             shape(blip, &[(hem, ankle, 4.6 * b, thin * b), foot[0], foot[1]], skin, ink);
-            shape(blip, &[thigh, shin[0], (swell, hem, calf * b, 6.6 * b)], cloth, ink);
+            rooted(&[thigh, shin[0], (swell, hem, calf * b, 6.6 * b)], cloth);
         }
         // Boots, with a shaft up the shin: dark leather on the wrestler.
         _ => {
-            shape(blip, &[thigh, shin[0], shin[1]], cloth, ink);
+            rooted(&[thigh, shin[0], shin[1]], cloth);
             // (DRAKE's sneakers match the suit, as in Game of Death: yellow with the black stripe; black with the
             // black trousers.)
             let boot = match l.build {
@@ -389,8 +444,8 @@ pub(crate) fn draw_leg(blip: &Blip, l: &Look, hip: V, knee: V, ankle: V, fwd: f3
         stroke(blip, along(hip, knee, 0.15), knee, 1.5 * b, 1.4 * b, trim);
         stroke(blip, knee, along(knee, ankle, 0.75), 1.4 * b, 1.2 * b, trim);
     }
-    // The back of the near leg in shadow, like the back of the body.
-    if !l.far {
+    // The back of the near leg in shadow, like the back of the body (where `cel` has not already shaded it).
+    if !l.far && LIGHT.get().is_none() {
         let behind = |a: V, c: V| {
             let (x, y) = unit(a, c);
             let (p, q) = ((y, -x), (-y, x));
@@ -458,8 +513,8 @@ pub(crate) fn draw_arm(blip: &Blip, l: &Look, shoulder: V, elbow: V, hand: V, op
     shape(blip, &[
         (shoulder, biceps, 7.6 * arm_k * b, 6.9 * arm_k * b),
         (biceps, elbow, 6.9 * arm_k * b, 5.0 * arm_k * b),
-        (elbow, swell, 5.0 * arm_k * b, 5.9 * arm_k * b),
-        (swell, wrist, 5.9 * arm_k * b, 3.9 * arm_k * b),
+        (elbow, swell, 5.2 * arm_k * b, 6.8 * arm_k * b),
+        (swell, wrist, 6.8 * arm_k * b, 4.2 * arm_k * b),
     ], if sleeved { l.c(l.cloth) } else { skin }, ink);
     if l.build == Build::Ganger && !l.far {
         let tattoo = shade(skin, 0.48);
@@ -472,8 +527,22 @@ pub(crate) fn draw_arm(blip: &Blip, l: &Look, shoulder: V, elbow: V, hand: V, op
         shape(blip, &[(shoulder, end, 8.6 * arm_k * b, 7.2 * arm_k * b)], trim, ink);
     }
     // What is worn on the forearm, inside the arm's own outline.
-    let band = |from: f32, to: f32| stroke(blip, along(swell, wrist, from), along(swell, wrist, to),
-        (5.9 - 2.0 * from) * b, (5.9 - 2.0 * to) * b, trim);
+    let band = |from: f32, to: f32| {
+        // (Cut square across the arm, a dark edge along its under side: with round ends and a shading of its own it was a
+        // ball on the wrist.)
+        let (a, c) = (along(swell, wrist, from), along(swell, wrist, to));
+        let (ra, rc) = ((6.8 - 2.6 * from) * b, (6.8 - 2.6 * to) * b);
+        let edge = |v: V, r: f32, k: f32| (v.0 + px * r * k, v.1 + py * r * k);
+        let strip = |k0: f32, k1: f32, tone: BlipColor| {
+            blip.fill_triangle(edge(a, ra, k0), edge(a, ra, k1), edge(c, rc, k1), tone);
+            blip.fill_triangle(edge(a, ra, k0), edge(c, rc, k1), edge(c, rc, k0), tone);
+        };
+        strip(-1.0, 1.0, trim);
+        if LIGHT.get().is_some() {
+            strip(0.35, 1.0, shade(trim, 0.68));
+            strip(-0.75, -0.35, blend(trim, BLIP_WHITE, 0.22));
+        }
+    };
     match l.build {
         Build::Giant | Build::Caped | Build::Civvy | Build::Duelist => {}
         // The stripe down the sleeve, to the cuff.
@@ -577,7 +646,12 @@ pub(crate) fn draw_torso(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32) {
     let (sx, sy) = unit(hip, neck);
     let seat_at = |across: f32| V(hip.0 + (-sy * fwd * across - sx) * b, hip.1 + (sx * fwd * across - sy) * b);
     let seat = (seat_at(-1.0), seat_at(3.0), 8.2 * b, 8.6 * b);
-    let seat_c = if l.build == Build::Turtle { l.c(l.skin) } else { l.c(l.cloth) };
+    let seat_c = match l.build {
+        Build::Turtle => l.c(l.skin),
+        // JADE's trousers: in the tunic's green it showed under the raised thigh.
+        Build::Tunic => l.c(BlipColor { r: 0.12, g: 0.11, b: 0.13, a: 1.0 }),
+        _ => l.c(l.cloth),
+    };
     let lw = line_w();
     for &(a, c, r1, r2) in trunk.iter().chain([&seat]) { stroke(blip, a, c, r1 + lw, r2 + lw, ink); }
     stroke(blip, seat.0, seat.1, seat.2, seat.3, seat_c);
@@ -587,7 +661,9 @@ pub(crate) fn draw_torso(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32) {
     let crease = |a: V, b: V| stroke(blip, a, b, 1.0, 1.0, shade(body, 0.62));
     // Trousers up to the waist over the trunk.
     let trousers = || {
-        stroke(blip, hip, along(hip, neck, BELT_AT), WAIST_R * b, BELT_R * b, l.c(l.cloth));
+        let waist = (hip, along(hip, neck, BELT_AT), WAIST_R * b, BELT_R * b);
+        stroke(blip, waist.0, waist.1, waist.2, waist.3, l.c(l.cloth));
+        cel(blip, &[waist], l.c(l.cloth));
         // That stroke ends in a dome above the belt; the trunk is put back over it in slices across the
         // body, so the trousers stop at the waist.
         let (sx, sy) = unit(hip, neck);
@@ -663,7 +739,7 @@ pub(crate) fn draw_torso(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32) {
                 stroke(blip, V(at.0 - 2.5 * b, at.1), V(at.0 + 2.5 * b, at.1), 0.9 * b, 0.9 * b, l.c(l.trim));
             }
             stroke(blip, front(0.90, 3.0), front(0.40, 3.0), 0.6 * b, 0.6 * b, shade(body, 0.66));
-            let hem = V(hip.0 + fwd * 4.0 * b, hip.1 + 10.0 * b);
+            let hem = V(hip.0 + fwd * 4.0 * b, hip.1 + 3.0 * b);
             shape(blip, &[(front(0.15, 2.0), hem, 7.0 * b, 6.0 * b)], body, ink);
         }
         Build::Uniform => {
@@ -736,6 +812,38 @@ pub(crate) fn draw_torso(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32) {
     stroke(blip, under(-5.0, 1.0), under(-1.5, 5.6), 3.2 * b, 3.0 * b, dim(seat_c));
 }
 
+/// The shadow the near arm throws on the trunk behind it, kept to the trunk row by row.
+pub(crate) fn draw_arm_shadow(blip: &Blip, l: &Look, hip: V, neck: V, arm: [V; 3]) {
+    let Some((lx, ly)) = LIGHT.get() else { return };
+    let b = l.bulk;
+    let chest = along(hip, neck, CHEST_AT);
+    // Where row `y` crosses a tapered piece, taken as circles along it.
+    let span = |y: f32, a: V, c: V, r1: f32, r2: f32| {
+        (0..=12).fold((f32::MAX, f32::MIN), |s, i| {
+            let k = i as f32 / 12.0;
+            let (at, r) = (along(a, c, k), r1 + (r2 - r1) * k);
+            let w = r * r - (y - at.1) * (y - at.1);
+            if w <= 0.0 { s } else { (s.0.min(at.0 - w.sqrt()), s.1.max(at.0 + w.sqrt())) }
+        })
+    };
+    let cast = |v: V| V(v.0 - lx * 4.5 * b, v.1 - ly * 4.5 * b);
+    let [sh, elbow, hand] = arm.map(cast);
+    let (top, bottom) = (neck.1.min(hip.1) as i32 - 2, neck.1.max(hip.1) as i32 + 2);
+    for y in top..bottom {
+        let mid = y as f32 + 0.5;
+        let (lo, hi) = (span(mid, hip, chest, WAIST_R * b, CHEST_R * b), span(mid, chest, along(hip, neck, 0.90), CHEST_R * b, 6.5 * b));
+        let trunk = (lo.0.min(hi.0) + 1.0, lo.1.max(hi.1) - 1.0);
+        let dark = BlipColor { r: 0.05, g: 0.03, b: 0.12, a: 0.30 };
+        let mut done = f32::MIN;
+        let mut parts = [span(mid, sh, elbow, 6.4 * b, 5.2 * b), span(mid, elbow, hand, 5.0 * b, 4.2 * b)];
+        if parts[1].0 < parts[0].0 { parts.swap(0, 1); }
+        for (x0, x1) in parts {
+            let (x0, x1) = (x0.max(trunk.0).max(done), x1.min(trunk.1));
+            if x1 > x0 { blip.fill_rect(x0, y as f32, x1 - x0, 1.0, dark); done = x1; }
+        }
+    }
+}
+
 /// The cape: pinned across the shoulders and lying down the back before it
 /// hangs, so it trails behind a body that leans instead of dropping between
 /// the legs; in flight (`level`) it streams straight back along the body.
@@ -746,17 +854,22 @@ pub(crate) fn draw_cape(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32, level:
     // Half down the spine, half straight down with a little drift behind; reacts to wind on attacks & landings.
     let follow = 0.5 + 0.5 * level;
     let gust = l.wind.0.clamp(-0.9, 0.9);
-    let lift = l.wind.1.clamp(-0.7, 0.7);
-    let (hx, hy) = (-fwd * (0.30 - gust * 0.65), (1.0 + lift * 0.45).max(0.25));
-    let (dx, dy) = (hx + (-sx - hx) * follow, hy + (-sy - hy) * follow);
-    let m = dx.hypot(dy).max(1e-3);
-    let (dx, dy) = (dx / m, dy / m);
+    let hang = |(x, y): (f32, f32), follow: f32| {
+        let (hx, hy) = (-fwd * (0.30 - x.clamp(-1.1, 1.1) * 0.65), (1.0 + y.clamp(-0.9, 0.9) * 0.45).max(0.25));
+        let (dx, dy) = (hx + (-sx - hx) * follow, hy + (-sy - hy) * follow);
+        let m = dx.hypot(dy).max(1e-3);
+        (dx / m, dy / m)
+    };
+    let (upper, lower) = (hang(l.wind, follow), hang(l.whip, 0.25 + 0.75 * level));
     let wave = (now * (3.2 + 6.0 * level + gust.abs() * 5.0)).sin() * (1.8 + 3.0 * level + gust.abs() * 3.5) * b;
     let len = 64.0 * b;
     let at = |k: f32, side: f32| {
         let radius = if k <= 0.45 { 11.0 } else { 7.0 };
-        V(top.0 + dx * len * k - dy * side,
-            (top.1 + dy * len * k + dx * side).min(floor - radius * b - LINE))
+        // (Two lengths, the lower one following the upper: it folds and swings instead of tilting like a board.)
+        let (dx, dy) = if k <= 0.45 { upper } else { lower };
+        let (u, w) = (len * k.min(0.45), len * (k - 0.45).max(0.0));
+        V(top.0 + upper.0 * u + lower.0 * w - dy * side,
+            (top.1 + upper.1 * u + lower.1 * w + dx * side).min(floor - radius * b - LINE))
     };
     let cloth = if l.build == Build::Uniform { rgb((0.14, 0.10, 0.20)) } else { l.trim };
     shape(blip, &[(top, at(0.45, 0.0), 8.0 * b, 11.0 * b), (at(0.45, 0.0), at(1.0, wave), 11.0 * b, 7.0 * b)],
@@ -786,7 +899,9 @@ pub(crate) fn draw_belt(blip: &Blip, l: &Look, hip: V, neck: V, fwd: f32) {
         Build::Gi | Build::Duelist => {
             let sway = l.wind.0 * 9.0 * b;
             let lift = l.wind.1 * 4.0 * b;
-            stroke(blip, knot, V(knot.0 + fwd * (1.5 + sway), knot.1 + (10.0 + lift).max(4.0) * b), 2.2 * b, 1.2 * b, c);
+            let mid = V(knot.0 + fwd * (1.0 + 0.5 * sway), knot.1 + (6.0 + 0.5 * lift).max(3.0) * b);
+            stroke(blip, knot, mid, 2.2 * b, 1.7 * b, c);
+            stroke(blip, mid, V(mid.0 + fwd * l.whip.0 * 9.0 * b, mid.1 + (6.0 + l.whip.1 * 4.0).max(2.0) * b), 1.7 * b, 1.2 * b, c);
         }
         // A buckle in the mask's colour.
         Build::Turtle => blip.fill_circle(knot.0, knot.1, 3.4 * b, l.c(l.trim)),
@@ -824,7 +939,9 @@ pub(crate) fn draw_head(blip: &Blip, l: &Look, fw: f32, head: V, neck: V, mood: 
                        (at(-0.25, -0.90), at(-0.30, -1.22), 0.34 * r, 0.10 * r)],
         // Swept back into a tail.
         Build::Suit => &[dot(-0.26, -0.40, 0.78),
-                         (at(-0.90, -0.10), at(-1.45 + l.wind.0, 0.85 + l.wind.1), 0.36 * r, 0.14 * r)],
+                         (at(-0.90, -0.10), at(-1.30 + 0.6 * l.wind.0, 0.45 + 0.6 * l.wind.1), 0.34 * r, 0.30 * r),
+                         (at(-1.30 + 0.6 * l.wind.0, 0.45 + 0.6 * l.wind.1),
+                          at(-1.50 + 0.6 * l.wind.0 + 0.8 * l.whip.0, 1.15 + 0.6 * l.wind.1 + 0.8 * l.whip.1), 0.30 * r, 0.10 * r)],
         // A mop, falling over the brow.
         Build::Giant => &[dot(-0.26, -0.50, 0.78), dot(-0.70, -0.02, 0.50),
                           dot(0.22, -0.86, 0.36)],
@@ -834,11 +951,13 @@ pub(crate) fn draw_head(blip: &Blip, l: &Look, fw: f32, head: V, neck: V, mood: 
         // Drawn back smooth into one long braid down the back.
         Build::Tunic => &[dot(-0.26, -0.44, 0.80), dot(-0.70, -0.10, 0.50),
             (at(-0.90, 0.20), at(-1.20 + l.wind.0, 1.20 + l.wind.1), 0.24 * r, 0.20 * r),
-            (at(-1.20 + l.wind.0, 1.20 + l.wind.1), at(-1.35 + l.wind.0 * 1.4, 2.10 + l.wind.1 * 1.4), 0.20 * r, 0.14 * r)],
+            (at(-1.20 + l.wind.0, 1.20 + l.wind.1), at(-1.35 + l.wind.0 + l.whip.0, 2.10 + l.wind.1 + l.whip.1), 0.20 * r, 0.14 * r)],
         Build::Uniform => &[dot(-0.35, -0.35, 0.75)],
         Build::Commando => &[dot(-0.26, -0.40, 0.78),
-            (at(-0.85, 0.10), at(-1.35 + l.wind.0, 1.90 + l.wind.1), 0.22 * r, 0.12 * r),
-            (at(-0.40, 0.15), at(-0.65 + l.wind.0, 1.60 + l.wind.1), 0.20 * r, 0.10 * r)],
+            (at(-0.85, 0.10), at(-1.15 + 0.6 * l.wind.0, 1.05 + 0.6 * l.wind.1), 0.22 * r, 0.20 * r),
+            (at(-1.15 + 0.6 * l.wind.0, 1.05 + 0.6 * l.wind.1),
+             at(-1.35 + 0.6 * l.wind.0 + 0.9 * l.whip.0, 1.95 + 0.6 * l.wind.1 + 0.9 * l.whip.1), 0.20 * r, 0.11 * r),
+            (at(-0.40, 0.15), at(-0.65 + l.whip.0, 1.60 + l.whip.1), 0.20 * r, 0.10 * r)],
         Build::Gladiator => &[dot(-0.60, -0.35, 0.75), dot(-0.35, -0.85, 0.60), dot(0.25, -0.90, 0.48)],
         Build::Bare | Build::Turtle | Build::Spider => &[],
         Build::Ganger => &[dot(-0.22, -0.42, 0.80), dot(-0.66, 0.02, 0.52)],
@@ -893,6 +1012,11 @@ pub(crate) fn draw_head(blip: &Blip, l: &Look, fw: f32, head: V, neck: V, mood: 
             LIGHT.set(light);
             if light.is_some() && !l.prone {
                 let low = shade(skin, 0.74);
+                // The back of the skull turns from the light, the brow and the cheekbone catch it.
+                stroke(blip, at(-0.72, -0.30), at(-0.66, 0.26), 0.24 * r, 0.24 * r, low);
+                let lit = blend(skin, TINT.get().0, 0.34);
+                stroke(blip, at(0.10, -0.66), at(0.46, -0.58), 0.13 * r, 0.10 * r, lit);
+                stroke(blip, at(0.42, 0.16), at(0.58, 0.20), 0.09 * r, 0.07 * r, lit);
                 stroke(blip, neck.0, along(neck.0, neck.1, 0.30), 4.0 * l.bulk, 3.6 * l.bulk, low);
                 stroke(blip, at(-0.50, 0.20), at(-0.30, 0.58), 0.26 * r, 0.20 * r, shade(skin, 0.84));
                 // The hollow under the cheekbone; deeper on DRAKE's lean face.
@@ -903,6 +1027,11 @@ pub(crate) fn draw_head(blip: &Blip, l: &Look, fw: f32, head: V, neck: V, mood: 
         }
     }
     for &(a, b, r1, r2) in locks { stroke(blip, a, b, r1, r2, hair); }
+    if !l.prone { cel(blip, locks, hair); }
+    // The temple bare between the ear and the eye: the dark side of the hair fell across it like the arm of a pair of glasses.
+    if matches!(l.build, Build::Gi | Build::Suit | Build::Giant | Build::Caped | Build::Tunic | Build::Uniform | Build::Commando | Build::Ganger) {
+        stroke(blip, at(0.10, 0.12), at(0.52, -0.06), 0.25 * r, 0.26 * r, skin);
+    }
     // A sheen across the top of the hair.
     if LIGHT.get().is_some() && !locks.is_empty() && !l.prone {
         stroke(blip, at(-0.42, -0.86), at(0.10, -0.96), 0.10 * r, 0.07 * r, blend(hair, BLIP_WHITE, 0.30));
@@ -915,8 +1044,13 @@ pub(crate) fn draw_head(blip: &Blip, l: &Look, fw: f32, head: V, neck: V, mood: 
         let knot = at(-0.94, d + 0.14);
         let (wf, wd) = l.wind;
         stroke(blip, knot, at(0.92, d), w * r, w * r, c);
-        stroke(blip, knot, at(-1.80 + wf, d + 0.42 + wd), 0.15 * r, 0.07 * r, c);
-        stroke(blip, knot, at(-1.62 + wf * 0.8, d + 0.78 + wd * 1.2), 0.15 * r, 0.07 * r, c);
+        let (tf, td) = l.whip;
+        for (f, down, k) in [(-0.95, 0.40, 1.0), (-0.78, 0.76, 0.85)] {
+            let mid = at(-0.94 + 0.5 * f + 0.55 * wf * k, d + 0.14 + 0.35 * down + 0.55 * wd * k);
+            let end = at(-0.94 + 1.1 * f + (0.55 * wf + 0.75 * tf) * k, d + 0.14 + down + (0.55 * wd + 0.75 * td) * k);
+            stroke(blip, knot, mid, 0.15 * r, 0.13 * r, c);
+            stroke(blip, mid, end, 0.13 * r, 0.06 * r, c);
+        }
     };
     match l.build {
         Build::Ganger => band(-0.40, 0.22),
@@ -1026,6 +1160,7 @@ pub(crate) fn look_of(a: &Archetype, flash: f32) -> Look {
         tone: 1.0,
         blink: false,
         wind: (0.0, 0.0),
+        whip: (0.0, 0.0),
         floor: f32::INFINITY,
         prone: false,
         flash,

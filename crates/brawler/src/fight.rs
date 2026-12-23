@@ -187,6 +187,11 @@ pub(crate) fn step_fight(g: &mut Game, dt: f32, p_in: Input, c_in: Input) {
         if *was && !g.p[i].airborne() {
             g.snd_at(Sfx::Land, 0.35 + 0.5 * g.p[i].land_force);
             if land_quake(g, i) { g.snd(Sfx::Quake); g.snd(Sfx::Crunch); }
+            if g.p[i].driven && matches!(g.p[i].act, Act::Knockdown | Act::Defeat) {
+                (g.quake_x, g.quake_t) = (g.p[i].x, QUAKE_SECS);
+                g.rouse(0.3);
+                g.snd(Sfx::Quake);
+            }
         }
     }
 
@@ -321,10 +326,10 @@ fn fire_specials(g: &mut Game, dt: f32) {
         if f.calling {
             g.p[i].hit_done = true;
             g.call_turtles(i);
-            g.pop("TURTLES!", f.x, f.y - f.height() - 18.0);
+            g.pop("TURTLES!", f.x, CALL_Y);
             g.snd(Sfx::Whistle);
         } else {
-            g.pop(if f.tired && f.special_worn { "TIRED..." } else { f.special_name() }, f.x, f.y - f.height() - 18.0);
+            g.pop(if f.tired && f.special_worn { "TIRED..." } else { f.special_name() }, f.x, CALL_Y);
             special_effect(g, i, m.damage);
         }
     }
@@ -443,13 +448,15 @@ fn trade_blows(g: &mut Game, holds: [Input; 2]) {
         }
         if dmg == 0 && !blocked { continue; }
         let x = (g.p[a].x + g.p[d].x) / 2.0;
-        let (sx, sy) = contact(reach, &g.p[a], &g.p[d]);
+        let (sx, sy) = contact(reach, &g.p[a], &before[d]);
         g.spark(sx, sy, knock, blocked);
         g.hitstop = g.hitstop.max(hitstop_for(dmg, knock, blocked));
-        let over = g.p[d].y - g.p[d].height() - 18.0;
+        // (Over where they stood: a body already falling is half as tall, and the words covered the blow.)
+        let over = before[d].y - STAND_H * g.p[d].size().max(g.p[a].size()) - 18.0;
         // The first blow of a round is worth saying so.
         if dmg > 0 && std::mem::take(&mut g.untouched) {
-            g.pop("FIRST HIT!", x, over - 24.0);
+            // (Not over a special's own name: one call at a time.)
+            if g.p[a].mv != MoveId::Special { g.pop("FIRST HIT!", x, over - 24.0); }
             if a == 0 && g.mode == Mode::Solo { g.sess.add_score(FIRST_HIT); }
         }
         if dmg > 0 && g.p[a].countered {
@@ -466,10 +473,10 @@ fn trade_blows(g: &mut Game, holds: [Input; 2]) {
             if caught && d == 0 { g.sess.add_score(COMBO_BONUS / 2); }
             g.hitstop = g.hitstop.max(8.0 * F);
             g.snd(Sfx::Parry);
-            push_apart(&mut g.p, 10.0);
+            shove(&mut g.p, 10.0);
         } else if blocked {
             g.snd(Sfx::Block);
-            push_apart(&mut g.p, 6.0);
+            shove(&mut g.p, 6.0);
         } else {
             if g.p[a].finishing {
                 g.pop(g.p[a].arch().combo.1, x, over - 24.0);
@@ -510,14 +517,8 @@ fn blow_landed(g: &mut Game, a: usize, dmg: i32, knock: bool) {
     // under the blow.
     if special && g.p[a].special() == Special::Nunchaku { g.snd(Sfx::Tick); }
     if special && g.p[a].special() == Special::OneInch { g.snd_at(Sfx::Quake, 0.45); }
-    // A knockdown throws them clear, so the attacker is not standing over an invulnerable wakeup. A throw pushes
-    // little: it already leaves the thrower on top.
-    let push = match (knock, g.p[a].mv) {
-        (_, MoveId::Throw) => 18.0,
-        (true, _) => 34.0,
-        _ => 9.0,
-    };
-    push_apart(&mut g.p, push);
+    // (A knockdown flies clear by itself: see `floor`.)
+    if !knock { shove(&mut g.p, 9.0); }
     g.rouse(if knock { 0.16 } else { 0.08 });
     if g.p[d].combo > 1 {
         g.combo_shown = g.p[d].combo;
@@ -651,6 +652,11 @@ fn award_round(g: &mut Game) {
     g.p[w].act = Act::Victory;
     g.p[0].t = 0.0;
     g.p[1].t = 0.0;
+    // Knocked out, they go down in the highest fall of all, whatever the blow was.
+    if g.p[1 - w].health <= 0 {
+        let away = if g.p[1 - w].x >= g.p[w].x { 1.0 } else { -1.0 };
+        g.p[1 - w].launch(away, 66.0, 170.0);
+    }
     if formless(g.p[w].who) { g.snd_at(Sfx::Gong, 0.8); }
 }
 

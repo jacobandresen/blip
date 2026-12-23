@@ -8,6 +8,9 @@ use super::*;
 // their length, hinges neither over-fold nor bend backwards, and nothing
 // sinks through the floor. A failure names the joint and the frame.
 
+/// REGENT's rush: off his feet, stretched out level.
+fn flying_level(f: &Fighter) -> bool { f.throwing(Special::BullRush) && f.arch().build == Build::Uniform }
+
 /// Every pose the game can put a fighter in, as (label, fighter state).
 pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
     let mut out = Vec::new();
@@ -334,7 +337,7 @@ pub(crate) fn a_standing_fighter_is_standing_on_something() {
     let mut bad = vec![];
     for (label, f) in every_pose() {
         // (Losing their footing is being off balance.)
-        if f.airborne() || f.stumble > 0.0 || matches!(f.act, Act::Knockdown | Act::Defeat) { continue; }
+        if flying_level(&f) || f.airborne() || f.stumble > 0.0 || matches!(f.act, Act::Knockdown | Act::Defeat) { continue; }
         let k = bones_of(&f);
         // Segment masses, roughly anthropometric: the trunk and head
         // are half of a person, the legs a third, the arms the rest.
@@ -977,7 +980,7 @@ pub(crate) fn crouching_under_a_flying_kick_does_not_work() {
 #[test]
 pub(crate) fn a_flying_kick_can_be_met_in_the_air() {
     // Hitting them out of it has to work, without the attacker sliding on
-    // (momentum is cleared on knockdown; both guards would have to fail).
+    // (the blow's own throw replaces the kick's momentum).
     let mut a = at(0, 200.0, 1.0);
     let mut d = at(0, 300.0, -1.0);
     a.start_attack(MoveId::FlyingKick);
@@ -989,8 +992,7 @@ pub(crate) fn a_flying_kick_can_be_met_in_the_air() {
     assert_eq!(a.act, Act::Knockdown, "they were not taken out of the air");
     let x = a.x;
     for _ in 0..20 { advance(&mut a, F); }
-    assert!((a.x - x).abs() < 1.0,
-        "a knocked-down fighter slid {:.0}px on the momentum of the kick", (a.x - x).abs());
+    assert!(a.x < x, "a knocked-down fighter carried on {:.0}px with the kick instead of flying back", a.x - x);
 }
 
 #[test]
@@ -1336,7 +1338,7 @@ pub(crate) fn no_leg_is_curled_up_behind_the_back() {
     let mut bad = Vec::new();
     for (name, f) in every_pose() {
         // A somersault, or being thrown, turns the whole body over: its legs are judged unturned.
-        if draw::flip_of(&f) != 0.0 || (f.downed_by == MoveId::Throw && f.act == Act::Knockdown) { continue; }
+        if flying_level(&f) || draw::flip_of(&f) != 0.0 || (f.downed_by == MoveId::Throw && f.act == Act::Knockdown) { continue; }
         let k = bones_of(&f);
         for (side, ankle) in [("lead", k.ankle_lead), ("rear", k.ankle_rear)] {
             let behind = (k.hip.0 - ankle.0) * f.facing;

@@ -350,9 +350,14 @@ pub(crate) fn advance(f: &mut Fighter, dt: f32) {
     if f.airborne() || f.vy < 0.0 { fly(f, dt); }
     // An attack that carries the body along the floor (the rush, a small
     // fighter's lunge) slides, and the slide bleeds off so it ends.
-    if !f.airborne() && matches!(f.act, Act::Attack | Act::Knockdown) {
+    if !f.airborne() && matches!(f.act, Act::Attack | Act::Knockdown | Act::Defeat) {
         f.x += f.vx * dt;
         f.vx *= 1.0 - (6.0 * dt).min(1.0);
+    }
+    if f.push != 0.0 {
+        f.x += f.push * dt;
+        f.push *= 1.0 - (SHOVE_DRAG * dt).min(1.0);
+        if f.push.abs() < 4.0 { f.push = 0.0; }
     }
     run_out(f, dt);
     note_handover(f, dt);
@@ -391,6 +396,13 @@ fn fly(f: &mut Fighter, dt: f32) {
     f.x += f.vx * dt;
     if f.y < FLOOR_Y { return; }
     f.y = FLOOR_Y;
+    // A falling body keeps half its speed and skids it off along the boards.
+    if matches!(f.act, Act::Knockdown | Act::Defeat) {
+        f.land_force = (f.vy / -JUMP_VY).clamp(0.25, 1.0);
+        f.vy = 0.0;
+        f.vx *= 0.5;
+        return;
+    }
     // How hard they arrived, for the drawing.
     f.land = LAND_ABSORB;
     f.land_force = (f.vy / -JUMP_VY).clamp(0.25, 1.0);
@@ -454,7 +466,7 @@ fn run_out(f: &mut Fighter, dt: f32) {
             // Down, then up with a moment of invulnerability — otherwise
             // a knockdown is a free second hit and the game becomes one
             // sweep repeated.
-            if f.t >= 1.15 { f.act = Act::Idle; f.t = 0.0; }
+            if f.t >= 1.15 { f.act = Act::Idle; f.t = 0.0; f.vx = 0.0; }
         }
         _ => {}
     }
@@ -510,9 +522,9 @@ pub(crate) fn master_edge(attacker: &Fighter, defender: &Fighter) -> f32 {
 }
 
 /// Is this fighter untouchable right now? Only on the way up from a
-/// knockdown, and only briefly.
+/// knockdown, and only briefly; and while falling, so nobody is juggled.
 pub(crate) fn invulnerable(f: &Fighter) -> bool {
-    f.act == Act::Knockdown && f.t > 0.85
+    f.act == Act::Knockdown && (f.t > 0.85 || f.airborne())
 }
 
 /// Resolve `attacker`'s active hitbox against `defender`. Returns the
@@ -551,7 +563,8 @@ fn parried(attacker: &mut Fighter, defender: &mut Fighter) -> bool {
         let damage = defender.scaled(move_data(MoveId::Special)).damage;
         attacker.hurt(damage);
         (attacker.turned, attacker.act, attacker.t, attacker.y) = (true, Act::Knockdown, 0.0, FLOOR_Y);
-        (attacker.vx, attacker.vy, attacker.downed_by) = (0.0, 0.0, MoveId::Throw);
+        attacker.downed_by = MoveId::Throw;
+        attacker.launch(-attacker.facing, 40.0, 110.0);
         (defender.act, defender.t) = (Act::Idle, 0.0);
         return true;
     }
@@ -629,11 +642,51 @@ fn floor(attacker: &mut Fighter, defender: &mut Fighter) {
     let one_inch = attacker.mv == MoveId::Special && attacker.special() == Special::OneInch;
     defender.downed_by = if defender.airborne() { MoveId::LowPunch } else if attacker.grabbing() { MoveId::Throw } else { attacker.mv };
     defender.t = 0.0;
-    defender.vy = 0.0;
-    // The one-inch punch throws them back across the stage: 560 px/s bleeding off at 6 a second is about
-    // 90 px of slide, on top of the push every knockdown gets.
-    defender.vx = if one_inch { attacker.facing * 560.0 } else { 0.0 };
-    defender.y = FLOOR_Y;
+    // How each blow throws a body, after SF2's: a sweep drops it where it stood, most lift it to the waist, an
+    // uppercut to the shoulders, and the one-inch punch drives it low and far.
+    let (height, speed) = match attacker.mv {
+        _ if one_inch => (26.0, 330.0),
+        _ if attacker.epic_punch() => (54.0, 300.0),
+        // (At 60 px/s they landed at the thrower's feet and a crouched guard outlived standing still by 7% of
+        // rounds, not the 9% it had been.)
+        MoveId::Throw => (34.0, 130.0),
+        _ if attacker.grabbing() => (60.0, 120.0),
+        MoveId::Sweep => (14.0, 120.0),
+        MoveId::Uppercut => (62.0, 90.0),
+        MoveId::Special if attacker.special() == Special::Rise => (74.0, 90.0),
+        MoveId::Special if attacker.special() == Special::Slide => (18.0, 150.0),
+        MoveId::Special if attacker.special() == Special::Quake => (54.0, 60.0),
+        MoveId::Special if attacker.special() == Special::BullRush => (40.0, 260.0),
+        MoveId::Special => (46.0, 190.0),
+        MoveId::Roundkick | MoveId::Haymaker => (40.0, 160.0),
+        _ => (32.0, 130.0),
+    };
+    defender.launch(attacker.facing, height, speed);
+    // The big wrestlers go up with whoever they have caught, and come down on top of them.
+    if attacker.mv == MoveId::Special && attacker.grabbing() && matches!(attacker.arch().build, Build::Bare | Build::Giant) {
+        attacker.vy = -(2.0 * GRAVITY * 84.0).sqrt();
+        attacker.vx = attacker.facing * 60.0;
+        defender.x = attacker.x + attacker.facing * (attacker.width() + defender.width()) * 0.42;
+        (defender.vx, defender.vy, defender.driven) = (attacker.vx, attacker.vy, true);
+        defender.fall = defender.air_time();
+        return;
+    }
+    // A judo throw goes over the hip and lands them behind the thrower: RYUKA's throw and LANCER's grab, room allowing.
+    let judo = match attacker.arch().build {
+        Build::Gi => attacker.mv == MoveId::Throw,
+        Build::Duelist => attacker.grabbing(),
+        _ => false,
+    };
+    let behind = if attacker.facing > 0.0 { attacker.x - WALL_MARGIN } else { WIN_W as f32 - WALL_MARGIN - attacker.x };
+    if judo && behind > 100.0 {
+        defender.launch(-attacker.facing, 62.0, 230.0);
+        defender.facing = attacker.facing;
+        return;
+    }
+    // With the wall behind the body it has nowhere to fly, and the attacker is the one who gives ground.
+    let room = if attacker.facing > 0.0 { WIN_W as f32 - WALL_MARGIN - defender.x } else { defender.x - WALL_MARGIN };
+    let short = (defender.vx.abs() * defender.fall - room).clamp(0.0, 60.0);
+    if !attacker.airborne() { attacker.push = -attacker.facing * short * SHOVE_DRAG; }
 }
 
 /// Rocked on their feet: hitstun (longer for a counter), the daze measure filling toward dizzy, and a stagger after
@@ -695,11 +748,20 @@ pub(crate) fn push_apart(p: &mut [Fighter; 2], amount: f32) {
     }
 }
 
+/// The same push, as speed: both slide back over the next tenth of a second instead of jumping there.
+pub(crate) fn shove(p: &mut [Fighter; 2], amount: f32) {
+    let mut to = *p;
+    push_apart(&mut to, amount);
+    for i in 0..2 { p[i].push = (to[i].x - p[i].x) * SHOVE_DRAG; }
+}
+
 /// Fighters may not walk through each other.
 pub(crate) fn separate(p: &mut [Fighter; 2]) {
     let min = (p[0].width() + p[1].width()) / 2.0 * 0.82;
     let d = p[1].x - p[0].x;
     if d.abs() >= min { return; }
+    // (A body in flight goes over, not into.)
+    if p.iter().any(|f| f.airborne() && matches!(f.act, Act::Knockdown | Act::Defeat)) { return; }
     let fix = (min - d.abs()) / 2.0 * if d >= 0.0 { 1.0 } else { -1.0 };
     let (lo, hi) = (WALL_MARGIN, WIN_W as f32 - WALL_MARGIN);
     p[0].x = clamp(p[0].x - fix, lo, hi);

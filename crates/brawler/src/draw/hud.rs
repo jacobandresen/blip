@@ -29,9 +29,11 @@ pub(crate) fn draw_hud(blip: &Blip, g: &Game) {
         let fw = if i == 0 { 1.0 } else { -1.0 };
         // Wincing while the last blow is still draining off the bar.
         let mood = if f.health == 0 || g.ghost[i] > f.health as f32 + 0.5 { Mood::Hurt } else { Mood::Calm };
-        let look = Look { bulk: a.bulk * 0.82, size: 0.82, wind: (0.0, 0.5), ..look_of(&a, 0.0) };
+        let look = Look { bulk: a.bulk * 0.82, size: 0.82, wind: (0.0, 0.5), whip: (0.0, 0.5), ..look_of(&a, 0.0) };
         let head = V(px + face / 2.0 + fw * 2.0, py + 13.0);
+        light_from(Some(fw));
         draw_head(blip, &look, fw, head, V(head.0 - fw * 2.0, head.1 + 13.0), mood);
+        light_from(None);
         // Battered under 30%: a bruise swelling under the eye and a cut on the cheek.
         if frac < 0.3 && f.health > 0 && a.build != Build::Spider {
             blip.fill_circle(head.0 + fw * 5.0, head.1 + 2.0, 2.2, BlipColor { r: 0.46, g: 0.22, b: 0.42, a: 0.75 });
@@ -46,14 +48,14 @@ pub(crate) fn draw_hud(blip: &Blip, g: &Game) {
         // Both bars empty away from the centre of the screen.
         let fx = if i == 0 { x + bar_w - w } else { x };
         let c = if frac > 0.45 { BlipColor { r: 0.95, g: 0.85, b: 0.2, a: 1.0 } }
-                else if frac > 0.2 { BlipColor { r: 0.95, g: 0.55, b: 0.15, a: 1.0 } }
+                else if !f.enraged() && f.health > 0 { BlipColor { r: 0.95, g: 0.55, b: 0.15, a: 1.0 } }
                 else { BlipColor { r: 0.95, g: 0.25, b: 0.2, a: 1.0 } };
         // What the last blow cost, draining after it.
         let lost = bar_w * ((g.ghost[i] / f.arch().health as f32).clamp(0.0, 1.0) - frac).max(0.0);
         let gx = if i == 0 { fx - lost } else { fx + w };
         blip.fill_rect(gx, y, lost, bar_h, BlipColor { r: 1.0, g: 0.92, b: 0.86, a: 1.0 });
-        // Nearly out, the bar beats.
-        let c = if frac <= 0.2 && blip::blink_at(g.now, 6.0) { blend(c, BLIP_WHITE, 0.35) } else { c };
+        // Nearly out, and hitting harder for it, the bar beats: that and the glare are all that show it.
+        let c = if f.enraged() && blip::blink_at(g.now, 6.0) { blend(c, BLIP_WHITE, 0.35) } else { c };
         blip.fill_rect(fx, y, w, bar_h, c);
         // A lit top edge and a shaded foot: a bar of enamel, not a rectangle.
         blip.fill_rect(fx, y, w, 3.0, blend(c, BLIP_WHITE, 0.45));

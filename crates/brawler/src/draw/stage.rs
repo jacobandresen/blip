@@ -84,10 +84,11 @@ pub(crate) fn draw_backdrop(blip: &Blip, stage: usize, shift: f32, now: f32, roa
         _ => { draw_village(blip, shift, now, roar); air(0.50, 0.56, 0.36, HAZE * 0.7) }
     };
     // The air in two veils, the bystanders between them: the scenery gets as much as ever
-    // (1 - (1 - 0.55a)(1 - 0.5a) is about a), and the crowd half of it, enough to set it back behind the fighters.
-    blip.fill_rect(0.0, 0.0, WIN_W as f32, FLOOR_Y + shift, with_alpha(air, air.a * 0.55));
+    // (1 - (1 - 0.25a)(1 - 0.8a) is about a), and the crowd most of it: with half, the monks' saffron was as bright
+    // as the fighters and GIOTTO was lost among them.
+    blip.fill_rect(0.0, 0.0, WIN_W as f32, FLOOR_Y + shift, with_alpha(air, air.a * 0.25));
     draw_onlookers(blip, stage, shift, now, roar, focus);
-    blip.fill_rect(0.0, 0.0, WIN_W as f32, FLOOR_Y + shift, with_alpha(air, air.a * 0.5));
+    blip.fill_rect(0.0, 0.0, WIN_W as f32, FLOOR_Y + shift, with_alpha(air, air.a * 0.8));
     draw_life(blip, stage, shift, now);
 }
 
@@ -189,6 +190,9 @@ fn stage_outfit(stage: usize, pick: &impl Fn(u32) -> f32, hat: Option<Rgb>, chil
     (garb, head)
 }
 
+/// How much light falls on the crowd: well under the fighters', most of all at night.
+fn dusk(stage: usize) -> f32 { if matches!(stage, 0 | 1 | 7 | 8) { 0.66 } else { 0.80 } }
+
 /// Two loose rows at each side: the back row smaller, higher up and in the shade. Nobody stands on a grid:
 /// each place is jittered, and each person faces the fight or, now and then, turns to a neighbour.
 fn draw_onlookers(blip: &Blip, stage: usize, shift: f32, now: f32, roar: Roar, focus: f32) {
@@ -197,7 +201,8 @@ fn draw_onlookers(blip: &Blip, stage: usize, shift: f32, now: f32, roar: Roar, f
     let ground = FLOOR_Y + shift - 1.0;
     draw_passers(blip, stage, ground, now);
     for back in [true, false] {
-        let per_side = if back { 2 } else { 3 };
+        // (Three a side in front stood where the fighters do.)
+        let per_side = 2;
         for n in 0..per_side * 2 {
             let i = n + if back { 11 } else { 0 };
             let pick = |salt: u32| scatter(i, salt + stage as u32 * 7);
@@ -266,7 +271,7 @@ fn draw_onlookers(blip: &Blip, stage: usize, shift: f32, now: f32, roar: Roar, f
                 size,
                 stand,
                 stance_side: if pick(0x77) < 0.5 { -1.0 } else { 1.0 },
-                tone: if back { 0.78 } else { 1.0 },
+                tone: dusk(stage) * if back { 0.78 } else { 1.0 },
                 // Everyone keeps their own time: clapping, pumping, swaying.
                 pace: 0.75 + 0.55 * pick(0x6a),
                 turned: false,
@@ -321,7 +326,7 @@ fn draw_passers(blip: &Blip, stage: usize, ground: f32, now: f32) {
             size,
             stand: Stand::Relaxed,
             stance_side: 1.0,
-            tone: 0.72,
+            tone: dusk(stage) * 0.72,
             pace: 1.0,
             turned: false,
             // The stride follows the ground covered, so the planted foot stays put.
@@ -558,18 +563,18 @@ fn person(blip: &Blip, who: &Person, at: V, face: f32, t: f32, (cheer, kind): (f
         cloth: trousers_c, trim: shirt_c,
         skin: skin_c, hair: hair_c,
         build: Build::Civvy, bulk: who.bulk * who.size, size: who.size, far: false, blink: (t * 0.37).fract() < 0.04,
-        tone: 1.0, wind: (0.0, 0.0), floor: f32::INFINITY, prone: false, flash: 0.0, hairdo: who.hairdo, claw: false, torn: false, scars: false,
+        tone: 1.0, wind: (0.0, 0.0), whip: (0.0, 0.0), floor: f32::INFINITY, prone: false, flash: 0.0, hairdo: who.hairdo, claw: false, torn: false, scars: false,
     };
     let far = Look { far: true, tone: FAR, ..base };
     // Grounded soft shadow on the boards.
     draw_soft_shadow(blip, x, ground, 14.0 * who.bulk * who.size);
     let k = skeleton(rig, &q);
     light_from(Some(face));
-    draw_leg(blip, &far, k.hip_rear, k.knee_rear, k.ankle_rear, face, rig.ground, q.rear_heel);
+    draw_leg(blip, &far, None, k.hip_rear, k.knee_rear, k.ankle_rear, face, rig.ground, q.rear_heel);
     draw_arm(blip, &far, k.sh_rear, k.elbow_rear, k.hand_rear, q.open, face);
     draw_torso(blip, &base, k.hip, k.neck, face);
     draw_head(blip, &base, face, k.head, k.neck, mood);
-    draw_leg(blip, &base, k.hip_lead, k.knee_lead, k.ankle_lead, face, rig.ground, q.lead_heel);
+    draw_leg(blip, &base, None, k.hip_lead, k.knee_lead, k.ankle_lead, face, rig.ground, q.lead_heel);
     // Stage-authentic garment overlays on side-on bystanders (robe/yukata skirt, jacket front, gi sash).
     let b = who.bulk * who.size;
     match who.garb {
