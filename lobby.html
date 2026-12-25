@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" class="lobby-page">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="google" content="notranslate">
+  <meta name="theme-color" content="#120f24">
+  <title>BLIP – Play with a friend</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico?v=5">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=5">
+  <script src="blip_core.js?v=38"></script>
+  <link rel="stylesheet" href="blip.css?v=224">
+  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.4.0/dist/blip-net.js" defer></script>
+  <script src="blip_net.js?v=22" defer></script>
+</head>
+<body>
+  <a class="blip-logo" href="index.html" aria-label="BLIP — cabinet"><img class="blip-logo-mark" src="blip-logo.svg" alt=""></a>
+  <main class="lobby" data-mode="code">
+    <h1>Play with a friend</h1>
+    <section class="net-term lobby-box lobby-alert" role="alert" hidden>
+      <p class="lobby-alert-msg"></p>
+      <p class="lobby-alert-sub"></p>
+      <div class="net-buttons">
+        <button type="button" class="lobby-use-beep">🔊 Use Blip-Beep</button>
+        <button type="button" class="lobby-recheck">🔄 Try again</button>
+      </div>
+    </section>
+
+    <div class="lobby-panel" data-panel="code">
+      <section class="net-term lobby-box lobby-join-box">
+        <h2>Enter your friend's code</h2>
+        <form class="lobby-code-form" novalidate>
+          <input type="text" class="lobby-code-input" maxlength="4" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ACDE" aria-label="4-letter code">
+          <button type="submit" class="lobby-join">🚀 Join!</button>
+        </form>
+        <p class="lobby-note lobby-code-note" role="status"></p>
+        <p class="lobby-health" role="status" hidden></p>
+      </section>
+      <p class="lobby-intro">Starting a game? Pick one in the <a class="lobby-arcade-link" href="index.html">arcade</a> and tap <strong>Play with a friend</strong>.</p>
+      <p class="lobby-intro lobby-beep-link-row"><button type="button" class="lobby-beep-toggle">Using Blip-Beep?</button></p>
+    </div>
+
+    <div class="lobby-panel" data-panel="beep" hidden>
+      <ol class="lobby-steps">
+        <li><b>📶</b>Same Wi-Fi</li>
+        <li><b>🔊👂</b>One sends, one catches</li>
+        <li><b>🤝</b>Hold close!</li>
+      </ol>
+      <section class="net-term lobby-box">
+        <h2>🔊 Send the beep</h2>
+        <div class="lobby-host lobby-beep-host"></div>
+      </section>
+      <section class="net-term lobby-box">
+        <h2>👂 Catch the beep</h2>
+        <button type="button" class="lobby-listen">👂 Catch the beep</button>
+        <canvas class="net-scope" width="240" height="44" aria-hidden="true"></canvas>
+        <p class="lobby-note lobby-beep-note" role="status"></p>
+      </section>
+      <p class="lobby-intro">
+        <a class="lobby-wifi" href="wifi.html">📶 Share Wi-Fi from a phone</a>
+      </p>
+      <p class="lobby-intro">
+        <button type="button" class="lobby-use-code">Use a 4-letter code instead?</button>
+      </p>
+    </div>
+  </main>
+</body>
+</html>
