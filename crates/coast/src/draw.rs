@@ -124,7 +124,7 @@ fn scene(blip: &Blip, g: &Game, art: &Art, hair: &roadster::Hair) {
         blip.fill_quad((sx - 6.0, sy), (sx + 6.0, sy), (sx + ray * 260.0 + 30.0, 0.0), (sx + ray * 260.0 - 30.0, 0.0),
             with_alpha(sun, 0.032));
     }
-    for (k, a) in [(9.0, 0.05), (5.0, 0.07), (3.0, 0.1), (1.8, 0.18)] { blip.fill_circle(sx, sy, r * k, with_alpha(sun, a)); }
+    for (k, a) in [(11.0, 0.22), (3.4, 0.40)] { blip.fill_soft_circle(sx, sy, r * k, with_alpha(sun, a)); }
     blip.fill_circle(sx, sy, r, blend(sun, BLIP_WHITE, 0.4));
     clouds(blip, g, haze, sun);
     gulls(blip, g);

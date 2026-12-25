@@ -669,6 +669,7 @@ async fn main() {
     let mut blip = Blip::new(WIN_W, WIN_H);
     let mut g = Game::new();
     let blot = blip::load_png_smooth(blip::png!("soft_glow"));
+    let planet = blip::load_png(blip::png!("planet"));
 
     let title_art = [
         blip::png!("title_rock_large"),
@@ -713,7 +714,7 @@ async fn main() {
         match g.state {
             State::Title => draw_title(&blip, &title_art),
             State::Over  => draw_over(&blip, g.sess.score, web::high_score(), g.respawn_t.active()),
-            State::Play | State::Dead => blip.shaken(&g.shake, || draw_play(&blip, &g, &blot)),
+            State::Play | State::Dead => blip.shaken(&g.shake, || draw_play(&blip, &g, &blot, &planet)),
         }
         g.shake.tick(dt);
 

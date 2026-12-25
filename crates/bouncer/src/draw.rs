@@ -139,7 +139,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         }
     }
     // Subtle glowing energy halo under the paddle + grounded shadow + crisp specular highlight strip.
-    blip.fill_glow_circle(g.pad_x + g.pad_w * 0.5, py + ph * 0.6, g.pad_w * 0.42, BlipColor { r: 0.30, g: 0.68, b: 1.0, a: 0.14 });
+    blip.fill_soft_circle(g.pad_x + g.pad_w * 0.5, py + ph * 0.6, g.pad_w * 0.95, BlipColor { r: 0.30, g: 0.68, b: 1.0, a: 0.32 });
     blip.draw_shadow(g.pad_x + g.pad_w / 2.0 + 3.0, py + ph + 4.0, g.pad_w);
     blip.draw_texture_region(paddle, 0.0, 0.0, cap, 24.0, g.pad_x, py, cap_w, ph);
     blip.draw_texture_region(paddle, cap, 0.0, sw - 2.0 * cap, 24.0, g.pad_x + cap_w, py, g.pad_w - 2.0 * cap_w, ph);

@@ -46,9 +46,9 @@ fn draw_sky(blip: &Blip, pal: &Pal, t: f32) {
     // Soft cosmic nebula glow behind the pyramid for deep space atmosphere.
     let neb1 = blip::blend(rgb(pal.off), top, 0.45);
     let neb2 = blip::blend(LIT, top, 0.72);
-    blip.fill_circle(w * 0.5, h * 0.52, 210.0, with_alpha(neb1, 0.09));
-    blip.fill_circle(w * 0.34, h * 0.38, 130.0, with_alpha(neb2, 0.06));
-    blip.fill_circle(w * 0.68, h * 0.60, 140.0, with_alpha(neb1, 0.06));
+    blip.fill_soft_circle(w * 0.5, h * 0.52, 280.0, with_alpha(neb1, 0.20));
+    blip.fill_soft_circle(w * 0.34, h * 0.38, 180.0, with_alpha(neb2, 0.12));
+    blip.fill_soft_circle(w * 0.68, h * 0.60, 190.0, with_alpha(neb1, 0.12));
     // Stars, each twinkling on its own clock with subtle colour temperature and tiny bright halos.
     blip.draw_starfield(0.0, HUD_H, w, h - HUD_H, 56, 0x4b01, t, (0.0, 0.0));
 }

@@ -151,17 +151,38 @@ impl Blip {
     /// Draw a soft glowing circle: a faint wide halo under a bright core. Good for thruster flames, muzzle
     /// flashes, and explosion particles.
     pub fn fill_glow_circle(&self, cx: f32, cy: f32, r: f32, c: Color) {
-        let (halo, mid) = glow_colors(c, 0.15);
-        draw_circle(cx, cy, r * 2.6, halo);
-        draw_circle(cx, cy, r * 1.5, mid);
+        self.fill_soft_circle(cx, cy, r * 2.6, with_alpha(c, c.a * 0.75));
         draw_circle(cx, cy, r, c);
     }
 
-    /// Draw a soft overhead spotlight pool (two concentric translucent discs): lifts the centre of an arena
-    /// or tabletop without washing out the edges.
+    /// Fill a circle of light: `c` at the middle, thinning to nothing at `r` with no edge to see.
+    pub fn fill_soft_circle(&self, cx: f32, cy: f32, r: f32, c: Color) {
+        const SIDES: u16 = 28;
+        // Rings as (how far out, how strong): straight lines between them follow (1 - d)^2 closely enough to look round.
+        const RINGS: [(f32, f32); 4] = [(0.25, 0.56), (0.5, 0.25), (0.75, 0.06), (1.0, 0.0)];
+        let mut vertices = Vec::with_capacity(1 + RINGS.len() * SIDES as usize);
+        vertices.push(Vertex::new(cx, cy, 0.0, 0.0, 0.0, c));
+        for (out, lit) in RINGS {
+            for i in 0..SIDES {
+                let (s, k) = (TAU * i as f32 / SIDES as f32).sin_cos();
+                vertices.push(Vertex::new(cx + r * out * k, cy + r * out * s, 0.0, 0.0, 0.0, with_alpha(c, c.a * lit)));
+            }
+        }
+        let mut indices = Vec::with_capacity(SIDES as usize * 3 * (2 * RINGS.len() - 1));
+        for i in 0..SIDES {
+            let next = (i + 1) % SIDES;
+            indices.extend([0, 1 + i, 1 + next]);
+            for ring in 1..RINGS.len() as u16 {
+                let (inner, outer) = (1 + (ring - 1) * SIDES, 1 + ring * SIDES);
+                indices.extend([inner + i, outer + i, outer + next, inner + i, outer + next, inner + next]);
+            }
+        }
+        draw_mesh(&Mesh { vertices, indices, texture: None });
+    }
+
+    /// Draw a soft overhead spotlight pool: lifts the centre of an arena or tabletop without washing out the edges.
     pub fn fill_spotlight(&self, cx: f32, cy: f32, r: f32, c: Color) {
-        draw_circle(cx, cy, r, c);
-        draw_circle(cx, cy, r * 0.62, with_alpha(c, c.a * 0.72));
+        self.fill_soft_circle(cx, cy, r * 1.4, with_alpha(c, c.a * 2.0));
     }
 
     /// Draw recessed inner-wall shadows along the top and sides of a sunken court or pit.
