@@ -7,7 +7,7 @@ use blip::input::{coin_start, key_active, key_pressed, play_again, Stick, BLIP_K
 use blip::macroquad::texture::Texture2D;
 use blip::{Shake,
     hsv,
-    Jukebox, pool_iter, pool_iter_mut, pool_spawn, play_sfx, rand_int, rand_range_f32, web, window_conf, Blip, Fx,
+    Jukebox, pool_iter, pool_iter_mut, pool_spawn, play_sfx, rand_int, rand_range_f32, web, Blip, Fx,
     BlipColor, LifeResult, Session, Timer, segment_circle_overlap, wrap, BLIP_WHITE, BLIP_SEA,
     BLIP_LEAF, BLIP_HEART, BLIP_PLUM, BLIP_GOLD,
 };
@@ -659,14 +659,9 @@ fn update_over(g: &mut Game, dt: f32) {
     if play_again(&mut g.respawn_t, dt) { g.start_game(); }
 }
 
-fn conf() -> macroquad::window::Conf {
-    window_conf("METEORS", WIN_W, WIN_H)
-}
+blip::game!("METEORS", WIN_W, WIN_H, run_game);
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+async fn run_game(mut blip: Blip) {
     let mut g = Game::new();
     let blot = blip::load_png_smooth(blip::png!("soft_glow"));
     let planet = blip::load_png(blip::png!("planet"));

@@ -15,7 +15,7 @@ use blip::input::{
 use blip::macroquad::input::KeyCode;
 use blip::macroquad::texture::Texture2D;
 use blip::{Shake,
-    play_sfx, web, window_conf, Blip, BlipColor, Jukebox, Timer,
+    play_sfx, web, Blip, BlipColor, Jukebox, Timer,
     GAME_OVER_MIN_WAIT, BLIP_BLACK, BLIP_RED, BLIP_WHITE,
 };
 
@@ -177,14 +177,9 @@ fn update_over(g: &mut Game, dt: f32) {
     if play_again(&mut g.timer, dt) { g.start_game(); }
 }
 
-fn conf() -> macroquad::window::Conf {
-    window_conf("ADDER", WIN_W, WIN_H)
-}
+blip::game!("ADDER", WIN_W, WIN_H, run_game);
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+async fn run_game(mut blip: Blip) {
     let mut g = Game::new();
     // A friend may join mid-game from their own device.
     web::set_players(2);

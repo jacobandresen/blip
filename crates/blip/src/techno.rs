@@ -4,7 +4,7 @@
 use std::f32::consts::PI;
 use crate::cosy::SR;
 
-use crate::wav::{env, mix_into_f32, ms_to_samples, tame, Rng};
+use crate::wav::{env, lay_n, ms_to_samples, tame, Rng};
 
 /// A sixteenth note at `bpm`: its length in ms, and in samples.
 pub fn sixteenth(bpm: f32) -> (f32, usize) {
@@ -43,8 +43,7 @@ fn dark(lp: &mut f32, x: f32, a: f32) -> f32 { *lp += a * (x - *lp); *lp }
 pub fn kick(buf: &mut [f32], off: usize, vol: f32) {
     let n = (SR * 0.15) as usize;
     let click_n = (SR * 0.0025) as usize;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let e = (1.0 - i as f32 / n as f32).powf(1.7);
         let freq = 42.0 + 130.0 * (-t / 0.045).exp(); // pitch sweep 172Hz -> 42Hz
         let body = (2.0 * PI * freq * t).sin();
@@ -58,19 +57,19 @@ pub fn kick(buf: &mut [f32], off: usize, vol: f32) {
             0.0
         };
         let s = (body + click).tanh();
-        mix_into_f32(buf, off + i, s * e * vol * 22000.0);
-    }
+        s * e * vol * 22000.0
+    });
 }
 
 /// A tick of darkened noise: `secs` long, dying as (1 - k)^`fade`; `tone` is the low-pass's step, `level` its full volume.
 fn tick(buf: &mut [f32], off: usize, rng: &mut Rng, secs: f32, fade: f32, tone: f32, level: f32) {
     let n = (SR * secs) as usize;
     let mut lp = 0.0;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
+    lay_n(buf, off, n, |i, _| {
         let e = (1.0 - i as f32 / n as f32).powf(fade);
         let noise = dark(&mut lp, rng.noise(), tone);
-        mix_into_f32(buf, off + i, noise * e * level);
-    }
+        noise * e * level
+    });
 }
 
 /// Closed hi-hat — short, bright noise tick.
@@ -84,20 +83,18 @@ pub fn clap(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
     let burst_n = (SR * 0.03) as usize;
     let spread = [0usize, (SR * 0.008) as usize, (SR * 0.018) as usize];
     for &s in &spread {
-        for i in 0..burst_n {
-            if off + s + i >= buf.len() { break; }
+        lay_n(buf, off + s, burst_n, |i, _| {
             let e = (1.0 - i as f32 / burst_n as f32).powf(1.8);
-            let noise = rng.noise();
-            mix_into_f32(buf, off + s + i, noise * e * vol * 6000.0);
-        }
+            rng.noise() * e * vol * 6000.0
+        });
     }
     // Tail wash so the clap doesn't cut off too abruptly.
     let tail_n = (SR * 0.09) as usize;
-    for i in 0..tail_n.min(buf.len().saturating_sub(off)) {
+    lay_n(buf, off, tail_n, |i, _| {
         let e = (1.0 - i as f32 / tail_n as f32).powf(2.5);
         let noise = rng.noise();
-        mix_into_f32(buf, off + i, noise * e * vol * 4000.0);
-    }
+        noise * e * vol * 4000.0
+    });
 }
 
 /// Acid bass: a saw through a low-pass sweeping shut over the note (the
@@ -111,8 +108,7 @@ pub fn bass_note(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32) {
     let cutoff_lo = freq * 2.2;
     let mut lp = 0f32;
     let mut phase = 0f32;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let e = env(i, n, att.max(1), rel);
         let close = (i as f32 / n as f32).powf(1.5);
         let cutoff = cutoff_hi + (cutoff_lo - cutoff_hi) * close;
@@ -125,8 +121,8 @@ pub fn bass_note(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32) {
         let driven = (lp * 1.6).tanh();
 
         let sub = (2.0 * PI * freq * 0.5 * t).sin();
-        mix_into_f32(buf, off + i, (driven * 0.85 + sub * 0.9) * e * vol * 16500.0);
-    }
+        (driven * 0.85 + sub * 0.9) * e * vol * 16500.0
+    });
 }
 
 /// The squelch: a saw through a resonant low-pass that opens by `open` Hz and snaps shut.
@@ -134,7 +130,7 @@ pub fn acid(buf: &mut [f32], off: usize, freq: f32, ms: f32, open: f32, vol: f32
     let n = ms_to_samples(ms);
     let (att, rel) = ((SR * 0.002) as usize, (n / 5).max(1));
     let (mut low, mut band, mut phase) = (0f32, 0f32, 0f32);
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
+    lay_n(buf, off, n, |i, _| {
         let cutoff = 260.0 + open * (-(i as f32 / SR) / 0.075).exp();
         phase += freq / SR;
         phase -= phase.floor();
@@ -142,19 +138,18 @@ pub fn acid(buf: &mut [f32], off: usize, freq: f32, ms: f32, open: f32, vol: f32
         let f = 2.0 * (PI * cutoff / SR).sin();
         low += f * band;
         band += f * ((2.0 * phase - 1.0) - low - 0.16 * band);
-        mix_into_f32(buf, off + i, (low * 1.5).tanh() * env(i, n, att, rel) * vol * 14000.0);
-    }
+        (low * 1.5).tanh() * env(i, n, att, rel) * vol * 14000.0
+    });
 }
 
 /// A tuned drum: a sine falling a fifth to `freq`.
 pub fn tom(buf: &mut [f32], off: usize, freq: f32, vol: f32) {
     let n = (SR * 0.22) as usize;
     let mut phase = 0f32;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         phase += freq * (1.0 + 0.5 * (-t / 0.03).exp()) / SR;
-        mix_into_f32(buf, off + i, (2.0 * PI * phase).sin() * (1.0 - i as f32 / n as f32).powi(2) * vol * 15000.0);
-    }
+        (2.0 * PI * phase).sin() * (1.0 - i as f32 / n as f32).powi(2) * vol * 15000.0
+    });
 }
 
 /// Sidechain pump: dip the level after each kick and let it recover, so the
@@ -177,15 +172,14 @@ pub fn lead_stab(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32) {
     let n = ms_to_samples(ms);
     let att = (SR * 0.02) as usize;
     let rel = (n * 3 / 4).max(1);
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let e = env(i, n, att.max(1), rel);
         // sine and a soft octave: round, not buzzy
         let w = (2.0 * PI * freq * t).sin()
             + 0.3 * (2.0 * PI * freq * 2.0 * t).sin()
             + 0.08 * (2.0 * PI * freq * 3.0 * t).sin();
-        mix_into_f32(buf, off + i, w * e * vol * 16000.0);
-    }
+        w * e * vol * 16000.0
+    });
 }
 
 /// Supersaw: seven detuned saws, the wide trance lead. Short `att_ms` (~10
@@ -200,7 +194,7 @@ pub fn supersaw(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32, att_m
     let rel = (n / 3).max(1);
     const SPREAD: [f32; 7] = [-1.0, -0.66, -0.33, 0.0, 0.33, 0.66, 1.0];
     let mut phases = [0f32; 7];
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
+    lay_n(buf, off, n, |i, _| {
         let e = env(i, n, att, rel);
         let mut s = 0f32;
         for (v, ph) in SPREAD.iter().zip(phases.iter_mut()) {
@@ -212,8 +206,8 @@ pub fn supersaw(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32, att_m
         s /= SPREAD.len() as f32;
         l1 += a * (s - l1);
         l2 += a * (l1 - l2);
-        mix_into_f32(buf, off + i, l2 * e * vol * 28000.0);
-    }
+        l2 * e * vol * 28000.0
+    });
 }
 
 /// Buildup riser: filtered noise sweeping up and swelling over `dur_ms`,
@@ -221,15 +215,15 @@ pub fn supersaw(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32, att_m
 pub fn riser(buf: &mut [f32], off: usize, dur_ms: f32, vol: f32, rng: &mut Rng) {
     let n = ms_to_samples(dur_ms);
     let mut lp = 0f32;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
+    lay_n(buf, off, n, |i, _| {
         let frac = i as f32 / n as f32;
         let e = frac.powf(1.5);
         let cutoff = 200.0 + 2600.0 * frac.powf(1.8);
         let alpha = (1.0 - (-2.0 * PI * cutoff / SR).exp()).clamp(0.0, 1.0);
         let white = rng.noise();
         lp += alpha * (white - lp);
-        mix_into_f32(buf, off + i, lp * e * vol * 9000.0);
-    }
+        lp * e * vol * 9000.0
+    });
 }
 
 #[cfg(test)]

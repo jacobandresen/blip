@@ -2,10 +2,9 @@
 
 use super::*;
 use blip::spec::yes;
+use blip::testing::{Played, DT};
 use blip::input::{BLIP_KEY_DOWN, BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_SPACE, BLIP_KEY_UP};
 use blip::macroquad::input::KeyCode;
-
-const DT: f32 = 1.0 / 60.0;
 
 struct Table { g: Game, sfx: Sounds, time: f64, hops: i32 }
 
@@ -14,19 +13,6 @@ impl Table {
         let mut g = Game::new();
         g.start_game();
         Self { g, sfx: Sounds::default(), time: 0.0, hops: 0 }
-    }
-
-    fn frame(&mut self, keys: &[KeyCode]) {
-        blip::testing::frame(keys, DT);
-        let mouse = self.g.bonus;
-        match self.g.state {
-            State::Title => update_title(&mut self.g),
-            State::Play => update_play(&mut self.g, DT, &self.sfx),
-            State::Dead => update_dead(&mut self.g, DT),
-            State::Over => update_over(&mut self.g, DT),
-        }
-        if self.g.bonus != mouse { self.hops += 1; }
-        self.time += DT as f64;
     }
 
     /// Run on to the end of the next step, or a crash.
@@ -71,6 +57,21 @@ impl Table {
 }
 
 fn dir(v: f64) -> Dir { [Dir::Up, Dir::Right, Dir::Down, Dir::Left][v as usize - 1] }
+
+impl Played for Table {
+    fn frame(&mut self, keys: &[KeyCode]) {
+        blip::testing::frame(keys, DT);
+        let mouse = self.g.bonus;
+        match self.g.state {
+            State::Title => update_title(&mut self.g),
+            State::Play => update_play(&mut self.g, DT, &self.sfx),
+            State::Dead => update_dead(&mut self.g, DT),
+            State::Over => update_over(&mut self.g, DT),
+        }
+        if self.g.bonus != mouse { self.hops += 1; }
+        self.time += DT as f64;
+    }
+}
 
 impl blip::spec::Rules for Table {
     fn given(&mut self, fact: &str, v: f64) -> bool {
@@ -131,7 +132,7 @@ impl blip::spec::Rules for Table {
         true
     }
 
-    fn wait(&mut self, secs: f64) { for _ in 0..(secs / DT as f64).round() as i32 { self.frame(&[]); } }
+    fn wait(&mut self, secs: f64) { self.hold(&[], secs); }
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;

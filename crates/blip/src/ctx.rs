@@ -17,7 +17,7 @@ use macroquad::window::{clear_background, next_frame, screen_height, screen_widt
 use crate::crt;
 use crate::glass::{viewport, Glass};
 
-/// Create the macroquad window configuration. Pass the result to `#[macroquad::main(conf)]`.
+/// The macroquad window configuration, for [`game!`](crate::game).
 /// `width` and `height` set the *virtual* canvas size — the window is resizable and will
 /// letterbox the canvas to fit.
 pub fn window_conf(title: &'static str, width: i32, height: i32) -> Conf {
@@ -30,8 +30,8 @@ pub fn window_conf(title: &'static str, width: i32, height: i32) -> Conf {
     }
 }
 
-/// The main blip runtime. Create one at the start of `main` with `Blip::new(w, h)`,
-/// then call `blip.next_frame().await` at the end of every game loop iteration.
+/// The main blip runtime. [`game!`](crate::game) hands a game its own:
+/// call `blip.next_frame().await` at the end of every game loop iteration.
 /// Read `blip.delta_time` each frame to get the elapsed seconds since the last tick.
 pub struct Blip {
     /// The canvas's width in game pixels.

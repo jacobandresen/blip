@@ -2,10 +2,10 @@
 
 use super::*;
 use blip::spec::yes;
+use blip::testing::{Played, DT};
 use arena::{Hole, Pt, Snake, PIT_H, PIT_W, PIT_X, PIT_Y, SAMPLE, START_S};
 use std::f32::consts::{FRAC_PI_2, PI};
 
-const DT: f32 = 1.0 / 60.0;
 /// The middle of the pit, where the meetings are staged.
 const MID: Pt = Pt { x: PIT_X + PIT_W / 2.0, y: PIT_Y + PIT_H / 2.0 };
 /// How far from a body, a wall or a gap its runner starts.
@@ -16,25 +16,9 @@ struct Pit { g: Game, sfx: Sounds, start: Pt, rival: usize }
 impl Pit {
     fn new() -> Self {
         let mut pit = Self { g: Game::new(), sfx: Sounds::default(), start: MID, rival: 1 };
-        pit.press(BLIP_KEY_SPACE);
+        pit.tap(&[BLIP_KEY_SPACE]);
         pit
     }
-
-    fn frame(&mut self, keys: &[KeyCode]) {
-        blip::testing::frame(keys, DT);
-        match self.g.state {
-            State::Title => update_title(&mut self.g, DT),
-            State::Play => update_play(&mut self.g, DT, &self.sfx),
-            State::Over => update_over(&mut self.g, DT),
-        }
-    }
-
-    fn press(&mut self, key: KeyCode) {
-        self.frame(&[key]);
-        self.frame(&[]);
-    }
-
-    fn hold(&mut self, key: KeyCode, secs: f64) { for _ in 0..(secs * 60.0).round() as i32 { self.frame(&[key]); } }
 
     fn snake(&mut self, i: usize) -> &mut Snake { &mut self.g.world.snakes[i] }
 
@@ -114,6 +98,17 @@ impl Pit {
     }
 }
 
+impl Played for Pit {
+    fn frame(&mut self, keys: &[KeyCode]) {
+        blip::testing::frame(keys, DT);
+        match self.g.state {
+            State::Title => update_title(&mut self.g, DT),
+            State::Play => update_play(&mut self.g, DT, &self.sfx),
+            State::Over => update_over(&mut self.g, DT),
+        }
+    }
+}
+
 impl blip::spec::Rules for Pit {
     fn given(&mut self, fact: &str, v: f64) -> bool {
         let f = v as f32;
@@ -136,11 +131,11 @@ impl blip::spec::Rules for Pit {
         if act.starts_with("rival") && act != "rival turns" { self.rival = self.first_rival(); }
         let rival = if act.contains("rival") { self.first_rival() } else { self.rival };
         match act {
-            "press" => self.press(BLIP_KEY_SPACE),
-            "second press" => self.press(BLIP_KEY_J),
-            "steer left" => self.hold(BLIP_KEY_A, v),
-            "steer right" => self.hold(BLIP_KEY_D, v),
-            "second steers right" => self.hold(BLIP_KEY_RIGHT, v),
+            "press" => self.tap(&[BLIP_KEY_SPACE]),
+            "second press" => self.tap(&[BLIP_KEY_J]),
+            "steer left" => self.hold(&[BLIP_KEY_A], v),
+            "steer right" => self.hold(&[BLIP_KEY_D], v),
+            "second steers right" => self.hold(&[BLIP_KEY_RIGHT], v),
             "go through gap" => self.hit_body(0, rival, true),
             "go through gap again" => { self.at_bar(0); self.run(0); }
             "rival goes through gap" => self.hit_body(rival, 0, true),
@@ -172,7 +167,7 @@ impl blip::spec::Rules for Pit {
         true
     }
 
-    fn wait(&mut self, secs: f64) { for _ in 0..(secs * 60.0).round() as i32 { self.frame(&[]); } }
+    fn wait(&mut self, secs: f64) { self.hold(&[], secs); }
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let w = &self.g.world;

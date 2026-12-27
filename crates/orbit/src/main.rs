@@ -6,7 +6,7 @@ use std::f32::consts::TAU;
 use blip::input::{any_held, any_pressed, BLIP_KEY_A, BLIP_KEY_BUTTON2, BLIP_KEY_D, BLIP_KEY_DOWN, BLIP_KEY_F, BLIP_KEY_G,
     BLIP_KEY_J, BLIP_KEY_K, BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_S, BLIP_KEY_SPACE, BLIP_KEY_UP, BLIP_KEY_W};
 use blip::macroquad::input::KeyCode;
-use blip::{play_sfx, play_sfx_volume, rand_range_f32, web, window_conf, Blip, BlipColor, Fx, Jukebox, LifeResult, Session, Shake, Stems, Streak,
+use blip::{play_sfx, play_sfx_volume, rand_range_f32, web, Blip, BlipColor, Fx, Jukebox, LifeResult, Session, Shake, Stems, Streak,
     Timer, BLIP_CREAM, BLIP_GOLD, BLIP_HEART, BLIP_INK, BLIP_SEA, GAME_OVER_MIN_WAIT};
 
 mod bot;
@@ -469,8 +469,6 @@ fn update(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
     g.shake.tick(dt);
 }
 
-fn conf() -> macroquad::window::Conf { window_conf("ORBIT", WIN_W, WIN_H) }
-
 /// The arcade's card: a swirl coming round, a gate and a rock on their way, the ship firing.
 fn stage_card(g: &mut Game) {
     g.start_game(false);
@@ -494,10 +492,9 @@ fn stage_card(g: &mut Game) {
     g.gates.push(Gate { a: 3.5, d: 0.72, tell: 0.0, posts: [true; 2] });
 }
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+blip::game!("ORBIT", WIN_W, WIN_H, run_game);
+
+async fn run_game(mut blip: Blip) {
     blip.set_bloom(0.55);
     let art = draw::Art::load();
     let sfx = Sounds::load().await;

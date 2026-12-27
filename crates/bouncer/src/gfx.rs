@@ -219,26 +219,26 @@ enum Pickup {
 }
 
 pub fn generate() -> Vec<Asset> {
-    vec![
-        ("images/paddle.png", paddle()),
-        ("images/ball.png", ball()),
-        ("images/drop_wide.png", pickup(Pickup::Wide)),
-        ("images/drop_narrow.png", pickup(Pickup::Narrow)),
-        ("images/drop_slow.png", pickup(Pickup::Slow)),
-        ("images/drop_life.png", pickup(Pickup::Life)),
-        ("images/drop_multi.png", pickup(Pickup::Multi)),
-        ("images/drop_fire.png", pickup(Pickup::Fire)),
-        ("images/ball_shade.png", ball_shade()),
-        ("images/brick_red.png", brick(blip::look::HEART)),
-        ("images/brick_orange.png", brick([240, 138, 56])),
-        ("images/brick_yellow.png", brick(blip::look::GOLD)),
-        ("images/brick_green.png", brick(blip::look::LEAF)),
-        ("images/brick_blue.png", brick(blip::look::SEA)),
-        ("images/brick_purple.png", brick(blip::look::PLUM)),
-        ("images/brick_steel.png", brick_steel(false)),
-        ("images/brick_steel_cracked.png", brick_steel(true)),
-        ("images/brick_bomb.png", brick_bomb()),
-    ]
+    blip::assets([
+        ("paddle", paddle()),
+        ("ball", ball()),
+        ("drop_wide", pickup(Pickup::Wide)),
+        ("drop_narrow", pickup(Pickup::Narrow)),
+        ("drop_slow", pickup(Pickup::Slow)),
+        ("drop_life", pickup(Pickup::Life)),
+        ("drop_multi", pickup(Pickup::Multi)),
+        ("drop_fire", pickup(Pickup::Fire)),
+        ("ball_shade", ball_shade()),
+        ("brick_red", brick(blip::look::HEART)),
+        ("brick_orange", brick([240, 138, 56])),
+        ("brick_yellow", brick(blip::look::GOLD)),
+        ("brick_green", brick(blip::look::LEAF)),
+        ("brick_blue", brick(blip::look::SEA)),
+        ("brick_purple", brick(blip::look::PLUM)),
+        ("brick_steel", brick_steel(false)),
+        ("brick_steel_cracked", brick_steel(true)),
+        ("brick_bomb", brick_bomb()),
+    ])
 }
 
 fn in_tri(p: (f32, f32), a: (f32, f32), b: (f32, f32), c: (f32, f32)) -> bool {

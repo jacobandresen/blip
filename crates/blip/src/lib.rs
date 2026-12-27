@@ -90,8 +90,13 @@ macro_rules! sounds {
     (@load $field:ident) => { $crate::sound!(stringify!($field)) };
 }
 
-/// A generated file: its path under the asset folder, and its bytes.
-pub type Asset = (&'static str, Vec<u8>);
+/// A generated picture (PNG) or sound (WAV): its name, as [`png!`] and [`sound!`] take it, and its bytes.
+pub type Asset = (String, Vec<u8>);
+
+/// Generated files listed by name: `blip::assets([("eat", eat_sfx()), ("lost", lost_sfx())])`.
+pub fn assets<N: Into<String>>(list: impl IntoIterator<Item = (N, Vec<u8>)>) -> Vec<Asset> {
+    list.into_iter().map(|(name, bytes)| (name.into(), bytes)).collect()
+}
 
 /// A game's whole build script (`blip::build_script!();`): its pictures (src/gfx.rs) and its effects and music
 /// (src/tunes.rs) become its assets, through `build_assets`. `blip::build_script!("art")` also rebuilds them when
@@ -108,9 +113,22 @@ macro_rules! build_script {
             for path in ["src/gfx.rs", "src/tunes.rs" $(, $watch)*] {
                 println!("cargo:rerun-if-changed={path}");
             }
-            let mut assets = gfx::generate();
-            assets.extend(tunes::sounds());
-            $crate::build_assets(assets, tunes::music());
+            $crate::build_assets(gfx::generate(), tunes::sounds(), tunes::music());
+        }
+    };
+}
+
+/// A game's whole start (`blip::game!("SERPENT", WIN_W, WIN_H, run_game);`): its window, its bot's playthroughs
+/// (`bot::PLAYTHROUGHS`), and `run_game(blip)`, the async function that loads the game and loops for ever.
+#[macro_export]
+macro_rules! game {
+    ($title:literal, $width:expr, $height:expr, $run:path) => {
+        fn conf() -> $crate::macroquad::window::Conf { $crate::window_conf($title, $width, $height) }
+
+        #[$crate::macroquad::main(conf)]
+        async fn main() {
+            $crate::bot::playthroughs(bot::PLAYTHROUGHS);
+            $run($crate::Blip::new($width, $height)).await;
         }
     };
 }
@@ -118,28 +136,25 @@ macro_rules! build_script {
 /// A game's build script: the pictures and effects go to OUT_DIR/assets for the
 /// game to embed, and the music to `web/<game>/music`, beside the game's page,
 /// for it to load while it plays. Sounds (`.wav`) are written packed, as `.blp`.
-pub fn build_assets(assets: Vec<Asset>, music: Vec<(String, Vec<u8>)>) {
+pub fn build_assets(pictures: Vec<Asset>, sounds: Vec<Asset>, music: Vec<Asset>) {
     use std::{env, fs, path::PathBuf};
     let var = |name| env::var(name).expect(name);
     let out = PathBuf::from(var("OUT_DIR")).join("assets");
     let web = PathBuf::from(var("CARGO_MANIFEST_DIR")).join("../../web").join(var("CARGO_PKG_NAME"));
-    let write = |path: PathBuf, bytes: &[u8]| {
-        fs::create_dir_all(path.parent().expect("a folder")).expect("make the folder");
-        if path.extension().is_some_and(|e| e == "wav") {
-            fs::write(path.with_extension("blp"), pack::pack(bytes))
-        } else {
-            fs::write(path, bytes)
-        }.expect("write the file");
+    // Writes each file as `folder/NAME.ext` and says where they went.
+    let write_all = |folder: PathBuf, ext: &str, files: Vec<Asset>| -> Vec<PathBuf> {
+        fs::create_dir_all(&folder).expect("make the folder");
+        files.into_iter().map(|(name, bytes)| {
+            let path = folder.join(name).with_extension(ext);
+            fs::write(&path, if ext == "blp" { pack::pack(&bytes) } else { bytes }).expect("write the file");
+            path
+        }).collect()
     };
-    for (path, bytes) in assets {
-        write(out.join(path), &bytes);
-    }
+    write_all(out.join("images"), "png", pictures);
+    write_all(out.join("sounds"), "blp", sounds);
     // The folder ends up holding exactly the music the game makes now; emptied first, a game played from this checkout
     // was silent while it built.
-    let made: Vec<PathBuf> = music.iter().map(|(path, _)| web.join(path).with_extension("blp")).collect();
-    for (path, bytes) in music {
-        write(web.join(path), &bytes);
-    }
+    let made = write_all(web.join("music"), "blp", music);
     for old in fs::read_dir(web.join("music")).into_iter().flatten().flatten().map(|f| f.path()).filter(|f| !made.contains(f)) {
         fs::remove_file(old).expect("remove old music");
     }

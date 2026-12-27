@@ -77,6 +77,22 @@ pub fn frame(keys: &[KeyCode], dt: f32) {
     });
 }
 
+/// Seconds a frame of a test lasts.
+pub const DT: f32 = 1.0 / 60.0;
+
+/// A game a test plays by its keys.
+pub trait Played {
+    /// One frame of whatever screen the game is on, `keys` held.
+    fn frame(&mut self, keys: &[KeyCode]);
+    /// `secs` seconds with `keys` held.
+    fn hold(&mut self, keys: &[KeyCode], secs: f64) { for _ in 0..(secs / f64::from(DT)).round() as i32 { self.frame(keys); } }
+    /// `keys` pressed for a frame and let go.
+    fn tap(&mut self, keys: &[KeyCode]) {
+        self.frame(keys);
+        self.frame(&[]);
+    }
+}
+
 fn with_desk<T>(f: impl FnOnce(&mut Desk) -> T) -> Option<T> { DESK.with(|d| d.borrow_mut().as_mut().map(f)) }
 
 /// Is `key` held on the test's keyboard? None outside a test.

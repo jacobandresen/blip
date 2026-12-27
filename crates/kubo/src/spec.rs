@@ -2,10 +2,10 @@
 
 use super::*;
 use blip::spec::yes;
+use blip::testing::{Played, DT};
 use blip::input::{BLIP_KEY_A, BLIP_KEY_D, BLIP_KEY_DOWN, BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_S, BLIP_KEY_SPACE, BLIP_KEY_UP, BLIP_KEY_W};
 use blip::macroquad::input::KeyCode;
 
-const DT: f32 = 1.0 / 60.0;
 const WAYS: [&str; 4] = ["up left", "up right", "down left", "down right"];
 const KINDS: [(&str, Kind); 5] = [("die", Kind::Dice), ("shadow", Kind::Shadow), ("moth", Kind::Dimmer), ("glitch", Kind::Glitch), ("comet", Kind::Comet)];
 
@@ -26,21 +26,6 @@ impl Stair {
     fn begin_play(&mut self) {
         while self.g.state == State::Intro { self.frame(&[]); }
         self.time = 0.0;
-    }
-
-    fn frame(&mut self, keys: &[KeyCode]) {
-        blip::testing::frame(keys, DT);
-        let g = &mut self.g;
-        let inp = if g.two_up { [read(&P1_KEYS), read(&P2_KEYS)] } else { [read(&SOLO), Input::default()] };
-        update_screen(g, inp, DT, &self.sfx);
-        g.state_t += DT;
-        g.board.tick(DT);
-        self.time += DT as f64;
-    }
-
-    fn tap(&mut self, keys: &[KeyCode]) {
-        self.frame(keys);
-        self.frame(&[]);
     }
 
     /// Hero `i` hops toward `d`, to wherever that ends.
@@ -91,6 +76,18 @@ impl Stair {
     fn tops(&self, top: Top) -> f64 { self.g.board.cells().filter(|&c| self.g.board.top(c) == Some(top)).count() as f64 }
 }
 
+impl Played for Stair {
+    fn frame(&mut self, keys: &[KeyCode]) {
+        blip::testing::frame(keys, DT);
+        let g = &mut self.g;
+        let inp = if g.two_up { [read(&P1_KEYS), read(&P2_KEYS)] } else { [read(&SOLO), Input::default()] };
+        update_screen(g, inp, DT, &self.sfx);
+        g.state_t += DT;
+        g.board.tick(DT);
+        self.time += DT as f64;
+    }
+}
+
 impl blip::spec::Rules for Stair {
     fn given(&mut self, fact: &str, v: f64) -> bool {
         match fact {
@@ -133,7 +130,7 @@ impl blip::spec::Rules for Stair {
         true
     }
 
-    fn wait(&mut self, secs: f64) { for _ in 0..(secs * 60.0).round() as i32 { self.frame(&[]); } }
+    fn wait(&mut self, secs: f64) { self.hold(&[], secs); }
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;

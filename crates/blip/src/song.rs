@@ -18,8 +18,10 @@ pub const R: i32 = -1;
 /// A chord: its root as a MIDI note, and the intervals above it.
 pub type Chord = (i32, [i32; 3]);
 
-const fn major(root: i32) -> Chord { (root, [0, 4, 7]) }
-const fn minor(root: i32) -> Chord { (root, [0, 3, 7]) }
+/// The major chord on `root`.
+pub const fn major(root: i32) -> Chord { (root, [0, 4, 7]) }
+/// The minor chord on `root`.
+pub const fn minor(root: i32) -> Chord { (root, [0, 3, 7]) }
 
 /// The chords the games' tunes share, each rooted in the bass octave the
 /// games use (E2 to D3); `SM` is sharp minor.
@@ -147,10 +149,7 @@ impl Song<'_> {
             }
             self.play_drums(&mut buf, b, b0, eighth, &mut rng);
         }
-        if self.echo > 0.0 {
-            let d = eighth * 3 / 2;
-            for i in (d..buf.len()).rev() { buf[i] += buf[i - d] * self.echo; }
-        }
+        if self.echo > 0.0 { echo(&mut buf, eighth * 3 / 2, self.echo); }
         // Fold the tail back onto the start so the loop has no seam.
         let mut buf = fold_tail(buf, total);
         if self.action { bright(&mut buf); } else { warm(&mut buf); }
@@ -202,6 +201,11 @@ impl Song<'_> {
             for s in 0..4 { snare(buf, b0 + 6 * eighth + s * eighth / 2, rng, 0.12 + 0.04 * s as f32); }
         }
     }
+}
+
+/// The mix again `delay` samples later at `gain`, and again after that, each fainter.
+pub fn echo(buf: &mut [f32], delay: usize, gain: f32) {
+    for i in (delay..buf.len()).rev() { buf[i] += buf[i - delay] * gain; }
 }
 
 /// A soft round kick: a sine sweeping down from 160 Hz, lightly saturated.

@@ -208,26 +208,26 @@ fn squeak_sfx() -> Vec<u8> {
     cosy::sfx(&cosy::mix(chirp.clone(), &chirp, 0.07, 0.8))
 }
 
-/// The effects, as `sounds/NAME.wav`.
+/// The effects.
 pub fn sounds() -> Vec<Asset> {
-    vec![
-        ("sounds/eat.wav", eat_sfx()),
-        ("sounds/game_over.wav", game_over_sfx()),
-        ("sounds/bonus.wav", bonus_sfx()),
-        ("sounds/bonus_eat.wav", bonus_eat_sfx()),
-        ("sounds/level.wav", level_sfx()),
-        ("sounds/squeak.wav", squeak_sfx()),
-    ]
+    blip::assets([
+        ("eat", eat_sfx()),
+        ("game_over", game_over_sfx()),
+        ("bonus", bonus_sfx()),
+        ("bonus_eat", bonus_eat_sfx()),
+        ("level", level_sfx()),
+        ("squeak", squeak_sfx()),
+    ])
 }
 
 /// The music: each tune as a WAV to play.
-pub fn music() -> Vec<(String, Vec<u8>)> {
-    blip::wav::tunes(&[
-        ("MEADOW", &|| meadow_song().render()),
-        ("STROLL", &|| stroll_song().render()),
-        ("BURROW", &|| burrow_song().render()),
-        ("PICNIC", &|| picnic_song().render()),
-        ("SCAMPER", &|| scamper_song().render()),
-        ("FINALE", &|| finale_song().render()),
+pub fn music() -> Vec<Asset> {
+    blip::assets([
+        ("MEADOW", meadow_song().render()),
+        ("STROLL", stroll_song().render()),
+        ("BURROW", burrow_song().render()),
+        ("PICNIC", picnic_song().render()),
+        ("SCAMPER", scamper_song().render()),
+        ("FINALE", finale_song().render()),
     ])
 }

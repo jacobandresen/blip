@@ -14,6 +14,19 @@ pub(crate) fn cpu_think(g: &mut Game) -> CpuPlan {
     react(g, &s).or_else(|| follow_plan(g, &s)).or_else(|| close_in(g, &s)).unwrap_or_else(|| mix(g, &s))
 }
 
+const LOW_PUNCH: CpuPlan = CpuPlan::Attack(MoveId::LowPunch);
+const HIGH_PUNCH: CpuPlan = CpuPlan::Attack(MoveId::HighPunch);
+const LOW_KICK: CpuPlan = CpuPlan::Attack(MoveId::LowKick);
+const HIGH_KICK: CpuPlan = CpuPlan::Attack(MoveId::HighKick);
+const SWEEP: CpuPlan = CpuPlan::Attack(MoveId::Sweep);
+const UPPERCUT: CpuPlan = CpuPlan::Attack(MoveId::Uppercut);
+const THROW: CpuPlan = CpuPlan::Attack(MoveId::Throw);
+const SPECIAL: CpuPlan = CpuPlan::Attack(MoveId::Special);
+const JUMP: CpuPlan = CpuPlan::Jump;
+const BLOCK: CpuPlan = CpuPlan::Block;
+const APPROACH: CpuPlan = CpuPlan::Approach;
+const RETREAT: CpuPlan = CpuPlan::Retreat;
+
 /// A number in 0..1 from the game's dice.
 fn roll() -> f32 { rand_int(0, 99) as f32 / 100.0 }
 
@@ -174,226 +187,85 @@ fn mix(g: &Game, s: &Sight) -> CpuPlan {
         && (foe.health as f32) > FIGHTERS[foe.who].health as f32 * 0.72
         && (me.health as f32) > FIGHTERS[me.who].health as f32 * 0.72;
     let r = if nearly_out || stalling { roll() * 0.7 } else { roll() };
-    let high_or_low = if dist < kick_range { CpuPlan::Attack(MoveId::HighKick) } else { CpuPlan::Attack(MoveId::LowKick) };
     let may_throw = foe.throw_rest <= 0.0 && dist <= throw_range(&me);
+    // DRAKE will throw an uppercut from a little further out than the others.
+    let close = dist < jab_range * if formless(me.who) { 1.1 } else { 0.9 };
+    // The first plan the draw falls under that can be carried out from here.
+    let choose = |plans: &[(f32, CpuPlan)]| {
+        let open = |plan| match plan { THROW => may_throw, UPPERCUT => close, _ => true };
+        let plan = plans.iter().find(|&&(most, plan)| r < most && open(plan)).map_or(BLOCK, |p| p.1);
+        if plan == HIGH_KICK && dist >= kick_range { LOW_KICK } else { plan }
+    };
 
     if dist >= jab_range {
         // At mid-range each fighting style plays to its strengths: boxers press in, kickers poke high & low,
         // zoners fire projectiles, heavies charge, acrobats sweep and leap.
-        return match me.arch().build {
-            Build::Ganger => match r {
-                _ if r < 0.24 => CpuPlan::Attack(MoveId::Sweep),
-                _ if r < 0.36 => CpuPlan::Attack(MoveId::LowKick),
-                _ if r < 0.54 => CpuPlan::Attack(MoveId::Special),
-                _ if r < 0.90 => CpuPlan::Approach,
-                _ => CpuPlan::Block,
-            },
-            Build::Suit | Build::Commando | Build::Duelist => match r {
-                _ if r < 0.30 => CpuPlan::Attack(MoveId::LowKick),
-                _ if r < 0.54 => high_or_low,
-                _ if r < 0.72 => CpuPlan::Attack(MoveId::Special),
-                _ if r < 0.86 => CpuPlan::Attack(MoveId::Sweep),
-                _ if r < 0.94 => CpuPlan::Approach,
-                _ => CpuPlan::Block,
-            },
-            Build::Spider => match r {
-                _ if r < 0.28 => CpuPlan::Attack(MoveId::Special),
-                _ if r < 0.50 => CpuPlan::Attack(MoveId::Sweep),
-                _ if r < 0.66 => CpuPlan::Attack(MoveId::LowKick),
-                _ if r < 0.78 => CpuPlan::Jump,
-                _ if r < 0.92 => CpuPlan::Approach,
-                _ => CpuPlan::Block,
-            },
-            Build::Bare | Build::Giant | Build::Gladiator | Build::Uniform => match r {
-                _ if r < 0.32 => CpuPlan::Attack(MoveId::Sweep),
-                _ if r < 0.52 => CpuPlan::Attack(MoveId::Special),
-                _ if r < 0.64 => CpuPlan::Attack(MoveId::LowKick),
-                _ if r < 0.92 => CpuPlan::Approach,
-                _ => CpuPlan::Block,
-            },
-            _ => match r {
-                _ if r < 0.42 => CpuPlan::Attack(MoveId::Sweep),
-                _ if r < 0.58 => CpuPlan::Attack(MoveId::LowKick),
-                _ if r < 0.74 => CpuPlan::Attack(MoveId::Special),
-                _ if r < 0.93 => CpuPlan::Approach,
-                _ => CpuPlan::Block,
-            },
-        };
+        return choose(match me.arch().build {
+            Build::Ganger => &[(0.24, SWEEP), (0.36, LOW_KICK), (0.54, SPECIAL), (0.90, APPROACH), (1.00, BLOCK)],
+            Build::Suit | Build::Commando | Build::Duelist => &[(0.30, LOW_KICK), (0.54, HIGH_KICK), (0.72, SPECIAL),
+                (0.86, SWEEP), (0.94, APPROACH), (1.00, BLOCK)],
+            Build::Spider => &[(0.28, SPECIAL), (0.50, SWEEP), (0.66, LOW_KICK), (0.78, JUMP), (0.92, APPROACH),
+                (1.00, BLOCK)],
+            Build::Bare | Build::Giant | Build::Gladiator | Build::Uniform => &[(0.32, SWEEP), (0.52, SPECIAL),
+                (0.64, LOW_KICK), (0.92, APPROACH), (1.00, BLOCK)],
+            _ => &[(0.42, SWEEP), (0.58, LOW_KICK), (0.74, SPECIAL), (0.93, APPROACH), (1.00, BLOCK)],
+        });
     }
 
     // Jeet kune do has no pattern to read: up close DRAKE spreads his choices almost evenly over everything he
     // has, feints out and back in, and jumps when nobody expects it.
     if formless(me.who) {
-        let close = dist < jab_range * 1.1;
-        return match r {
-            _ if r < 0.11 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.21 => CpuPlan::Attack(MoveId::HighPunch),
-            _ if r < 0.31 => CpuPlan::Attack(MoveId::LowKick),
-            _ if r < 0.42 => high_or_low,
-            _ if r < 0.50 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.57 && close => CpuPlan::Attack(MoveId::Uppercut),
-            _ if r < 0.66 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.73 && may_throw => CpuPlan::Attack(MoveId::Throw),
-            _ if r < 0.76 => CpuPlan::Jump,
-            // The feint: a step out, to come straight back in on the next thought.
-            _ if r < 0.83 => CpuPlan::Retreat,
-            _ if r < 0.94 => CpuPlan::Block,
-            _ => CpuPlan::Approach,
-        };
+        return choose(&[(0.11, LOW_PUNCH), (0.21, HIGH_PUNCH), (0.31, LOW_KICK), (0.42, HIGH_KICK), (0.50, SWEEP),
+            (0.57, UPPERCUT), (0.66, SPECIAL), (0.73, THROW), (0.76, JUMP), (0.83, RETREAT), (0.94, BLOCK),
+            (1.00, APPROACH)]);
     }
 
     // LANCER fights as the champion did in the Colosseum: kicks first, high ones most, the spinning heel kick often,
     // the hands only to set them up.
     if me.arch().build == Build::Duelist {
-        return match r {
-            _ if r < 0.12 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.20 => CpuPlan::Attack(MoveId::HighPunch),
-            _ if r < 0.34 => CpuPlan::Attack(MoveId::LowKick),
-            _ if r < 0.56 => high_or_low,
-            _ if r < 0.70 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.75 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.80 && may_throw => CpuPlan::Attack(MoveId::Throw),
-            _ if r < 0.94 => CpuPlan::Block,
-            _ => CpuPlan::Approach,
-        };
+        return choose(&[(0.12, LOW_PUNCH), (0.20, HIGH_PUNCH), (0.34, LOW_KICK), (0.56, HIGH_KICK), (0.70, SPECIAL),
+            (0.75, SWEEP), (0.80, THROW), (0.94, BLOCK), (1.00, APPROACH)]);
     }
 
     // Close-range combat personality per fighting style: every band stays below 0.94 so guarding stays active.
-    let close = dist < jab_range * 0.9;
-    match me.arch().build {
+    choose(match me.arch().build {
         // MACK (Boxing): heavy punch chains, overheads & uppercuts behind a tight guard, minimal kicking.
-        Build::Ganger => match r {
-            _ if r < 0.28 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.48 => CpuPlan::Attack(MoveId::HighPunch),
-            _ if r < 0.58 && close => CpuPlan::Attack(MoveId::Uppercut),
-            _ if r < 0.67 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.76 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.82 && may_throw => CpuPlan::Attack(MoveId::Throw),
-            _ if r < 0.94 => CpuPlan::Block,
-            _ => CpuPlan::Approach,
-        },
+        Build::Ganger => &[(0.28, LOW_PUNCH), (0.48, HIGH_PUNCH), (0.58, UPPERCUT), (0.67, SWEEP), (0.76, SPECIAL),
+            (0.82, THROW), (0.94, BLOCK), (1.00, APPROACH)],
         // BRUTUS (Wrestling): aggressive grappler hunting throws, heavy chops, sweeps and bull rushes.
-        Build::Bare => match r {
-            _ if r < 0.14 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.28 => CpuPlan::Attack(MoveId::HighPunch),
-            _ if r < 0.50 && may_throw => CpuPlan::Attack(MoveId::Throw),
-            _ if r < 0.64 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.74 => high_or_low,
-            _ if r < 0.82 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.93 => CpuPlan::Block,
-            _ => CpuPlan::Approach,
-        },
+        Build::Bare => &[(0.14, LOW_PUNCH), (0.28, HIGH_PUNCH), (0.50, THROW), (0.64, SWEEP), (0.74, HIGH_KICK),
+            (0.82, SPECIAL), (0.93, BLOCK), (1.00, APPROACH)],
         // KESTREL (Taekwondo): fast kicks, axe kicks, flying talon strikes and agile footwork.
-        Build::Suit => match r {
-            _ if r < 0.12 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.34 => CpuPlan::Attack(MoveId::LowKick),
-            _ if r < 0.54 => high_or_low,
-            _ if r < 0.66 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.78 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.83 => CpuPlan::Jump,
-            _ if r < 0.92 => CpuPlan::Block,
-            _ => CpuPlan::Retreat,
-        },
+        Build::Suit => &[(0.12, LOW_PUNCH), (0.34, LOW_KICK), (0.54, HIGH_KICK), (0.66, SWEEP), (0.78, SPECIAL),
+            (0.83, JUMP), (0.92, BLOCK), (1.00, RETREAT)],
         // KITE (Muay Thai): relentless low-kick / roundhouse cadence, clinch throws, sharp elbows & spiral dives.
-        Build::Commando => match r {
-            _ if r < 0.18 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.40 => CpuPlan::Attack(MoveId::LowKick),
-            _ if r < 0.56 => high_or_low,
-            _ if r < 0.66 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.76 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.85 && may_throw => CpuPlan::Attack(MoveId::Throw),
-            _ if r < 0.94 => CpuPlan::Block,
-            _ => CpuPlan::Approach,
-        },
+        Build::Commando => &[(0.18, LOW_PUNCH), (0.40, LOW_KICK), (0.56, HIGH_KICK), (0.66, SWEEP), (0.76, SPECIAL),
+            (0.85, THROW), (0.94, BLOCK), (1.00, APPROACH)],
         // JADE (Hung Gar): grounded tiger-claw pressure, iron-broom sweeps, crescent kicks & lotus strikes.
-        Build::Tunic => match r {
-            _ if r < 0.18 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.30 => CpuPlan::Attack(MoveId::HighPunch),
-            _ if r < 0.48 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.64 => high_or_low,
-            _ if r < 0.76 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.82 && may_throw => CpuPlan::Attack(MoveId::Throw),
-            _ if r < 0.94 => CpuPlan::Block,
-            _ => CpuPlan::Retreat,
-        },
+        Build::Tunic => &[(0.18, LOW_PUNCH), (0.30, HIGH_PUNCH), (0.48, SWEEP), (0.64, HIGH_KICK), (0.76, SPECIAL),
+            (0.82, THROW), (0.94, BLOCK), (1.00, RETREAT)],
         // WEBBER (Spider): elusive hit-and-run trapper — quick lashes, webs, acrobatic leaps and sweeps.
-        Build::Spider => match r {
-            _ if r < 0.22 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.36 => CpuPlan::Attack(MoveId::LowKick),
-            _ if r < 0.50 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.60 => high_or_low,
-            _ if r < 0.74 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.81 => CpuPlan::Jump,
-            _ if r < 0.90 => CpuPlan::Block,
-            _ => CpuPlan::Retreat,
-        },
+        Build::Spider => &[(0.22, LOW_PUNCH), (0.36, LOW_KICK), (0.50, SWEEP), (0.60, HIGH_KICK), (0.74, SPECIAL),
+            (0.81, JUMP), (0.90, BLOCK), (1.00, RETREAT)],
         // GAMMA (Giant): feral juggernaut — massive hammer overheads, stomps, throws and rampages, zero retreat.
-        Build::Giant => match r {
-            _ if r < 0.14 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.34 => CpuPlan::Attack(MoveId::HighPunch),
-            _ if r < 0.52 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.66 => high_or_low,
-            _ if r < 0.78 && may_throw => CpuPlan::Attack(MoveId::Throw),
-            _ if r < 0.86 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.93 => CpuPlan::Block,
-            _ => CpuPlan::Approach,
-        },
+        Build::Giant => &[(0.14, LOW_PUNCH), (0.34, HIGH_PUNCH), (0.52, SWEEP), (0.66, HIGH_KICK), (0.78, THROW),
+            (0.86, SPECIAL), (0.93, BLOCK), (1.00, APPROACH)],
         // AURELIA (Gladiator): armoured bruiser — sturdy shield guard, heavy stomps, throws and bronze breaker.
-        Build::Gladiator => match r {
-            _ if r < 0.16 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.32 => CpuPlan::Attack(MoveId::HighPunch),
-            _ if r < 0.48 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.62 => high_or_low,
-            _ if r < 0.72 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.82 && may_throw => CpuPlan::Attack(MoveId::Throw),
-            _ if r < 0.95 => CpuPlan::Block,
-            _ => CpuPlan::Approach,
-        },
+        Build::Gladiator => &[(0.16, LOW_PUNCH), (0.32, HIGH_PUNCH), (0.48, SWEEP), (0.62, HIGH_KICK), (0.72, SPECIAL),
+            (0.82, THROW), (0.95, BLOCK), (1.00, APPROACH)],
         // REGENT (Dictator): oppressive advancing pressure — backhands, high kicks, violet crush & choke-throws.
-        Build::Uniform => match r {
-            _ if r < 0.16 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.32 => CpuPlan::Attack(MoveId::HighPunch),
-            _ if r < 0.48 => high_or_low,
-            _ if r < 0.60 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.74 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.83 && may_throw => CpuPlan::Attack(MoveId::Throw),
-            _ if r < 0.94 => CpuPlan::Block,
-            _ => CpuPlan::Approach,
-        },
+        Build::Uniform => &[(0.16, LOW_PUNCH), (0.32, HIGH_PUNCH), (0.48, HIGH_KICK), (0.60, SWEEP), (0.74, SPECIAL),
+            (0.83, THROW), (0.94, BLOCK), (1.00, APPROACH)],
         // ZENITH (Boss): overwhelming epic punches, throws, lasers and composed guard.
-        Build::Caped => match r {
-            _ if r < 0.22 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.42 => CpuPlan::Attack(MoveId::HighPunch),
-            _ if r < 0.58 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.68 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.80 && may_throw => CpuPlan::Attack(MoveId::Throw),
-            _ if r < 0.94 => CpuPlan::Block,
-            _ => CpuPlan::Approach,
-        },
+        Build::Caped => &[(0.22, LOW_PUNCH), (0.42, HIGH_PUNCH), (0.58, SWEEP), (0.68, SPECIAL), (0.80, THROW),
+            (0.94, BLOCK), (1.00, APPROACH)],
         // GIOTTO (Ninjutsu): agile shuto strikes, quick kicks, shurikens and elusive movement.
-        Build::Turtle => match r {
-            _ if r < 0.22 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.38 => CpuPlan::Attack(MoveId::LowKick),
-            _ if r < 0.52 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.64 => high_or_low,
-            _ if r < 0.78 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.84 => CpuPlan::Jump,
-            _ if r < 0.92 => CpuPlan::Block,
-            _ => CpuPlan::Retreat,
-        },
+        Build::Turtle => &[(0.22, LOW_PUNCH), (0.38, LOW_KICK), (0.52, SWEEP), (0.64, HIGH_KICK), (0.78, SPECIAL),
+            (0.84, JUMP), (0.92, BLOCK), (1.00, RETREAT)],
         // RYUKA (Shotokan Karate): classic balanced shoto — pokes, sweeps, high kicks, uppercuts & chi bolts.
-        _ => match r {
-            _ if r < 0.19 => CpuPlan::Attack(MoveId::LowPunch),
-            _ if r < 0.32 => CpuPlan::Attack(MoveId::LowKick),
-            _ if r < 0.50 => CpuPlan::Attack(MoveId::Sweep),
-            _ if r < 0.64 => high_or_low,
-            _ if r < 0.70 && close => CpuPlan::Attack(MoveId::Uppercut),
-            _ if r < 0.82 => CpuPlan::Attack(MoveId::Special),
-            _ if r < 0.87 && may_throw => CpuPlan::Attack(MoveId::Throw),
-            _ if r < 0.95 => CpuPlan::Block,
-            _ => CpuPlan::Retreat,
-        },
-    }
+        _ => &[(0.19, LOW_PUNCH), (0.32, LOW_KICK), (0.50, SWEEP), (0.64, HIGH_KICK), (0.70, UPPERCUT),
+            (0.82, SPECIAL), (0.87, THROW), (0.95, BLOCK), (1.00, RETREAT)],
+    })
 }
 
 /// Run the CPU turn for `side`, swapping fighters around it for attract mode's player one.

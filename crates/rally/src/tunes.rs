@@ -249,24 +249,24 @@ fn point_lost() -> Vec<u8> {
     cosy::jingle_with(&[74, H, 71, H, 67, H, H], 0.07, Voice::Pluck, -1, Some((Voice::Bell, -2)))
 }
 
-/// The effects, as `sounds/NAME.wav`.
+/// The effects.
 pub fn sounds() -> Vec<Asset> {
-    vec![
-        ("sounds/wall.wav", wall()),
-        ("sounds/hit_l.wav", hit(false)),
-        ("sounds/hit_r.wav", hit(true)),
-        ("sounds/score_l.wav", point_won()),
-        ("sounds/score_r.wav", point_lost()),
-    ]
+    blip::assets([
+        ("wall", wall()),
+        ("hit_l", hit(false)),
+        ("hit_r", hit(true)),
+        ("score_l", point_won()),
+        ("score_r", point_lost()),
+    ])
 }
 
 /// The music: each tune as a WAV to play.
-pub fn music() -> Vec<(String, Vec<u8>)> {
-    blip::wav::tunes(&[
-        ("LOOP1", &loop1_wav),
-        ("LOOP2", &loop2_wav),
-        ("LOOP3", &loop3_wav),
-        ("LOOP4", &loop4_wav),
-        ("LOOP5", &loop5_wav),
+pub fn music() -> Vec<Asset> {
+    blip::assets([
+        ("LOOP1", loop1_wav()),
+        ("LOOP2", loop2_wav()),
+        ("LOOP3", loop3_wav()),
+        ("LOOP4", loop4_wav()),
+        ("LOOP5", loop5_wav()),
     ])
 }

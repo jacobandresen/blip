@@ -248,69 +248,46 @@ fn floor_decor(kind: u32) -> Image {
     img
 }
 
-/// The top of a wall seen from above: rough-cut capstones.
-fn wall_cap(seed: u32) -> Image {
+/// Rows of blocks in mortar, every other row set back by `stagger` and each `rise` tall: `width(row, k)` is how wide a
+/// row's block `k` is, `stone(row, k, x, y, down)` its colour at a pixel `down` rows from its row's top.
+fn masonry(rise: i32, stagger: i32, width: impl Fn(i32, i32) -> i32, stone: impl Fn(i32, i32, i32, i32, i32) -> C) -> Image {
     let mut img = cell();
     rect(&mut img, 0, 0, 32, 32, MORTAR);
-    for row in 0..4 {
-        let off = if row % 2 == 0 { 0 } else { 8 };
-        let mut x = -off;
-        let mut k = 0;
-        while x < 32 {
-            let w = 14 + (hash(row, k, seed) * 6.0) as i32;
-            let tone = 0.78 + hash(row, k + 30, seed) * 0.3;
-            for yy in row * 8 + 1..row * 8 + 7 {
-                for xx in x + 1..x + w - 1 {
-                    let n = hash(xx, yy, seed);
-                    let mut c = shade(rgb(0x1e2027), tone * (0.9 + n * 0.25));
-                    if yy == row * 8 + 1 {
-                        c = shade(c, 1.25);
-                    }
-                    img.blend(xx, yy, c);
-                }
+    for row in 0..=31 / rise {
+        let mut x = -stagger * (row % 2);
+        for k in 0.. {
+            if x >= 32 { break; }
+            let w = width(row, k);
+            for down in 1..rise - 1 {
+                let y = row * rise + down;
+                for xx in x + 1..x + w - 1 { img.blend(xx, y, stone(row, k, xx, y, down)); }
             }
             x += w;
-            k += 1;
         }
     }
     img
 }
 
+/// The top of a wall seen from above: rough-cut capstones.
+fn wall_cap(seed: u32) -> Image {
+    masonry(8, 8, |row, k| 14 + (hash(row, k, seed) * 6.0) as i32, |row, k, x, y, down| {
+        let tone = 0.78 + hash(row, k + 30, seed) * 0.3;
+        let c = shade(rgb(0x1e2027), tone * (0.9 + hash(x, y, seed) * 0.25));
+        if down == 1 { shade(c, 1.25) } else { c }
+    })
+}
+
 /// The front face of a wall: coursed ashlar blocks, lit from above.
 fn wall_face(seed: u32) -> Image {
-    let mut img = cell();
-    rect(&mut img, 0, 0, 32, 32, MORTAR);
-    for row in 0..3 {
-        let y0 = row * 11;
-        let off = if row % 2 == 0 { 0 } else { 9 };
-        let mut x = -off;
-        let mut k = 0;
-        while x < 32 {
-            let w = 15 + (hash(row, k, seed + 5) * 5.0) as i32;
-            let tone = 0.85 + hash(row, k + 11, seed) * 0.25;
-            for yy in y0 + 1..y0 + 10 {
-                for xx in x + 1..x + w - 1 {
-                    let n = hash(xx, yy, seed + 3);
-                    let fall = 1.15 - (yy - y0) as f32 * 0.04;
-                    let mut c = shade(STONE, tone * fall * (0.9 + n * 0.16));
-                    if yy == y0 + 1 {
-                        c = shade(c, 1.3);
-                    }
-                    if yy == y0 + 9 {
-                        c = shade(c, 0.7);
-                    }
-                    img.blend(xx, yy, c);
-                }
-            }
-            x += w;
-            k += 1;
-        }
-    }
+    let mut img = masonry(11, 9, |row, k| 15 + (hash(row, k, seed + 5) * 5.0) as i32, |row, k, x, y, down| {
+        let tone = 0.85 + hash(row, k + 11, seed) * 0.25;
+        let fall = 1.15 - down as f32 * 0.04;
+        let c = shade(STONE, tone * fall * (0.9 + hash(x, y, seed + 3) * 0.16));
+        match down { 1 => shade(c, 1.3), 9 => shade(c, 0.7), _ => c }
+    });
     // a damp streak
     if seed % 2 == 1 {
-        for y in 4..30 {
-            img.blend(22, y, rgba(0x0e1218, 90));
-        }
+        for y in 4..30 { img.blend(22, y, rgba(0x0e1218, 90)); }
     }
     img
 }
@@ -958,10 +935,10 @@ fn sprites() -> Vec<u8> {
 mod title;
 
 pub fn generate() -> Vec<Asset> {
-    vec![
-        ("images/floor.png", flagstones(15 * CELL, 13 * CELL, 7).encode_png_256()),
-        ("images/title.png", title::title_art()),
-        ("images/tiles.png", tiles()),
-        ("images/sprites.png", sprites()),
-    ]
+    blip::assets([
+        ("floor", flagstones(15 * CELL, 13 * CELL, 7).encode_png_256()),
+        ("title", title::title_art()),
+        ("tiles", tiles()),
+        ("sprites", sprites()),
+    ])
 }

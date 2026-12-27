@@ -117,8 +117,8 @@ fn the_nearest_brick_is_the_one_closest_to_the_ball() {
 
 #[test]
 fn chain_chimes_are_built_for_every_multiplier_step() {
-    let names: Vec<&str> = tunes::sounds().into_iter().map(|(n, _)| n).collect();
+    let names: Vec<String> = tunes::sounds().into_iter().map(|(n, _)| n).collect();
     for step in 0..4 {
-        assert!(names.contains(&format!("sounds/chain_{step}.wav").as_str()));
+        assert!(names.contains(&format!("chain_{step}")));
     }
 }

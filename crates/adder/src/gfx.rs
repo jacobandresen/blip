@@ -62,5 +62,5 @@ fn pit() -> Vec<u8> {
     img.encode_png_256()
 }
 pub fn generate() -> Vec<Asset> {
-    vec![("images/pit.png", pit())]
+    blip::assets([("pit", pit())])
 }

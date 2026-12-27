@@ -6,7 +6,7 @@
 //! (issue #64).
 
 use blip::input::{key_pressed, BLIP_KEY_J, BLIP_KEY_K};
-use blip::{play_sfx, play_sfx_volume, sound, web, window_conf, Blip, BlipColor, Fx, Jukebox, LifeResult, Session, Shake,
+use blip::{play_sfx, play_sfx_volume, sound, web, Blip, BlipColor, Fx, Jukebox, LifeResult, Session, Shake,
     Timer, BLIP_BLACK, BLIP_CREAM, BLIP_GOLD, BLIP_INK, BLIP_RED, BLIP_SEA, BLIP_WHITE, GAME_OVER_MIN_WAIT};
 
 // The effects and music are made by build.rs; the tests check them here.
@@ -708,10 +708,6 @@ fn starts(inp: &Input) -> bool {
     true
 }
 
-fn conf() -> macroquad::window::Conf {
-    window_conf("KUBO", WIN_W, WIN_H)
-}
-
 /// The arcade's card: a stage half lit, a hero mid-hop, a die bouncing down and the moth about.
 fn stage_card(g: &mut Game) {
     g.level = 7;
@@ -734,10 +730,9 @@ fn stage_card(g: &mut Game) {
     for e in &mut g.enemies { e.arrive = 0.0; e.t = 0.0; }
 }
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+blip::game!("KUBO", WIN_W, WIN_H, run_game);
+
+async fn run_game(mut blip: Blip) {
     // Bright filled cube tops twitter under the full interlace, as Bubbler's blocks did.
     blip.set_interlace(0.55);
     blip.set_bloom(0.35);

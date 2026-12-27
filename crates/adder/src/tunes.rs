@@ -114,17 +114,17 @@ fn game_over_sfx() -> Vec<u8> {
     )
 }
 
-/// The effects, as `sounds/NAME.wav`.
+/// The effects.
 pub fn sounds() -> Vec<Asset> {
-    vec![
-        ("sounds/through.wav", through_sfx()),
-        ("sounds/strike.wav", strike_sfx()),
-        ("sounds/pit.wav", pit_sfx()),
-        ("sounds/game_over.wav", game_over_sfx()),
-    ]
+    blip::assets([
+        ("through", through_sfx()),
+        ("strike", strike_sfx()),
+        ("pit", pit_sfx()),
+        ("game_over", game_over_sfx()),
+    ])
 }
 
 /// The music: each tune as a WAV to play.
-pub fn music() -> Vec<(String, Vec<u8>)> {
-    blip::wav::tunes(&[("COIL", &|| coil_song().render()), ("HUNT", &|| hunt_song().render())])
+pub fn music() -> Vec<Asset> {
+    blip::assets([("COIL", coil_song().render()), ("HUNT", hunt_song().render())])
 }

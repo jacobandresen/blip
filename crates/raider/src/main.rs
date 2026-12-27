@@ -9,7 +9,7 @@ use blip::macroquad::texture::{draw_texture_ex, DrawTextureParams, Texture2D};
 use blip::{
     load_png, load_png_smooth,
     clamp, Jukebox, play_sfx, play_sfx_volume, pool_iter, pool_iter_mut, pool_spawn, rand_range_f32, rects_overlap, web,
-    window_conf, Blip, BlipColor, Fx, LifeResult, Session, Timer, segment_circle_overlap, segment_rect_overlap,
+    Blip, BlipColor, Fx, LifeResult, Session, Timer, segment_circle_overlap, segment_rect_overlap,
     BLIP_BLACK, BLIP_CYAN, BLIP_GRAY, BLIP_GREEN, BLIP_ORANGE, BLIP_RED, BLIP_WHITE,
     BLIP_YELLOW,
 };
@@ -1213,10 +1213,6 @@ fn update_over(g: &mut Game, dt: f32) {
     }
 }
 
-fn conf() -> macroquad::window::Conf {
-    window_conf("RAIDER", WIN_W, WIN_H)
-}
-
 const CLOUD_PNGS: [&[u8]; 3] = [blip::png!("cloud_1"), blip::png!("cloud_2"), blip::png!("cloud_3")];
 // One sprite per island size (small/medium/large) — see ISLAND_SIZES above.
 const ISLAND_PNGS: [&[u8]; 3] = [blip::png!("island_small"), blip::png!("island_medium"), blip::png!("island_large")];
@@ -1250,10 +1246,9 @@ const ENGINE_WAV: [&[u8]; 5] = [
     blip::wav!("engine0"), blip::wav!("engine1"), blip::wav!("engine2"), blip::wav!("engine3"), blip::wav!("engine4"),
 ];
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+blip::game!("RAIDER", WIN_W, WIN_H, run_game);
+
+async fn run_game(mut blip: Blip) {
     let mut g = Game::new();
     // A friend may join as wingman, from their own device.
     web::set_players(2);

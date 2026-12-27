@@ -192,6 +192,6 @@ pub fn generate() -> Vec<Asset> {
     buoy(&mut ships, 2, false);
     buoy(&mut ships, 3, true);
     ships.outline(INK);
-    vec![("images/foes.png", foes.encode_png()), ("images/ships.png", ships.encode_png()), ("images/rock.png", rock()),
-        ("images/planets.png", planets()), ("images/glow.png", glow())]
+    blip::assets([("foes", foes.encode_png()), ("ships", ships.encode_png()), ("rock", rock()),
+        ("planets", planets()), ("glow", glow())])
 }

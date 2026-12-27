@@ -30,7 +30,7 @@ use blip::input::{
     BLIP_KEY_S, BLIP_KEY_SPACE, BLIP_KEY_UP, BLIP_KEY_W,
 };
 use blip::{
-    lerp, rand_int, web, window_conf, Blip, BlipColor, Fx, Jukebox,
+    lerp, rand_int, web, Blip, BlipColor, Fx, Jukebox,
     Session, Timer, BLIP_BLACK, BLIP_GRAY, BLIP_WHITE, BLIP_YELLOW,
 };
 
@@ -960,14 +960,9 @@ fn room_taunt(level: i32) -> String {
 
 // ---- entry ----------------------------------------------------------------
 
-fn conf() -> macroquad::window::Conf {
-    window_conf("WARLOCK", WIN_W, WIN_H)
-}
+blip::game!("WARLOCK", WIN_W, WIN_H, run_game);
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+async fn run_game(mut blip: Blip) {
     let mut g = Game::new();
     // A friend may join mid-game for co-op, from their own device.
     web::set_players(2);

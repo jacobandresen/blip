@@ -2,10 +2,10 @@
 
 use super::*;
 use blip::spec::yes;
+use blip::testing::{Played, DT};
 use blip::input::{BLIP_KEY_D, BLIP_KEY_G, BLIP_KEY_J, BLIP_KEY_K, BLIP_KEY_S, BLIP_KEY_W};
 use blip::macroquad::input::KeyCode;
 
-const DT: f32 = 1.0 / 60.0;
 const NEVER: f32 = 9999.0;
 /// The sky's width, which the spec measures in.
 const SKY: f32 = WIN_W as f32;
@@ -45,34 +45,6 @@ impl Sky {
         (g.state, g.player_y) = (State::Play, LAUNCH_END_Y);
         g.respawn_grace = Timer::default();
         self.from = g.player_x;
-    }
-
-    fn frame(&mut self, keys: &[KeyCode]) {
-        blip::testing::frame(keys, DT);
-        let g = &mut self.g;
-        if g.state == State::Play {
-            for t in [&mut g.spawn_timer, &mut g.boat_timer, &mut g.island_timer, &mut g.crate_timer, &mut g.raft_timer, &mut g.boss.escort_timer] {
-                t.start(NEVER);
-            }
-            if !self.beam_due { g.barrier_timer.start(NEVER); }
-            if g.splutter_next > 1.0 { g.splutter_next = NEVER; }
-        }
-        match g.state {
-            State::Title => update_title(g),
-            State::Launch => { let k = if lead_fire(g) { LAUNCH_HURRY } else { 1.0 }; update_launch(g, DT * k, &self.sfx); }
-            State::Play => update_play(g, DT, &self.sfx),
-            State::Dead => update_dead(g, DT),
-            State::Win => update_win(g, DT),
-            State::Won => update_won(g, DT),
-            State::Over => update_over(g, DT),
-        }
-    }
-
-    fn hold(&mut self, keys: &[KeyCode], secs: f64) { for _ in 0..(secs * 60.0).round() as i32 { self.frame(keys); } }
-
-    fn tap(&mut self, keys: &[KeyCode]) {
-        self.frame(keys);
-        self.frame(&[]);
     }
 
     fn take_off(&mut self, keys: &[KeyCode]) {
@@ -208,6 +180,29 @@ impl Sky {
 fn pool(flights: &[Flight]) -> impl Iterator<Item = &Flight> { flights.iter().filter(|f| f.active) }
 
 fn middle(x: f32, y: f32, (w, h): (i32, i32)) -> (f32, f32) { (x + w as f32 / 2.0, y + h as f32 / 2.0) }
+
+impl Played for Sky {
+    fn frame(&mut self, keys: &[KeyCode]) {
+        blip::testing::frame(keys, DT);
+        let g = &mut self.g;
+        if g.state == State::Play {
+            for t in [&mut g.spawn_timer, &mut g.boat_timer, &mut g.island_timer, &mut g.crate_timer, &mut g.raft_timer, &mut g.boss.escort_timer] {
+                t.start(NEVER);
+            }
+            if !self.beam_due { g.barrier_timer.start(NEVER); }
+            if g.splutter_next > 1.0 { g.splutter_next = NEVER; }
+        }
+        match g.state {
+            State::Title => update_title(g),
+            State::Launch => { let k = if lead_fire(g) { LAUNCH_HURRY } else { 1.0 }; update_launch(g, DT * k, &self.sfx); }
+            State::Play => update_play(g, DT, &self.sfx),
+            State::Dead => update_dead(g, DT),
+            State::Win => update_win(g, DT),
+            State::Won => update_won(g, DT),
+            State::Over => update_over(g, DT),
+        }
+    }
+}
 
 impl blip::spec::Rules for Sky {
     fn given(&mut self, fact: &str, v: f64) -> bool {

@@ -123,13 +123,33 @@ fn mirrors(p: &mut Paint, x0: f32, x1: f32, y: f32, c: Rgb) {
 /// A wiper parked along the foot of the glass.
 fn wiper(p: &mut Paint, a: (f32, f32), b: (f32, f32)) { p.bar(a, b, 0.9, [36, 36, 44]); }
 
+/// The two tyres under a body, at `xs`.
+fn tyres(p: &mut Paint, xs: [f32; 2], y: f32, w: f32, h: f32) {
+    for x in xs { p.rect(x, y, w, h, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)); }
+}
+
+/// What a hatchback shows from both ends, 136 by 88: tyres, mirrors and the body.
+fn hatch_body(c: Rgb) -> Paint {
+    let mut p = Paint::new(136, 88);
+    tyres(&mut p, [12.0, 102.0], 66.0, 22.0, 20.0);
+    mirrors(&mut p, 9.0, 127.0, 30.0, c);
+    p.poly(&[(22.0, 10.0), (114.0, 10.0), (126.0, 40.0), (130.0, 74.0), (6.0, 74.0), (10.0, 40.0)], c).down(lift(c, 0.3), shade(c, 0.62));
+    p
+}
+
+/// What a camper van shows from both ends, 148 by 124: tyres, mirrors and the white body.
+fn van_body() -> Paint {
+    let mut p = Paint::new(148, 124);
+    tyres(&mut p, [14.0, 110.0], 100.0, 24.0, 22.0);
+    mirrors(&mut p, 6.0, 142.0, 34.0, [60, 60, 68]);
+    p.poly(&[(14.0, 6.0), (134.0, 6.0), (142.0, 20.0), (142.0, 108.0), (6.0, 108.0), (6.0, 20.0)], WHITE).down(WHITE, [206, 204, 200]);
+    p
+}
+
 /// A small hatchback from behind, 136 by 88: the rear window with its wiper, the spoiler's third brake light, the
 /// lamps (tail and a reversing light), the plate, the bumper's reflectors and the exhaust.
 fn hatch(c: Rgb) -> Paint {
-    let mut p = Paint::new(136, 88);
-    p.rect(12.0, 66.0, 22.0, 20.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(102.0, 66.0, 22.0, 20.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
-    mirrors(&mut p, 9.0, 127.0, 30.0, c);
-    p.poly(&[(22.0, 10.0), (114.0, 10.0), (126.0, 40.0), (130.0, 74.0), (6.0, 74.0), (10.0, 40.0)], c).down(lift(c, 0.3), shade(c, 0.62));
+    let mut p = hatch_body(c);
     p.rect(26.0, 9.0, 84.0, 5.0, shade(c, 0.82)).rect(58.0, 10.0, 20.0, 2.5, TAIL);
     p.poly(&[(28.0, 16.0), (108.0, 16.0), (116.0, 38.0), (20.0, 38.0)], GLASS).down(lift(GLASS, 0.45), shade(GLASS, 0.8));
     p.poly(&[(32.0, 18.0), (60.0, 18.0), (48.0, 36.0), (24.0, 36.0)], lift(GLASS, 0.3));
@@ -178,10 +198,7 @@ fn street_front(k: usize) -> Paint {
 /// A small hatchback from the front, 136 by 88 as from behind: the raked windscreen and its wipers, the headlamps
 /// with their indicators, the grille and badge, the bumper with fog lamps and the plate.
 fn hatch_front(c: Rgb) -> Paint {
-    let mut p = Paint::new(136, 88);
-    p.rect(12.0, 66.0, 22.0, 20.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(102.0, 66.0, 22.0, 20.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
-    mirrors(&mut p, 9.0, 127.0, 30.0, c);
-    p.poly(&[(22.0, 10.0), (114.0, 10.0), (126.0, 40.0), (130.0, 74.0), (6.0, 74.0), (10.0, 40.0)], c).down(lift(c, 0.3), shade(c, 0.62));
+    let mut p = hatch_body(c);
     p.poly(&[(26.0, 15.0), (110.0, 15.0), (120.0, 40.0), (16.0, 40.0)], GLASS).down(lift(GLASS, 0.5), shade(GLASS, 0.75));
     p.poly(&[(84.0, 17.0), (106.0, 17.0), (98.0, 38.0), (70.0, 38.0)], lift(GLASS, 0.3));
     p.oval(44.0, 30.0, 5.0, 5.0, [40, 40, 48]).oval(92.0, 30.0, 5.0, 5.0, [40, 40, 48]);
@@ -204,10 +221,7 @@ fn hatch_front(c: Rgb) -> Paint {
 
 /// A camper van from behind, 148 by 124: two-tone, a ladder up the back, a spare wheel, chrome bumper.
 fn van(c: Rgb) -> Vec<u8> {
-    let mut p = Paint::new(148, 124);
-    p.rect(14.0, 100.0, 24.0, 22.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(110.0, 100.0, 24.0, 22.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
-    mirrors(&mut p, 6.0, 142.0, 34.0, [60, 60, 68]);
-    p.poly(&[(14.0, 6.0), (134.0, 6.0), (142.0, 20.0), (142.0, 108.0), (6.0, 108.0), (6.0, 20.0)], WHITE).down(WHITE, [206, 204, 200]);
+    let mut p = van_body();
     p.rect(6.0, 60.0, 136.0, 48.0, c).down(c, shade(c, 0.62)).rect(6.0, 56.0, 136.0, 4.0, shade(c, 0.8));
     p.rect(20.0, 18.0, 108.0, 32.0, GLASS).down(lift(GLASS, 0.45), shade(GLASS, 0.8)).rect(24.0, 22.0, 30.0, 24.0, lift(GLASS, 0.3));
     p.rect(66.0, 64.0, 16.0, 3.0, CHROME);
@@ -222,10 +236,7 @@ fn van(c: Rgb) -> Vec<u8> {
 
 /// A camper van from the front, 148 by 124: the split windscreen, the painted V and its badge, round lamps in chrome.
 fn van_front(c: Rgb) -> Vec<u8> {
-    let mut p = Paint::new(148, 124);
-    p.rect(14.0, 100.0, 24.0, 22.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(110.0, 100.0, 24.0, 22.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
-    mirrors(&mut p, 6.0, 142.0, 34.0, [60, 60, 68]);
-    p.poly(&[(14.0, 6.0), (134.0, 6.0), (142.0, 20.0), (142.0, 108.0), (6.0, 108.0), (6.0, 20.0)], WHITE).down(WHITE, [206, 204, 200]);
+    let mut p = van_body();
     p.poly(&[(6.0, 58.0), (54.0, 58.0), (74.0, 78.0), (94.0, 58.0), (142.0, 58.0), (142.0, 108.0), (6.0, 108.0)], c).down(c, shade(c, 0.62));
     for x in [18.0, 76.0] {
         p.rect(x, 16.0, 54.0, 34.0, GLASS).down(lift(GLASS, 0.5), shade(GLASS, 0.75));
@@ -248,7 +259,7 @@ fn van_front(c: Rgb) -> Vec<u8> {
 /// bars, lights in clusters, the under-run bar and the mud flaps.
 fn truck(c: Rgb) -> Vec<u8> {
     let mut p = Paint::new(164, 156);
-    p.rect(12.0, 130.0, 40.0, 24.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(112.0, 130.0, 40.0, 24.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
+    tyres(&mut p, [12.0, 112.0], 130.0, 40.0, 24.0);
     p.rect(14.0, 136.0, 36.0, 18.0, [40, 38, 46]).rect(114.0, 136.0, 36.0, 18.0, [40, 38, 46]);
     p.rect(6.0, 6.0, 152.0, 128.0, [244, 236, 214]).down([252, 248, 236], [204, 196, 176]);
     p.rect(6.0, 40.0, 152.0, 26.0, c).down(lift(c, 0.15), shade(c, 0.8)).rect(6.0, 66.0, 152.0, 4.0, shade(c, 0.75));
@@ -267,7 +278,7 @@ fn truck(c: Rgb) -> Vec<u8> {
 /// visor, mirrors on arms, the chrome grille, lamps and bumper.
 fn truck_front(c: Rgb) -> Vec<u8> {
     let mut p = Paint::new(164, 156);
-    p.rect(12.0, 130.0, 40.0, 24.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6)).rect(112.0, 130.0, 40.0, 24.0, TYRE).down(lift(TYRE, 0.3), shade(TYRE, 0.6));
+    tyres(&mut p, [12.0, 112.0], 130.0, 40.0, 24.0);
     p.rect(6.0, 6.0, 152.0, 44.0, [244, 236, 214]).down([252, 248, 236], [214, 206, 186]).rect(6.0, 22.0, 152.0, 10.0, c);
     for (x, out) in [(10.0, 0.0), (154.0, 158.0)] {
         p.bar((x, 60.0), (out + 3.0, 56.0), 1.5, [50, 50, 58]);
@@ -758,57 +769,50 @@ fn postcard() -> Vec<u8> {
     p.png()
 }
 
-/// The pictures, as `images/NAME.png`.
+/// The pictures.
 pub fn generate() -> Vec<Asset> {
-    const HATCHES: [&str; 4] = ["images/HATCH0.png", "images/HATCH1.png", "images/HATCH2.png", "images/HATCH3.png"];
-    const VANS: [&str; 4] = ["images/VAN0.png", "images/VAN1.png", "images/VAN2.png", "images/VAN3.png"];
-    const TRUCKS: [&str; 4] = ["images/TRUCK0.png", "images/TRUCK1.png", "images/TRUCK2.png", "images/TRUCK3.png"];
-    let mut out = vec![
-        ("images/PINE.png", pine()),
-        ("images/BIRCH.png", birch()),
-        ("images/PALM.png", palm()),
-        ("images/APPLE.png", apple()),
-        ("images/BUSH.png", bush()),
-        ("images/HEATHER.png", heather()),
-        ("images/DUNEGRASS.png", dune_grass()),
-        ("images/HOUSE.png", house()),
-        ("images/COTTAGE.png", cottage()),
-        ("images/HUT.png", hut()),
-        ("images/LIGHTHOUSE.png", lighthouse()),
-        ("images/TURBINE.png", turbine()),
-        ("images/ROCK.png", rock()),
-        ("images/BOULDER.png", boulder()),
-        ("images/UMBRELLA.png", umbrella()),
-        ("images/LAMP.png", lamp()),
-        ("images/CHEVRON_L.png", chevron(-1.0)),
-        ("images/CHEVRON_R.png", chevron(1.0)),
-        ("images/SHEEP.png", sheep()),
-        ("images/BOAT.png", boat()),
-        ("images/POST.png", post()),
-        ("images/BUOY.png", buoy()),
-        ("images/MARKER.png", marker(true)),
-        ("images/POLE.png", pole()),
-        ("images/POSTCARD.png", postcard()),
-    ];
-    const FRONTS: [&str; 12] = ["images/HATCHF0.png", "images/HATCHF1.png", "images/HATCHF2.png", "images/HATCHF3.png",
-        "images/VANF0.png", "images/VANF1.png", "images/VANF2.png", "images/VANF3.png",
-        "images/TRUCKF0.png", "images/TRUCKF1.png", "images/TRUCKF2.png", "images/TRUCKF3.png"];
+    let mut out = blip::assets([
+        ("PINE", pine()),
+        ("BIRCH", birch()),
+        ("PALM", palm()),
+        ("APPLE", apple()),
+        ("BUSH", bush()),
+        ("HEATHER", heather()),
+        ("DUNEGRASS", dune_grass()),
+        ("HOUSE", house()),
+        ("COTTAGE", cottage()),
+        ("HUT", hut()),
+        ("LIGHTHOUSE", lighthouse()),
+        ("TURBINE", turbine()),
+        ("ROCK", rock()),
+        ("BOULDER", boulder()),
+        ("UMBRELLA", umbrella()),
+        ("LAMP", lamp()),
+        ("CHEVRON_L", chevron(-1.0)),
+        ("CHEVRON_R", chevron(1.0)),
+        ("SHEEP", sheep()),
+        ("BOAT", boat()),
+        ("POST", post()),
+        ("BUOY", buoy()),
+        ("MARKER", marker(true)),
+        ("POLE", pole()),
+        ("POSTCARD", postcard()),
+    ]);
     for k in 0..4 {
-        out.push((HATCHES[k], hatch(HATCH_COLOURS[k]).png()));
-        out.push((VANS[k], van(VAN_COLOURS[k])));
-        out.push((TRUCKS[k], truck(TRUCK_COLOURS[k])));
-        out.push((FRONTS[k], hatch_front(HATCH_COLOURS[k]).png()));
-        out.push((FRONTS[4 + k], van_front(VAN_COLOURS[k])));
-        out.push((FRONTS[8 + k], truck_front(TRUCK_COLOURS[k])));
+        out.extend(blip::assets([
+            (format!("HATCH{k}"), hatch(HATCH_COLOURS[k]).png()),
+            (format!("VAN{k}"), van(VAN_COLOURS[k])),
+            (format!("TRUCK{k}"), truck(TRUCK_COLOURS[k])),
+            (format!("HATCHF{k}"), hatch_front(HATCH_COLOURS[k]).png()),
+            (format!("VANF{k}"), van_front(VAN_COLOURS[k])),
+            (format!("TRUCKF{k}"), truck_front(TRUCK_COLOURS[k])),
+        ]));
     }
-    const STREETS: [(&str, &str); 3] = [("images/STREET0.png", "images/STREETF0.png"), ("images/STREET1.png", "images/STREETF1.png"),
-        ("images/STREET2.png", "images/STREETF2.png")];
-    for (k, (back, front)) in STREETS.into_iter().enumerate() {
-        out.push((back, street(k).png()));
-        out.push((front, street_front(k).png()));
+    for k in 0..3 {
+        out.push((format!("STREET{k}"), street(k).png()));
+        out.push((format!("STREETF{k}"), street_front(k).png()));
     }
-    const MAMAS: [(&str, f32, bool); 4] = [("images/MAMA0.png", 0.030, false), ("images/MAMA1.png", 0.070, false),
-        ("images/MAMA2.png", 0.110, false), ("images/MAMA3.png", 0.045, true)];
-    out.extend(MAMAS.map(|(name, open, wink)| (name, portrait::portrait(open, wink))));
+    let mamas = [(0.030, false), (0.070, false), (0.110, false), (0.045, true)];
+    out.extend(mamas.into_iter().enumerate().map(|(k, (open, wink))| (format!("MAMA{k}"), portrait::portrait(open, wink))));
     out
 }

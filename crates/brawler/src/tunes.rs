@@ -1,12 +1,14 @@
 // Compiled by build.rs, and by the game for its tests: each uses part of this file.
 #![allow(dead_code)]
 
+use std::f32::consts::{PI, TAU};
+
 use blip::wav::{
-    encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, env, fade_out, fold_tail, limit_pcm16, low_pass,
-    ms_to_samples, soft_limit_to_pcm16, tame, warm, Rng, MIX_KNEE, SAMPLE_RATE,
+    encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, env, fade_out, fold_tail, lay_n, limit_pcm16,
+    low_pass, ms_to_samples, samples, soft_limit_to_pcm16, tame, warm, Rng, MIX_KNEE, SAMPLE_RATE,
 };
 use blip::Asset;
-use blip::cosy::SR;
+use blip::cosy::{midi_hz, SR};
 
 /// Plucked string using Karplus–Strong averaging; upper harmonics decay first.
 pub(super) fn pluck(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32, rng: &mut Rng) {
@@ -28,15 +30,15 @@ pub(super) fn pluck(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32, 
         }
         line[period - 1] = (line[period - 1] + first) * 0.5;
     }
-    for i in 0..n {
+    lay_n(buf, off, n, |i, _| {
         let idx = i % period;
         let nxt = (i + 1) % period;
         let out = line[idx];
         line[idx] = (line[idx] + line[nxt]) * 0.5 * 0.996;
         // A slow overall fade so notes do not pile up into a drone.
         let e = (-(i as f32) / n as f32 * 3.2).exp();
-        buf[off + i] += out * e * gain * 7600.0;
-    }
+        out * e * gain * 7600.0
+    });
 }
 
 /// A taiko: a low body tone falling in pitch as the head relaxes, a noise
@@ -44,43 +46,41 @@ pub(super) fn pluck(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32, 
 pub(super) fn taiko(buf: &mut [f32], off: usize, freq: f32, gain: f32, rng: &mut Rng) {
     let n = ms_to_samples(460.0).min(buf.len().saturating_sub(off));
     let mut phase = 0.0f32;
-    for i in 0..n {
+    lay_n(buf, off, n, |i, _| {
         let t = i as f32 / n as f32;
         let e = (-t * 5.5).exp();
         let f = freq * (1.0 - 0.42 * t);
-        phase += 2.0 * std::f32::consts::PI * f / SAMPLE_RATE as f32;
+        phase += 2.0 * PI * f / SAMPLE_RATE as f32;
         let skin = rng.noise() * (-t * 46.0).exp() * 0.55;
-        buf[off + i] += (phase.sin() * 0.95 + skin) * e * gain * 5400.0;
-    }
+        (phase.sin() * 0.95 + skin) * e * gain * 5400.0
+    });
 }
 
 /// The rim — a dry wooden click, the sound of the stick on the hoop.
 pub(super) fn rim(buf: &mut [f32], off: usize, gain: f32, rng: &mut Rng) {
     let n = ms_to_samples(45.0).min(buf.len().saturating_sub(off));
     let mut prev = 0.0f32;
-    for i in 0..n {
+    lay_n(buf, off, n, |i, _| {
         let t = i as f32 / n as f32;
         let x = rng.noise();
         // A one-sample difference: all click, no body.
         let hp = x - prev;
         prev = x;
-        buf[off + i] += hp * (-t * 14.0).exp() * gain * 3400.0;
-    }
+        hp * (-t * 14.0).exp() * gain * 3400.0
+    });
 }
 
 /// A short, metallic hat: filtered noise with inharmonic cymbal partials.
 fn hi_hat(buf: &mut [f32], off: usize, gain: f32, rng: &mut Rng) {
-    let n = ms_to_samples(38.0).min(buf.len().saturating_sub(off));
     let (mut prev, mut phase) = (0.0f32, 0.0f32);
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay_n(buf, off, ms_to_samples(38.0), |_, t| {
         let noise = rng.noise();
         let high = noise - prev;
         prev = noise;
-        phase += std::f32::consts::TAU / SR;
+        phase += TAU / SR;
         let metal = (phase * 5_317.0).sin() + (phase * 7_691.0).sin() + (phase * 9_211.0).sin();
-        buf[off + i] += (high * 0.24 + metal * 0.12) * (-t * 72.0).exp() * gain * 2500.0;
-    }
+        (high * 0.24 + metal * 0.12) * (-t * 72.0).exp() * gain * 2500.0
+    });
 }
 
 /// Five-note scales in semitones from the root. Hirajoshi's minor second is
@@ -106,65 +106,58 @@ pub(super) fn degree(scale: &[f32; 5], root: f32, step: i32) -> f32 {
 pub(super) fn flute(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32, rng: &mut Rng) {
     let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
     let (mut ph, mut air) = (0.0f32, 0.0f32);
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let k = i as f32 / n as f32;
         // Blown from just under the note, as the player's lip finds it.
         let scoop = 1.0 - 0.03 * (-t / 0.05).exp();
-        let vib = 1.0 + 0.007 * (t / 0.35).min(1.0) * (2.0 * std::f32::consts::PI * 5.2 * t).sin();
-        ph += 2.0 * std::f32::consts::PI * freq * scoop * vib / SR;
+        let vib = 1.0 + 0.007 * (t / 0.35).min(1.0) * (2.0 * PI * 5.2 * t).sin();
+        ph += 2.0 * PI * freq * scoop * vib / SR;
         air += (rng.noise() - air) * 0.25;
         let e = (t / 0.09).min(1.0) * (1.0 - k).powf(0.7);
         let tone = ph.sin() + 0.28 * (2.0 * ph).sin() + 0.10 * (3.0 * ph).sin();
-        buf[off + i] += (tone + air * 0.5) * e * gain * 2600.0;
-    }
+        (tone + air * 0.5) * e * gain * 2600.0
+    });
 }
 
 /// A punchy arcade/analog kick: fast pitch drop from punch into sub body.
 fn kick_drum(buf: &mut [f32], off: usize, freq: f32, gain: f32) {
-    let n = ms_to_samples(210.0).min(buf.len().saturating_sub(off));
     let mut ph = 0.0f32;
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay_n(buf, off, ms_to_samples(210.0), |_, t| {
         let f = freq + freq * 2.4 * (-t / 0.024).exp();
-        ph += std::f32::consts::TAU * f / SR;
+        ph += TAU * f / SR;
         let body = ph.sin() * (-t / 0.085).exp();
-        let click = (std::f32::consts::TAU * 900.0 * t).sin() * (-t / 0.004).exp() * 0.25;
-        buf[off + i] += (body + click) * gain * 6200.0;
-    }
+        let click = (TAU * 900.0 * t).sin() * (-t / 0.004).exp() * 0.25;
+        (body + click) * gain * 6200.0
+    });
 }
 
 /// A crisp layered snare: pitched shell thump plus band-passed snare wires.
 fn snare_drum(buf: &mut [f32], off: usize, gain: f32, rng: &mut Rng) {
-    let n = ms_to_samples(175.0).min(buf.len().saturating_sub(off));
     let (mut ph, mut lp, mut hp) = (0.0f32, 0.0f32, 0.0f32);
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay_n(buf, off, ms_to_samples(175.0), |_, t| {
         let f = 175.0 + 90.0 * (-t / 0.014).exp();
-        ph += std::f32::consts::TAU * f / SR;
+        ph += TAU * f / SR;
         let body = ph.sin() * (-t / 0.038).exp() * 0.65;
         let x = rng.noise();
         lp += (x - lp) * 0.55;
         hp += (lp - hp) * 0.08;
         let wires = (lp - hp) * (-t / 0.055).exp() * 0.95;
-        buf[off + i] += (body + wires) * gain * 4600.0;
-    }
+        (body + wires) * gain * 4600.0
+    });
 }
 
 /// A shimmering crash cymbal for phrase openings and chorus drops.
 fn crash_cymbal(buf: &mut [f32], off: usize, gain: f32, rng: &mut Rng) {
-    let n = ms_to_samples(780.0).min(buf.len().saturating_sub(off));
     let (mut prev, mut ph) = (0.0f32, 0.0f32);
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay_n(buf, off, ms_to_samples(780.0), |_, t| {
         let noise = rng.noise();
         let high = noise - prev * 0.85;
         prev = noise;
-        ph += std::f32::consts::TAU / SR;
+        ph += TAU / SR;
         let metal = (ph * 3_187.0).sin() + (ph * 4_691.0).sin() + (ph * 6_421.0).sin() + (ph * 8_117.0).sin();
         let e = (t / 0.008).min(1.0) * (-t / 0.24).exp();
-        buf[off + i] += (high * 0.30 + metal * 0.09) * e * gain * 2800.0;
-    }
+        (high * 0.30 + metal * 0.09) * e * gain * 2800.0
+    });
 }
 
 /// Arcade brass / synth-horn lead: twin detuned saws through a bright-opening filter envelope.
@@ -172,19 +165,18 @@ fn brass_lead(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
     let freq = tame(freq);
     let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
     let (mut p1, mut p2, mut lp) = (0.0f32, 0.0f32, 0.0f32);
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let k = i as f32 / n.max(1) as f32;
         let scoop = 1.0 - 0.015 * (-t / 0.025).exp();
-        let vib = 1.0 + 0.004 * (t / 0.18).min(1.0) * (std::f32::consts::TAU * 5.4 * t).sin();
+        let vib = 1.0 + 0.004 * (t / 0.18).min(1.0) * (TAU * 5.4 * t).sin();
         p1 = (p1 + freq * scoop * vib * 0.996 / SR).fract();
         p2 = (p2 + freq * scoop * vib * 1.004 / SR).fract();
         let saw = (p1 + p2) - 1.0;
         let bright = (0.14 + 0.34 * (t / 0.04).min(1.0) * (1.0 - 0.45 * k)).min(0.55);
         lp += (saw - lp) * bright;
         let e = (t / 0.018).min(1.0) * (1.0 - k * 0.65) * ((1.0 - k) / 0.14).min(1.0);
-        buf[off + i] += lp * e * gain * 4100.0;
-    }
+        lp * e * gain * 4100.0
+    });
 }
 
 /// Warm sustained harmonic pad / strings for atmosphere and harmonic depth.
@@ -192,17 +184,16 @@ fn warm_pad(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
     let freq = tame(freq);
     let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
     let (mut p1, mut p2, mut lp) = (0.0f32, 0.0f32, 0.0f32);
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let k = i as f32 / n.max(1) as f32;
         p1 = (p1 + freq * 0.997 / SR).fract();
         p2 = (p2 + freq * 1.003 / SR).fract();
         let tri = ((p1 * 4.0 - 2.0).abs() - 1.0) * 0.55 + ((p2 * 4.0 - 2.0).abs() - 1.0) * 0.45;
-        let fifth = (std::f32::consts::TAU * freq * 1.5 * t).sin() * 0.18;
+        let fifth = (TAU * freq * 1.5 * t).sin() * 0.18;
         lp += (tri + fifth - lp) * 0.16;
         let e = (t / 0.14).min(1.0) * ((1.0 - k) / 0.25).min(1.0);
-        buf[off + i] += lp * e * gain * 2500.0;
-    }
+        lp * e * gain * 2500.0
+    });
 }
 
 /// Warm electric piano (Rhodes-style): soft tine attack over a mellow bell-like body.
@@ -210,79 +201,73 @@ fn epiano(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
     let freq = tame(freq);
     let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
     let mut ph = 0.0f32;
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let k = i as f32 / n.max(1) as f32;
-        ph += std::f32::consts::TAU * freq / SR;
+        ph += TAU * freq / SR;
         let tine = (ph * 4.0).sin() * (-t / 0.045).exp() * 0.22;
         let body = ph.sin() + 0.28 * (ph * 2.0).sin() * (-t / 0.18).exp() + tine;
-        let trem = 1.0 + 0.06 * (std::f32::consts::TAU * 4.2 * t).sin();
+        let trem = 1.0 + 0.06 * (TAU * 4.2 * t).sin();
         let e = (t / 0.006).min(1.0) * (-t * 2.2).exp() * ((1.0 - k) / 0.10).min(1.0);
-        buf[off + i] += body * trem * e * gain * 3900.0;
-    }
+        body * trem * e * gain * 3900.0
+    });
 }
 
 /// Punchy funk/synth bass with snappy filter-envelope growl.
 fn synth_bass(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
     let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
     let (mut ph, mut lp) = (0.0f32, 0.0f32);
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let k = i as f32 / n.max(1) as f32;
         ph = (ph + freq / SR).fract();
-        let sub = (std::f32::consts::TAU * ph).sin();
+        let sub = (TAU * ph).sin();
         let saw = 2.0 * ph - 1.0;
         let cut = 0.08 + 0.32 * (-t / 0.055).exp();
         lp += (saw - lp) * cut;
         let e = (t / 0.005).min(1.0) * (-t * 3.0).exp() * ((1.0 - k) / 0.12).min(1.0);
-        buf[off + i] += (sub * 0.62 + lp * 0.55) * e * gain * 5200.0;
-    }
+        (sub * 0.62 + lp * 0.55) * e * gain * 5200.0
+    });
 }
 
 /// Resonant choked wah-guitar / clav stab for funk and city backbeats.
 fn wah_stab(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
     let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
     let (mut ph, mut low, mut bp) = (0.0f32, 0.0f32, 0.0f32);
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let k = i as f32 / n.max(1) as f32;
         ph = (ph + freq / SR).fract();
         let raw = if ph < 0.25 { 1.0 } else { -0.35 };
-        let fc = 650.0 + 1850.0 * (std::f32::consts::PI * k).sin();
-        let f = 2.0 * (std::f32::consts::PI * fc / SR).sin();
+        let fc = 650.0 + 1850.0 * (PI * k).sin();
+        let f = 2.0 * (PI * fc / SR).sin();
         let high = raw - low - 0.38 * bp;
         bp += f * high;
         low += f * bp;
         let e = (t / 0.004).min(1.0) * (-t * 14.0).exp();
-        buf[off + i] += bp * e * gain * 3400.0;
-    }
+        bp * e * gain * 3400.0
+    });
 }
 
 /// Classic West Coast G-funk high synth whistle lead with smooth vibrato.
 fn g_lead(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
     let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
     let mut ph = 0.0f32;
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let k = i as f32 / n.max(1) as f32;
         let glide = 1.0 - 0.06 * (-t / 0.045).exp();
-        let vib = 1.0 + 0.006 * (t / 0.16).min(1.0) * (std::f32::consts::TAU * 5.8 * t).sin();
-        ph += std::f32::consts::TAU * freq * glide * vib / SR;
+        let vib = 1.0 + 0.006 * (t / 0.16).min(1.0) * (TAU * 5.8 * t).sin();
+        ph += TAU * freq * glide * vib / SR;
         let tone = ph.sin() * 0.85 + (ph * 2.0).sin() * 0.15;
         let e = (t / 0.025).min(1.0) * ((1.0 - k) / 0.18).min(1.0);
-        buf[off + i] += tone * e * gain * 2900.0;
-    }
+        tone * e * gain * 2900.0
+    });
 }
 
 /// A struck glass: one clear partial and its octave, gone in half a second.
 /// Not tamed like the koto, so it can sit above the tune.
 fn chime(buf: &mut [f32], off: usize, freq: f32, gain: f32) {
-    let n = ms_to_samples(520.0).min(buf.len().saturating_sub(off));
-    for i in 0..n {
-        let t = i as f32 / SR;
-        let ph = 2.0 * std::f32::consts::PI * freq * t;
-        buf[off + i] += (ph.sin() + 0.3 * (2.0 * ph).sin()) * (-t * 7.0).exp() * gain * 2400.0;
-    }
+    lay_n(buf, off, ms_to_samples(520.0), |_, t| {
+        let ph = 2.0 * PI * freq * t;
+        (ph.sin() + 0.3 * (2.0 * ph).sin()) * (-t * 7.0).exp() * gain * 2400.0
+    });
 }
 
 /// The lead/backing orchestration character of each stage theme.
@@ -936,7 +921,7 @@ pub fn ambience_wav(kind: usize) -> Vec<u8> {
     let (mut lp, mut hp, mut bp, mut low) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
     for (i, out) in buf.iter_mut().enumerate() {
         let t = i as f32 / body as f32;
-        let turn = |cycles: f32, at: f32| (std::f32::consts::TAU * (cycles * t + at)).sin();
+        let turn = |cycles: f32, at: f32| (TAU * (cycles * t + at)).sin();
         let noise = rng.noise();
         *out = if kind != 1 {
             // Voices: the middle of the band, swelling here and there.
@@ -952,14 +937,14 @@ pub fn ambience_wav(kind: usize) -> Vec<u8> {
                         let burst = (secs * 2.5).fract() < 0.45;
                         let chop = (secs * 31.0).fract() < 0.5;
                         if burst && chop {
-                            (std::f32::consts::TAU * 3900.0 * secs).sin() * 420.0
+                            (TAU * 3900.0 * secs).sin() * 420.0
                         } else {
                             0.0
                         }
                     }
                     // The city: a low drone that beats slowly against itself.
                     3 => {
-                        ((std::f32::consts::TAU * 58.0 * secs).sin() + (std::f32::consts::TAU * 61.25 * secs).sin())
+                        ((TAU * 58.0 * secs).sin() + (TAU * 61.25 * secs).sin())
                             * 800.0
                     }
                     _ => 0.0,
@@ -967,7 +952,7 @@ pub fn ambience_wav(kind: usize) -> Vec<u8> {
         } else {
             // Wind: a narrow band whose pitch rises and falls with the gusts.
             let gust = 0.5 + 0.5 * turn(1.0, 0.0) * turn(3.0, 0.2);
-            let f = 2.0 * (std::f32::consts::PI * (260.0 + 420.0 * gust) / SR).sin();
+            let f = 2.0 * (PI * (260.0 + 420.0 * gust) / SR).sin();
             let high = noise - low - 0.35 * bp;
             bp += f * high;
             low += f * bp;
@@ -993,22 +978,81 @@ pub fn crowd_wav(long: bool) -> Vec<u8> {
 
 // ---- combat foley ---------------------------------------------------------
 
-/// Noise through a resonant band-pass (state-variable filter) at `center`
-/// Hz, rising in `attack` and dying with time constant `decay` (seconds).
-fn band(buf: &mut [f32], at: f32, center: f32, q: f32, amp: f32, attack: f32, decay: f32, rng: &mut Rng) {
-    let off = (at * SR) as usize;
-    let n = ((attack + decay * 6.0) * SR) as usize;
-    let f = 2.0 * (std::f32::consts::PI * center / SR).sin();
-    let damp = 1.0 / q;
-    let (mut low, mut bp) = (0.0f32, 0.0f32);
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
-        let x = rng.noise();
-        let high = x - low - damp * bp;
-        bp += f * high;
-        low += f * bp;
-        let e = if t < attack { t / attack.max(1e-4) } else { (-(t - attack) / decay).exp() };
-        buf[off + i] += bp * amp * e;
+/// A sound of bodies and voices put together: bands of noise, knocks and shouts laid into one buffer.
+struct Foley { buf: Vec<f32>, rng: Rng }
+
+impl Foley {
+    /// `secs` of silence; `seed` makes its noise.
+    fn new(secs: f32, seed: u32) -> Self { Self { buf: vec![0.0; (secs * SR) as usize], rng: Rng(seed) } }
+
+    /// Noise through a resonant band-pass (state-variable filter) at `center`
+    /// Hz, rising in `attack` and dying with time constant `decay` (seconds).
+    fn band(&mut self, at: f32, center: f32, q: f32, amp: f32, attack: f32, decay: f32) {
+        let Self { buf, rng } = self;
+        let off = (at * SR) as usize;
+        let n = ((attack + decay * 6.0) * SR) as usize;
+        let f = 2.0 * (PI * center / SR).sin();
+        let damp = 1.0 / q;
+        let (mut low, mut bp) = (0.0f32, 0.0f32);
+        lay_n(buf, off, n, |_, t| {
+            let x = rng.noise();
+            let high = x - low - damp * bp;
+            bp += f * high;
+            low += f * bp;
+            let e = if t < attack { t / attack.max(1e-4) } else { (-(t - attack) / decay).exp() };
+            bp * amp * e
+        });
+    }
+
+    /// A very short damped sine: the pitch centre of a knock, dead in ~50 ms.
+    fn knock(&mut self, at: f32, f: f32, amp: f32, tau: f32) {
+        let off = (at * SR) as usize;
+        let n = ((tau * 5.0) * SR) as usize;
+        lay_n(&mut self.buf, off, n, |_, t| (2.0 * PI * f * t).sin() * amp * (-t / tau).exp() * (t / 0.0008).min(1.0));
+    }
+
+    /// Synthesize a formant-shaped voice from `f0` to `f1`; `breath` controls the noise mix.
+    fn voice(&mut self, at: f32, dur: f32, f0: f32, f1: f32, vowel: (f32, f32, f32), breath: f32, amp: f32) {
+        let Self { buf, rng } = self;
+        let off = (at * SR) as usize;
+        let n = (dur * SR) as usize;
+        let formants = [(vowel.0, 80.0, 1.0), (vowel.1, 110.0, 0.55), (vowel.2, 160.0, 0.3)];
+        let mut state = [(0.0f32, 0.0f32); 3];
+        let (mut ph, mut jit) = (0.0f32, 0.0f32);
+        lay_n(buf, off, n, |i, _| {
+            let k = i as f32 / n as f32;
+            jit = jit * 0.995 + (rng.next_f32() - 0.5) * 0.004;
+            let f = (f0 + (f1 - f0) * k) * (1.0 + jit);
+            ph += f / SR;
+            let mut src = 0.0f32;
+            let harmonics = ((3800.0 / f) as usize).max(1);
+            for h in 1..=harmonics {
+                src += (2.0 * PI * ph * h as f32).sin() / (h as f32).powf(1.3);
+            }
+            let shimmer = 1.0 + (rng.next_f32() - 0.5) * 0.12;
+            let air = rng.noise();
+            let x = src * (1.0 - breath) * shimmer * 0.35 + air * breath * 1.6;
+            let mut y = 0.0f32;
+            for (j, &(fc, bw, g)) in formants.iter().enumerate() {
+                let fq = 2.0 * (PI * fc / SR).sin();
+                let damp = bw / fc * 2.0;
+                let (low, bp) = &mut state[j];
+                let high = x - *low - damp * *bp;
+                *bp += fq * high;
+                *low += fq * *bp;
+                y += *bp * g;
+            }
+            let e = (k / 0.06).min(1.0) * (1.0 - k).powf(1.4);
+            y * e * amp
+        });
+    }
+
+    /// Dulled, put in a room and limited.
+    fn render(mut self, gain: f32) -> Vec<i16> {
+        low_pass(&mut self.buf, 5000.0);
+        room(&mut self.buf, 1.0);
+        fade_out(&mut self.buf, ms_to_samples(10.0));
+        limit_pcm16(&self.buf, gain)
     }
 }
 
@@ -1029,68 +1073,6 @@ fn room(buf: &mut Vec<f32>, wet: f32) {
     }
 }
 
-fn render(mut buf: Vec<f32>, gain: f32) -> Vec<i16> {
-    low_pass(&mut buf, 5000.0);
-    room(&mut buf, 1.0);
-    fade_out(&mut buf, ms_to_samples(10.0));
-    limit_pcm16(&buf, gain)
-}
-
-/// A very short damped sine: the pitch centre of a knock, dead in ~50 ms.
-fn knock(buf: &mut [f32], at: f32, f: f32, amp: f32, tau: f32) {
-    let off = (at * SR) as usize;
-    let n = ((tau * 5.0) * SR) as usize;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
-        buf[off + i] += (2.0 * std::f32::consts::PI * f * t).sin() * amp * (-t / tau).exp() * (t / 0.0008).min(1.0);
-    }
-}
-
-/// Synthesize a formant-shaped voice from `f0` to `f1`; `breath` controls the noise mix.
-fn voice(
-    buf: &mut [f32],
-    at: f32,
-    dur: f32,
-    f0: f32,
-    f1: f32,
-    vowel: (f32, f32, f32),
-    breath: f32,
-    amp: f32,
-    rng: &mut Rng,
-) {
-    let off = (at * SR) as usize;
-    let n = (dur * SR) as usize;
-    let formants = [(vowel.0, 80.0, 1.0), (vowel.1, 110.0, 0.55), (vowel.2, 160.0, 0.3)];
-    let mut state = [(0.0f32, 0.0f32); 3];
-    let (mut ph, mut jit) = (0.0f32, 0.0f32);
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let k = i as f32 / n as f32;
-        jit = jit * 0.995 + (rng.next_f32() - 0.5) * 0.004;
-        let f = (f0 + (f1 - f0) * k) * (1.0 + jit);
-        ph += f / SR;
-        let mut src = 0.0f32;
-        let harmonics = ((3800.0 / f) as usize).max(1);
-        for h in 1..=harmonics {
-            src += (2.0 * std::f32::consts::PI * ph * h as f32).sin() / (h as f32).powf(1.3);
-        }
-        let shimmer = 1.0 + (rng.next_f32() - 0.5) * 0.12;
-        let air = rng.noise();
-        let x = src * (1.0 - breath) * shimmer * 0.35 + air * breath * 1.6;
-        let mut y = 0.0f32;
-        for (j, &(fc, bw, g)) in formants.iter().enumerate() {
-            let fq = 2.0 * (std::f32::consts::PI * fc / SR).sin();
-            let damp = bw / fc * 2.0;
-            let (low, bp) = &mut state[j];
-            let high = x - *low - damp * *bp;
-            *bp += fq * high;
-            *low += fq * *bp;
-            y += *bp * g;
-        }
-        let e = (k / 0.06).min(1.0) * (1.0 - k).powf(1.4);
-        buf[off + i] += y * e * amp;
-    }
-}
-
 // Vowels as formant triples.
 const UH: (f32, f32, f32) = (640.0, 1190.0, 2390.0); // "uh", the grunt of a blow
 const OO: (f32, f32, f32) = (380.0, 900.0, 2300.0); // "oof", winded
@@ -1098,28 +1080,24 @@ const AH: (f32, f32, f32) = (760.0, 1150.0, 2500.0); // "ah", the cry going down
 
 /// A blow landing on a body. `thud` is the centre of the muffled flesh thud
 /// (the combo climbs it); `weight` 0..1 runs from a jab to a heavy kick:
-/// a deeper, longer thud, more cloth, and a voiced grunt instead of a breath.
-fn hit(thud: f32, weight: f32, seed: u32) -> Vec<i16> { blow(thud, weight, false, seed) }
-
-/// A blow landing; a kick (`shin`) is a shin or instep, not knuckles: less
+/// a deeper, longer thud and more cloth. A kick (`shin`) is a shin or instep, not knuckles: less
 /// crack, more of the body and the cloth. The one hit says nothing: the
 /// fighter taking it has their own voice (`hurt`).
 fn blow(thud: f32, weight: f32, shin: bool, seed: u32) -> Vec<i16> {
-    let mut rng = Rng(seed);
-    let mut buf = vec![0.0f32; (0.34 * SR) as usize];
+    let mut s = Foley::new(0.34, seed);
     let (crack, body, cloth) = if shin { (0.55, 1.35, 1.8) } else { (1.0, 1.0, 1.0) };
     // the smack: skin on skin, a crack and a crackle
-    band(&mut buf, 0.0, if shin { 1700.0 } else { 2400.0 }, 1.2, 0.9 * crack, 0.0003, 0.003 + 0.002 * weight, &mut rng);
-    band(&mut buf, 0.0021, 1600.0, 1.5, 0.35 * crack, 0.0002, 0.0025, &mut rng);
+    s.band(0.0, if shin { 1700.0 } else { 2400.0 }, 1.2, 0.9 * crack, 0.0003, 0.003 + 0.002 * weight);
+    s.band(0.0021, 1600.0, 1.5, 0.35 * crack, 0.0002, 0.0025);
     // the flesh thud: a muffled knock with a pitch centre and no ring (a
     // 12 ms core dies in about 50 ms; a drum rings for hundreds)
-    band(&mut buf, 0.0, thud, 4.0, 1.8, 0.0006, 0.016 + 0.01 * weight, &mut rng);
-    knock(&mut buf, 0.0, thud, 0.9, 0.012);
+    s.band(0.0, thud, 4.0, 1.8, 0.0006, 0.016 + 0.01 * weight);
+    s.knock(0.0, thud, 0.9, 0.012);
     // the body mass behind it, deep and dead
-    band(&mut buf, 0.001, 110.0, 0.8, (0.8 + 1.4 * weight) * body, 0.002, 0.02 + 0.025 * weight, &mut rng);
+    s.band(0.001, 110.0, 0.8, (0.8 + 1.4 * weight) * body, 0.002, 0.02 + 0.025 * weight);
     // the gi
-    band(&mut buf, 0.003, 950.0, 0.8, (0.2 + 0.25 * weight) * cloth, 0.002, 0.03 + 0.02 * weight, &mut rng);
-    render(buf, 13_000.0 + 5_000.0 * weight)
+    s.band(0.003, 950.0, 0.8, (0.2 + 0.25 * weight) * cloth, 0.002, 0.03 + 0.02 * weight);
+    s.render(13_000.0 + 5_000.0 * weight)
 }
 
 /// Who is shouting: the pitch of the voice and how far up its vowels sit
@@ -1157,7 +1135,7 @@ fn meow() -> Vec<i16> {
         let u = if b.0 > a.0 { (k - a.0) / (b.0 - a.0) } else { 0.0 };
         let u = u * u * (3.0 - 2.0 * u);
         // A slight waver, as a small throat holds a note.
-        let f = (a.1 + (b.1 - a.1) * u) * (1.0 + 0.012 * (i as f32 / SR * 7.0 * std::f32::consts::TAU).sin());
+        let f = (a.1 + (b.1 - a.1) * u) * (1.0 + 0.012 * (i as f32 / SR * 7.0 * TAU).sin());
         let gain = 10f32.powf((a.2 + (b.2 - a.2) * u) / 20.0);
         let bright = a.3 + (b.3 - a.3) * u;
         ph += f / SR;
@@ -1165,13 +1143,13 @@ fn meow() -> Vec<i16> {
         for h in 0..5 {
             if f * (h + 1) as f32 > 7500.0 { break; }
             let db = PURE[h] + (BRIGHT[h] - PURE[h]) * bright;
-            s += 10f32.powf(db / 20.0) * (std::f32::consts::TAU * ph * (h + 1) as f32).sin();
+            s += 10f32.powf(db / 20.0) * (TAU * ph * (h + 1) as f32).sin();
         }
         let e = (k / 0.05).min(1.0) * ((1.0 - k) / 0.12).min(1.0);
         *out = (s * 0.35 + rng.noise() * 0.004) * gain * e;
     }
     hall(&mut buf, 0.25, 0.5);
-    render(buf, 9_000.0)
+    Foley { buf, rng }.render(9_000.0)
 }
 
 /// A hall's tail: four feedback combs into an allpass, `secs` to die away 60 dB, mixed in at `wet`. The reference
@@ -1209,46 +1187,44 @@ fn throat_vowel(v: (f32, f32, f32), t: Throat) -> (f32, f32, f32) { (v.0 * t.siz
 /// Taking a blow: the air knocked out in a short grunt, three ways (`take`),
 /// or with `heavy` a longer cry that breaks and falls.
 fn hurt(t: Throat, take: u32, heavy: bool) -> Vec<i16> {
-    let mut rng = Rng(0x4A11 ^ take.wrapping_mul(7919) ^ t.f0 as u32);
-    let mut buf = vec![0.0f32; (0.42 * SR) as usize];
+    let mut s = Foley::new(0.42, 0x4A11 ^ take.wrapping_mul(7919) ^ t.f0 as u32);
     // the breath forced out ahead of the voice
-    band(&mut buf, 0.0, 1500.0 * t.size, 1.0, 0.35, 0.001, 0.014, &mut rng);
+    s.band(0.0, 1500.0 * t.size, 1.0, 0.35, 0.001, 0.014);
     if heavy {
-        voice(&mut buf, 0.01, 0.20, t.f0 * 1.7, t.f0 * 1.2, throat_vowel(AH, t), 0.3, 0.9, &mut rng);
-        voice(&mut buf, 0.17, 0.16, t.f0 * 1.15, t.f0 * 0.8, throat_vowel(UH, t), 0.45, 0.6, &mut rng);
+        s.voice(0.01, 0.20, t.f0 * 1.7, t.f0 * 1.2, throat_vowel(AH, t), 0.3, 0.9);
+        s.voice(0.17, 0.16, t.f0 * 1.15, t.f0 * 0.8, throat_vowel(UH, t), 0.45, 0.6);
     } else {
         let (v, dur, rise, breath) = match take % 3 {
             0 => (UH, 0.10, 1.25, 0.45),
             1 => (EH, 0.08, 1.35, 0.55),
             _ => (OO, 0.13, 1.1, 0.4),
         };
-        voice(&mut buf, 0.008, dur, t.f0 * rise, t.f0 * 0.95, throat_vowel(v, t), breath, 0.75, &mut rng);
+        s.voice(0.008, dur, t.f0 * rise, t.f0 * 0.95, throat_vowel(v, t), breath, 0.75);
     }
-    render(buf, 12_000.0)
+    s.render(12_000.0)
 }
 
 /// The shout behind a big blow (kiai): "ha!", "hyah!" and "tah!", sharp at
 /// the front and gone in a fifth of a second.
 fn kiai(t: Throat, take: u32) -> Vec<i16> {
-    let mut rng = Rng(0x7A1 ^ take.wrapping_mul(104_729) ^ t.f0 as u32);
-    let mut buf = vec![0.0f32; (0.36 * SR) as usize];
+    let mut s = Foley::new(0.36, 0x7A1 ^ take.wrapping_mul(104_729) ^ t.f0 as u32);
     let ah = throat_vowel(AH, t);
     match take % 3 {
         0 => {
-            band(&mut buf, 0.0, 1300.0 * t.size, 0.9, 0.5, 0.004, 0.012, &mut rng);
-            voice(&mut buf, 0.018, 0.17, t.f0 * 1.9, t.f0 * 1.35, ah, 0.22, 1.0, &mut rng);
+            s.band(0.0, 1300.0 * t.size, 0.9, 0.5, 0.004, 0.012);
+            s.voice(0.018, 0.17, t.f0 * 1.9, t.f0 * 1.35, ah, 0.22, 1.0);
         }
         1 => {
-            band(&mut buf, 0.0, 1800.0 * t.size, 1.0, 0.4, 0.003, 0.01, &mut rng);
-            voice(&mut buf, 0.012, 0.06, t.f0 * 1.7, t.f0 * 2.0, throat_vowel(EE, t), 0.25, 0.7, &mut rng);
-            voice(&mut buf, 0.05, 0.17, t.f0 * 2.0, t.f0 * 1.3, ah, 0.2, 1.0, &mut rng);
+            s.band(0.0, 1800.0 * t.size, 1.0, 0.4, 0.003, 0.01);
+            s.voice(0.012, 0.06, t.f0 * 1.7, t.f0 * 2.0, throat_vowel(EE, t), 0.25, 0.7);
+            s.voice(0.05, 0.17, t.f0 * 2.0, t.f0 * 1.3, ah, 0.2, 1.0);
         }
         _ => {
-            band(&mut buf, 0.0, 3200.0, 1.4, 0.9, 0.0003, 0.003, &mut rng);
-            voice(&mut buf, 0.006, 0.13, t.f0 * 1.8, t.f0 * 1.45, ah, 0.18, 1.0, &mut rng);
+            s.band(0.0, 3200.0, 1.4, 0.9, 0.0003, 0.003);
+            s.voice(0.006, 0.13, t.f0 * 1.8, t.f0 * 1.45, ah, 0.18, 1.0);
         }
     }
-    render(buf, 11_000.0)
+    s.render(11_000.0)
 }
 
 /// Cut the silent tail a buffer was sized for: 28 voice takes ship in the wasm.
@@ -1260,10 +1236,9 @@ fn trimmed(mut s: Vec<i16>) -> Vec<i16> {
 
 /// The knockout cry in a fighter's own voice: long, falling away.
 fn ko_cry(t: Throat) -> Vec<i16> {
-    let mut rng = Rng(0xC1 ^ t.f0 as u32);
-    let mut buf = vec![0.0f32; (0.9 * SR) as usize];
-    voice(&mut buf, 0.0, 0.75, t.f0 * 1.75, t.f0 * 0.8, throat_vowel(AH, t), 0.3, 1.1, &mut rng);
-    render(buf, 12_000.0)
+    let mut s = Foley::new(0.9, 0xC1 ^ t.f0 as u32);
+    s.voice(0.0, 0.75, t.f0 * 1.75, t.f0 * 0.8, throat_vowel(AH, t), 0.3, 1.1);
+    s.render(12_000.0)
 }
 
 /// Blocked: forearm on forearm, a dull dry knock and the sleeves slapping,
@@ -1273,61 +1248,56 @@ fn block_sfx() -> Vec<i16> { block_take(0x51A7) }
 
 /// Another take of the block, from its own seed.
 fn block_take(seed: u32) -> Vec<i16> {
-    let mut rng = Rng(seed);
-    let mut buf = vec![0.0f32; (0.2 * SR) as usize];
-    band(&mut buf, 0.0, 520.0, 1.6, 1.2, 0.0004, 0.008, &mut rng);
-    band(&mut buf, 0.0, 1300.0, 1.0, 0.6, 0.0005, 0.01, &mut rng);
-    band(&mut buf, 0.004, 800.0, 0.8, 0.3, 0.002, 0.02, &mut rng);
-    voice(&mut buf, 0.008, 0.07, 150.0, 140.0, UH, 0.9, 0.25, &mut rng);
-    render(buf, 20_000.0)
+    let mut s = Foley::new(0.2, seed);
+    s.band(0.0, 520.0, 1.6, 1.2, 0.0004, 0.008);
+    s.band(0.0, 1300.0, 1.0, 0.6, 0.0005, 0.01);
+    s.band(0.004, 800.0, 0.8, 0.3, 0.002, 0.02);
+    s.voice(0.008, 0.07, 150.0, 140.0, UH, 0.9, 0.25);
+    s.render(20_000.0)
 }
 
 /// A body going down on the boards: hips then shoulders landing as dull deep
 /// thuds, a short dead knock of the planks, the gi, and a winded "oof".
 fn crunch() -> Vec<i16> {
-    let mut rng = Rng(0x5A);
-    let mut buf = vec![0.0f32; (0.6 * SR) as usize];
-    band(&mut buf, 0.0, 85.0, 0.9, 3.0, 0.002, 0.05, &mut rng);
-    band(&mut buf, 0.0, 240.0, 1.2, 0.9, 0.001, 0.012, &mut rng);
-    band(&mut buf, 0.0, 700.0, 1.0, 0.35, 0.001, 0.02, &mut rng);
-    band(&mut buf, 0.09, 80.0, 0.9, 2.2, 0.002, 0.045, &mut rng);
-    band(&mut buf, 0.09, 220.0, 1.2, 0.6, 0.001, 0.01, &mut rng);
-    band(&mut buf, 0.05, 600.0, 0.8, 0.2, 0.01, 0.07, &mut rng);
-    low_pass(&mut buf, 1400.0); // a body is soft: the fall is all low
-    render(buf, 26_000.0)
+    let mut s = Foley::new(0.6, 0x5A);
+    s.band(0.0, 85.0, 0.9, 3.0, 0.002, 0.05);
+    s.band(0.0, 240.0, 1.2, 0.9, 0.001, 0.012);
+    s.band(0.0, 700.0, 1.0, 0.35, 0.001, 0.02);
+    s.band(0.09, 80.0, 0.9, 2.2, 0.002, 0.045);
+    s.band(0.09, 220.0, 1.2, 0.6, 0.001, 0.01);
+    s.band(0.05, 600.0, 0.8, 0.2, 0.01, 0.07);
+    low_pass(&mut s.buf, 1400.0); // a body is soft: the fall is all low
+    s.render(26_000.0)
 }
 
 /// A footfall on the walk: the sole set down, a soft knock and the brush of it, quiet under everything.
 fn step(seed: u32) -> Vec<i16> {
-    let mut rng = Rng(seed);
-    let mut buf = vec![0.0f32; (0.09 * SR) as usize];
-    band(&mut buf, 0.0, 180.0, 1.0, 0.9, 0.002, 0.012, &mut rng);
-    band(&mut buf, 0.004, 2200.0, 0.9, 0.22, 0.004, 0.012, &mut rng);
-    render(buf, 18_000.0)
+    let mut s = Foley::new(0.09, seed);
+    s.band(0.0, 180.0, 1.0, 0.9, 0.002, 0.012);
+    s.band(0.004, 2200.0, 0.9, 0.22, 0.004, 0.012);
+    s.render(18_000.0)
 }
 
 /// Boots on boards: a short dead knock with a heel click.
 fn land(seed: u32) -> Vec<i16> {
-    let mut rng = Rng(seed);
-    let mut buf = vec![0.0f32; (0.16 * SR) as usize];
-    band(&mut buf, 0.0, 150.0, 1.0, 1.4, 0.001, 0.02, &mut rng);
-    band(&mut buf, 0.0, 420.0, 1.4, 0.5, 0.0005, 0.008, &mut rng);
-    band(&mut buf, 0.0, 3000.0, 1.5, 0.3, 0.0003, 0.002, &mut rng);
-    render(buf, 24_000.0)
+    let mut s = Foley::new(0.16, seed);
+    s.band(0.0, 150.0, 1.0, 1.4, 0.001, 0.02);
+    s.band(0.0, 420.0, 1.4, 0.5, 0.0005, 0.008);
+    s.band(0.0, 3000.0, 1.5, 0.3, 0.0003, 0.002);
+    s.render(24_000.0)
 }
 
 /// The knockout: the finishing blow, a long cry falling away, and the body
 /// hitting the boards.
 fn ko() -> Vec<i16> {
-    let mut rng = Rng(0xF157);
-    let mut buf = vec![0.0f32; (1.1 * SR) as usize];
-    band(&mut buf, 0.0, 2400.0, 1.2, 1.0, 0.0003, 0.005, &mut rng);
-    band(&mut buf, 0.0, 300.0, 2.0, 1.8, 0.0006, 0.03, &mut rng);
-    band(&mut buf, 0.001, 110.0, 0.8, 2.2, 0.002, 0.05, &mut rng);
-    band(&mut buf, 0.72, 85.0, 0.9, 2.6, 0.002, 0.05, &mut rng);
-    band(&mut buf, 0.8, 80.0, 0.9, 1.8, 0.002, 0.045, &mut rng);
-    band(&mut buf, 0.74, 600.0, 0.8, 0.25, 0.01, 0.06, &mut rng);
-    render(buf, 14_000.0)
+    let mut s = Foley::new(1.1, 0xF157);
+    s.band(0.0, 2400.0, 1.2, 1.0, 0.0003, 0.005);
+    s.band(0.0, 300.0, 2.0, 1.8, 0.0006, 0.03);
+    s.band(0.001, 110.0, 0.8, 2.2, 0.002, 0.05);
+    s.band(0.72, 85.0, 0.9, 2.6, 0.002, 0.05);
+    s.band(0.8, 80.0, 0.9, 1.8, 0.002, 0.045);
+    s.band(0.74, 600.0, 0.8, 0.25, 0.01, 0.06);
+    s.render(14_000.0)
 }
 
 /// The swing, heard before anything connects: air through a resonant band
@@ -1335,35 +1305,29 @@ fn ko() -> Vec<i16> {
 /// fluttering in it.
 fn whoosh(ms: f32, vol: f32, seed: u32) -> Vec<i16> {
     let mut rng = Rng(seed);
-    let n = ms_to_samples(ms);
-    let mut buf = vec![0.0f32; n];
     let (mut low, mut bp) = (0.0f32, 0.0f32);
-    for (i, out) in buf.iter_mut().enumerate() {
-        let k = i as f32 / n as f32;
-        let center = 260.0 + 900.0 * (k * std::f32::consts::PI).sin().powf(1.5);
-        let f = 2.0 * (std::f32::consts::PI * center / SR).sin();
+    let mut buf = samples(ms / 1000.0, |_, k| {
+        let center = 260.0 + 900.0 * (k * PI).sin().powf(1.5);
+        let f = 2.0 * (PI * center / SR).sin();
         let x = rng.noise();
         let high = x - low - 0.55 * bp;
         bp += f * high;
         low += f * bp;
         let flutter = 1.0 + 0.18 * (k * 60.0).sin();
-        *out = bp * (k * std::f32::consts::PI).sin().powf(1.3) * flutter * vol;
-    }
+        bp * (k * PI).sin().powf(1.3) * flutter * vol
+    });
     low_pass(&mut buf, 2200.0);
-    render(buf, 16_000.0)
+    Foley { buf, rng }.render(16_000.0)
 }
 
 /// A crowd, all at once: a wide band of noise that swells and falls, with a
 /// slow wobble so it reads as many voices, and no pitch (a pitched cheer is a
 /// chord).
 fn crowd(ms: f32, vol: f32, seed: u32) -> Vec<i16> {
-    let n = ms_to_samples(ms);
-    let mut buf = vec![0.0f32; n];
     let mut rng = Rng(seed);
     let mut lp = 0.0f32;
     let mut hp = 0.0f32;
-    for (i, out) in buf.iter_mut().enumerate() {
-        let t = i as f32 / n as f32;
+    let buf = samples(ms / 1000.0, |_, t| {
         // Up fast, down slow: a room reacting, then settling.
         let e = if t < 0.16 { t / 0.16 } else { (1.0 - (t - 0.16) / 0.84).powf(1.7) };
         let noise = rng.noise();
@@ -1376,8 +1340,8 @@ fn crowd(ms: f32, vol: f32, seed: u32) -> Vec<i16> {
         // Several slow wobbles at once — individual voices coming and
         // going out of the mass.
         let w = 1.0 + 0.22 * (t * 37.0).sin() + 0.15 * (t * 23.0 + 1.7).sin() + 0.10 * (t * 61.0 + 0.4).sin();
-        *out = voices * w * e * vol * 5200.0;
-    }
+        voices * w * e * vol * 5200.0
+    });
     soft_limit_to_pcm16(&buf, MIX_KNEE)
 }
 
@@ -1418,7 +1382,7 @@ fn bell() -> Vec<i16> {
         for (i, out) in buf.iter_mut().enumerate() {
             let t = i as f32 / SAMPLE_RATE as f32;
             let decay = (-3.2 * t).exp();
-            let phase = 2.0 * std::f32::consts::PI * freq * t;
+            let phase = 2.0 * PI * freq * t;
             *out += phase.sin() * decay * amp * 3800.0;
         }
     }
@@ -1428,15 +1392,14 @@ fn bell() -> Vec<i16> {
 /// A fireball leaving the hands: the shout that throws it, the air catching
 /// light in a band that sweeps up, and a low body under both.
 fn projectile() -> Vec<i16> {
-    let mut rng = Rng(0x2B01);
-    let mut buf = vec![0.0f32; (0.5 * SR) as usize];
-    voice(&mut buf, 0.0, 0.3, 190.0, 240.0, AH, 0.25, 0.8, &mut rng);
+    let mut s = Foley::new(0.5, 0x2B01);
+    s.voice(0.0, 0.3, 190.0, 240.0, AH, 0.25, 0.8);
     for k in 0..10 {
         let t = k as f32 / 10.0;
-        band(&mut buf, 0.03 * k as f32, 420.0 + 1500.0 * t, 2.2, 0.5 * (1.0 - 0.5 * t), 0.01, 0.03, &mut rng);
+        s.band(0.03 * k as f32, 420.0 + 1500.0 * t, 2.2, 0.5 * (1.0 - 0.5 * t), 0.01, 0.03);
     }
-    band(&mut buf, 0.0, 130.0, 1.0, 1.2, 0.004, 0.08, &mut rng);
-    render(buf, 11_000.0)
+    s.band(0.0, 130.0, 1.0, 1.2, 0.004, 0.08);
+    s.render(11_000.0)
 }
 
 /// Eye beams: two tones a hair apart falling fast, so they beat, over a hiss
@@ -1450,8 +1413,8 @@ fn laser() -> Vec<i16> {
         let t = i as f32 / n as f32;
         let e = env(i, n, ms_to_samples(3.0), ms_to_samples(240.0));
         let f = 1500.0 * (1.0 - t).powf(1.6) + 260.0;
-        a += 2.0 * std::f32::consts::PI * f / SR;
-        b += 2.0 * std::f32::consts::PI * f * 1.035 / SR;
+        a += 2.0 * PI * f / SR;
+        b += 2.0 * PI * f * 1.035 / SR;
         let hiss = rng.noise() * 0.18 * (1.0 - t);
         *out = (a.sin() * 0.5 + b.sin() * 0.4 + hiss) * e * 7000.0;
     }
@@ -1462,40 +1425,37 @@ fn laser() -> Vec<i16> {
 /// The ground giving under a giant: a long low rumble, the boards jumping
 /// twice, and grit coming down after.
 fn quake() -> Vec<i16> {
-    let mut rng = Rng(0x9A4E);
-    let mut buf = vec![0.0f32; (1.0 * SR) as usize];
-    band(&mut buf, 0.0, 62.0, 1.4, 4.0, 0.004, 0.16, &mut rng);
-    band(&mut buf, 0.0, 120.0, 1.0, 2.2, 0.002, 0.07, &mut rng);
-    knock(&mut buf, 0.0, 70.0, 1.6, 0.06);
-    band(&mut buf, 0.14, 90.0, 1.2, 1.8, 0.004, 0.1, &mut rng);
-    band(&mut buf, 0.0, 420.0, 0.9, 0.5, 0.001, 0.03, &mut rng);
-    band(&mut buf, 0.2, 1500.0, 0.7, 0.12, 0.08, 0.12, &mut rng);
-    low_pass(&mut buf, 1800.0);
-    render(buf, 6_200.0)
+    let mut s = Foley::new(1.0, 0x9A4E);
+    s.band(0.0, 62.0, 1.4, 4.0, 0.004, 0.16);
+    s.band(0.0, 120.0, 1.0, 2.2, 0.002, 0.07);
+    s.knock(0.0, 70.0, 1.6, 0.06);
+    s.band(0.14, 90.0, 1.2, 1.8, 0.004, 0.1);
+    s.band(0.0, 420.0, 0.9, 0.5, 0.001, 0.03);
+    s.band(0.2, 1500.0, 0.7, 0.12, 0.08, 0.12);
+    low_pass(&mut s.buf, 1800.0);
+    s.render(6_200.0)
 }
 
 /// A blow turned aside: steel on steel, bright and gone, over the knock of
 /// the forearms. Nothing like a hit, nothing like a block.
 fn parry() -> Vec<i16> {
-    let mut rng = Rng(0x7E4C);
-    let mut buf = vec![0.0f32; (0.5 * SR) as usize];
+    let mut s = Foley::new(0.5, 0x7E4C);
     for (f, amp, tau) in [(1568.0f32, 0.8f32, 0.09f32), (2637.0, 0.55, 0.06), (3951.0, 0.3, 0.035)] {
-        knock(&mut buf, 0.0, f, amp, tau);
+        s.knock(0.0, f, amp, tau);
     }
-    band(&mut buf, 0.0, 3200.0, 2.0, 0.5, 0.0002, 0.004, &mut rng);
-    band(&mut buf, 0.0, 520.0, 1.6, 0.7, 0.0004, 0.008, &mut rng);
-    render(buf, 9_000.0)
+    s.band(0.0, 3200.0, 2.0, 0.5, 0.0002, 0.004);
+    s.band(0.0, 520.0, 1.6, 0.7, 0.0004, 0.008);
+    s.render(9_000.0)
 }
 
 /// Caught swinging: a dry crack laid over the hit, sharper than any of them.
 fn counter() -> Vec<i16> {
-    let mut rng = Rng(0xC0A7);
-    let mut buf = vec![0.0f32; (0.22 * SR) as usize];
-    band(&mut buf, 0.0, 3400.0, 1.4, 1.3, 0.0002, 0.004, &mut rng);
-    band(&mut buf, 0.0015, 1900.0, 1.6, 0.8, 0.0002, 0.006, &mut rng);
-    knock(&mut buf, 0.0, 190.0, 1.2, 0.02);
-    band(&mut buf, 0.0, 95.0, 0.8, 1.6, 0.002, 0.04, &mut rng);
-    render(buf, 7_500.0)
+    let mut s = Foley::new(0.22, 0xC0A7);
+    s.band(0.0, 3400.0, 1.4, 1.3, 0.0002, 0.004);
+    s.band(0.0015, 1900.0, 1.6, 0.8, 0.0002, 0.006);
+    s.knock(0.0, 190.0, 1.2, 0.02);
+    s.band(0.0, 95.0, 0.8, 1.6, 0.002, 0.04);
+    s.render(7_500.0)
 }
 
 /// Notes of the koto one after another, rising: the bonus taken.
@@ -1506,42 +1466,38 @@ fn run_up(steps: &[i32], root: f32, gap_ms: f32, ring_ms: f32, seed: u32) -> Vec
     for (i, &d) in steps.iter().enumerate() {
         pluck(&mut buf, i * gap, degree(&HIRAJOSHI, root, d), ring_ms, 0.9, &mut rng);
     }
-    render(buf, 1.0)
+    Foley { buf, rng }.render(1.0)
 }
 
 /// Fingers in the mouth: two notes, the second higher and held, with the
 /// breath that makes them.
 fn whistle() -> Vec<i16> {
-    let n = ms_to_samples(520.0);
-    let mut buf = vec![0.0f32; n];
     let mut rng = Rng(0x3157);
     let (mut ph, mut air) = (0.0f32, 0.0f32);
-    for (i, out) in buf.iter_mut().enumerate() {
-        let t = i as f32 / SR;
+    let buf = samples(0.52, |t, _| {
         // 0.16 s on the low note, a quick slide, the rest on the high one.
         let k = ((t - 0.16) / 0.05).clamp(0.0, 1.0);
         let f = 1250.0 + 650.0 * k * k * (3.0 - 2.0 * k);
-        ph += 2.0 * std::f32::consts::PI * f / SR;
+        ph += 2.0 * PI * f / SR;
         air += (rng.noise() - air) * 0.5;
         let gap = if (0.13..0.16).contains(&t) { 0.25 } else { 1.0 };
         let e = (t / 0.015).min(1.0) * ((0.52 - t) / 0.12).clamp(0.0, 1.0) * gap;
-        *out = (ph.sin() + air * 0.35) * e * 3000.0;
-    }
+        (ph.sin() + air * 0.35) * e * 3000.0
+    });
     soft_limit_to_pcm16(&buf, MIX_KNEE)
 }
 
 /// A web leaving the wrist and landing: a spit of air that rises, then the
 /// wet slap of it sticking.
 fn thwip() -> Vec<i16> {
-    let mut rng = Rng(0x7419);
-    let mut buf = vec![0.0f32; (0.36 * SR) as usize];
+    let mut s = Foley::new(0.36, 0x7419);
     for k in 0..8 {
         let t = k as f32 / 8.0;
-        band(&mut buf, 0.012 * k as f32, 900.0 + 3200.0 * t, 3.0, 0.7 * (1.0 - 0.4 * t), 0.004, 0.012, &mut rng);
+        s.band(0.012 * k as f32, 900.0 + 3200.0 * t, 3.0, 0.7 * (1.0 - 0.4 * t), 0.004, 0.012);
     }
-    band(&mut buf, 0.13, 700.0, 1.2, 0.9, 0.001, 0.02, &mut rng);
-    band(&mut buf, 0.13, 2200.0, 1.5, 0.5, 0.0005, 0.006, &mut rng);
-    render(buf, 10_000.0)
+    s.band(0.13, 700.0, 1.2, 0.9, 0.001, 0.02);
+    s.band(0.13, 2200.0, 1.5, 0.5, 0.0005, 0.006);
+    s.render(10_000.0)
 }
 
 /// The match decided, on the koto and the flute: a run up to a held chord
@@ -1576,27 +1532,25 @@ fn verdict(won: bool) -> Vec<i16> {
 /// The giant coming down: a roar from the chest, low and long, with the
 /// breath of it.
 fn bellow() -> Vec<i16> {
-    let mut rng = Rng(0x6A44);
-    let mut buf = vec![0.0f32; (0.8 * SR) as usize];
-    voice(&mut buf, 0.0, 0.7, 96.0, 70.0, AH, 0.25, 1.3, &mut rng);
-    voice(&mut buf, 0.01, 0.66, 49.0, 36.0, OO, 0.15, 0.9, &mut rng);
-    band(&mut buf, 0.0, 300.0, 0.8, 0.25, 0.05, 0.12, &mut rng);
-    low_pass(&mut buf, 2200.0);
-    render(buf, 13_000.0)
+    let mut s = Foley::new(0.8, 0x6A44);
+    s.voice(0.0, 0.7, 96.0, 70.0, AH, 0.25, 1.3);
+    s.voice(0.01, 0.66, 49.0, 36.0, OO, 0.15, 0.9);
+    s.band(0.0, 300.0, 0.8, 0.25, 0.05, 0.12);
+    low_pass(&mut s.buf, 2200.0);
+    s.render(13_000.0)
 }
 
 /// A swing with a body's whole weight behind it: lower and longer than the
 /// ordinary one, and it ends in a clap of air.
 fn heavy_swing() -> Vec<i16> {
-    let mut rng = Rng(0x5E11);
-    let mut buf = vec![0.0f32; (0.42 * SR) as usize];
+    let mut s = Foley::new(0.42, 0x5E11);
     for k in 0..10 {
         let t = k as f32 / 10.0;
         let up = 1.0 - (2.0 * t - 1.0).abs();
-        band(&mut buf, 0.022 * k as f32, 260.0 + 900.0 * up, 1.6, 0.6 + 0.6 * up, 0.012, 0.03, &mut rng);
+        s.band(0.022 * k as f32, 260.0 + 900.0 * up, 1.6, 0.6 + 0.6 * up, 0.012, 0.03);
     }
-    band(&mut buf, 0.2, 110.0, 1.0, 1.4, 0.003, 0.05, &mut rng);
-    render(buf, 11_000.0)
+    s.band(0.2, 110.0, 1.0, 1.4, 0.003, 0.05);
+    s.render(11_000.0)
 }
 
 /// The round called: three strokes on the big drum, closing up, and a rim
@@ -1614,44 +1568,39 @@ fn drum_call() -> Vec<i16> {
 /// A barrel going: staves cracking one after another over the knock of the
 /// blow, and the hoops ringing on the boards.
 fn smash() -> Vec<i16> {
-    let mut rng = Rng(0x5A4A);
-    let mut buf = vec![0.0f32; (0.5 * SR) as usize];
-    knock(&mut buf, 0.0, 170.0, 1.4, 0.02);
-    band(&mut buf, 0.0, 420.0, 1.0, 1.6, 0.001, 0.03, &mut rng);
+    let mut s = Foley::new(0.5, 0x5A4A);
+    s.knock(0.0, 170.0, 1.4, 0.02);
+    s.band(0.0, 420.0, 1.0, 1.6, 0.001, 0.03);
     for k in 0..6 {
         let at = 0.012 + 0.022 * k as f32;
-        band(&mut buf, at, 1100.0 + 380.0 * ((k * 5) % 4) as f32, 2.2, 0.9 - 0.1 * k as f32, 0.0004, 0.006, &mut rng);
+        s.band(at, 1100.0 + 380.0 * ((k * 5) % 4) as f32, 2.2, 0.9 - 0.1 * k as f32, 0.0004, 0.006);
     }
     for (at, f) in [(0.16f32, 1900.0f32), (0.24, 2300.0)] {
-        knock(&mut buf, at, f, 0.25, 0.03);
+        s.knock(at, f, 0.25, 0.03);
     }
-    render(buf, 8_000.0)
+    s.render(8_000.0)
 }
 
 /// Birds round the head: four chirps, each a quick slide up.
 fn tweet() -> Vec<i16> {
-    let n = ms_to_samples(520.0);
-    let mut buf = vec![0.0f32; n];
     let mut ph = 0.0f32;
-    for (i, out) in buf.iter_mut().enumerate() {
-        let t = i as f32 / SR;
+    let buf = samples(0.52, |t, _| {
         let k = (t / 0.13).fract();
         let f = 1500.0 + 700.0 * k + 120.0 * ((t / 0.13).floor() % 2.0);
-        ph += 2.0 * std::f32::consts::PI * f / SR;
+        ph += 2.0 * PI * f / SR;
         let e = (k / 0.1).min(1.0) * (1.0 - k).powf(1.5) * (1.0 - t / 0.52);
-        *out = ph.sin() * e * 3900.0;
-    }
+        ph.sin() * e * 3900.0
+    });
     soft_limit_to_pcm16(&buf, MIX_KNEE)
 }
 
 /// A wood block: the menu moving a step.
 fn tick() -> Vec<i16> {
-    let mut rng = Rng(0x71C4);
-    let mut buf = vec![0.0f32; (0.09 * SR) as usize];
-    knock(&mut buf, 0.0, 940.0, 1.0, 0.007);
-    knock(&mut buf, 0.0, 1430.0, 0.4, 0.004);
-    band(&mut buf, 0.0, 2600.0, 1.5, 0.3, 0.0002, 0.002, &mut rng);
-    render(buf, 9_000.0)
+    let mut s = Foley::new(0.09, 0x71C4);
+    s.knock(0.0, 940.0, 1.0, 0.007);
+    s.knock(0.0, 1430.0, 0.4, 0.004);
+    s.band(0.0, 2600.0, 1.5, 0.3, 0.0002, 0.002);
+    s.render(9_000.0)
 }
 
 /// A gong: the mallet's thump, then partials that do not line up swelling
@@ -1659,7 +1608,6 @@ fn tick() -> Vec<i16> {
 fn gong() -> Vec<i16> {
     let n = ms_to_samples(1500.0);
     let mut buf = vec![0.0f32; n];
-    let mut rng = Rng(0x6046);
     for (freq, amp, tau) in [
         (110.0f32, 1.0f32, 0.55f32),
         (164.0, 0.7, 0.5),
@@ -1672,12 +1620,12 @@ fn gong() -> Vec<i16> {
             let t = i as f32 / SR;
             // The shimmer blooms a moment after the stroke.
             let swell = (t / (0.02 + 60.0 / freq / 100.0)).min(1.0);
-            *out += (2.0 * std::f32::consts::PI * freq * t).sin() * (-t / tau).exp() * swell * amp * 3200.0;
+            *out += (2.0 * PI * freq * t).sin() * (-t / tau).exp() * swell * amp * 3200.0;
         }
     }
-    let mut thump = vec![0.0f32; n];
-    band(&mut thump, 0.0, 140.0, 1.0, 1.0, 0.001, 0.02, &mut rng);
-    for (out, x) in buf.iter_mut().zip(&thump) {
+    let mut thump = Foley { buf: vec![0.0; n], rng: Rng(0x6046) };
+    thump.band(0.0, 140.0, 1.0, 1.0, 0.001, 0.02);
+    for (out, x) in buf.iter_mut().zip(&thump.buf) {
         *out += x * 5000.0;
     }
     soft_limit_to_pcm16(&buf, MIX_KNEE)
@@ -1686,122 +1634,88 @@ fn gong() -> Vec<i16> {
 /// A heart going hard: two low thuds and a rest, to loop while a fighter is
 /// nearly out.
 fn heartbeat() -> Vec<i16> {
-    let mut rng = Rng(0x4EA7);
-    let mut buf = vec![0.0f32; (0.86 * SR) as usize];
+    let mut s = Foley::new(0.86, 0x4EA7);
     for (at, amp) in [(0.0f32, 1.0f32), (0.21, 0.7)] {
-        knock(&mut buf, at, 58.0, amp * 1.6, 0.05);
-        band(&mut buf, at, 90.0, 1.2, amp * 1.2, 0.004, 0.03, &mut rng);
+        s.knock(at, 58.0, amp * 1.6, 0.05);
+        s.band(at, 90.0, 1.2, amp * 1.2, 0.004, 0.03);
     }
-    low_pass(&mut buf, 900.0);
-    limit_pcm16(&buf, 3300.0)
+    low_pass(&mut s.buf, 900.0);
+    limit_pcm16(&s.buf, 3300.0)
 }
 
-/// The effects, as `sounds/NAME.wav`.
+/// The effects.
 pub fn sounds() -> Vec<Asset> {
-    vec![
+    // The fighters' voices: two grunts, a cry, three shouts and a knockout for each throat. DRAKE (the fifth) is the
+    // shared shouting voice as a light tenor: his synthesised falsetto read first as a chicken, then, made pure, as a
+    // cat (user, 2026-11-27).
+    const GRUNTS: [[u32; 2]; 6] = [[0, 1], [0, 2], [1, 2], [0, 1], [0, 1], [0, 1]];
+    let voices = THROATS.iter().zip(GRUNTS).enumerate().flat_map(|(who, (&t, [a, b]))| {
+        let hurts = [hurt(t, a, false), hurt(t, b, false), hurt(t, 0, true)];
+        let kiais = [0, 1, 2].map(|take| kiai(t, take));
+        let takes = |kind: &'static str, all: [Vec<i16>; 3]| all.into_iter().enumerate().map(move |(k, s)| (format!("{kind}{who}_{k}"), s));
+        takes("hurt", hurts).chain(takes("kiai", kiais)).chain([(format!("cry{who}"), ko_cry(t))]).collect::<Vec<_>>()
+    });
+    let mut all = blip::assets(voices.map(|(name, s)| (name, encode_pcm16_half(&trimmed(s)))));
+    all.extend(blip::assets([
         // Three light hits, the thud climbing a combo step each, so a string
         // sounds like it is going somewhere.
-        ("sounds/hit_light.wav", encode_pcm16_half(&hit(300.0, 0.15, 0x11))),
-        ("sounds/hit_light2.wav", encode_pcm16_half(&hit(380.0, 0.2, 0x1b))),
-        ("sounds/hit_light3.wav", encode_pcm16_half(&hit(470.0, 0.25, 0x2f))),
+        ("hit_light", encode_pcm16_half(&blow(300.0, 0.15, false, 0x11))),
+        ("hit_light2", encode_pcm16_half(&blow(380.0, 0.2, false, 0x1b))),
+        ("hit_light3", encode_pcm16_half(&blow(470.0, 0.25, false, 0x2f))),
         // A second take of each, a shade lower and from another seed: the
         // same blow twice running should not be the same recording twice.
-        ("sounds/hit_light_b.wav", encode_pcm16_half(&hit(284.0, 0.18, 0x51))),
-        ("sounds/hit_light2_b.wav", encode_pcm16_half(&hit(360.0, 0.23, 0x5b))),
-        ("sounds/hit_light3_b.wav", encode_pcm16_half(&hit(446.0, 0.28, 0x6f))),
-        ("sounds/hit_heavy_b.wav", encode_pcm16_half(&hit(216.0, 1.0, 0x62))),
-        ("sounds/hit_heavy.wav", encode_pcm16_half(&hit(230.0, 1.0, 0x22))),
+        ("hit_light_b", encode_pcm16_half(&blow(284.0, 0.18, false, 0x51))),
+        ("hit_light2_b", encode_pcm16_half(&blow(360.0, 0.23, false, 0x5b))),
+        ("hit_light3_b", encode_pcm16_half(&blow(446.0, 0.28, false, 0x6f))),
+        ("hit_heavy_b", encode_pcm16_half(&blow(216.0, 1.0, false, 0x62))),
+        ("hit_heavy", encode_pcm16_half(&blow(230.0, 1.0, false, 0x22))),
         // Kicks: shin and instep, two takes light and two heavy.
-        ("sounds/kick_light.wav", encode_pcm16_half(&blow(260.0, 0.3, true, 0x91))),
-        ("sounds/kick_light_b.wav", encode_pcm16_half(&blow(240.0, 0.35, true, 0x93))),
-        ("sounds/kick_heavy.wav", encode_pcm16_half(&blow(190.0, 1.0, true, 0x95))),
-        ("sounds/kick_heavy_b.wav", encode_pcm16_half(&blow(176.0, 1.0, true, 0x97))),
+        ("kick_light", encode_pcm16_half(&blow(260.0, 0.3, true, 0x91))),
+        ("kick_light_b", encode_pcm16_half(&blow(240.0, 0.35, true, 0x93))),
+        ("kick_heavy", encode_pcm16_half(&blow(190.0, 1.0, true, 0x95))),
+        ("kick_heavy_b", encode_pcm16_half(&blow(176.0, 1.0, true, 0x97))),
         // A knockdown: a body on the boards, lower and longer than any hit.
-        ("sounds/crunch.wav", encode_pcm16_half(&crunch())),
-        ("sounds/land.wav", encode_pcm16_mono(&land(0x71))),
-        ("sounds/whoosh.wav", encode_pcm16_half(&whoosh(150.0, 0.7, 0x33))),
-        ("sounds/gi.wav", encode_pcm16_mono(&gi_snap(0x6C1D))),
-        ("sounds/block.wav", encode_pcm16_mono(&block_sfx())),
-        ("sounds/block_b.wav", encode_pcm16_mono(&block_take(0x51B3))),
-        ("sounds/step.wav", encode_pcm16_half(&step(0x57E1))),
-        ("sounds/step_b.wav", encode_pcm16_half(&step(0x57E9))),
-        ("sounds/bell.wav", encode_pcm16_half(&bell())),
-        ("sounds/ko.wav", encode_pcm16_half(&ko())),
-        ("sounds/projectile.wav", encode_pcm16_half(&projectile())),
+        ("crunch", encode_pcm16_half(&crunch())),
+        ("land", encode_pcm16_mono(&land(0x71))),
+        ("whoosh", encode_pcm16_half(&whoosh(150.0, 0.7, 0x33))),
+        ("gi", encode_pcm16_mono(&gi_snap(0x6C1D))),
+        ("block", encode_pcm16_mono(&block_sfx())),
+        ("block_b", encode_pcm16_mono(&block_take(0x51B3))),
+        ("step", encode_pcm16_half(&step(0x57E1))),
+        ("step_b", encode_pcm16_half(&step(0x57E9))),
+        ("bell", encode_pcm16_half(&bell())),
+        ("ko", encode_pcm16_half(&ko())),
+        ("projectile", encode_pcm16_half(&projectile())),
         // Stored at half the rate: everything whose energy above 10 kHz is
         // 33 dB or more under the rest (render() rolls off from 5 kHz). The
         // snaps, whistles and swishes keep the full rate.
-        ("sounds/laser.wav", encode_pcm16_half(&laser())),
-        ("sounds/quake.wav", encode_pcm16_music(&quake())),
-        ("sounds/parry.wav", encode_pcm16_half(&parry())),
-        ("sounds/counter.wav", encode_pcm16_half(&counter())),
-        ("sounds/fruit.wav", encode_pcm16_mono(&run_up(&[0, 2, 3, 5], 220.0, 55.0, 420.0, 0xF2))),
-        ("sounds/tick.wav", encode_pcm16_half(&tick())),
-        ("sounds/gong.wav", encode_pcm16_music(&gong())),
-        ("sounds/bellow.wav", encode_pcm16_music(&bellow())),
-        ("sounds/swing.wav", encode_pcm16_mono(&heavy_swing())),
-        ("sounds/drums.wav", encode_pcm16_music(&drum_call())),
-        ("sounds/smash.wav", encode_pcm16_half(&smash())),
-        ("sounds/tweet.wav", encode_pcm16_half(&tweet())),
-        ("sounds/meow.wav", encode_pcm16_half(&trimmed(meow()))),
-        ("sounds/heart.wav", encode_pcm16_music(&heartbeat())),
-        ("sounds/whistle.wav", encode_pcm16_mono(&whistle())),
-        ("sounds/thwip.wav", encode_pcm16_mono(&thwip())),
-        ("sounds/win.wav", encode_pcm16_music(&verdict(true))),
-        ("sounds/lose.wav", encode_pcm16_music(&verdict(false))),
-        // The fighters' voices, four throats: two grunts, a cry, three shouts and a knockout each.
-        ("sounds/hurt0_0.wav", encode_pcm16_half(&trimmed(hurt(THROATS[0], 0, false)))),
-        ("sounds/hurt0_1.wav", encode_pcm16_half(&trimmed(hurt(THROATS[0], 1, false)))),
-        ("sounds/hurt0_2.wav", encode_pcm16_half(&trimmed(hurt(THROATS[0], 0, true)))),
-        ("sounds/hurt1_0.wav", encode_pcm16_half(&trimmed(hurt(THROATS[1], 0, false)))),
-        ("sounds/hurt1_1.wav", encode_pcm16_half(&trimmed(hurt(THROATS[1], 2, false)))),
-        ("sounds/hurt1_2.wav", encode_pcm16_half(&trimmed(hurt(THROATS[1], 0, true)))),
-        ("sounds/hurt2_0.wav", encode_pcm16_half(&trimmed(hurt(THROATS[2], 1, false)))),
-        ("sounds/hurt2_1.wav", encode_pcm16_half(&trimmed(hurt(THROATS[2], 2, false)))),
-        ("sounds/hurt2_2.wav", encode_pcm16_half(&trimmed(hurt(THROATS[2], 0, true)))),
-        ("sounds/hurt3_0.wav", encode_pcm16_half(&trimmed(hurt(THROATS[3], 0, false)))),
-        ("sounds/hurt3_1.wav", encode_pcm16_half(&trimmed(hurt(THROATS[3], 1, false)))),
-        ("sounds/hurt3_2.wav", encode_pcm16_half(&trimmed(hurt(THROATS[3], 0, true)))),
-        ("sounds/kiai0_0.wav", encode_pcm16_half(&trimmed(kiai(THROATS[0], 0)))),
-        ("sounds/kiai0_1.wav", encode_pcm16_half(&trimmed(kiai(THROATS[0], 1)))),
-        ("sounds/kiai0_2.wav", encode_pcm16_half(&trimmed(kiai(THROATS[0], 2)))),
-        ("sounds/kiai1_0.wav", encode_pcm16_half(&trimmed(kiai(THROATS[1], 0)))),
-        ("sounds/kiai1_1.wav", encode_pcm16_half(&trimmed(kiai(THROATS[1], 1)))),
-        ("sounds/kiai1_2.wav", encode_pcm16_half(&trimmed(kiai(THROATS[1], 2)))),
-        ("sounds/kiai2_0.wav", encode_pcm16_half(&trimmed(kiai(THROATS[2], 0)))),
-        ("sounds/kiai2_1.wav", encode_pcm16_half(&trimmed(kiai(THROATS[2], 1)))),
-        ("sounds/kiai2_2.wav", encode_pcm16_half(&trimmed(kiai(THROATS[2], 2)))),
-        ("sounds/kiai3_0.wav", encode_pcm16_half(&trimmed(kiai(THROATS[3], 0)))),
-        ("sounds/kiai3_1.wav", encode_pcm16_half(&trimmed(kiai(THROATS[3], 1)))),
-        ("sounds/kiai3_2.wav", encode_pcm16_half(&trimmed(kiai(THROATS[3], 2)))),
-        ("sounds/cry0.wav", encode_pcm16_half(&trimmed(ko_cry(THROATS[0])))),
-        ("sounds/cry5.wav", encode_pcm16_half(&trimmed(ko_cry(THROATS[5])))),
-        ("sounds/kiai5_0.wav", encode_pcm16_half(&trimmed(kiai(THROATS[5], 0)))),
-        ("sounds/kiai5_1.wav", encode_pcm16_half(&trimmed(kiai(THROATS[5], 1)))),
-        ("sounds/kiai5_2.wav", encode_pcm16_half(&trimmed(kiai(THROATS[5], 2)))),
-        ("sounds/hurt5_0.wav", encode_pcm16_half(&trimmed(hurt(THROATS[5], 0, false)))),
-        ("sounds/hurt5_1.wav", encode_pcm16_half(&trimmed(hurt(THROATS[5], 1, false)))),
-        ("sounds/hurt5_2.wav", encode_pcm16_half(&trimmed(hurt(THROATS[5], 0, true)))),
-        ("sounds/cry1.wav", encode_pcm16_half(&trimmed(ko_cry(THROATS[1])))),
-        ("sounds/cry2.wav", encode_pcm16_half(&trimmed(ko_cry(THROATS[2])))),
-        ("sounds/cry3.wav", encode_pcm16_half(&trimmed(ko_cry(THROATS[3])))),
-        // DRAKE in the shared shouting voice, a light tenor: his synthesised falsetto read first as a chicken, then,
-        // made pure, as a cat (user, 2026-11-27).
-        ("sounds/hurt4_0.wav", encode_pcm16_half(&trimmed(hurt(THROATS[4], 0, false)))),
-        ("sounds/hurt4_1.wav", encode_pcm16_half(&trimmed(hurt(THROATS[4], 1, false)))),
-        ("sounds/hurt4_2.wav", encode_pcm16_half(&trimmed(hurt(THROATS[4], 0, true)))),
-        ("sounds/kiai4_0.wav", encode_pcm16_half(&trimmed(kiai(THROATS[4], 0)))),
-        ("sounds/kiai4_1.wav", encode_pcm16_half(&trimmed(kiai(THROATS[4], 1)))),
-        ("sounds/kiai4_2.wav", encode_pcm16_half(&trimmed(kiai(THROATS[4], 2)))),
-        ("sounds/cry4.wav", encode_pcm16_half(&trimmed(ko_cry(THROATS[4])))),
+        ("laser", encode_pcm16_half(&laser())),
+        ("quake", encode_pcm16_music(&quake())),
+        ("parry", encode_pcm16_half(&parry())),
+        ("counter", encode_pcm16_half(&counter())),
+        ("fruit", encode_pcm16_mono(&run_up(&[0, 2, 3, 5], 220.0, 55.0, 420.0, 0xF2))),
+        ("tick", encode_pcm16_half(&tick())),
+        ("gong", encode_pcm16_music(&gong())),
+        ("bellow", encode_pcm16_music(&bellow())),
+        ("swing", encode_pcm16_mono(&heavy_swing())),
+        ("drums", encode_pcm16_music(&drum_call())),
+        ("smash", encode_pcm16_half(&smash())),
+        ("tweet", encode_pcm16_half(&tweet())),
+        ("meow", encode_pcm16_half(&trimmed(meow()))),
+        ("heart", encode_pcm16_music(&heartbeat())),
+        ("whistle", encode_pcm16_mono(&whistle())),
+        ("thwip", encode_pcm16_mono(&thwip())),
+        ("win", encode_pcm16_music(&verdict(true))),
+        ("lose", encode_pcm16_music(&verdict(false))),
         // The crowd, and the four stages' ambience under the music.
-        ("sounds/cheer.wav", crowd_wav(false)),
-        ("sounds/roar.wav", crowd_wav(true)),
-        ("sounds/ambience_crowd.wav", ambience_wav(0)),
-        ("sounds/ambience_wind.wav", ambience_wav(1)),
-        ("sounds/ambience_crickets.wav", ambience_wav(2)),
-        ("sounds/ambience_city.wav", ambience_wav(3)),
-    ]
+        ("cheer", crowd_wav(false)),
+        ("roar", crowd_wav(true)),
+        ("ambience_crowd", ambience_wav(0)),
+        ("ambience_wind", ambience_wav(1)),
+        ("ambience_crickets", ambience_wav(2)),
+        ("ambience_city", ambience_wav(3)),
+    ]));
+    all
 }
 
 /// Title & Fighter Select walkout groove: boom-bap breakbeat, Rhodes minor-7th chords,
@@ -1824,7 +1738,6 @@ pub fn walkout_wav() -> Vec<u8> {
     let body = step * BARS * 16;
     let mut buf = vec![0.0; body + ms_to_samples(1800.0)];
     let mut rng = Rng(0x2026);
-    let hz = |note: i32| 440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0);
     let beat_ms = 60_000.0 / BPM;
     for tick in 0..BARS * 16 {
         let bar = tick / 16;
@@ -1860,20 +1773,20 @@ pub fn walkout_wav() -> Vec<u8> {
         // Warm Rhodes chord stabs + subtle pad swell on the B-section.
         if beat == 0 || (beat == 10 && bar % 2 == 1) {
             for &n in &voicing {
-                epiano(&mut buf, off, hz(n), beat_ms * if beat == 0 { 2.4 } else { 1.0 }, 0.30);
+                epiano(&mut buf, off, midi_hz(n), beat_ms * if beat == 0 { 2.4 } else { 1.0 }, 0.30);
             }
         }
         if b_section && beat == 0 {
-            warm_pad(&mut buf, off, hz(voicing[0]), beat_ms * 3.8, 0.24);
-            warm_pad(&mut buf, off, hz(voicing[2]), beat_ms * 3.8, 0.20);
+            warm_pad(&mut buf, off, midi_hz(voicing[0]), beat_ms * 3.8, 0.24);
+            warm_pad(&mut buf, off, midi_hz(voicing[2]), beat_ms * 3.8, 0.20);
         }
 
         // Funky synth bassline with octave bounce.
         match beat {
-            0 => synth_bass(&mut buf, off, hz(bass_note), beat_ms * 1.4, 0.90),
-            7 => synth_bass(&mut buf, off, hz(bass_note + 12), beat_ms * 0.65, 0.62),
-            10 => synth_bass(&mut buf, off, hz(bass_note + 7), beat_ms * 0.75, 0.74),
-            14 if bar % 2 == 1 => synth_bass(&mut buf, off, hz(bass_note + 5), beat_ms * 0.45, 0.58),
+            0 => synth_bass(&mut buf, off, midi_hz(bass_note), beat_ms * 1.4, 0.90),
+            7 => synth_bass(&mut buf, off, midi_hz(bass_note + 12), beat_ms * 0.65, 0.62),
+            10 => synth_bass(&mut buf, off, midi_hz(bass_note + 7), beat_ms * 0.75, 0.74),
+            14 if bar % 2 == 1 => synth_bass(&mut buf, off, midi_hz(bass_note + 5), beat_ms * 0.45, 0.58),
             _ => {}
         }
 
@@ -1881,12 +1794,12 @@ pub fn walkout_wav() -> Vec<u8> {
         let hook: &[(usize, i32)] = if b_section { &HOOK_B } else { &HOOK_A };
         for &(at, note) in hook {
             if tick % 32 != at { continue; }
-            epiano(&mut buf, off, hz(note), 520.0, 0.62);
-            pluck(&mut buf, off, hz(note), 460.0, 0.34, &mut rng);
+            epiano(&mut buf, off, midi_hz(note), 520.0, 0.62);
+            pluck(&mut buf, off, midi_hz(note), 460.0, 0.34, &mut rng);
             if b_section {
-                brass_lead(&mut buf, off, hz(note), 420.0, 0.48);
+                brass_lead(&mut buf, off, midi_hz(note), 420.0, 0.48);
             }
-            pluck(&mut buf, off + step * 3, hz(note), 360.0, 0.14, &mut rng);
+            pluck(&mut buf, off + step * 3, midi_hz(note), 360.0, 0.14, &mut rng);
         }
     }
     let mut buf = fold_tail(buf, body);
@@ -1898,19 +1811,19 @@ pub fn walkout_wav() -> Vec<u8> {
 }
 
 /// The music: each tune as a WAV to play.
-pub fn music() -> Vec<(String, Vec<u8>)> {
-    blip::wav::tunes(&[
-        ("DOCK", &|| theme_wav(0)),
-        ("TEMPLE", &|| theme_wav(1)),
-        ("SELECT", &|| theme_wav(2)),
-        ("AIRBASE", &|| theme_wav(3)),
-        ("BATHHOUSE", &|| theme_wav(4)),
-        ("VILLAGE", &|| theme_wav(5)),
-        ("FORTRESS", &|| theme_wav(6)),
-        ("ROOFTOP", &|| theme_wav(7)),
-        ("HOOD", &|| theme_wav(8)),
-        ("WALKOUT", &walkout_wav),
-        ("PAGODA", &|| theme_wav(9)),
-        ("COLOSSEUM", &|| theme_wav(10)),
+pub fn music() -> Vec<Asset> {
+    blip::assets([
+        ("DOCK", theme_wav(0)),
+        ("TEMPLE", theme_wav(1)),
+        ("SELECT", theme_wav(2)),
+        ("AIRBASE", theme_wav(3)),
+        ("BATHHOUSE", theme_wav(4)),
+        ("VILLAGE", theme_wav(5)),
+        ("FORTRESS", theme_wav(6)),
+        ("ROOFTOP", theme_wav(7)),
+        ("HOOD", theme_wav(8)),
+        ("WALKOUT", walkout_wav()),
+        ("PAGODA", theme_wav(9)),
+        ("COLOSSEUM", theme_wav(10)),
     ])
 }

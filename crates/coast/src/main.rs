@@ -7,7 +7,7 @@
 
 use blip::input::{key_held, key_pressed, BLIP_KEY_A, BLIP_KEY_BUTTON2, BLIP_KEY_D, BLIP_KEY_DOWN, BLIP_KEY_F, BLIP_KEY_G,
     BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_S, BLIP_KEY_SPACE, BLIP_KEY_UP, BLIP_KEY_W};
-use blip::{play_sfx_volume, sound, web, window_conf, Blip, Fx, Jukebox, LateSound, Session, Shake, Streak, Timer, BLIP_BLACK,
+use blip::{play_sfx_volume, sound, web, Blip, Fx, Jukebox, LateSound, Session, Shake, Streak, Timer, BLIP_BLACK,
     BLIP_CREAM, BLIP_GOLD, BLIP_WHITE, GAME_OVER_MIN_WAIT};
 
 // The effects and music are made by build.rs; the tests check them here.
@@ -628,10 +628,6 @@ fn play_cues(g: &mut Game, sfx: &Sounds) {
     }
 }
 
-fn conf() -> macroquad::window::Conf {
-    window_conf("COAST", WIN_W, WIN_H)
-}
-
 /// A screen to look at with BLIP_SCREENSHOT_OUT: COAST_SCENE=title, radio or results (a whole trip driven first),
 /// stage (COAST_STAGE's road, driven COAST_SECS seconds by the autopilot, then COAST_NITRO seconds of a nitrous
 /// shot if set); otherwise the arcade's card.
@@ -684,10 +680,9 @@ fn card_scene(g: &mut Game) {
 }
 const CARD_SECS: f32 = 17.5;
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+blip::game!("COAST", WIN_W, WIN_H, run_game);
+
+async fn run_game(mut blip: Blip) {
     // A bright, filled picture: the interlace and bloom turned down as in the other painted games.
     blip.set_interlace(0.6);
     blip.set_bloom(0.3);

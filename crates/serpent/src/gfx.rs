@@ -396,5 +396,5 @@ fn field() -> (Vec<u8>, Vec<u8>) {
 
 pub fn generate() -> Vec<Asset> {
     let (field, wood) = field();
-    vec![("images/food.png", food()), ("images/field.png", field), ("images/wood.png", wood)]
+    blip::assets([("food", food()), ("field", field), ("wood", wood)])
 }

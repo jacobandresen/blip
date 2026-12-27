@@ -9,7 +9,7 @@ use blip::macroquad::math::Vec2;
 use blip::macroquad::rand::rand;
 use blip::{
     GAME_OVER_MIN_WAIT,
-    play_sfx, Jukebox, web, window_conf, Blip, BlipColor, Timer,
+    play_sfx, Jukebox, web, Blip, BlipColor, Timer,
     BLIP_GRAY, BLIP_WHITE,
 };
 
@@ -433,14 +433,9 @@ fn draw_over(blip: &Blip, g: &Game) {
     }
 }
 
-fn conf() -> macroquad::window::Conf {
-    window_conf("RALLY", WIN_W, WIN_H)
-}
+blip::game!("RALLY", WIN_W, WIN_H, run_game);
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+async fn run_game(mut blip: Blip) {
     // In a match the guest's bat is the right one: its stick turns the I/K dial, its fire is the "2" key.
     {
         use KeyCode::*;

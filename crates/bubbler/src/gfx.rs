@@ -463,56 +463,40 @@ fn tile(round: usize, border: bool, piece: usize) -> Vec<u8> {
 
 /// The game's sprites.
 pub fn generate() -> Vec<Asset> {
-    let mut assets = vec![
-        ("images/TITLE_SKY.png", title_sky()),
-        ("images/TITLE_INFO_KEYS.png", title_info(0)),
-        ("images/TITLE_INFO_PAD.png", title_info(1)),
-        ("images/TITLE_INFO_TOUCH.png", title_info(2)),
-        ("images/TITLE_START_KEYS.png", title_start(0)),
-        ("images/TITLE_START_PAD.png", title_start(1)),
-        ("images/TITLE_START_TOUCH.png", title_start(2)),
-        ("images/TITLE_LETTER_1.png", title_letter('B', 0)),
-        ("images/TITLE_LETTER_2.png", title_letter('U', 1)),
-        ("images/TITLE_LETTER_3.png", title_letter('B', 2)),
-        ("images/TITLE_LETTER_4.png", title_letter('B', 3)),
-        ("images/TITLE_LETTER_5.png", title_letter('L', 4)),
-        ("images/TITLE_LETTER_6.png", title_letter('E', 5)),
-        ("images/TITLE_LETTER_7.png", title_letter('R', 6)),
-        ("images/HAT.png", strawberry_hat()),
-        ("images/PLAYER_GREEN.png", dragon((120, 220, 150), 0)),
-        ("images/PLAYER_BLUE.png", dragon((130, 190, 255), 1)),
+    let mut assets = blip::assets([
+        ("TITLE_SKY", title_sky()),
+        ("TITLE_INFO_KEYS", title_info(0)),
+        ("TITLE_INFO_PAD", title_info(1)),
+        ("TITLE_INFO_TOUCH", title_info(2)),
+        ("TITLE_START_KEYS", title_start(0)),
+        ("TITLE_START_PAD", title_start(1)),
+        ("TITLE_START_TOUCH", title_start(2)),
+        ("TITLE_LETTER_1", title_letter('B', 0)),
+        ("TITLE_LETTER_2", title_letter('U', 1)),
+        ("TITLE_LETTER_3", title_letter('B', 2)),
+        ("TITLE_LETTER_4", title_letter('B', 3)),
+        ("TITLE_LETTER_5", title_letter('L', 4)),
+        ("TITLE_LETTER_6", title_letter('E', 5)),
+        ("TITLE_LETTER_7", title_letter('R', 6)),
+        ("HAT", strawberry_hat()),
+        ("PLAYER_GREEN", dragon((120, 220, 150), 0)),
+        ("PLAYER_BLUE", dragon((130, 190, 255), 1)),
         // the squishies: a blue owl (pink when cross), an orange shiba (red), a white panda (pink),
         // and a lavender clever bear with glasses (berry when cross)
-        ("images/ROBOT.png", plush((150, 190, 215), (245, 110, 175), 0, false)),
-        ("images/ROBOT_ANGRY.png", plush((150, 190, 215), (245, 110, 175), 0, true)),
-        ("images/BUNNY.png", plush((245, 165, 85), (240, 105, 85), 1, false)),
-        ("images/BUNNY_ANGRY.png", plush((245, 165, 85), (240, 105, 85), 1, true)),
-        ("images/GHOST.png", plush((246, 244, 250), (255, 200, 222), 2, false)),
-        ("images/GHOST_ANGRY.png", plush((246, 244, 250), (255, 200, 222), 2, true)),
-        ("images/CLEVER.png", plush((182, 158, 238), (236, 118, 198), 3, false)),
-        ("images/CLEVER_ANGRY.png", plush((182, 158, 238), (236, 118, 198), 3, true)),
-    ];
-    let names = [
-        ("images/TILE_1.png", "images/TILE_1_L.png", "images/TILE_1_M.png", "images/TILE_1_R.png", "images/BORDER_1.png"),
-        ("images/TILE_2.png", "images/TILE_2_L.png", "images/TILE_2_M.png", "images/TILE_2_R.png", "images/BORDER_2.png"),
-        ("images/TILE_3.png", "images/TILE_3_L.png", "images/TILE_3_M.png", "images/TILE_3_R.png", "images/BORDER_3.png"),
-        ("images/TILE_4.png", "images/TILE_4_L.png", "images/TILE_4_M.png", "images/TILE_4_R.png", "images/BORDER_4.png"),
-        ("images/TILE_5.png", "images/TILE_5_L.png", "images/TILE_5_M.png", "images/TILE_5_R.png", "images/BORDER_5.png"),
-        ("images/TILE_6.png", "images/TILE_6_L.png", "images/TILE_6_M.png", "images/TILE_6_R.png", "images/BORDER_6.png"),
-        ("images/TILE_7.png", "images/TILE_7_L.png", "images/TILE_7_M.png", "images/TILE_7_R.png", "images/BORDER_7.png"),
-        ("images/TILE_8.png", "images/TILE_8_L.png", "images/TILE_8_M.png", "images/TILE_8_R.png", "images/BORDER_8.png"),
-        ("images/TILE_9.png", "images/TILE_9_L.png", "images/TILE_9_M.png", "images/TILE_9_R.png", "images/BORDER_9.png"),
-        ("images/TILE_10.png", "images/TILE_10_L.png", "images/TILE_10_M.png", "images/TILE_10_R.png", "images/BORDER_10.png"),
-        ("images/TILE_11.png", "images/TILE_11_L.png", "images/TILE_11_M.png", "images/TILE_11_R.png", "images/BORDER_11.png"),
-        ("images/TILE_12.png", "images/TILE_12_L.png", "images/TILE_12_M.png", "images/TILE_12_R.png", "images/BORDER_12.png"),
-        ("images/TILE_13.png", "images/TILE_13_L.png", "images/TILE_13_M.png", "images/TILE_13_R.png", "images/BORDER_13.png"),
-        ("images/TILE_14.png", "images/TILE_14_L.png", "images/TILE_14_M.png", "images/TILE_14_R.png", "images/BORDER_14.png"),
-    ];
-    for (round, (single, left, mid, right, border)) in names.into_iter().enumerate() {
-        for (piece, name) in [single, left, mid, right].into_iter().enumerate() {
-            assets.push((name, tile(round, false, piece)));
+        ("ROBOT", plush((150, 190, 215), (245, 110, 175), 0, false)),
+        ("ROBOT_ANGRY", plush((150, 190, 215), (245, 110, 175), 0, true)),
+        ("BUNNY", plush((245, 165, 85), (240, 105, 85), 1, false)),
+        ("BUNNY_ANGRY", plush((245, 165, 85), (240, 105, 85), 1, true)),
+        ("GHOST", plush((246, 244, 250), (255, 200, 222), 2, false)),
+        ("GHOST_ANGRY", plush((246, 244, 250), (255, 200, 222), 2, true)),
+        ("CLEVER", plush((182, 158, 238), (236, 118, 198), 3, false)),
+        ("CLEVER_ANGRY", plush((182, 158, 238), (236, 118, 198), 3, true)),
+    ]);
+    for round in 0..14 {
+        for (piece, end) in ["", "_L", "_M", "_R"].into_iter().enumerate() {
+            assets.push((format!("TILE_{}{end}", round + 1), tile(round, false, piece)));
         }
-        assets.push((border, tile(round, true, 0)));
+        assets.push((format!("BORDER_{}", round + 1), tile(round, true, 0)));
     }
     assets
 }
@@ -526,7 +510,6 @@ mod tests {
         let assets = generate();
         assert_eq!(assets.len(), 95);
         for (path, bytes) in assets {
-            assert!(path.starts_with("images/"));
             let img = Image::from_png(&bytes);
             let is_tile = path.contains("TILE_") || path.contains("BORDER_");
             let expected_size = if path.contains("HAT") {

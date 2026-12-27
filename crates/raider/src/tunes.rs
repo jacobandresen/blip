@@ -4,8 +4,8 @@
 use std::f32::consts::PI;
 
 use blip::wav::{
-    encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, fold_tail, halved, limit_pcm16, low_pass, mix_into,
-    mix_into_f32, ms_to_samples, soft_limit_to_pcm16, tame, warm, Rng, MIX_KNEE, SAMPLE_RATE,
+    encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, fold_tail, halved, lay_n, limit_pcm16, low_pass,
+    mix_into, ms_to_samples, samples, soft_limit_to_pcm16, tame, warm, Rng, MIX_KNEE, SAMPLE_RATE,
 };
 use blip::math::smoothstep01;
 use blip::cosy::SR;
@@ -19,8 +19,7 @@ use blip::Asset;
 fn rock_kick(buf: &mut [f32], off: usize, vol: f32) {
     let n = (SR * 0.11) as usize;
     let click_n = (SR * 0.004) as usize;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let e = (1.0 - i as f32 / n as f32).powf(2.1);
         let freq = 48.0 + 95.0 * (-t / 0.028).exp(); // 143 Hz -> 48 Hz, fast
         let body = (2.0 * PI * freq * t).sin();
@@ -31,12 +30,8 @@ fn rock_kick(buf: &mut [f32], off: usize, vol: f32) {
         } else {
             0.0
         };
-        mix_into_f32(
-            buf,
-            off + i,
-            (body * 1.5 + click).tanh() * e * vol * 20_000.0,
-        );
-    }
+        (body * 1.5 + click).tanh() * e * vol * 20_000.0
+    });
 }
 
 /// Rock snare — a bright noise crack over two tuned shell modes, with a
@@ -45,19 +40,14 @@ fn rock_kick(buf: &mut [f32], off: usize, vol: f32) {
 fn rock_snare(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
     let n = (SR * 0.15) as usize;
     let mut prev = 0.0f32;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let e = (1.0 - i as f32 / n as f32).powf(1.5);
         let white = rng.noise();
         let hp = white - prev; // crude 1st-order highpass -> "snap"
         prev = white;
         let shell = ((2.0 * PI * 185.0 * t).sin() + 0.6 * (2.0 * PI * 331.0 * t).sin()) * 0.3;
-        mix_into_f32(
-            buf,
-            off + i,
-            ((hp * 0.9 + shell) * e).tanh() * vol * 14_000.0,
-        );
-    }
+        ((hp * 0.9 + shell) * e).tanh() * vol * 14_000.0
+    });
 }
 
 /// Hi-hat / ride tick — bright filtered noise. `open` swaps the tight
@@ -65,13 +55,13 @@ fn rock_snare(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
 fn rock_hat(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32, open: bool) {
     let n = (SAMPLE_RATE as f32 * if open { 0.19 } else { 0.038 }) as usize;
     let mut prev = 0.0f32;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
+    lay_n(buf, off, n, |i, _| {
         let e = (1.0 - i as f32 / n as f32).powf(if open { 1.4 } else { 3.2 });
         let white = rng.noise();
         let hp = white - prev;
         prev = white;
-        mix_into_f32(buf, off + i, hp * e * vol * 7_000.0);
-    }
+        hp * e * vol * 7_000.0
+    });
 }
 
 /// Crash cymbal — a long noise wash with a couple of inharmonic partials
@@ -79,15 +69,14 @@ fn rock_hat(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32, open: bool) {
 fn crash(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
     let n = (SR * 0.85) as usize;
     let mut prev = 0.0f32;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let e = (1.0 - i as f32 / n as f32).powf(1.7);
         let white = rng.noise();
         let hp = white - 0.7 * prev;
         prev = white;
         let shimmer = 0.15 * ((2.0 * PI * 5_300.0 * t).sin() + (2.0 * PI * 7_100.0 * t).sin());
-        mix_into_f32(buf, off + i, (hp * 0.85 + shimmer) * e * vol * 6_500.0);
-    }
+        (hp * 0.85 + shimmer) * e * vol * 6_500.0
+    });
 }
 
 /// Distorted root/fifth/octave power chord; `palm` selects muted or open articulation.
@@ -107,7 +96,7 @@ fn power_chord(buf: &mut [f32], off: usize, root: f32, ms: f32, vol: f32, palm: 
     const DETUNE: f32 = 0.004;
     let mut ph = [0.0f32; 6];
     let mut lp = 0.0f32;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
+    lay_n(buf, off, n, |i, _| {
         let a = if i < att {
             i as f32 / att as f32
         } else {
@@ -126,8 +115,8 @@ fn power_chord(buf: &mut [f32], off: usize, root: f32, ms: f32, vol: f32, palm: 
         }
         let driven = (raw / 5.0 * drive).tanh();
         lp += alpha * (driven - lp);
-        mix_into_f32(buf, off + i, lp * a * vol * 15_000.0);
-    }
+        lp * a * vol * 15_000.0
+    });
 }
 
 /// Driven saw/square solo with delayed vibrato and optional attack bend in semitones.
@@ -146,8 +135,7 @@ fn lead_guitar(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32, bend: 
     let alpha = 1.0 - (-2.0 * PI * 3_200.0 / SR).exp();
     let mut ph = 0.0f32;
     let mut lp = 0.0f32;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let prog = i as f32 / n as f32;
         let a = if i < att {
             i as f32 / att as f32
@@ -172,8 +160,8 @@ fn lead_guitar(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32, bend: 
         let driven = ((saw * 0.7 + sq * 0.3) * 6.0).tanh();
         lp += alpha * (driven - lp);
         let sing = 0.12 * (2.0 * PI * 2.0 * f * t).sin(); // octave-up edge
-        mix_into_f32(buf, off + i, (lp + sing) * a * vol * 12_000.0);
-    }
+        (lp + sing) * a * vol * 12_000.0
+    });
 }
 
 /// Picked electric bass — a mildly overdriven saw with a reinforcing sine
@@ -188,8 +176,7 @@ fn bass_guitar(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32) {
     let alpha = 1.0 - (-2.0 * PI * 1_700.0 / SR).exp();
     let mut ph = 0.0f32;
     let mut lp = 0.0f32;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let a = if i < att {
             i as f32 / att as f32
         } else {
@@ -200,8 +187,8 @@ fn bass_guitar(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32) {
         let driven = ((2.0 * ph - 1.0) * 2.3).tanh();
         lp += alpha * (driven - lp);
         let sub = (2.0 * PI * freq * t).sin();
-        mix_into_f32(buf, off + i, (lp * 0.8 + sub * 0.5) * a * vol * 16_000.0);
-    }
+        (lp * 0.8 + sub * 0.5) * a * vol * 16_000.0
+    });
 }
 
 /// Guitar dive bomb — the whammy-bar drop that ends a solo: pitch craters
@@ -215,7 +202,7 @@ fn dive_bomb(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32) {
     let alpha = 1.0 - (-2.0 * PI * 2_600.0 / SR).exp();
     let mut ph = 0.0f32;
     let mut lp = 0.0f32;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
+    lay_n(buf, off, n, |i, _| {
         let prog = i as f32 / n as f32;
         let f = (freq * (1.0 - prog).powf(2.2)).max(18.0);
         let e = (1.0 - prog).powf(1.3) * (1.0 + 0.4 * prog);
@@ -225,8 +212,8 @@ fn dive_bomb(buf: &mut [f32], off: usize, freq: f32, ms: f32, vol: f32) {
         let sq = if ph < 0.5 { 1.0 } else { -1.0 };
         let driven = ((saw * 0.6 + sq * 0.4) * 7.0).tanh();
         lp += alpha * (driven - lp);
-        mix_into_f32(buf, off + i, lp * e * vol * 12_000.0);
-    }
+        lp * e * vol * 12_000.0
+    });
 }
 
 /// Core rock beat step; `busy` doubles eighth-note hats to sixteenths for the solo.
@@ -253,6 +240,24 @@ fn rock_beat_step(buf: &mut [f32], off: usize, pos: usize, rng: &mut Rng, busy: 
     if pos == 14 {
         rock_hat(buf, off, rng, 0.16, true);
     }
+}
+
+/// A riff's chord: the step it falls on, its root, its length in steps, and whether the palm mutes it.
+type Chug = (usize, f32, f32, bool);
+/// A solo's note: its step, pitch, length in steps, and the semitones it is bent up.
+type Lick = (usize, f32, f32, f32);
+
+/// What a riff has at `step`.
+fn riff_step(buf: &mut [f32], off: usize, step: usize, step_ms: f32, riff: &[Chug]) {
+    for &(_, root, dur, palm) in riff.iter().filter(|c| c.0 == step) {
+        power_chord(buf, off, root, step_ms * dur, if palm { 0.5 } else { 0.44 }, palm);
+    }
+}
+
+/// What a solo has at `step`; it ends on a dive bomb, (step, pitch, length in steps).
+fn solo_step(buf: &mut [f32], off: usize, step: usize, step_ms: f32, solo: &[Lick], dive: (usize, f32, f32)) {
+    for &(_, f, dur, bend) in solo.iter().filter(|n| n.0 == step) { lead_guitar(buf, off, f, step_ms * dur, 0.6, bend); }
+    if step == dive.0 { dive_bomb(buf, off, dive.1, step_ms * dive.2, 0.55); }
 }
 
 /// A one-bar snare fill: rising 16th-note hits across the back half of the
@@ -294,40 +299,16 @@ pub fn loop1_wav() -> Vec<u8> {
 
     // The verse hook: a 2-bar phrase, (step-in-phrase, root, dur-in-steps,
     // palm-muted?). Gallop of open-E chugs, then the triad answer.
-    const RIFF: [(usize, f32, f32, bool); 20] = [
-        (0, E2, 1.3, true),
-        (2, E2, 1.3, true),
-        (3, E2, 1.3, true),
-        (4, E2, 1.3, true),
-        (6, E2, 1.3, true),
-        (7, E2, 1.3, true),
-        (8, E2, 1.3, true),
-        (10, E2, 1.3, true),
-        (11, E2, 1.3, true),
-        (12, G2, 2.0, false),
-        (14, A2, 2.0, false),
-        (16, E2, 1.3, true),
-        (18, E2, 1.3, true),
-        (19, E2, 1.3, true),
-        (20, E2, 1.3, true),
-        (22, E2, 1.3, true),
-        (23, E2, 1.3, true),
-        (24, B2, 2.0, false),
-        (26, A2, 2.0, false),
-        (30, E2, 4.0, false),
+    const RIFF: [Chug; 20] = [
+        (0, E2, 1.3, true), (2, E2, 1.3, true), (3, E2, 1.3, true), (4, E2, 1.3, true), (6, E2, 1.3, true),
+        (7, E2, 1.3, true), (8, E2, 1.3, true), (10, E2, 1.3, true), (11, E2, 1.3, true),
+        (12, G2, 2.0, false), (14, A2, 2.0, false), (16, E2, 1.3, true), (18, E2, 1.3, true),
+        (19, E2, 1.3, true), (20, E2, 1.3, true), (22, E2, 1.3, true), (23, E2, 1.3, true),
+        (24, B2, 2.0, false), (26, A2, 2.0, false), (30, E2, 4.0, false),
     ];
     // Bass under the verse — root notes, a little detached.
     const RIFF_BASS: [(usize, f32); 11] = [
-        (0, E2),
-        (4, E2),
-        (8, E2),
-        (12, G2),
-        (14, A2),
-        (16, E2),
-        (20, E2),
-        (24, B2),
-        (26, A2),
-        (28, G2),
+        (0, E2), (4, E2), (8, E2), (12, G2), (14, A2), (16, E2), (20, E2), (24, B2), (26, A2), (28, G2),
         (30, E2),
     ];
 
@@ -341,18 +322,14 @@ pub fn loop1_wav() -> Vec<u8> {
     ];
 
     // The solo, as (absolute-step-from-solo-start, freq, dur-in-steps, bend).
-    const LEAD: [(usize, f32, f32, f32); 34] = [
+    const LEAD: [Lick; 34] = [
         // bar 0 — pickup, then bend up a tone into a held D5
         (0, 440.00, 2.0, 0.0),
         (2, 493.88, 2.0, 0.0),
         (4, 587.33, 12.0, 2.0),
         // bar 1 — pentatonic run down
-        (16, 659.25, 2.0, 0.0),
-        (18, 587.33, 2.0, 0.0),
-        (20, 493.88, 2.0, 0.0),
-        (22, 440.00, 2.0, 0.0),
-        (24, 392.00, 2.0, 0.0),
-        (26, 329.63, 6.0, 0.0),
+        (16, 659.25, 2.0, 0.0), (18, 587.33, 2.0, 0.0), (20, 493.88, 2.0, 0.0), (22, 440.00, 2.0, 0.0),
+        (24, 392.00, 2.0, 0.0), (26, 329.63, 6.0, 0.0),
         // bar 2 — call, ending on a bent E5
         (32, 493.88, 3.0, 0.0),
         (35, 587.33, 3.0, 0.0),
@@ -363,21 +340,11 @@ pub fn loop1_wav() -> Vec<u8> {
         (54, 440.00, 3.0, 0.0),
         (57, 493.88, 7.0, 0.0),
         // bar 4 — fast run up the scale to a bent A5
-        (64, 329.63, 1.0, 0.0),
-        (65, 392.00, 1.0, 0.0),
-        (66, 440.00, 1.0, 0.0),
-        (67, 493.88, 1.0, 0.0),
-        (68, 587.33, 1.0, 0.0),
-        (69, 659.25, 1.0, 0.0),
-        (70, 783.99, 1.0, 0.0),
-        (71, 880.00, 8.0, 1.0),
+        (64, 329.63, 1.0, 0.0), (65, 392.00, 1.0, 0.0), (66, 440.00, 1.0, 0.0), (67, 493.88, 1.0, 0.0),
+        (68, 587.33, 1.0, 0.0), (69, 659.25, 1.0, 0.0), (70, 783.99, 1.0, 0.0), (71, 880.00, 8.0, 1.0),
         // bar 5 — rhythmic top-note phrase
-        (80, 659.25, 2.0, 0.0),
-        (82, 659.25, 2.0, 0.0),
-        (84, 783.99, 2.0, 0.0),
-        (86, 659.25, 2.0, 0.0),
-        (88, 587.33, 2.0, 0.0),
-        (90, 493.88, 6.0, 0.0),
+        (80, 659.25, 2.0, 0.0), (82, 659.25, 2.0, 0.0), (84, 783.99, 2.0, 0.0), (86, 659.25, 2.0, 0.0),
+        (88, 587.33, 2.0, 0.0), (90, 493.88, 6.0, 0.0),
         // bar 6 — climax: a huge held bent B5, vibrato and feedback bloom
         (96, 987.77, 16.0, 2.0),
         // bar 7 — resolve down (the dive bomb is placed separately)
@@ -433,18 +400,7 @@ pub fn loop1_wav() -> Vec<u8> {
             }
         } else if in_verse {
             let phase_step = ((bar - INTRO) % 2) * steps_per_bar + pos;
-            for &(s, root, dur, palm) in &RIFF {
-                if s == phase_step {
-                    power_chord(
-                        &mut buf,
-                        off,
-                        root,
-                        step_ms * dur,
-                        if palm { 0.5 } else { 0.44 },
-                        palm,
-                    );
-                }
-            }
+            riff_step(&mut buf, off, phase_step, step_ms, &RIFF);
             for &(s, root) in &RIFF_BASS {
                 if s == phase_step {
                     bass_guitar(&mut buf, off, root, step_ms * 3.0, 0.5);
@@ -481,15 +437,7 @@ pub fn loop1_wav() -> Vec<u8> {
 
         // ---- Lead solo ----
         if in_solo {
-            let solo_step = (bar - CHORUS) * steps_per_bar + pos;
-            for &(s, f, dur, bend) in &LEAD {
-                if s == solo_step {
-                    lead_guitar(&mut buf, off, f, step_ms * dur, 0.6, bend);
-                }
-            }
-            if solo_step == 120 {
-                dive_bomb(&mut buf, off, 659.25, step_ms * 7.0, 0.55);
-            }
+            solo_step(&mut buf, off, (bar - CHORUS) * steps_per_bar + pos, step_ms, &LEAD, (120, 659.25, 7.0));
         }
     }
 
@@ -505,8 +453,7 @@ fn synth(buf: &mut [f32], off: usize, freqs: &[f32], ms: f32, vol: f32, brass: b
     let rel = (SR * if brass { 0.06 } else { 0.3 }) as usize + 1;
     let mut ph = vec![0.0f32; freqs.len() * 3];
     let mut lp = 0.0f32;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let a = (i as f32 / att as f32).min(1.0) * ((n - i) as f32 / rel as f32).min(1.0);
         let cutoff = if brass { 900.0 + 3_400.0 * (-t / 0.18).exp() } else { 1_400.0 + 600.0 * (t * 1.3).sin().abs() };
         let alpha = 1.0 - (-2.0 * PI * cutoff / SR).exp();
@@ -520,24 +467,23 @@ fn synth(buf: &mut [f32], off: usize, freqs: &[f32], ms: f32, vol: f32, brass: b
             }
         }
         lp += alpha * (raw / (freqs.len() as f32 * 3.0).sqrt() - lp);
-        mix_into_f32(buf, off + i, lp * a * vol * 9_000.0);
-    }
+        lp * a * vol * 9_000.0
+    });
 }
 
 /// The 80s big snare: a crack into a burst of bright noise held flat and cut off dead (a gated room).
 fn gated_snare(buf: &mut [f32], off: usize, rng: &mut Rng, vol: f32) {
     let n = (SR * 0.21) as usize;
     let mut prev = 0.0f32;
-    for i in 0..n.min(buf.len().saturating_sub(off)) {
-        let t = i as f32 / SR;
+    lay_n(buf, off, n, |i, t| {
         let gate = if i < n * 4 / 5 { 1.0 } else { (n - i) as f32 / (n / 5) as f32 };
         let body = 0.55 + 0.45 * (-t / 0.03).exp();
         let white = rng.noise();
         let hp = white - 0.6 * prev;
         prev = white;
         let shell = 0.4 * (2.0 * PI * 190.0 * t).sin() * (-t / 0.05).exp();
-        mix_into_f32(buf, off + i, ((hp * 0.8 + shell) * body * gate).tanh() * vol * 15_000.0);
-    }
+        ((hp * 0.8 + shell) * body * gate).tanh() * vol * 15_000.0
+    });
 }
 
 /// The title: an 80s arena-rock anthem for a carrier deck at dawn, at 156 BPM in D minor. A pad swells in over
@@ -643,52 +589,29 @@ pub fn loop2_wav() -> Vec<u8> {
 
     // 1-bar drop-D riff: tremolo chug on the low D, then a
     // chromatic F–D–C–D–Eb–D breakdown accent.
-    const RIFF: [(usize, f32, f32, bool); 15] = [
-        (0, D2, 1.1, true),
-        (1, D2, 1.1, true),
-        (2, D2, 1.1, true),
-        (3, D2, 1.1, true),
-        (4, D2, 1.1, true),
-        (5, D2, 1.1, true),
-        (6, D2, 1.1, true),
-        (7, D2, 1.1, true),
-        (8, F2, 2.0, false),
-        (10, D2, 1.1, true),
-        (11, C3, 1.5, false),
-        (12, D2, 1.1, true),
-        (13, EB2, 1.3, false),
-        (14, D2, 1.1, true),
+    const RIFF: [Chug; 15] = [
+        (0, D2, 1.1, true), (1, D2, 1.1, true), (2, D2, 1.1, true), (3, D2, 1.1, true), (4, D2, 1.1, true),
+        (5, D2, 1.1, true), (6, D2, 1.1, true), (7, D2, 1.1, true), (8, F2, 2.0, false), (10, D2, 1.1, true),
+        (11, C3, 1.5, false), (12, D2, 1.1, true), (13, EB2, 1.3, false), (14, D2, 1.1, true),
         (15, D2, 1.1, true),
     ];
 
     // The shred solo, (absolute-step-from-solo-start, freq, dur-in-steps, bend).
-    const LEAD: [(usize, f32, f32, f32); 28] = [
+    const LEAD: [Lick; 28] = [
         // bar 0 — bend up into a held D5
         (0, 440.00, 2.0, 0.0),
         (2, 523.25, 2.0, 0.0),
         (4, 587.33, 10.0, 2.0),
         // bar 1 — fast run down D minor pentatonic
-        (16, 587.33, 1.0, 0.0),
-        (17, 523.25, 1.0, 0.0),
-        (18, 440.00, 1.0, 0.0),
-        (19, 392.00, 1.0, 0.0),
-        (20, 349.23, 1.0, 0.0),
-        (21, 293.66, 1.0, 0.0),
-        (22, 349.23, 2.0, 0.0),
-        (24, 293.66, 8.0, 0.0),
+        (16, 587.33, 1.0, 0.0), (17, 523.25, 1.0, 0.0), (18, 440.00, 1.0, 0.0), (19, 392.00, 1.0, 0.0),
+        (20, 349.23, 1.0, 0.0), (21, 293.66, 1.0, 0.0), (22, 349.23, 2.0, 0.0), (24, 293.66, 8.0, 0.0),
         // bar 2 — bend up into a held F5
         (32, 440.00, 2.0, 0.0),
         (34, 587.33, 2.0, 0.0),
         (36, 698.46, 10.0, 3.0),
         // bar 3 — tremolo alternation, then a held D5
-        (48, 587.33, 1.0, 0.0),
-        (49, 698.46, 1.0, 0.0),
-        (50, 587.33, 1.0, 0.0),
-        (51, 698.46, 1.0, 0.0),
-        (52, 880.00, 1.0, 0.0),
-        (53, 698.46, 1.0, 0.0),
-        (54, 587.33, 1.0, 0.0),
-        (55, 440.00, 2.0, 0.0),
+        (48, 587.33, 1.0, 0.0), (49, 698.46, 1.0, 0.0), (50, 587.33, 1.0, 0.0), (51, 698.46, 1.0, 0.0),
+        (52, 880.00, 1.0, 0.0), (53, 698.46, 1.0, 0.0), (54, 587.33, 1.0, 0.0), (55, 440.00, 2.0, 0.0),
         (57, 587.33, 7.0, 0.0),
         // bar 4 — pinch-harmonic screams way up top
         (64, 880.00, 6.0, 1.0),
@@ -748,18 +671,7 @@ pub fn loop2_wav() -> Vec<u8> {
                 bass_guitar(&mut buf, off, D2, step_ms * 14.0, 0.5);
             }
         } else if !last_bar || in_solo {
-            for &(s, root, dur, palm) in &RIFF {
-                if s == pos {
-                    power_chord(
-                        &mut buf,
-                        off,
-                        root,
-                        step_ms * dur,
-                        if palm { 0.5 } else { 0.44 },
-                        palm,
-                    );
-                }
-            }
+            riff_step(&mut buf, off, pos, step_ms, &RIFF);
             if pos.is_multiple_of(2) {
                 bass_guitar(&mut buf, off, D2, step_ms * 1.4, 0.5);
             }
@@ -772,15 +684,7 @@ pub fn loop2_wav() -> Vec<u8> {
 
         // ---- Lead ----
         if in_solo {
-            let solo_step = (bar - RIFF_A) * steps_per_bar + pos;
-            for &(s, f, dur, bend) in &LEAD {
-                if s == solo_step {
-                    lead_guitar(&mut buf, off, f, step_ms * dur, 0.6, bend);
-                }
-            }
-            if solo_step == 83 {
-                dive_bomb(&mut buf, off, 587.33, step_ms * 12.0, 0.55);
-            }
+            solo_step(&mut buf, off, (bar - RIFF_A) * steps_per_bar + pos, step_ms, &LEAD, (83, 587.33, 12.0));
         }
     }
 
@@ -923,10 +827,8 @@ fn victory_sfx() -> Vec<u8> {
 fn gun_report(seed: u32, pitch: f32) -> Vec<f32> {
     let n = ms_to_samples(120.0);
     let mut rng = Rng(seed | 1);
-    let mut dry = vec![0.0f32; n];
     let (mut lo, mut bp_lo, mut bp_hi, mut phase) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-    for (i, out) in dry.iter_mut().enumerate() {
-        let t = i as f32 / SR;
+    let dry = samples(0.12, |t, _| {
         let w = rng.noise();
         // crack: noise band-passed round 1.5-5 kHz, driven hard, ~4ms
         bp_hi += (w - bp_hi) * 0.55 * pitch.min(1.2);
@@ -944,8 +846,8 @@ fn gun_report(seed: u32, pitch: f32) -> Vec<f32> {
             let ct = t - at / pitch;
             if ct > 0.0 { bolt += amp * (2.0 * PI * 2900.0 * pitch * ct).sin() * (-ct / 0.0018).exp(); }
         }
-        *out = crack * 1.0 + body * 0.7 + thump * 0.55 + bolt * 0.12;
-    }
+        crack * 1.0 + body * 0.7 + thump * 0.55 + bolt * 0.12
+    });
     // Early reflections, darker than the direct sound.
     let mut buf = dry.clone();
     for (ms, g) in [(14.0f32, 0.30f32), (27.0, 0.16)] {
@@ -999,20 +901,17 @@ fn enemy_gun_sfx() -> Vec<u8> {
 /// A backfire from an engine starved near a stall: a sharp pop in the
 /// exhaust, a low thump, and a crackle as it clears.
 fn backfire_sfx() -> Vec<u8> {
-    let n = ms_to_samples(280.0);
     let mut rng = Rng(0x0B_ACF1);
-    let mut buf = vec![0.0f32; n];
     let (mut lp, mut crack) = (0.0f32, 0.0f32);
-    for (i, out) in buf.iter_mut().enumerate() {
-        let t = i as f32 / SR;
+    let buf = samples(0.28, |t, _| {
         let w = rng.noise();
         lp += (w - lp) * 0.2;
         let pop = lp * (-t / 0.012).exp();
         let thump = (2.0 * PI * (70.0 + 60.0 * (-t / 0.02).exp()) * t).sin() * (-t / 0.05).exp();
         if rng.next_f32() < 0.004 * (1.0 - t / 0.28) { crack = 1.0; }
         crack *= 0.9;
-        *out = (pop * 1.6 + thump * 0.9 + lp * crack * 0.8) * 20_000.0;
-    }
+        (pop * 1.6 + thump * 0.9 + lp * crack * 0.8) * 20_000.0
+    });
     encode_pcm16_mono(&soft_limit_to_pcm16(&buf, MIX_KNEE))
 }
 
@@ -1020,12 +919,9 @@ fn backfire_sfx() -> Vec<u8> {
 /// classic "pyeww" of a spinning slug tearing away, a whistle falling from
 /// `f0` with a wavering pitch, a little air noise round it.
 fn ricochet_sfx(f0: f32, seed: u32) -> Vec<i16> {
-    let n = ms_to_samples(420.0);
     let mut rng = Rng(seed | 1);
-    let mut buf = vec![0.0f32; n];
     let (mut phase, mut hp_prev) = (0.0f32, 0.0f32);
-    for (i, out) in buf.iter_mut().enumerate() {
-        let t = i as f32 / SR;
+    let buf = samples(0.42, |t, _| {
         let w = rng.noise();
         let hp = w - hp_prev;
         hp_prev = w;
@@ -1036,25 +932,22 @@ fn ricochet_sfx(f0: f32, seed: u32) -> Vec<i16> {
         let env = (t / 0.012).min(1.0) * (-t / 0.13).exp();
         let whistle = (2.0 * PI * phase).sin() * env;
         let air = w * env * 0.12;
-        *out = (tick * 0.7 + whistle * 0.55 + air) * 20_000.0;
-    }
+        (tick * 0.7 + whistle * 0.55 + air) * 20_000.0
+    });
     soft_limit_to_pcm16(&buf, MIX_KNEE)
 }
 
 /// A round striking the fuselage: a sharp tick, a short metallic ring from
 /// two inharmonic partials, and a dull knock underneath.
 fn hit_sfx() -> Vec<i16> {
-    let n = ms_to_samples(160.0);
     let mut rng = Rng(0x417C_0DE5);
-    let mut buf = vec![0.0f32; n];
-    for (i, out) in buf.iter_mut().enumerate() {
-        let t = i as f32 / SR;
+    let buf = samples(0.16, |t, _| {
         let w = rng.noise();
         let tick = w * (-t / 0.004).exp();
         let ring = ((2.0 * PI * 1180.0 * t).sin() + 0.6 * (2.0 * PI * 1730.0 * t).sin()) * (-t / 0.035).exp();
         let knock = (2.0 * PI * 180.0 * t).sin() * (-t / 0.02).exp();
-        *out = (tick * 0.35 + ring * 0.35 + knock * 0.8) * 20_000.0;
-    }
+        (tick * 0.35 + ring * 0.35 + knock * 0.8) * 20_000.0
+    });
     soft_limit_to_pcm16(&buf, MIX_KNEE)
 }
 
@@ -1375,37 +1268,29 @@ fn flak_burst_sfx() -> Vec<u8> {
 /// A laser turret charging, 1.3 s: a whine climbing two octaves, its
 /// tremolo quickening, so the ear counts down with the eye.
 fn laser_charge_sfx() -> Vec<u8> {
-    let n = (1.3 * SR) as usize;
     let mut ph = 0.0f32;
-    let mut buf = vec![0.0f32; n];
-    for (i, v) in buf.iter_mut().enumerate() {
-        let k = i as f32 / n as f32;
-        let t = i as f32 / SR;
+    let buf = samples(1.3, |t, k| {
         ph += (320.0 * 4f32.powf(k)) / SR;
         let trem = 0.6 + 0.4 * (2.0 * PI * (6.0 + 30.0 * k) * t).sin();
         let tone = (2.0 * PI * ph).sin() + 0.3 * (2.0 * PI * ph * 2.0).sin();
-        *v = tone * trem * (0.25 + 0.75 * k) * (t / 0.02).min(1.0) * 9_000.0;
-    }
+        tone * trem * (0.25 + 0.75 * k) * (t / 0.02).min(1.0) * 9_000.0
+    });
     encode_pcm16_mono(&soft_limit_to_pcm16(&buf, MIX_KNEE))
 }
 
 /// A laser turret's beam, 0.7 s: a harsh electric buzz with a crackle,
 /// cutting off.
 fn laser_fire_sfx() -> Vec<u8> {
-    let n = (0.7 * SR) as usize;
     let mut rng = Rng(0x1A5E_F12E);
-    let mut buf = vec![0.0f32; n];
     let mut lp = 0.0f32;
-    for (i, v) in buf.iter_mut().enumerate() {
-        let t = i as f32 / SR;
-        let k = i as f32 / n as f32;
+    let buf = samples(0.7, |t, k| {
         let saw = |f: f32| 2.0 * (t * f).fract() - 1.0;
         let w = rng.noise();
         lp += (w - lp) * 0.3;
         let buzz = saw(110.0) * 0.6 + saw(221.0) * 0.4 + saw(330.5) * 0.2;
         let env = (t / 0.01).min(1.0) * (1.0 - k).powf(0.3);
-        *v = (buzz * 0.8 + lp * 0.7) * env * 14_000.0;
-    }
+        (buzz * 0.8 + lp * 0.7) * env * 14_000.0
+    });
     encode_pcm16_mono(&soft_limit_to_pcm16(&buf, MIX_KNEE))
 }
 
@@ -1455,69 +1340,57 @@ fn half_rate(pcm: &[i16]) -> Vec<u8> {
     encode_pcm16_music(&s)
 }
 
-/// The effects, as `sounds/NAME.wav`.
+/// The effects.
 pub fn sounds() -> Vec<Asset> {
-    vec![
-        ("sounds/turret_fire.wav",    turret_fire_sfx()),
-        ("sounds/barrier_hum.wav",    barrier_hum_sfx()),
-        ("sounds/barrier_hum2.wav",   barrier_hum2_sfx()),
-        ("sounds/engine_start.wav",   engine_start_sfx()),
-        ("sounds/enemy_gun.wav",      halved(&enemy_gun_sfx())),
-        ("sounds/backfire.wav",       backfire_sfx()),
-        ("sounds/engine_splutter.wav", engine_splutter_sfx()),
-        ("sounds/flak_burst.wav",     flak_burst_sfx()),
-        ("sounds/laser_charge.wav",   halved(&laser_charge_sfx())),
-        ("sounds/laser_fire.wav",     laser_fire_sfx()),
-        ("sounds/engine0.wav",        engine_loop(0.4, true)),
-        ("sounds/engine1.wav",        engine_loop(0.65, false)),
-        ("sounds/engine2.wav",        engine_loop(1.0, false)),
-        ("sounds/engine3.wav",        engine_loop(1.2, false)),
-        ("sounds/engine4.wav",        engine_loop(1.42, false)),
-        ("sounds/burst1_1.wav", encode_pcm16_mono(&gun_burst(2, 0x5a0f82d5))),
-        ("sounds/burst1_2.wav", encode_pcm16_mono(&gun_burst(2, 0x5a0f8698))),
-        ("sounds/burst2_1.wav", encode_pcm16_mono(&gun_burst(3, 0x5a0f83d6))),
-        ("sounds/burst2_2.wav", encode_pcm16_mono(&gun_burst(3, 0x5a0f8799))),
-        ("sounds/burst3_1.wav", encode_pcm16_mono(&gun_burst(5, 0x5a0f84d7))),
-        ("sounds/burst3_2.wav", encode_pcm16_mono(&gun_burst(5, 0x5a0f889a))),
-        ("sounds/burst4_1.wav", encode_pcm16_mono(&gun_burst(6, 0x5a0f85d8))),
-        ("sounds/burst4_2.wav", encode_pcm16_mono(&gun_burst(6, 0x5a0f899b))),
-        ("sounds/burst5_1.wav", encode_pcm16_mono(&gun_burst(8, 0x5a0f86d9))),
-        ("sounds/burst5_2.wav", encode_pcm16_mono(&gun_burst(8, 0x5a0f8a9c))),
-        ("sounds/enemy_explode0.wav", half_rate(&explosion_sfx(ENEMY_BLASTS[0]))),
-        ("sounds/enemy_explode1.wav", half_rate(&explosion_sfx(ENEMY_BLASTS[1]))),
-        ("sounds/enemy_explode2.wav", half_rate(&explosion_sfx(ENEMY_BLASTS[2]))),
-        ("sounds/enemy_explode3.wav", half_rate(&explosion_sfx(ENEMY_BLASTS[3]))),
-        ("sounds/player_explode0.wav", half_rate(&explosion_sfx(PLAYER_BLASTS[0]))),
-        ("sounds/player_explode1.wav", half_rate(&explosion_sfx(PLAYER_BLASTS[1]))),
-        ("sounds/ricochet1.wav",      encode_pcm16_mono(&ricochet_sfx(3300.0, 0x51C0_C4E7))),
-        ("sounds/ricochet2.wav",      encode_pcm16_mono(&ricochet_sfx(2700.0, 0x2B1E_77A3))),
-        ("sounds/player_hit.wav",     encode_pcm16_mono(&hit_sfx())),
-        ("sounds/boss_explode0.wav",  half_rate(&explosion_sfx(BOSS_BLASTS[0]))),
-        ("sounds/boss_explode1.wav",  half_rate(&explosion_sfx(BOSS_BLASTS[1]))),
-        ("sounds/boss_warning.wav",   halved(&boss_warning_sfx())),
-        ("sounds/duel.wav",           duel_sting()),
-        ("sounds/powerup2.wav",       encode_pcm16_half(&ascending_run(&[880.00, 1318.51], 55.0, 85.0, 0.5))),
+    let mut out = blip::assets([
+        ("turret_fire", turret_fire_sfx()),
+        ("barrier_hum", barrier_hum_sfx()),
+        ("barrier_hum2", barrier_hum2_sfx()),
+        ("engine_start", engine_start_sfx()),
+        ("enemy_gun", halved(&enemy_gun_sfx())),
+        ("backfire", backfire_sfx()),
+        ("engine_splutter", engine_splutter_sfx()),
+        ("flak_burst", flak_burst_sfx()),
+        ("laser_charge", halved(&laser_charge_sfx())),
+        ("laser_fire", laser_fire_sfx()),
+        ("ricochet1", encode_pcm16_mono(&ricochet_sfx(3300.0, 0x51C0_C4E7))),
+        ("ricochet2", encode_pcm16_mono(&ricochet_sfx(2700.0, 0x2B1E_77A3))),
+        ("player_hit", encode_pcm16_mono(&hit_sfx())),
+        ("boss_warning", halved(&boss_warning_sfx())),
+        ("duel", duel_sting()),
+        ("powerup2", encode_pcm16_half(&ascending_run(&[880.00, 1318.51], 55.0, 85.0, 0.5))),
         // The no-damage streak's multiple rising (x2, x3, x4): high, quick and quieter than a pickup, as it comes often.
         // The continue's count: one short high blip a second.
-        ("sounds/tick.wav",           encode_pcm16_half(&ascending_run(&[1046.50], 0.0, 60.0, 0.3))),
-        ("sounds/streak2.wav",        encode_pcm16_half(&ascending_run(&[1174.66, 1567.98], 40.0, 70.0, 0.32))),
-        ("sounds/streak3.wav",        encode_pcm16_half(&ascending_run(&[1174.66, 1567.98, 1975.53], 40.0, 70.0, 0.32))),
-        ("sounds/streak4.wav",        encode_pcm16_half(&ascending_run(&[1174.66, 1567.98, 1975.53, 2349.32], 40.0, 70.0, 0.32))),
-        ("sounds/powerup3.wav",       encode_pcm16_half(&ascending_run(&[987.77, 1479.98], 50.0, 90.0, 0.5))),
-        ("sounds/powerup4.wav",       encode_pcm16_half(&ascending_run(&[740.00, 987.77, 1318.51], 55.0, 95.0, 0.5))),
-        ("sounds/max_power.wav",      halved(&max_power_sfx())),
-        ("sounds/health_pickup.wav",  encode_pcm16_half(&ascending_run(&[392.00, 523.25, 659.25], 55.0, 90.0, 0.42))),
-        ("sounds/stage_clear.wav",    halved(&stage_clear_sfx())),
-        ("sounds/victory.wav",        halved(&victory_sfx())),
-        ("sounds/game_over.wav",      halved(&game_over_sfx())),
-    ]
+        ("tick", encode_pcm16_half(&ascending_run(&[1046.50], 0.0, 60.0, 0.3))),
+        ("streak2", encode_pcm16_half(&ascending_run(&[1174.66, 1567.98], 40.0, 70.0, 0.32))),
+        ("streak3", encode_pcm16_half(&ascending_run(&[1174.66, 1567.98, 1975.53], 40.0, 70.0, 0.32))),
+        ("streak4", encode_pcm16_half(&ascending_run(&[1174.66, 1567.98, 1975.53, 2349.32], 40.0, 70.0, 0.32))),
+        ("powerup3", encode_pcm16_half(&ascending_run(&[987.77, 1479.98], 50.0, 90.0, 0.5))),
+        ("powerup4", encode_pcm16_half(&ascending_run(&[740.00, 987.77, 1318.51], 55.0, 95.0, 0.5))),
+        ("max_power", halved(&max_power_sfx())),
+        ("health_pickup", encode_pcm16_half(&ascending_run(&[392.00, 523.25, 659.25], 55.0, 90.0, 0.42))),
+        ("stage_clear", halved(&stage_clear_sfx())),
+        ("victory", halved(&victory_sfx())),
+        ("game_over", halved(&game_over_sfx())),
+    ]);
+    for (i, (rpm, sputter)) in [(0.4, true), (0.65, false), (1.0, false), (1.2, false), (1.42, false)].into_iter().enumerate() {
+        out.push((format!("engine{i}"), engine_loop(rpm, sputter)));
+    }
+    for (guns, tier) in [2, 3, 5, 6, 8].into_iter().zip(1u32..) {
+        let seed = 0x5a0f_81d4 + 0x101 * tier;
+        for (take, seed) in [(1, seed), (2, seed + 0x3c3)] { out.push((format!("burst{tier}_{take}"), encode_pcm16_mono(&gun_burst(guns, seed)))); }
+    }
+    for (who, blasts) in [("enemy", &ENEMY_BLASTS[..]), ("player", &PLAYER_BLASTS), ("boss", &BOSS_BLASTS)] {
+        out.extend(blasts.iter().enumerate().map(|(i, &b)| (format!("{who}_explode{i}"), half_rate(&explosion_sfx(b)))));
+    }
+    out
 }
 
 /// The music: each tune as a WAV to play.
-pub fn music() -> Vec<(String, Vec<u8>)> {
-    blip::wav::tunes(&[
-        ("TITLE", &title_wav),
-        ("LOOP1", &loop1_wav),
-        ("LOOP2", &loop2_wav),
+pub fn music() -> Vec<Asset> {
+    blip::assets([
+        ("TITLE", title_wav()),
+        ("LOOP1", loop1_wav()),
+        ("LOOP2", loop2_wav()),
     ])
 }

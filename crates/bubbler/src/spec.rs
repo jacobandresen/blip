@@ -2,8 +2,8 @@
 
 use super::*;
 use blip::spec::yes;
+use blip::testing::{Played, DT};
 
-const DT: f32 = 1.0 / 60.0;
 const NEVER: f32 = 9999.0;
 const FLOOR: f32 = HUD + 23.0 * TILE;
 
@@ -29,29 +29,6 @@ impl Room {
     fn empty(&mut self) {
         if !std::mem::take(&mut self.crowd) { return; }
         self.g.enemies = vec![Enemy::spawn(Kind::Ghost, 23.0 * TILE, HUD + TILE, false, 0.0)];
-    }
-
-    fn frame(&mut self, keys: &[KeyCode]) {
-        self.empty();
-        blip::testing::frame(keys, DT);
-        let g = &mut self.g;
-        for e in &mut g.enemies {
-            if idles(e) { (e.x, e.y, e.pop_in) = (23.0 * TILE, HUD + TILE, 0.0); }
-            else if e.social == Social::None && e.social_cd > 0.0 { e.social_cd = NEVER; }
-        }
-        g.state_t += DT;
-        let inp = [read(if g.two_up { &P1_KEYS } else { &SOLO }), read(&P2_KEYS)];
-        let second = blip::two_players_allowed() && key_pressed(BLIP_KEY_J);
-        update_screen(g, DT, inp, second, &self.sfx, true);
-        self.jumped = self.jumped.max(self.from.1 - g.p[0].y);
-        self.fastest = others(g).fold(self.fastest, |v, e| v.max(e.vx.abs()));
-    }
-
-    fn hold(&mut self, keys: &[KeyCode], secs: f64) { for _ in 0..(secs * 60.0).round() as i32 { self.frame(keys); } }
-
-    fn tap(&mut self, key: KeyCode) {
-        self.frame(&[key]);
-        self.frame(&[]);
     }
 
     /// A monster on the floor, `tiles` ahead of the dragon.
@@ -99,6 +76,24 @@ impl Room {
 /// The one that only keeps the room from ending.
 fn idles(e: &Enemy) -> bool { e.pop_in < 0.5 }
 fn others(g: &Game) -> impl Iterator<Item = &Enemy> { g.enemies.iter().filter(|e| !idles(e)) }
+
+impl Played for Room {
+    fn frame(&mut self, keys: &[KeyCode]) {
+        self.empty();
+        blip::testing::frame(keys, DT);
+        let g = &mut self.g;
+        for e in &mut g.enemies {
+            if idles(e) { (e.x, e.y, e.pop_in) = (23.0 * TILE, HUD + TILE, 0.0); }
+            else if e.social == Social::None && e.social_cd > 0.0 { e.social_cd = NEVER; }
+        }
+        g.state_t += DT;
+        let inp = [read(if g.two_up { &P1_KEYS } else { &SOLO }), read(&P2_KEYS)];
+        let second = blip::two_players_allowed() && key_pressed(BLIP_KEY_J);
+        update_screen(g, DT, inp, second, &self.sfx, true);
+        self.jumped = self.jumped.max(self.from.1 - g.p[0].y);
+        self.fastest = others(g).fold(self.fastest, |v, e| v.max(e.vx.abs()));
+    }
+}
 
 impl blip::spec::Rules for Room {
     fn given(&mut self, fact: &str, v: f64) -> bool {
@@ -164,14 +159,14 @@ impl blip::spec::Rules for Room {
             "right" => self.hold(&[BLIP_KEY_RIGHT], v),
             "jump" => {
                 while !self.g.p[0].on_ground { self.frame(&[]); }
-                self.tap(BLIP_KEY_UP);
+                self.tap(&[BLIP_KEY_UP]);
             }
             "blow" => {
                 let p = &self.g.p[0];
                 self.bubble = (p.cx() + p.face * 14.0, p.cy());
-                self.tap(BLIP_KEY_SPACE);
+                self.tap(&[BLIP_KEY_SPACE]);
             }
-            "press" => self.tap(BLIP_KEY_SPACE),
+            "press" => self.tap(&[BLIP_KEY_SPACE]),
             "fall" => self.hold(&[], v),
             "fall holding jump" => self.hold(&[BLIP_KEY_UP], v),
             "pop caught" => self.pop(v as i32, Some((Kind::Walker, false))),
@@ -191,7 +186,7 @@ impl blip::spec::Rules for Room {
                 self.float(e.x, e.y, Some((e.kind, false)));
             }
             "clear the room" => { self.crowd = false; self.g.enemies.clear(); self.frame(&[]); }
-            "second dragon joins" => self.tap(BLIP_KEY_J),
+            "second dragon joins" => self.tap(&[BLIP_KEY_J]),
             _ => return false,
         }
         true
