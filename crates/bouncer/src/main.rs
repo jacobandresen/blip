@@ -9,7 +9,7 @@ use blip::macroquad::texture::Texture2D;
 use blip::{
     load_png, load_png_smooth,
     clamp, Fx, Jukebox, play_sfx, play_sfx_volume, pool_iter, pool_iter_mut, pool_spawn, rects_overlap, Shake, web,
-    window_conf, Blip, BlipColor, LifeResult, Session, Timer, rand_range_f32, BLIP_BLACK, BLIP_CYAN,
+    Blip, BlipColor, LifeResult, Session, Timer, rand_range_f32, BLIP_BLACK, BLIP_CYAN,
     BLIP_GREEN, BLIP_ORANGE, BLIP_RED, BLIP_WHITE, BLIP_YELLOW,
 };
 
@@ -595,14 +595,9 @@ fn update_over(g: &mut Game, dt: f32) {
     }
 }
 
-fn conf() -> macroquad::window::Conf {
-    window_conf("BOUNCER", WIN_W, WIN_H)
-}
+blip::game!("BOUNCER", WIN_W, WIN_H, run_game);
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+async fn run_game(mut blip: Blip) {
     let mut g = Game::new();
 
     let art = Art::load();

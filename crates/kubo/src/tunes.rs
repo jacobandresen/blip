@@ -206,42 +206,40 @@ fn best_sfx() -> Vec<u8> {
 
 fn join_sfx() -> Vec<u8> { cosy::sfx(&cosy::run(&[79, 84], 0.06, Voice::Kalimba, 0.6)) }
 
-/// The effects, as `sounds/NAME.wav`.
+/// The effects.
 pub fn sounds() -> Vec<Asset> {
-    let mut out = vec![
-        ("sounds/hop.wav", hop_sfx()),
-        ("sounds/star.wav", star_sfx()),
-        ("sounds/lamp.wav", lamp_sfx()),
-        ("sounds/crack.wav", crack_sfx()),
-        ("sounds/crumble.wav", crumble_sfx()),
-        ("sounds/switch.wav", switch_sfx()),
-        ("sounds/spring.wav", spring_sfx()),
-        ("sounds/balloon.wav", balloon_sfx()),
-        ("sounds/fall.wav", fall_sfx()),
-        ("sounds/caught.wav", caught_sfx()),
-        ("sounds/stomp.wav", stomp_sfx()),
-        ("sounds/shoo.wav", shoo_sfx()),
-        ("sounds/dim.wav", dim_sfx()),
-        ("sounds/dice.wav", dice_sfx()),
-        ("sounds/glitch.wav", glitch_sfx()),
-        ("sounds/clear.wav", clear_sfx()),
-        ("sounds/start.wav", start_sfx()),
-        ("sounds/over.wav", over_sfx()),
-        ("sounds/best.wav", best_sfx()),
-        ("sounds/join.wav", join_sfx()),
-    ];
-    const NAMES: [&str; 8] = ["sounds/light0.wav", "sounds/light1.wav", "sounds/light2.wav", "sounds/light3.wav",
-        "sounds/light4.wav", "sounds/light5.wav", "sounds/light6.wav", "sounds/light7.wav"];
-    for (name, n) in NAMES.iter().zip(LIGHT_NOTES) { out.push((name, light_sfx(n))); }
+    let mut out = blip::assets([
+        ("hop", hop_sfx()),
+        ("star", star_sfx()),
+        ("lamp", lamp_sfx()),
+        ("crack", crack_sfx()),
+        ("crumble", crumble_sfx()),
+        ("switch", switch_sfx()),
+        ("spring", spring_sfx()),
+        ("balloon", balloon_sfx()),
+        ("fall", fall_sfx()),
+        ("caught", caught_sfx()),
+        ("stomp", stomp_sfx()),
+        ("shoo", shoo_sfx()),
+        ("dim", dim_sfx()),
+        ("dice", dice_sfx()),
+        ("glitch", glitch_sfx()),
+        ("clear", clear_sfx()),
+        ("start", start_sfx()),
+        ("over", over_sfx()),
+        ("best", best_sfx()),
+        ("join", join_sfx()),
+    ]);
+    out.extend(LIGHT_NOTES.into_iter().enumerate().map(|(k, n)| (format!("light{k}"), light_sfx(n))));
     out
 }
 
 /// The music: each tune as a WAV to play.
-pub fn music() -> Vec<(String, Vec<u8>)> {
-    blip::wav::tunes(&[
-        ("TWINKLE", &|| twinkle_song().render()),
-        ("HOPSCOTCH", &|| hopscotch_song().render()),
-        ("NIGHTLIGHT", &|| nightlight_song().render()),
-        ("CIRCUIT", &|| circuit_song().render()),
+pub fn music() -> Vec<Asset> {
+    blip::assets([
+        ("TWINKLE", twinkle_song().render()),
+        ("HOPSCOTCH", hopscotch_song().render()),
+        ("NIGHTLIGHT", nightlight_song().render()),
+        ("CIRCUIT", circuit_song().render()),
     ])
 }

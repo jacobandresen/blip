@@ -217,37 +217,37 @@ fn chain_chime(step: usize) -> Vec<u8> {
     cosy::sfx(&cosy::run(&[notes[step]], 0.06, Voice::Glock, 0.55))
 }
 
-/// The effects, as `sounds/NAME.wav`.
+/// The effects.
 pub fn sounds() -> Vec<Asset> {
-    vec![
-        ("sounds/paddle_hit_0.wav", paddle_hit(0)),
-        ("sounds/paddle_hit_1.wav", paddle_hit(1)),
-        ("sounds/paddle_hit_2.wav", paddle_hit(2)),
-        ("sounds/brick_hit_0.wav", brick_hit(0)),
-        ("sounds/brick_hit_1.wav", brick_hit(1)),
-        ("sounds/brick_hit_2.wav", brick_hit(2)),
-        ("sounds/brick_break_0.wav", brick_break(0)),
-        ("sounds/brick_break_1.wav", brick_break(1)),
-        ("sounds/brick_break_2.wav", brick_break(2)),
-        ("sounds/chain_0.wav", chain_chime(0)),
-        ("sounds/chain_1.wav", chain_chime(1)),
-        ("sounds/chain_2.wav", chain_chime(2)),
-        ("sounds/chain_3.wav", chain_chime(3)),
-        ("sounds/wall_hit.wav", wall_hit()),
-        ("sounds/bomb.wav", bomb_sfx()),
-        ("sounds/life_lost.wav", life_lost()),
-        ("sounds/win.wav", win()),
-        ("sounds/pickup_good.wav", pickup_good()),
-        ("sounds/pickup_bad.wav", pickup_bad()),
-        ("sounds/pickup_life.wav", pickup_life()),
-    ]
+    blip::assets([
+        ("paddle_hit_0", paddle_hit(0)),
+        ("paddle_hit_1", paddle_hit(1)),
+        ("paddle_hit_2", paddle_hit(2)),
+        ("brick_hit_0", brick_hit(0)),
+        ("brick_hit_1", brick_hit(1)),
+        ("brick_hit_2", brick_hit(2)),
+        ("brick_break_0", brick_break(0)),
+        ("brick_break_1", brick_break(1)),
+        ("brick_break_2", brick_break(2)),
+        ("chain_0", chain_chime(0)),
+        ("chain_1", chain_chime(1)),
+        ("chain_2", chain_chime(2)),
+        ("chain_3", chain_chime(3)),
+        ("wall_hit", wall_hit()),
+        ("bomb", bomb_sfx()),
+        ("life_lost", life_lost()),
+        ("win", win()),
+        ("pickup_good", pickup_good()),
+        ("pickup_bad", pickup_bad()),
+        ("pickup_life", pickup_life()),
+    ])
 }
 
 /// The music: each tune as a WAV to play.
-pub fn music() -> Vec<(String, Vec<u8>)> {
-    blip::wav::tunes(&[
-        ("BOUNCE", &|| bounce_song().render()),
-        ("REBOUND", &|| rebound_song().render()),
-        ("RICOCHET", &|| ricochet_song().render()),
+pub fn music() -> Vec<Asset> {
+    blip::assets([
+        ("BOUNCE", bounce_song().render()),
+        ("REBOUND", rebound_song().render()),
+        ("RICOCHET", ricochet_song().render()),
     ])
 }

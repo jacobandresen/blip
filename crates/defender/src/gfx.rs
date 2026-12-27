@@ -283,17 +283,17 @@ fn shield_block() -> Vec<u8> {
 }
 
 pub fn generate() -> Vec<Asset> {
-    vec![
-        ("images/player_ship.png", player_ship()),
-        ("images/alien_squid_a.png", alien(0, 0)),
-        ("images/alien_squid_b.png", alien(0, 1)),
-        ("images/alien_crab_a.png", alien(1, 0)),
-        ("images/alien_crab_b.png", alien(1, 1)),
-        ("images/alien_octopus_a.png", alien(2, 0)),
-        ("images/alien_octopus_b.png", alien(2, 1)),
-        ("images/bullet.png", bullet()),
-        ("images/explosion.png", explosion()),
-        ("images/shield_block.png", shield_block()),
-        ("images/ufo_saucer.png", ufo_saucer()),
-    ]
+    blip::assets([
+        ("player_ship", player_ship()),
+        ("alien_squid_a", alien(0, 0)),
+        ("alien_squid_b", alien(0, 1)),
+        ("alien_crab_a", alien(1, 0)),
+        ("alien_crab_b", alien(1, 1)),
+        ("alien_octopus_a", alien(2, 0)),
+        ("alien_octopus_b", alien(2, 1)),
+        ("bullet", bullet()),
+        ("explosion", explosion()),
+        ("shield_block", shield_block()),
+        ("ufo_saucer", ufo_saucer()),
+    ])
 }

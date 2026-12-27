@@ -7,7 +7,7 @@
 use blip::cosy::{self, midi_hz, note, Tone, Voice, SR};
 use blip::song::chords::{AM, C, D, DM, EM, F, G};
 use blip::song::{sizzle, Groove, Song, H, R};
-use blip::wav::{encode_pcm16_music, fold_tail, limit_pcm16, mix_into_f32 as add, Rng};
+use blip::wav::{encode_pcm16_music, fold_tail, lay_n, limit_pcm16, samples, Rng};
 use blip::Asset;
 use std::f32::consts::TAU;
 
@@ -148,29 +148,24 @@ fn disco_drums(buf: &mut [f32], start: usize, step16: usize, rng: &mut Rng) {
         let at = start + s * step16;
         // four-on-the-floor kick
         if s % 4 == 0 {
-            for i in 0..(0.16 * SR) as usize {
-                let t = i as f32 / SR;
+            lay_n(buf, at, (0.16 * SR) as usize, |_, t| {
                 let f = 46.0 + 115.0 * (-t / 0.028).exp();
-                add(buf, at + i, (TAU * f * t).sin() * (-t / 0.075).exp() * 0.42);
-            }
+                (TAU * f * t).sin() * (-t / 0.075).exp() * 0.42
+            });
         }
         // snare + triple-flammed handclap on 2 & 4
         if s == 4 || s == 12 {
             for clap in [0.0f32, 0.011, 0.022] {
                 let off = at + (clap * SR) as usize;
                 let mut prev = 0.0f32;
-                for i in 0..(0.09 * SR) as usize {
-                    let t = i as f32 / SR;
+                lay_n(buf, off, (0.09 * SR) as usize, |_, t| {
                     let w = rng.noise();
                     let hp = w - prev * 0.7;
                     prev = w;
-                    add(buf, off + i, hp * (-t / 0.032).exp() * 0.14);
-                }
+                    hp * (-t / 0.032).exp() * 0.14
+                });
             }
-            for i in 0..(0.08 * SR) as usize {
-                let t = i as f32 / SR;
-                add(buf, at + i, (TAU * 195.0 * t).sin() * (-t / 0.025).exp() * 0.18);
-            }
+            lay_n(buf, at, (0.08 * SR) as usize, |_, t| (TAU * 195.0 * t).sin() * (-t / 0.025).exp() * 0.18);
         }
         // disco hi-hat: sizzling open hat on every off-beat &, tight ticks on 16ths
         let open = s % 4 == 2;
@@ -185,8 +180,7 @@ fn disco_string(buf: &mut [f32], start: usize, len: usize, midi: i32, vol: f32) 
     let f = midi_hz(midi);
     let n = len + (0.14 * SR) as usize;
     let mut lp = 0.0f32;
-    for i in 0..n {
-        let t = i as f32 / SR;
+    lay_n(buf, start, n, |i, t| {
         let vib = 1.0 + 0.004 * (TAU * 5.6 * t).sin() * (t / 0.12).min(1.0);
         let a = (t / 0.025).min(1.0);
         let rel = if i > len { (1.0 - (i - len) as f32 / (0.14 * SR)).max(0.0) } else { 1.0 };
@@ -194,8 +188,8 @@ fn disco_string(buf: &mut [f32], start: usize, len: usize, midi: i32, vol: f32) 
         let s2 = 2.0 * (f * vib * 1.004 * t).fract() - 1.0;
         let raw = (s1 + s2) * 0.5;
         lp += (raw - lp) * 0.22;
-        add(buf, start + i, lp * a * rel * vol);
-    }
+        lp * a * rel * vol
+    });
 }
 
 /// Funky Bee Gees-style Monday disco, rendered with real groove drums, octave bass, guitar chops, and strings.
@@ -337,12 +331,11 @@ pub fn grunge_song() -> Song<'static> {
 /// `secs` of noise through a one-pole low-pass at `lp` (0..1, lower is darker), shaped by `env(k)`.
 fn noise(secs: f32, lp: f32, seed: u32, env: impl Fn(f32) -> f32) -> Vec<f32> {
     let mut rng = Rng(seed | 1);
-    let n = (secs * SR) as usize;
     let mut y = 0.0f32;
-    (0..n).map(|i| {
+    samples(secs, |_, k| {
         y += (rng.noise() - y) * lp;
-        y * env(i as f32 / n as f32)
-    }).collect()
+        y * env(k)
+    })
 }
 
 /// A throw: a quick breath of air.
@@ -436,15 +429,13 @@ fn bark_sfx() -> Vec<u8> {
 /// A sprinkler waking: a rising hiss.
 fn hiss_sfx() -> Vec<u8> {
     let mut rng = Rng(81);
-    let n = (0.7 * SR) as usize;
     let mut prev = 0.0f32;
-    let buf: Vec<f32> = (0..n).map(|i| {
+    let buf = samples(0.7, |_, k| {
         let w = rng.noise();
         let hp = w - prev;
         prev = w;
-        let k = i as f32 / n as f32;
         hp * k.min(1.0) * (1.0 - k).powf(0.3) * 0.35
-    }).collect();
+    });
     cosy::sfx(&buf)
 }
 
@@ -498,45 +489,45 @@ fn game_over_sfx() -> Vec<u8> {
     accordion(&[79, H, 76, H, 74, H, 71, H, 72, H, 67, H, H, H], 0.13, Voice::Bell)
 }
 
-/// The effects, as `sounds/NAME.wav`.
+/// The effects.
 pub fn sounds() -> Vec<Asset> {
-    vec![
-        ("sounds/throw.wav", throw_sfx()),
-        ("sounds/flap.wav", flap_sfx()),
-        ("sounds/thump.wav", thump_sfx()),
-        ("sounds/plop.wav", plop_sfx()),
-        ("sounds/sample.wav", sample_sfx()),
-        ("sounds/splash.wav", splash_sfx()),
-        ("sounds/crash.wav", crash_sfx()),
-        ("sounds/refill.wav", refill_sfx()),
-        ("sounds/heart_lost.wav", heart_lost_sfx()),
-        ("sounds/cancelled.wav", cancelled_sfx()),
-        ("sounds/bell.wav", bell_sfx()),
-        ("sounds/reverse.wav", reverse_sfx()),
-        ("sounds/rattle.wav", rattle_sfx()),
-        ("sounds/bark.wav", bark_sfx()),
-        ("sounds/hiss.wav", hiss_sfx()),
-        ("sounds/coo.wav", coo_sfx()),
-        ("sounds/soggy.wav", soggy_sfx()),
-        ("sounds/target.wav", target_sfx()),
-        ("sounds/church.wav", church_sfx()),
-        ("sounds/ting.wav", ting_sfx()),
-        ("sounds/empty.wav", empty_sfx()),
-        ("sounds/day_start.wav", day_start_sfx()),
-        ("sounds/day_end.wav", day_end_sfx()),
-        ("sounds/perfect.wav", perfect_sfx()),
-        ("sounds/join.wav", join_sfx()),
-        ("sounds/game_over.wav", game_over_sfx()),
-    ]
+    blip::assets([
+        ("throw", throw_sfx()),
+        ("flap", flap_sfx()),
+        ("thump", thump_sfx()),
+        ("plop", plop_sfx()),
+        ("sample", sample_sfx()),
+        ("splash", splash_sfx()),
+        ("crash", crash_sfx()),
+        ("refill", refill_sfx()),
+        ("heart_lost", heart_lost_sfx()),
+        ("cancelled", cancelled_sfx()),
+        ("bell", bell_sfx()),
+        ("reverse", reverse_sfx()),
+        ("rattle", rattle_sfx()),
+        ("bark", bark_sfx()),
+        ("hiss", hiss_sfx()),
+        ("coo", coo_sfx()),
+        ("soggy", soggy_sfx()),
+        ("target", target_sfx()),
+        ("church", church_sfx()),
+        ("ting", ting_sfx()),
+        ("empty", empty_sfx()),
+        ("day_start", day_start_sfx()),
+        ("day_end", day_end_sfx()),
+        ("perfect", perfect_sfx()),
+        ("join", join_sfx()),
+        ("game_over", game_over_sfx()),
+    ])
 }
 
 /// The music: each tune as a WAV to play.
-pub fn music() -> Vec<(String, Vec<u8>)> {
-    blip::wav::tunes(&[
-        ("MORNING", &|| morning_song().render()),
-        ("RUSH", &|| rush_song().render()),
-        ("CANAL", &|| canal_song().render()),
-        ("GRUNGE", &|| grunge_song().render()),
-        ("DISCO", &disco_wav),
+pub fn music() -> Vec<Asset> {
+    blip::assets([
+        ("MORNING", morning_song().render()),
+        ("RUSH", rush_song().render()),
+        ("CANAL", canal_song().render()),
+        ("GRUNGE", grunge_song().render()),
+        ("DISCO", disco_wav()),
     ])
 }

@@ -2,10 +2,10 @@
 
 use super::*;
 use blip::spec::yes;
+use blip::testing::{Played, DT};
 use blip::input::{BLIP_KEY_LEFT, BLIP_KEY_RIGHT};
 use blip::macroquad::input::KeyCode;
 
-const DT: f32 = 1.0 / 60.0;
 const SIDE: f64 = WIN_W as f64;
 const NEVER: f32 = 9999.0;
 const KINDS: [&str; 3] = ["squid", "crab", "octopus"];
@@ -27,29 +27,6 @@ impl Sky {
         self.g.bomb_timer.start(NEVER);
         self.g.ufo_timer.start(NEVER);
         self.g.dive_cd = NEVER;
-    }
-
-    fn frame(&mut self, keys: &[KeyCode]) {
-        blip::testing::frame(keys, DT);
-        let g = &mut self.g;
-        if self.held { g.march_timer = 0.0; }
-        if self.safe { g.bullets[MAX_PLAYER_BULLETS..].iter_mut().for_each(|b| b.active = false); }
-        let flying = g.diver.is_some();
-        match g.state {
-            State::Title => update_title(g),
-            State::Play => update_play(g, DT, &self.sfx),
-            State::Dead => update_dead(g, DT),
-            State::Win => update_clear(g, DT),
-            State::Over => update_over(g, DT),
-        }
-        if !flying && self.g.diver.is_some() { self.dives += 1; }
-    }
-
-    fn hold(&mut self, keys: &[KeyCode], secs: f64) { for _ in 0..(secs * 60.0).round() as i32 { self.frame(keys); } }
-
-    fn tap(&mut self, key: KeyCode) {
-        self.frame(&[key]);
-        self.frame(&[]);
     }
 
     /// The cannon's shot, put at a place; the frame there meets what it hits.
@@ -88,6 +65,24 @@ impl Sky {
         g.sess.level = self.g.sess.level;
         g.start_wave();
         (0..TRIES).map(|_| once(&mut g, &self.sfx) as f64).fold((f64::MAX, 0.0), |(lo, hi), v| (lo.min(v), hi.max(v)))
+    }
+}
+
+impl Played for Sky {
+    fn frame(&mut self, keys: &[KeyCode]) {
+        blip::testing::frame(keys, DT);
+        let g = &mut self.g;
+        if self.held { g.march_timer = 0.0; }
+        if self.safe { g.bullets[MAX_PLAYER_BULLETS..].iter_mut().for_each(|b| b.active = false); }
+        let flying = g.diver.is_some();
+        match g.state {
+            State::Title => update_title(g),
+            State::Play => update_play(g, DT, &self.sfx),
+            State::Dead => update_dead(g, DT),
+            State::Win => update_clear(g, DT),
+            State::Over => update_over(g, DT),
+        }
+        if !flying && self.g.diver.is_some() { self.dives += 1; }
     }
 }
 
@@ -130,7 +125,7 @@ impl blip::spec::Rules for Sky {
             "left" => self.hold(&[BLIP_KEY_LEFT], v),
             "right" => self.hold(&[BLIP_KEY_RIGHT], v),
             "dodge" => for i in 0..(v * 60.0) as i32 { self.frame(&[if i / 10 % 2 == 0 { BLIP_KEY_LEFT } else { BLIP_KEY_RIGHT }]); },
-            "fire" | "press" => self.tap(BLIP_KEY_SPACE),
+            "fire" | "press" => self.tap(&[BLIP_KEY_SPACE]),
             "hold fire" => self.hold(&[BLIP_KEY_SPACE], v),
             "shoot every invader" => {
                 let last = self.g.aliens.iter().rposition(|a| a.alive).expect("invaders");

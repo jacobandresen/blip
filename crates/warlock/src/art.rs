@@ -198,33 +198,18 @@ impl Art {
     }
 
     fn sprite_sized(&self, col: u32, row: u32, x: f32, y: f32, size: f32, flip: bool, tint: Color) {
-        draw_texture_ex(
-            &self.sprites,
-            (x - size / 2.0).round(),
-            (y - size / 2.0).round(),
-            tint,
-            DrawTextureParams {
-                dest_size: Some(vec2(size, size)),
-                source: Some(Rect::new(col as f32 * SPR, row as f32 * SPR, SPR, SPR)),
-                flip_x: flip,
-                ..Default::default()
-            },
-        );
+        let at = ((x - size / 2.0).round(), (y - size / 2.0).round());
+        self.sprite_at(col, row, at, size, tint, DrawTextureParams { flip_x: flip, ..Default::default() });
     }
 
     fn sprite_rot(&self, col: u32, row: u32, x: f32, y: f32, size: f32, rot: f32, tint: Color) {
-        draw_texture_ex(
-            &self.sprites,
-            x - size / 2.0,
-            y - size / 2.0,
-            tint,
-            DrawTextureParams {
-                dest_size: Some(vec2(size, size)),
-                source: Some(Rect::new(col as f32 * SPR, row as f32 * SPR, SPR, SPR)),
-                rotation: rot,
-                ..Default::default()
-            },
-        );
+        self.sprite_at(col, row, (x - size / 2.0, y - size / 2.0), size, tint, DrawTextureParams { rotation: rot, ..Default::default() });
+    }
+
+    /// A sprite from the sheet, its top left at `(x, y)`, turned or flipped as `how` says.
+    fn sprite_at(&self, col: u32, row: u32, (x, y): (f32, f32), size: f32, tint: Color, how: DrawTextureParams) {
+        let source = Some(Rect::new(col as f32 * SPR, row as f32 * SPR, SPR, SPR));
+        draw_texture_ex(&self.sprites, x, y, tint, DrawTextureParams { dest_size: Some(vec2(size, size)), source, ..how });
     }
 
     fn tile(&self, col: u32, row: u32, x: f32, y: f32) {

@@ -7,7 +7,7 @@ use blip::macroquad::texture::Texture2D;
 use blip::{
     GAME_OVER_MIN_WAIT,
     load_png,
-    clamp, lerp, play_sfx, Jukebox, rand_int, rects_overlap, web, window_conf, Blip, Fx,
+    clamp, lerp, play_sfx, Jukebox, rand_int, rects_overlap, web, Blip, Fx,
     BlipColor, LifeResult, Session, Timer, segment_rect_overlap,
     BLIP_BLACK, BLIP_GREEN, BLIP_ORANGE, BLIP_RED,
     BLIP_WHITE, BLIP_YELLOW,
@@ -795,14 +795,9 @@ fn update_over(g: &mut Game, dt: f32) {
     if play_again(&mut g.dead_timer, dt) { g.start_game(); }
 }
 
-fn conf() -> macroquad::window::Conf {
-    window_conf("DEFENDER", WIN_W, WIN_H)
-}
+blip::game!("DEFENDER", WIN_W, WIN_H, run_game);
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+async fn run_game(mut blip: Blip) {
     let mut g = Game::new();
 
     let art = Art::load();

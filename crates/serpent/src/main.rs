@@ -5,7 +5,7 @@ use blip::macroquad::texture::Texture2D;
 use blip::{Shake,
     GAME_OVER_MIN_WAIT,
     load_png,
-    lerp, play_sfx, Jukebox, web, window_conf, Blip, BlipColor, Fx, LifeResult, Session,
+    lerp, play_sfx, Jukebox, web, Blip, BlipColor, Fx, LifeResult, Session,
     Timer, BLIP_BLACK, BLIP_GRAY, BLIP_CREAM, BLIP_GOLD, BLIP_GREEN, BLIP_INK, BLIP_LEAF, BLIP_RED, BLIP_WHITE, BLIP_YELLOW,
 };
 
@@ -579,14 +579,9 @@ fn update_over(g: &mut Game, dt: f32) {
     if play_again(&mut g.dead_timer, dt) { g.start_game(); }
 }
 
-fn conf() -> macroquad::window::Conf {
-    window_conf("SERPENT", WIN_W, WIN_H)
-}
+blip::game!("SERPENT", WIN_W, WIN_H, run_game);
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+async fn run_game(mut blip: Blip) {
     // A bright lawn: the bloom tuned for lines on black would wash it out.
     blip.set_bloom(0.2);
     // and the interlace's dark rows, tuned for lines on black, would halve it and twitter (as Bubbler and Brawler).

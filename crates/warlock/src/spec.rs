@@ -2,9 +2,9 @@
 
 use super::*;
 use blip::spec::yes;
+use blip::testing::{Played, DT};
 use macroquad::prelude::KeyCode;
 
-const DT: f32 = 1.0 / 60.0;
 const NEVER: f32 = 9999.0;
 
 /// `crowd`: the chamber's own monsters stand where its map has them, until play begins; then nobody is home.
@@ -42,36 +42,6 @@ impl Tower {
 
     fn empty(&mut self) {
         if std::mem::take(&mut self.crowd) { self.g.enemies.clear(); }
-    }
-
-    fn frame(&mut self, keys: &[KeyCode]) {
-        self.empty();
-        blip::testing::frame(keys, DT);
-        let g = &mut self.g;
-        let was = (g.wizards[0].bolt_cd, g.wizards[0].reveal_cd, g.fires.len(), g.whelp.as_ref().map(|w| w.tile), g.sess.level);
-        match g.state {
-            State::Title => g.update_title(DT),
-            State::Play => {
-                g.try_join();
-                g.cast_spells();
-                g.update_play(DT);
-            }
-            State::Dead => g.update_dead(DT),
-            State::Over => g.check_over_again(DT),
-            State::Bonus => g.update_bonus(DT),
-        }
-        self.bolts_cast += i32::from(g.wizards[0].bolt_cd > was.0);
-        self.reveals += i32::from(g.wizards[0].reveal_cd > was.1);
-        self.fires_cast += i32::from(g.fires.len() > was.2);
-        self.whelp_steps += i32::from(g.whelp.as_ref().map(|w| w.tile) != was.3);
-        if g.sess.level != was.4 { self.begin(); }
-    }
-
-    fn hold(&mut self, keys: &[KeyCode], secs: f64) { for _ in 0..(secs * 60.0).round() as i32 { self.frame(keys); } }
-
-    fn tap(&mut self, key: KeyCode) {
-        self.frame(&[key]);
-        self.frame(&[]);
     }
 
     /// One step, and no further: whatever it leads to has happened.
@@ -139,7 +109,7 @@ impl Tower {
         let at = wl.circles[wl.circle];
         self.stand(at.c - 1, at.r, Dir::Right);
         self.g.wizards[0].protect = NEVER;
-        self.tap(BLIP_KEY_F);
+        self.tap(&[BLIP_KEY_F]);
         self.hold(&[], 0.1);
     }
 
@@ -154,7 +124,7 @@ impl Tower {
         let next = b.seq[b.expect];
         let at = b.stones[if right { next } else { (next + 1) % b.stones.len() }];
         self.stand(at.c, at.r, Dir::Right);
-        self.tap(BLIP_KEY_G);
+        self.tap(&[BLIP_KEY_G]);
     }
 }
 
@@ -171,6 +141,31 @@ fn kind(name: &str) -> Option<EnemyKind> {
 fn fire(tile: Cell, dir: Dir) -> Projectile { Projectile { proj: Proj::Fireball, tile, from: tile, lerp: 0.0, dir, gone: false } }
 
 fn steps(a: Cell, b: Cell) -> f64 { f64::from((a.c - b.c).abs() + (a.r - b.r).abs()) }
+
+impl Played for Tower {
+    fn frame(&mut self, keys: &[KeyCode]) {
+        self.empty();
+        blip::testing::frame(keys, DT);
+        let g = &mut self.g;
+        let was = (g.wizards[0].bolt_cd, g.wizards[0].reveal_cd, g.fires.len(), g.whelp.as_ref().map(|w| w.tile), g.sess.level);
+        match g.state {
+            State::Title => g.update_title(DT),
+            State::Play => {
+                g.try_join();
+                g.cast_spells();
+                g.update_play(DT);
+            }
+            State::Dead => g.update_dead(DT),
+            State::Over => g.check_over_again(DT),
+            State::Bonus => g.update_bonus(DT),
+        }
+        self.bolts_cast += i32::from(g.wizards[0].bolt_cd > was.0);
+        self.reveals += i32::from(g.wizards[0].reveal_cd > was.1);
+        self.fires_cast += i32::from(g.fires.len() > was.2);
+        self.whelp_steps += i32::from(g.whelp.as_ref().map(|w| w.tile) != was.3);
+        if g.sess.level != was.4 { self.begin(); }
+    }
+}
 
 impl blip::spec::Rules for Tower {
     fn given(&mut self, fact: &str, v: f64) -> bool {
@@ -221,9 +216,9 @@ impl blip::spec::Rules for Tower {
             "right" => self.hold(&[BLIP_KEY_D], v),
             "down" => self.hold(&[BLIP_KEY_S], v),
             "wait a moment" => {}
-            "bolt" => for _ in 0..v as i32 { self.tap(BLIP_KEY_F); },
+            "bolt" => for _ in 0..v as i32 { self.tap(&[BLIP_KEY_F]); },
             "hold bolt" => self.hold(&[BLIP_KEY_F], v),
-            "reveal" => { self.light = self.g.wizards[0].tile; self.tap(BLIP_KEY_G); }
+            "reveal" => { self.light = self.g.wizards[0].tile; self.tap(&[BLIP_KEY_G]); }
             "slay many" => {
                 for _ in 0..40_000 {
                     self.put(EnemyKind::Imp, Cell { c: 7, r: 3 });
@@ -255,7 +250,7 @@ impl blip::spec::Rules for Tower {
                 let dir = DIRS.into_iter().find(|d| self.g.walls.floor(w.tile.c - d.delta().0, w.tile.r - d.delta().1)).expect("a way to it");
                 let (c, r) = (w.tile.c - dir.delta().0, w.tile.r - dir.delta().1);
                 self.stand(c, r, dir);
-                self.tap(BLIP_KEY_F);
+                self.tap(&[BLIP_KEY_F]);
                 self.hold(&[], 0.1);
             }
             "step on the gate" => {
@@ -267,7 +262,7 @@ impl blip::spec::Rules for Tower {
             "break wards" => for _ in 0..v as i32 { self.linger(); self.strike(); },
             "touch right stones" => for _ in 0..v as i32 { self.stone(true); },
             "touch wrong stone" => self.stone(false),
-            "second wizard joins" => self.tap(BLIP_KEY_J),
+            "second wizard joins" => self.tap(&[BLIP_KEY_J]),
             _ => return false,
         }
         true

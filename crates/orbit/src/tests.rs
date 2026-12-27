@@ -76,7 +76,7 @@ fn every_layer_is_loud_enough_to_hear_and_the_drums_lead() {
     let music: std::collections::HashMap<_, _> = tunes::music().into_iter().map(|(name, wav)| (name, loud(&wav))).collect();
     let full = chain::levels(chain::Part::Drive { ships: 16, run: 4 }, true);
     for set in tunes::TECHNO {
-        let at: Vec<f64> = (0..5).map(|l| music[&format!("music/{}_{}.wav", set.name, tunes::LAYERS[l])] * full[l] as f64).collect();
+        let at: Vec<f64> = (0..5).map(|l| music[&format!("{}_{}", set.name, tunes::LAYERS[l])] * full[l] as f64).collect();
         println!("{} {:?}", set.name, at.iter().map(|v| *v as i32).collect::<Vec<_>>());
         assert!(at.iter().all(|&v| v > 50.0), "{} has a silent layer", set.name);
         assert!(at[0].hypot(at[2]) > at[3], "{}: the acid drowns the drums", set.name);

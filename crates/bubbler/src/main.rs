@@ -8,7 +8,7 @@ use blip::macroquad::input::KeyCode;
 use blip::macroquad::math::vec2;
 use blip::macroquad::shapes::{draw_ellipse, draw_triangle};
 use blip::{
-    hsv, play_sfx, play_sfx_volume, segment_circle_overlap, segment_rect_overlap, web, window_conf, Blip, BlipColor,
+    hsv, play_sfx, play_sfx_volume, segment_circle_overlap, segment_rect_overlap, web, Blip, BlipColor,
     Jukebox,
 };
 // The effects and music are made by build.rs; the tests check them here.
@@ -1023,10 +1023,6 @@ fn room_cleared(g: &mut Game, sfx: &Sounds) {
     play_sfx(&sfx.clear);
 }
 
-fn conf() -> macroquad::window::Conf {
-    window_conf("BUBBLER", WIN_W, WIN_H)
-}
-
 const TRACKS: [&str; 7] = ["THEME", "BOUNCE", "CASCADE", "SLIDE", "CLEVER", "TECHNO", "HURRY"];
 const HURRY_TRACK: usize = 6;
 /// Music track per round (no consecutive repeats; introduces every variant early and ends on TECHNO).
@@ -1042,10 +1038,9 @@ fn track_for(g: &Game) -> usize {
     }
 }
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+blip::game!("BUBBLER", WIN_W, WIN_H, run_game);
+
+async fn run_game(mut blip: Blip) {
     let art = art::Art::load();
     // Bright filled blocks twitter under the full interlace (see Brawler).
     blip.set_interlace(0.5);

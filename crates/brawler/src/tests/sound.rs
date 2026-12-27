@@ -49,7 +49,7 @@ pub(crate) fn dominant(wav: &[u8], lo: f32, hi: f32) -> (f32, f32) {
 
 pub(crate) fn asset(name: &str) -> Vec<u8> {
     tunes::sounds().into_iter()
-        .find(|(n, _)| n.ends_with(name))
+        .find(|(n, _)| n == name)
         .unwrap_or_else(|| panic!("no asset {name}")).1
 }
 
@@ -57,7 +57,7 @@ pub(crate) fn asset(name: &str) -> Vec<u8> {
 pub(crate) fn a_combo_climbs_as_it_lands() {
     // Three light hits, each brighter, picked by the combo count, so a
     // four-hit string sounds like one.
-    let b: Vec<f32> = ["hit_light.wav", "hit_light2.wav", "hit_light3.wav"]
+    let b: Vec<f32> = ["hit_light", "hit_light2", "hit_light3"]
         .iter().map(|n| dominant(&asset(n), 150.0, 1600.0).0).collect();
     assert!(b[1] > b[0] * 1.15 && b[2] > b[1] * 1.15,
         "the three light hits do not climb: {b:?}");
@@ -67,9 +67,9 @@ pub(crate) fn a_combo_climbs_as_it_lands() {
 pub(crate) fn a_body_hitting_the_floor_does_not_sound_like_a_jab() {
     // A knockdown is the biggest thing in a round: its own sound, not a
     // heavy hit's.
-    let jab = asset("hit_light.wav");
-    let heavy = asset("hit_heavy.wav");
-    let crunch = asset("crunch.wav");
+    let jab = asset("hit_light");
+    let heavy = asset("hit_heavy");
+    let crunch = asset("crunch");
     assert_ne!(crunch, heavy, "a knockdown still plays the heavy hit");
     // Lower than both, and longer than both: that is what makes it read
     // as weight rather than as speed.
@@ -97,7 +97,7 @@ pub(crate) fn the_crowd_reacts_for_longer_than_it_takes_to_notice() {
     // frequency in it should stand far above its neighbours the way a
     // hit's thump does.
     let (_, crowd_peak) = dominant(&roar, 200.0, 4000.0);
-    let (_, hit_peak) = dominant(&asset("hit_heavy.wav"), 200.0, 4000.0);
+    let (_, hit_peak) = dominant(&asset("hit_heavy"), 200.0, 4000.0);
     assert!(crowd_peak < hit_peak,
         "the crowd has a pitch in it ({crowd_peak:.1}x over flat, against a hit's \
          {hit_peak:.1}x) — that is a chord, not a room");

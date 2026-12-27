@@ -5,8 +5,8 @@ use blip::angle_diff;
 use super::levels::Path;
 use super::*;
 use blip::spec::yes;
+use blip::testing::{Played, DT};
 
-const DT: f32 = 1.0 / 60.0;
 const NEVER: f32 = 9999.0;
 /// How often a chance is tried, to know it.
 const TRIES: usize = 400;
@@ -30,23 +30,6 @@ impl Flight {
         s.g.load_wave(self.g.wave);
         s.g.blanket = self.g.blanket;
         s
-    }
-
-    fn frame(&mut self, keys: &[KeyCode]) {
-        blip::testing::frame(keys, DT);
-        if self.held && self.g.state == State::Play {
-            (self.g.next_swirl, self.g.next_rock, self.g.next_gate) = (NEVER, NEVER, NEVER);
-            if !self.diving { self.g.next_dive = NEVER; }
-        }
-        let inp = if self.g.two_up { [read(&P1_KEYS), read(&P2_KEYS)] } else { [read(&SOLO), Input::default()] };
-        update(&mut self.g, &inp, DT, &self.sfx);
-    }
-
-    fn hold(&mut self, keys: &[KeyCode], secs: f64) { for _ in 0..(secs * 60.0).round() as i32 { self.frame(keys); } }
-
-    fn tap(&mut self, key: KeyCode) {
-        self.frame(&[key]);
-        self.frame(&[]);
     }
 
     fn foe(&self, fly: Fly, slot: usize) -> Foe {
@@ -154,6 +137,18 @@ impl Flight {
     }
 }
 
+impl Played for Flight {
+    fn frame(&mut self, keys: &[KeyCode]) {
+        blip::testing::frame(keys, DT);
+        if self.held && self.g.state == State::Play {
+            (self.g.next_swirl, self.g.next_rock, self.g.next_gate) = (NEVER, NEVER, NEVER);
+            if !self.diving { self.g.next_dive = NEVER; }
+        }
+        let inp = if self.g.two_up { [read(&P1_KEYS), read(&P2_KEYS)] } else { [read(&SOLO), Input::default()] };
+        update(&mut self.g, &inp, DT, &self.sfx);
+    }
+}
+
 impl blip::spec::Rules for Flight {
     fn given(&mut self, fact: &str, v: f64) -> bool {
         let g = &mut self.g;
@@ -193,10 +188,10 @@ impl blip::spec::Rules for Flight {
             "point down" => { self.frame(&[]); self.hold(&[BLIP_KEY_DOWN], v); }
             "point left" => self.hold(&[BLIP_KEY_LEFT], v),
             "point right" => self.hold(&[BLIP_KEY_RIGHT], v),
-            "fire" | "press" => self.tap(BLIP_KEY_SPACE),
+            "fire" | "press" => self.tap(&[BLIP_KEY_SPACE]),
             "hold fire" => self.hold(&[BLIP_KEY_SPACE], v),
             "fire cannon" => self.frame(&[BLIP_KEY_BUTTON2]),
-            "second pilot joins" => self.tap(BLIP_KEY_J),
+            "second pilot joins" => self.tap(&[BLIP_KEY_J]),
             "fire both cannons" => { self.frame(&[BLIP_KEY_BUTTON2]); self.frame(&[BLIP_KEY_K]); }
             "shoot foe" => self.shoot_foe(v as f32),
             "shoot foes" => for _ in 0..v as i32 { self.shoot_foe(0.5); },

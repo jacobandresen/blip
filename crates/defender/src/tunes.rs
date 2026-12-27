@@ -196,33 +196,33 @@ fn explosion_sfx() -> Vec<u8> {
     cosy::sfx(&cosy::mix(pop, &cosy::bloop(0.3, 360.0, 80.0, 0xDEF2), 0.02, 0.9))
 }
 
-/// The effects, as `sounds/NAME.wav`.
+/// The effects.
 pub fn sounds() -> Vec<Asset> {
-    vec![
-        ("sounds/shoot.wav", shoot_sfx()),
-        ("sounds/explosion.wav", explosion_sfx()),
-        ("sounds/dive.wav", dive_sfx()),
-        ("sounds/game_over.wav", game_over_sfx()),
-        ("sounds/march1.wav", march_thump(98.0)),
-        ("sounds/march2.wav", march_thump(87.0)),
-        ("sounds/march3.wav", march_thump(78.0)),
-        ("sounds/march4.wav", march_thump(70.0)),
-        ("sounds/level_clear.wav", level_clear_sfx()),
-        ("sounds/streak2.wav", streak_up(2)),
-        ("sounds/streak3.wav", streak_up(3)),
-        ("sounds/streak4.wav", streak_up(4)),
-        ("sounds/streak5.wav", streak_up(5)),
-        ("sounds/ufo_siren.wav", ufo_siren()),
-        ("sounds/laser_charge.wav", laser_charge_sfx()),
-        ("sounds/laser_blast.wav", laser_blast_sfx()),
-    ]
+    blip::assets([
+        ("shoot", shoot_sfx()),
+        ("explosion", explosion_sfx()),
+        ("dive", dive_sfx()),
+        ("game_over", game_over_sfx()),
+        ("march1", march_thump(98.0)),
+        ("march2", march_thump(87.0)),
+        ("march3", march_thump(78.0)),
+        ("march4", march_thump(70.0)),
+        ("level_clear", level_clear_sfx()),
+        ("streak2", streak_up(2)),
+        ("streak3", streak_up(3)),
+        ("streak4", streak_up(4)),
+        ("streak5", streak_up(5)),
+        ("ufo_siren", ufo_siren()),
+        ("laser_charge", laser_charge_sfx()),
+        ("laser_blast", laser_blast_sfx()),
+    ])
 }
 
 /// The music: each tune as a WAV to play.
-pub fn music() -> Vec<(String, Vec<u8>)> {
-    blip::wav::tunes(&[
-        ("INVASION", &|| invasion_song().render()),
-        ("MOTHERSHIP", &|| mothership_song().render()),
-        ("OCCUPATION", &|| occupation_song().render()),
+pub fn music() -> Vec<Asset> {
+    blip::assets([
+        ("INVASION", invasion_song().render()),
+        ("MOTHERSHIP", mothership_song().render()),
+        ("OCCUPATION", occupation_song().render()),
     ])
 }

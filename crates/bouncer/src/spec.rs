@@ -2,10 +2,10 @@
 
 use super::*;
 use blip::spec::yes;
+use blip::testing::{Played, DT};
 use blip::input::{BLIP_KEY_LEFT, BLIP_KEY_RIGHT};
 use blip::macroquad::input::KeyCode;
 
-const DT: f32 = 1.0 / 60.0;
 const W: f32 = WIN_W as f32;
 const H: f32 = (WIN_H - HUD_H) as f32;
 const R: f32 = BALL_W as f32 / 2.0;
@@ -17,34 +17,14 @@ struct Wall { g: Game, sfx: Sounds, fell: i32 }
 impl Wall {
     fn new() -> Self {
         let mut wall = Self { g: Game::new(), sfx: Sounds::default(), fell: 0 };
-        wall.press();
+        wall.tap(&[BLIP_KEY_SPACE]);
         wall
     }
-
-    fn frame(&mut self, keys: &[KeyCode]) {
-        blip::testing::frame(keys, DT);
-        let g = &mut self.g;
-        match g.state {
-            State::Title => update_title(g),
-            State::Launch => update_launch(g, DT),
-            State::Play => update_play(g, DT, &self.sfx),
-            State::Dead => update_dead(g, DT),
-            State::Win => update_clear(g, DT),
-            State::Over => update_over(g, DT),
-        }
-    }
-
-    fn press(&mut self) {
-        self.frame(&[BLIP_KEY_SPACE]);
-        self.frame(&[]);
-    }
-
-    fn hold(&mut self, key: KeyCode, secs: f64) { for _ in 0..(secs * 60.0).round() as i32 { self.frame(&[key]); } }
 
     /// On to the next ball, if one was lost, and into play.
     fn in_play(&mut self) {
         for _ in 0..200 {
-            match self.g.state { State::Launch => self.press(), State::Play => return, _ => self.frame(&[]) }
+            match self.g.state { State::Launch => self.tap(&[BLIP_KEY_SPACE]), State::Play => return, _ => self.frame(&[]) }
         }
         panic!("no ball comes into play");
     }
@@ -120,6 +100,21 @@ impl Wall {
     }
 }
 
+impl Played for Wall {
+    fn frame(&mut self, keys: &[KeyCode]) {
+        blip::testing::frame(keys, DT);
+        let g = &mut self.g;
+        match g.state {
+            State::Title => update_title(g),
+            State::Launch => update_launch(g, DT),
+            State::Play => update_play(g, DT, &self.sfx),
+            State::Dead => update_dead(g, DT),
+            State::Win => update_clear(g, DT),
+            State::Over => update_over(g, DT),
+        }
+    }
+}
+
 impl blip::spec::Rules for Wall {
     fn given(&mut self, fact: &str, v: f64) -> bool {
         let f = v as f32;
@@ -148,13 +143,13 @@ impl blip::spec::Rules for Wall {
 
     fn when(&mut self, act: &str, v: f64) -> bool {
         match act {
-            "press" => self.press(),
-            "bat left" => self.hold(BLIP_KEY_LEFT, v),
-            "bat right" => self.hold(BLIP_KEY_RIGHT, v),
+            "press" => self.tap(&[BLIP_KEY_SPACE]),
+            "bat left" => self.hold(&[BLIP_KEY_LEFT], v),
+            "bat right" => self.hold(&[BLIP_KEY_RIGHT], v),
             "dash right" | "slow taps right" => {
                 self.frame(&[BLIP_KEY_RIGHT]);
                 self.wait(if act == "dash right" { 0.1 } else { 0.5 });
-                self.hold(BLIP_KEY_RIGHT, v);
+                self.hold(&[BLIP_KEY_RIGHT], v);
             }
             "land at" => self.land(v as f32, &[]),
             "meet" => self.land(0.0, &[if v == 2.0 { BLIP_KEY_RIGHT } else { BLIP_KEY_LEFT }]),

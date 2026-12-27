@@ -2,10 +2,10 @@
 
 use super::*;
 use blip::spec::yes;
+use blip::testing::{Played, DT};
 use blip::input::{BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_UP};
 use blip::macroquad::input::KeyCode;
 
-const DT: f32 = 1.0 / 60.0;
 const SIDE: f32 = PLAY_W as f32;
 /// How often a chance is tried, to know it.
 const TRIES: usize = 4000;
@@ -30,28 +30,10 @@ impl Field {
         self.g.saucer_cd = 999.0;
     }
 
-    fn frame(&mut self, keys: &[KeyCode]) {
-        blip::testing::frame(keys, DT);
-        let g = &mut self.g;
-        match g.state {
-            State::Title => update_title(g),
-            State::Play => update_play(g, DT, &mut self.sfx, &mut 9.0),
-            State::Dead => update_dead(g, DT, &self.sfx),
-            State::Over => update_over(g, DT),
-        }
-    }
-
-    fn hold(&mut self, keys: &[KeyCode], secs: f64) { for _ in 0..(secs * 60.0).round() as i32 { self.frame(keys); } }
-
-    fn tap(&mut self, key: KeyCode) {
-        self.frame(&[key]);
-        self.frame(&[]);
-    }
-
     /// Shoot a thing just put ahead of the ship, until `gone`.
     fn shoot(&mut self, gone: impl Fn(&Game) -> bool) {
         self.g.fire_cd = 0.0;
-        self.tap(BLIP_KEY_SPACE);
+        self.tap(&[BLIP_KEY_SPACE]);
         for _ in 0..40 { if gone(&self.g) { return; } self.frame(&[]); }
         panic!("the shot hits nothing");
     }
@@ -132,6 +114,19 @@ fn apart(a: (f32, f32), b: (f32, f32)) -> f64 {
     (d(a.0, b.0).hypot(d(a.1, b.1)) / SIDE) as f64
 }
 
+impl Played for Field {
+    fn frame(&mut self, keys: &[KeyCode]) {
+        blip::testing::frame(keys, DT);
+        let g = &mut self.g;
+        match g.state {
+            State::Title => update_title(g),
+            State::Play => update_play(g, DT, &mut self.sfx, &mut 9.0),
+            State::Dead => update_dead(g, DT, &self.sfx),
+            State::Over => update_over(g, DT),
+        }
+    }
+}
+
 impl blip::spec::Rules for Field {
     fn given(&mut self, fact: &str, v: f64) -> bool {
         let g = &mut self.g;
@@ -166,7 +161,7 @@ impl blip::spec::Rules for Field {
             "turn right" => self.hold(&[BLIP_KEY_RIGHT], v),
             "thrust" => self.hold(&[BLIP_KEY_UP], v),
             "hold fire" => self.hold(&[BLIP_KEY_SPACE], v),
-            "shoot into space" | "press" => self.tap(BLIP_KEY_SPACE),
+            "shoot into space" | "press" => self.tap(&[BLIP_KEY_SPACE]),
             "shoot every rock" => {
                 self.g.asteroids = [ASTEROID_OFF; MAX_ASTEROIDS];
                 let wave = self.g.sess.level;
@@ -184,7 +179,7 @@ impl blip::spec::Rules for Field {
                 self.frame(&[]);
             }
             "safe jump" => for _ in 0..100 {
-                self.tap(BLIP_KEY_BUTTON2);
+                self.tap(&[BLIP_KEY_BUTTON2]);
                 if self.g.ship_alive { break; }
                 self.g.respawn_ship();
                 self.g.sess.lives = LIVES_START;

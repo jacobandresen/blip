@@ -64,8 +64,9 @@ Copy the smallest similar game (Serpent is compact).
 
 1. Add `crates/<slug>` to the workspace, with `macroquad` and `blip` dependencies and `blip` (default features
    off) as a build dependency. `build.rs` is `blip::build_script!();`.
-2. Write `main.rs`, `draw.rs`, `gfx.rs`, `tunes.rs` and `bot.rs`; `levels.rs` for authored levels. Draw it in the blip look
-   (Conventions). Keep score, lives and
+2. Write `main.rs`, `draw.rs`, `gfx.rs`, `tunes.rs` and `bot.rs`; `levels.rs` for authored levels. `main.rs`
+   starts with `blip::game!("<SLUG>", WIN_W, WIN_H, run_game);`, and `run_game(blip)` loads and loops. `tunes.rs` makes its
+   sounds from `blip::cosy` and `blip::wav` (`lay`, `samples`, `sweep`). Draw it in the blip look (Conventions). Keep score, lives and
    level in `blip::Session` (`lose_life_after` starts the respawn or game-over wait and reports the score); name the
    effects once with `blip::sounds!`.
 3. Add it to `BLIP_GAMES` in `web/blip_core.js`; the build, the tests and the arcade read the list from there.

@@ -3,7 +3,7 @@
 //! (most additively, so overlapping magic burns brighter) and feeds their
 //! lights into the cellar's light map.
 
-use blip::BlipColor;
+use blip::{BlipColor, BLIP_WHITE};
 use macroquad::rand::gen_range;
 use std::f32::consts::TAU;
 
@@ -188,6 +188,15 @@ impl Magic {
         }
     }
 
+    /// `n` of a kind flung any way from a point; `speed`, `life` and `size` are (least, most).
+    fn fling(&mut self, kind: Kind, (x, y): (f32, f32), n: usize, speed: (f32, f32), life: (f32, f32), size: (f32, f32), c: BlipColor) {
+        for _ in 0..n {
+            let a = gen_range(0.0, TAU);
+            let v = gen_range(speed.0, speed.1);
+            self.spawn(kind, x, y, a.cos() * v, a.sin() * v, gen_range(life.0, life.1), gen_range(size.0, size.1), c);
+        }
+    }
+
     pub fn wave(&mut self, x: f32, y: f32, r: f32, life: f32, width: f32, c: BlipColor, glyphs: bool) {
         self.waves.push(Wave { x, y, t: 0.0, life, r, width, c, glyphs });
     }
@@ -246,13 +255,9 @@ impl Magic {
         self.wave(x, y, 260.0, 1.0, 3.0, c, true);
         self.wave(x, y, 150.0, 0.65, 1.5, BlipColor { r: 1.0, g: 1.0, b: 1.0, a: 0.8 }, false);
         self.flash_through(x, y, 300.0, 1.1, c);
-        self.flash(x, y, 120.0, 0.4, BlipColor { r: 1.0, g: 1.0, b: 1.0, a: 1.0 });
+        self.flash(x, y, 120.0, 0.4, BLIP_WHITE);
         self.tint(BlipColor { r: 0.5, g: 0.85, b: 1.0, a: 0.12 }, 0.4);
-        for _ in 0..40 {
-            let a = gen_range(0.0, TAU);
-            let v = gen_range(40.0, 220.0);
-            self.spawn(Kind::Mote, x, y, a.cos() * v, a.sin() * v, gen_range(0.5, 1.1), gen_range(1.0, 2.4), c);
-        }
+        self.fling(Kind::Mote, (x, y), 40, (40.0, 220.0), (0.5, 1.1), (1.0, 2.4), c);
     }
 
     /// Cleanse: a pillar of gold light, spiralling motes, the stone ringing.
@@ -295,20 +300,16 @@ impl Magic {
         }
         self.wave(x, y, 44.0, 0.45, 3.0, c, false);
         self.flash(x, y, 150.0, 0.5, c);
-        self.flash(x, y, 60.0, 0.15, BlipColor { r: 1.0, g: 1.0, b: 1.0, a: 1.0 });
+        self.flash(x, y, 60.0, 0.15, BLIP_WHITE);
         self.shake = self.shake.max(3.0);
     }
 
     /// A ward crystal shatters: shards, a white-violet blast, the room shakes.
     pub fn shatter(&mut self, x: f32, y: f32, c: BlipColor) {
-        for _ in 0..26 {
-            let a = gen_range(0.0, TAU);
-            let v = gen_range(80.0, 260.0);
-            self.spawn(Kind::Shard, x, y, a.cos() * v, a.sin() * v, gen_range(0.5, 1.0), gen_range(2.0, 4.0), c);
-        }
+        self.fling(Kind::Shard, (x, y), 26, (80.0, 260.0), (0.5, 1.0), (2.0, 4.0), c);
         self.burst(x, y, 30, 240.0, BlipColor { r: 1.0, g: 0.9, b: 1.0, a: 1.0 }, Kind::Spark);
         self.wave(x, y, 140.0, 0.7, 4.0, c, true);
-        self.wave(x, y, 70.0, 0.45, 2.0, BlipColor { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, false);
+        self.wave(x, y, 70.0, 0.45, 2.0, BLIP_WHITE, false);
         self.flash(x, y, 300.0, 0.8, c);
         self.tint(BlipColor { r: 0.9, g: 0.75, b: 1.0, a: 0.35 }, 0.35);
         self.shake = self.shake.max(7.0);

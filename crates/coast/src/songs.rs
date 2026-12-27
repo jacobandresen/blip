@@ -15,15 +15,14 @@ fn organ(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32, bright: f3
     let bars = [(0.5, 0.45), (1.0, 1.0), (2.0, 0.5 + 0.3 * bright), (3.0, 0.25 + 0.4 * bright), (4.0, 0.15 + 0.4 * bright), (6.0, 0.25 * bright)];
     let mut rng = Rng(midi as u32 * 97 + at as u32 + 3);
     let mut ph = 0.0f32;
-    for i in 0..len + secs(0.04) {
-        let t = i as f32 / SR;
-        let env = (t / 0.004).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.012).exp() } else { 1.0 };
+    held(buf, at, len, 0.04, 0.012, |t, left| {
+        let env = (t / 0.004).min(1.0) * left;
         ph += f * (1.0 + 0.002 * (TAU * 6.3 * t).sin()) / SR;
         let y: f32 = bars.iter().filter(|(r, _)| f * r < 9000.0).map(|(r, a)| (TAU * ph * r).sin() * a).sum();
         let click = rng.noise() * 0.3 * (-t / 0.003).exp();
         let trem = 1.0 - 0.18 * (0.5 + 0.5 * (TAU * 6.3 * t).sin());
-        put(buf, at + i, (y * 0.3 * trem + click) * env * vol);
-    }
+        (y * 0.3 * trem + click) * env * vol
+    });
 }
 
 /// A nylon-string guitar, plucked: a burst of soft noise ringing round a string's length (Karplus-Strong), warm and
@@ -35,13 +34,13 @@ fn nylon(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let mut lp = 0.0f32;
     let mut line: Vec<f32> = (0..n).map(|_| { lp += (rng.noise() - lp) * 0.35; lp }).collect();
     let mut pos = 0;
-    for i in 0..len + secs(0.15) {
+    held(buf, at, len, 0.15, 0.05, |t, left| {
         let (a, b) = (line[pos], line[(pos + 1) % n]);
         line[pos] = (a + b) * 0.5 * 0.996;
         pos = (pos + 1) % n;
-        let env = (i as f32 / SR / 0.002).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.05).exp() } else { 1.0 };
-        put(buf, at + i, a * env * vol);
-    }
+        let env = (t / 0.002).min(1.0) * left;
+        a * env * vol
+    });
 }
 
 /// A muted guitar's chop on one string: the pick's click and a filter snapping shut, gone in a few hundredths.
@@ -49,12 +48,11 @@ fn chop(buf: &mut [f32], at: usize, midi: i32, vol: f32) {
     let f = hz(midi as f32);
     let d = f / SR;
     let (mut ph, mut flt) = (0.0f32, Svf::default());
-    for i in 0..secs(0.09) {
-        let t = i as f32 / SR;
+    lay(buf, at, 0.09, |t| {
         ph += d;
         let (low, band, _) = flt.step(saw(ph, d), 900.0 + 3500.0 * (-t / 0.015).exp(), 0.5);
-        put(buf, at + i, (low + band * 0.5) * (t / 0.001).min(1.0) * (-t / 0.03).exp() * vol);
-    }
+        (low + band * 0.5) * (t / 0.001).min(1.0) * (-t / 0.03).exp() * vol
+    });
 }
 
 /// The off-beat skank: a chord chopped short, strummed down in four milliseconds.
@@ -67,30 +65,27 @@ fn flute(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32)
     let (mut ph, mut bp) = (0.0f32, Svf::default());
     let mut rng = Rng(midi as u32 * 53 + at as u32 + 5);
     let start = if (midi - from).abs() <= 4 { from as f32 } else { midi as f32 };
-    for i in 0..len + secs(0.12) {
-        let t = i as f32 / SR;
+    held(buf, at, len, 0.12, 0.06, |t, left| {
         let m = start + (midi as f32 - start) * (t / 0.05).min(1.0);
-        let vib = 0.16 * ((t - 0.2) / 0.3).clamp(0.0, 1.0) * (TAU * 5.0 * t).sin();
+        let vib = vibrato(t, 0.16, 5.0, 0.2, 0.3);
         let f = hz(m + vib);
         ph += f / SR;
-        let env = (t / 0.035).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.06).exp() } else { 1.0 };
+        let env = (t / 0.035).min(1.0) * left;
         let tone = (TAU * ph).sin() + 0.22 * (TAU * 2.0 * ph).sin() + 0.06 * (TAU * 3.0 * ph).sin();
         let breath = bp.step(rng.noise(), f * 2.0, 0.6).1 * (0.1 + 0.3 * (-t / 0.04).exp());
-        put(buf, at + i, (tone + breath) * env * vol);
-    }
+        (tone + breath) * env * vol
+    });
 }
 
 /// A vibraphone: a struck bar's note and its fourth partial, the motor's tremolo, the damper falling as it is let go.
 fn vibes(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let f = hz(midi as f32);
-    for i in 0..len + secs(0.25) {
-        let t = i as f32 / SR;
-        let damp = if i > len { (-((i - len) as f32 / SR) / 0.08).exp() } else { 1.0 };
+    held(buf, at, len, 0.25, 0.08, |t, left| {
         let trem = 1.0 - 0.3 * (0.5 + 0.5 * (TAU * 5.5 * t).sin());
         let ping = if f * 9.9 < 9000.0 { (TAU * f * 9.9 * t).sin() * 0.08 * (-t / 0.04).exp() } else { 0.0 };
         let y = (TAU * f * t).sin() * (-t / 2.0).exp() + (TAU * f * 4.0 * t).sin() * 0.3 * (-t / 0.3).exp() + ping;
-        put(buf, at + i, y * (t / 0.002).min(1.0) * trem * damp * vol);
-    }
+        y * (t / 0.002).min(1.0) * trem * left * vol
+    });
 }
 
 /// A melodica: a reed's pulse through the instrument's small body, breathy, a light vibrato.
@@ -98,17 +93,16 @@ fn melodica(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f
     let (mut lp, mut body, mut ph) = (Svf::default(), Svf::default(), 0.0f32);
     let mut rng = Rng(midi as u32 * 71 + at as u32 + 9);
     let start = if (midi - from).abs() <= 2 { from as f32 } else { midi as f32 };
-    for i in 0..len + secs(0.08) {
-        let t = i as f32 / SR;
+    held(buf, at, len, 0.08, 0.04, |t, left| {
         let m = start + (midi as f32 - start) * (t / 0.03).min(1.0);
-        let vib = 0.08 * ((t - 0.3) / 0.3).clamp(0.0, 1.0) * (TAU * 5.5 * t).sin();
+        let vib = vibrato(t, 0.08, 5.5, 0.3, 0.3);
         let d = hz(m + vib) / SR;
         ph += d;
-        let env = (t / 0.02).min(1.0) * (0.85 + 0.15 * (-t / 0.1).exp()) * if i > len { (-((i - len) as f32 / SR) / 0.04).exp() } else { 1.0 };
+        let env = (t / 0.02).min(1.0) * (0.85 + 0.15 * (-t / 0.1).exp()) * left;
         let reed = square(ph, d, 0.42) * 0.7 + saw(ph, d) * 0.3 + rng.noise() * 0.03;
         let y = lp.step(reed, 2600.0, 0.8).0 + body.step(reed, 1300.0, 0.5).1 * 0.3;
-        put(buf, at + i, y * env * vol);
-    }
+        y * env * vol
+    });
 }
 
 /// Whistling: a pure note scooped into, breath round it, a quick vibrato as it is held. Whistled an octave up.
@@ -117,16 +111,15 @@ fn whistle(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f3
     let mut rng = Rng(midi as u32 * 37 + at as u32 + 2);
     let (midi, from) = (midi + 12, from + 12);
     let start = if (midi - from).abs() <= 5 { from as f32 } else { midi as f32 - 1.0 };
-    for i in 0..len + secs(0.06) {
-        let t = i as f32 / SR;
+    held(buf, at, len, 0.06, 0.04, |t, left| {
         let m = start + (midi as f32 - start) * (t / 0.06).min(1.0);
-        let vib = 0.3 * ((t - 0.15) / 0.2).clamp(0.0, 1.0) * (TAU * 6.0 * t).sin();
+        let vib = vibrato(t, 0.3, 6.0, 0.15, 0.2);
         let f = hz(m + vib);
         ph += f / SR;
-        let env = (t / 0.03).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.04).exp() } else { 1.0 };
+        let env = (t / 0.03).min(1.0) * left;
         let y = (TAU * ph).sin() + bp.step(rng.noise(), f, 0.3).1 * 0.08;
-        put(buf, at + i, y * env * vol);
-    }
+        y * env * vol
+    });
 }
 
 /// A trumpet: a saw through the bell's bright formants, the brightness opening with the breath, scooped and with a
@@ -134,17 +127,16 @@ fn whistle(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f3
 fn trumpet(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32) {
     let (mut f1, mut f2, mut lp, mut ph) = (Svf::default(), Svf::default(), Svf::default(), 0.0f32);
     let start = if (midi - from).abs() <= 2 { from as f32 } else { midi as f32 - 0.5 };
-    for i in 0..len + secs(0.08) {
-        let t = i as f32 / SR;
+    held(buf, at, len, 0.08, 0.04, |t, left| {
         let m = start + (midi as f32 - start) * (t / 0.03).min(1.0);
-        let vib = 0.12 * ((t - 0.25) / 0.3).clamp(0.0, 1.0) * (TAU * 5.5 * t).sin();
+        let vib = vibrato(t, 0.12, 5.5, 0.25, 0.3);
         let d = hz(m + vib) / SR;
         ph += d;
-        let env = (t / 0.015).min(1.0) * (0.8 + 0.4 * (-t / 0.06).exp()) * if i > len { (-((i - len) as f32 / SR) / 0.04).exp() } else { 1.0 };
+        let env = (t / 0.015).min(1.0) * (0.8 + 0.4 * (-t / 0.06).exp()) * left;
         let x = saw(ph, d);
         let y = lp.step(x, 900.0 + 2600.0 * (t / 0.05).min(1.0), 0.7).0 + f1.step(x, 1250.0, 0.6).1 * 0.4 + f2.step(x, 2600.0, 0.7).1 * 0.2;
-        put(buf, at + i, (y * 1.6).tanh() * env * vol);
-    }
+        (y * 1.6).tanh() * env * vol
+    });
 }
 
 /// A string section: five saws a few cents apart, bowed in, a slow shared vibrato.
@@ -152,14 +144,13 @@ fn strings(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let mut lp = Svf::default();
     let mut ph = [0.0f32, 0.21, 0.43, 0.67, 0.89];
     let det = [-0.12, -0.05, 0.0, 0.06, 0.11];
-    for i in 0..len + secs(0.3) {
-        let t = i as f32 / SR;
-        let env = (t / 0.08).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.15).exp() } else { 1.0 };
+    held(buf, at, len, 0.3, 0.15, |t, left| {
+        let env = (t / 0.08).min(1.0) * left;
         let vib = 0.08 * (TAU * 5.2 * t).sin();
         let mut x = 0.0;
         for k in 0..5 { let d = hz(midi as f32 + det[k] + vib) / SR; ph[k] += d; x += saw(ph[k], d); }
-        put(buf, at + i, lp.step(x / 5.0, 3200.0, 0.8).0 * env * vol);
-    }
+        lp.step(x / 5.0, 3200.0, 0.8).0 * env * vol
+    });
 }
 
 /// A power chord on an overdriven guitar, root, fifth and octave: palm-muted, a chug cut short; open, it rings.
@@ -168,28 +159,26 @@ fn power(buf: &mut [f32], at: usize, len: usize, root: i32, vol: f32, muted: boo
     let mut ph = [0.0f32, 0.3, 0.6];
     let f = [hz(root as f32), hz(root as f32 + 7.0), hz(root as f32 + 12.0)];
     let tail = if muted { 0.02 } else { 0.1 };
-    for i in 0..len + secs(tail) {
-        let t = i as f32 / SR;
+    held(buf, at, len, tail, tail / 2.0, |t, left| {
         let shape = if muted { (-t / 0.09).exp() } else { 0.6 + 0.4 * (-t / 0.4).exp() };
-        let env = (t / 0.003).min(1.0) * shape * if i > len { (-((i - len) as f32 / SR) / (tail / 2.0)).exp() } else { 1.0 };
+        let env = (t / 0.003).min(1.0) * shape * left;
         let mut x = 0.0;
         for k in 0..3 { let d = f[k] / SR; ph[k] += d; x += saw(ph[k], d) * [1.0, 0.8, 0.5][k]; }
         let y = cab.step((x * 5.0).tanh(), if muted { 1400.0 } else { 3000.0 }, 0.7).0;
         let y = y - hp.step(y, 90.0, 0.7).0;
-        put(buf, at + i, y * env * vol);
-    }
+        y * env * vol
+    });
 }
 
 /// A plucked synth for arpeggios: a narrow pulse through a filter that snaps shut.
 fn pluck(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let d = hz(midi as f32) / SR;
     let (mut ph, mut flt) = (0.0f32, Svf::default());
-    for i in 0..len + secs(0.2) {
-        let t = i as f32 / SR;
+    held(buf, at, len, 0.2, 0.05, |t, left| {
         ph += d;
-        let env = (t / 0.002).min(1.0) * (-t / 0.22).exp() * if i > len { (-((i - len) as f32 / SR) / 0.05).exp() } else { 1.0 };
-        put(buf, at + i, flt.step(square(ph, d, 0.3), 500.0 + 4500.0 * (-t / 0.06).exp(), 0.4).0 * env * vol);
-    }
+        let env = (t / 0.002).min(1.0) * (-t / 0.22).exp() * left;
+        flt.step(square(ph, d, 0.3), 500.0 + 4500.0 * (-t / 0.06).exp(), 0.4).0 * env * vol
+    });
 }
 
 /// An upright bass: the string's note and two overtones over the thump of the finger, fading as it rings.
@@ -197,82 +186,66 @@ fn upright(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let f = hz(midi as f32);
     let mut lp = Svf::default();
     let mut rng = Rng(midi as u32 * 19 + at as u32 + 7);
-    for i in 0..len + secs(0.08) {
-        let t = i as f32 / SR;
-        let env = (t / 0.004).min(1.0) * (0.35 + 0.65 * (-t / 0.25).exp()) * if i > len { (-((i - len) as f32 / SR) / 0.04).exp() } else { 1.0 };
+    held(buf, at, len, 0.08, 0.04, |t, left| {
+        let env = (t / 0.004).min(1.0) * (0.35 + 0.65 * (-t / 0.25).exp()) * left;
         let y = (TAU * f * t).sin() + 0.4 * (TAU * 2.0 * f * t).sin() + 0.12 * (TAU * 3.0 * f * t).sin()
             + lp.step(rng.noise(), 250.0, 0.7).0 * 0.6 * (-t / 0.015).exp();
-        put(buf, at + i, y * 0.6 * env * vol);
-    }
+        y * 0.6 * env * vol
+    });
 }
 
 /// An electric bass, fingered: round, a little bite on the front of each note.
 fn ebass(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let d = hz(midi as f32) / SR;
     let (mut ph, mut lp) = (0.0f32, Svf::default());
-    for i in 0..len + secs(0.03) {
-        let t = i as f32 / SR;
+    held(buf, at, len, 0.03, 0.012, |t, left| {
         ph += d;
-        let env = (t / 0.003).min(1.0) * (0.75 + 0.25 * (-t / 0.12).exp()) * if i > len { (-((i - len) as f32 / SR) / 0.012).exp() } else { 1.0 };
+        let env = (t / 0.003).min(1.0) * (0.75 + 0.25 * (-t / 0.12).exp()) * left;
         let x = saw(ph, d) * 0.5 + (TAU * ph).sin();
-        put(buf, at + i, lp.step(x, 700.0 + 900.0 * (-t / 0.05).exp(), 0.6).0 * env * vol);
-    }
+        lp.step(x, 700.0 + 900.0 * (-t / 0.05).exp(), 0.6).0 * env * vol
+    });
 }
 
 /// A cross-stick on the snare's rim: a wooden click.
 fn rim(buf: &mut [f32], at: usize, vol: f32) {
-    for i in 0..secs(0.05) {
-        let t = i as f32 / SR;
-        put(buf, at + i, ((TAU * 1650.0 * t).sin() * (-t / 0.008).exp() + (TAU * 480.0 * t).sin() * 0.6 * (-t / 0.012).exp()) * vol);
-    }
+    lay(buf, at, 0.05, |t| ((TAU * 1650.0 * t).sin() * (-t / 0.008).exp() + (TAU * 480.0 * t).sin() * 0.6 * (-t / 0.012).exp()) * vol);
 }
 
 fn shaker(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut hp = Svf::default();
-    for i in 0..secs(0.09) {
-        let t = i as f32 / SR;
-        put(buf, at + i, hp.step(rng.noise(), 6500.0, 1.0).2 * (t / 0.012).min(1.0) * (-t / 0.03).exp() * vol);
-    }
+    lay(buf, at, 0.09, |t| hp.step(rng.noise(), 6500.0, 1.0).2 * (t / 0.012).min(1.0) * (-t / 0.03).exp() * vol);
 }
 
 /// A tambourine: the skin's slap and its jingles.
 fn tamb(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut bp = Svf::default();
-    for i in 0..secs(0.2) {
-        let t = i as f32 / SR;
+    lay(buf, at, 0.2, |t| {
         let jingle = bp.step(rng.noise(), 8500.0, 0.3).1 + ((TAU * 5300.0 * t).sin() + (TAU * 7900.0 * t).sin()) * 0.15;
-        put(buf, at + i, jingle * (t / 0.002).min(1.0) * (-t / 0.07).exp() * vol);
-    }
+        jingle * (t / 0.002).min(1.0) * (-t / 0.07).exp() * vol
+    });
 }
 
 /// A ride cymbal: a wash of high noise and the bell's ping.
 fn ride(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut hp = Svf::default();
-    for i in 0..secs(1.0) {
-        let t = i as f32 / SR;
+    lay(buf, at, 1.0, |t| {
         let wash = hp.step(rng.noise(), 7000.0, 1.0).2 * 0.5 * (-t / 0.35).exp();
         // The bell's ping short, or a beat's rides run together into one held whistle.
         let bell = ((TAU * 3150.0 * t).sin() * 0.25 + (TAU * 4730.0 * t).sin() * 0.15) * (-t / 0.06).exp();
-        put(buf, at + i, (wash + bell) * (t / 0.001).min(1.0) * vol);
-    }
+        (wash + bell) * (t / 0.001).min(1.0) * vol
+    });
 }
 
 /// Brushes on the snare: a soft swish.
 fn brush(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut bp = Svf::default();
-    for i in 0..secs(0.2) {
-        let t = i as f32 / SR;
-        put(buf, at + i, bp.step(rng.noise(), 3500.0, 1.4).1 * (t / 0.02).min(1.0) * (-t / 0.06).exp() * vol);
-    }
+    lay(buf, at, 0.2, |t| bp.step(rng.noise(), 3500.0, 1.4).1 * (t / 0.02).min(1.0) * (-t / 0.06).exp() * vol);
 }
 
 /// A dry snare, no gated room: the crack and the drum's body.
 fn snap(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut bp = Svf::default();
-    for i in 0..secs(0.18) {
-        let t = i as f32 / SR;
-        put(buf, at + i, (bp.step(rng.noise(), 2300.0, 0.8).1 * (-t / 0.05).exp() + (TAU * 200.0 * t).sin() * 0.6 * (-t / 0.035).exp()) * vol);
-    }
+    lay(buf, at, 0.18, |t| (bp.step(rng.noise(), 2300.0, 0.8).1 * (-t / 0.05).exp() + (TAU * 200.0 * t).sin() * 0.6 * (-t / 0.035).exp()) * vol);
 }
 
 // ---- the arranger ------------------------------------------------------------------------------------------------

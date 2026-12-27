@@ -30,7 +30,7 @@ use blip::input::{BLIP_KEY_A, BLIP_KEY_BUTTON2, BLIP_KEY_D,
     BLIP_KEY_DOWN, BLIP_KEY_F, BLIP_KEY_G, BLIP_KEY_J, BLIP_KEY_K, BLIP_KEY_LEFT,
     BLIP_KEY_RIGHT, BLIP_KEY_S, BLIP_KEY_SPACE, BLIP_KEY_UP, BLIP_KEY_W};
 use blip::{clamp, Jukebox, rand_int, rects_overlap, segment_rect_overlap, web,
-    window_conf, Blip,
+    Blip,
     BlipColor, Session, Timer, BLIP_BLACK, BLIP_WHITE, BLIP_YELLOW};
 
 use moves::*;
@@ -73,12 +73,9 @@ const CROUCH_H: f32 = 74.0;
 /// so a flying kick sails over a prone body.
 const PRONE_H: f32 = 34.0;
 
-fn main_conf() -> macroquad::window::Conf { window_conf("BRAWLER", WIN_W, WIN_H) }
+blip::game!("BRAWLER", WIN_W, WIN_H, run_game);
 
-#[blip::macroquad::main(main_conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+async fn run_game(mut blip: Blip) {
     // Whole lit scenes, not lines on black: at full bloom every fighter
     // wears a halo and the names smear.
     blip.set_bloom(0.15);

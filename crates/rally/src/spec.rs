@@ -2,9 +2,9 @@
 
 use super::*;
 use blip::spec::yes;
+use blip::testing::{Played, DT};
 use blip::input::BLIP_KEY_SPACE;
 
-const DT: f32 = 1.0 / 60.0;
 const MIDDLE: f32 = PLAY_T + PLAY_H * 0.5;
 
 struct Court { g: Game, sfx: Beeps }
@@ -12,27 +12,9 @@ struct Court { g: Game, sfx: Beeps }
 impl Court {
     fn new() -> Self {
         let mut court = Self { g: Game::new(), sfx: Beeps::default() };
-        court.press();
+        court.tap(&[BLIP_KEY_SPACE]);
         court
     }
-
-    fn frame(&mut self, keys: &[KeyCode]) {
-        blip::testing::frame(keys, DT);
-        match self.g.state {
-            State::Title => update_title(&mut self.g),
-            State::Serve => update_serve(&mut self.g, DT),
-            State::Play => update_play(&mut self.g, DT, &self.sfx),
-            State::Point => update_point(&mut self.g, DT),
-            State::Over => update_over(&mut self.g, DT),
-        }
-    }
-
-    fn press(&mut self) {
-        self.frame(&[BLIP_KEY_SPACE]);
-        self.frame(&[]);
-    }
-
-    fn hold(&mut self, key: KeyCode, secs: f64) { for _ in 0..(secs * 60.0).round() as i32 { self.frame(&[key]); } }
 
     /// The ball in play mid-court, at `y` (the middle of the ball), going `vx`, `vy`.
     fn ball(&mut self, x: f32, y: f32, vx: f32, vy: f32) {
@@ -63,6 +45,19 @@ impl Court {
     }
 }
 
+impl Played for Court {
+    fn frame(&mut self, keys: &[KeyCode]) {
+        blip::testing::frame(keys, DT);
+        match self.g.state {
+            State::Title => update_title(&mut self.g),
+            State::Serve => update_serve(&mut self.g, DT),
+            State::Play => update_play(&mut self.g, DT, &self.sfx),
+            State::Point => update_point(&mut self.g, DT),
+            State::Over => update_over(&mut self.g, DT),
+        }
+    }
+}
+
 impl blip::spec::Rules for Court {
     fn given(&mut self, fact: &str, v: f64) -> bool {
         let f = v as f32;
@@ -81,11 +76,11 @@ impl blip::spec::Rules for Court {
 
     fn when(&mut self, act: &str, v: f64) -> bool {
         match act {
-            "press" => self.press(),
-            "bat up" => self.hold(BLIP_KEY_UP, v),
-            "bat down" => self.hold(BLIP_KEY_DOWN, v),
-            "second bat up" => self.hold(KeyCode::I, v),
-            "second bat down" => self.hold(KeyCode::K, v),
+            "press" => self.tap(&[BLIP_KEY_SPACE]),
+            "bat up" => self.hold(&[BLIP_KEY_UP], v),
+            "bat down" => self.hold(&[BLIP_KEY_DOWN], v),
+            "second bat up" => self.hold(&[KeyCode::I], v),
+            "second bat down" => self.hold(&[KeyCode::K], v),
             "hit" => for _ in 0..v as i32 { self.hit(0.0, None); },
             "hit at" => self.hit(v as f32, None),
             "hit going up" => self.hit(0.0, Some(BLIP_KEY_UP)),
@@ -97,7 +92,7 @@ impl blip::spec::Rules for Court {
         true
     }
 
-    fn wait(&mut self, secs: f64) { for _ in 0..(secs * 60.0).round() as i32 { self.frame(&[]); } }
+    fn wait(&mut self, secs: f64) { self.hold(&[], secs); }
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;

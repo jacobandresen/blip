@@ -8,7 +8,10 @@
 //! brakes, gravel, wind, surf and traffic.
 
 use blip::cosy::{self, Tone, Voice, H as HOLD};
-use blip::wav::{encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, fold_tail, limit_pcm16, mix_into_f32 as put, Rng};
+use blip::wav::{
+    encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, fold_tail, lay, lay_n, limit_pcm16,
+    mix_into_f32 as put, samples, secs, Rng,
+};
 use blip::Asset;
 use std::f32::consts::{PI, TAU};
 
@@ -22,7 +25,6 @@ const R: i32 = -1;
 // ---- the synth kit ----------------------------------------------------------------------------------------------
 
 fn hz(midi: f32) -> f32 { 440.0 * 2f32.powf((midi - 69.0) / 12.0) }
-fn secs(s: f32) -> usize { (s * SR) as usize }
 
 /// A state-variable filter: low, band and high outputs; `damp` is 1/Q (small rings).
 #[derive(Default, Clone, Copy)]
@@ -64,6 +66,12 @@ fn seamless(buf: &[f32], body: usize) -> Vec<f32> {
     out
 }
 
+/// An effect as a half-rate WAV, `loud` at its peak.
+fn one_shot(mut buf: Vec<f32>, loud: f32) -> Vec<u8> {
+    normalize(&mut buf, 1.0);
+    encode_pcm16_half(&limit_pcm16(&buf, loud))
+}
+
 /// A loop as a half-rate WAV (the pairs averaged, so the loop point stays clean): its length must be even.
 fn loop_wav(mut buf: Vec<f32>) -> Vec<u8> {
     if buf.len() % 2 == 1 { buf.pop(); }
@@ -73,29 +81,37 @@ fn loop_wav(mut buf: Vec<f32>) -> Vec<u8> {
 
 // ---- the 80s band -------------------------------------------------------------------------------------------------
 
+/// A note held for `len` samples that rings on for `ring` seconds once let go, down to a third every `fade` seconds:
+/// `voice(t, left)` is its sample `t` seconds in, `left` how much of it there still is (1 while held).
+fn held(buf: &mut [f32], at: usize, len: usize, ring: f32, fade: f32, mut voice: impl FnMut(f32, f32) -> f32) {
+    lay_n(buf, at, len + secs(ring), |i, t| voice(t, if i > len { (-((i - len) as f32 / SR) / fade).exp() } else { 1.0 }));
+}
+
+/// A held note's vibrato `t` seconds in: `depth` semitones, `rate` times a second, coming in `after` seconds and full
+/// `over` seconds later.
+fn vibrato(t: f32, depth: f32, rate: f32, after: f32, over: f32) -> f32 {
+    depth * ((t - after) / over).clamp(0.0, 1.0) * (TAU * rate * t).sin()
+}
+
 /// FM electric piano: a sine bent by its own octave, brighter the harder struck, a glassy tine on the front.
 fn epiano(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let f = hz(midi as f32);
     let tine = if f * 14.0 < 9000.0 { 14.0 } else { 7.0 };
-    for i in 0..len + secs(0.35) {
-        let t = i as f32 / SR;
-        let off = if i > len { (-((i - len) as f32 / SR) / 0.07).exp() } else { 1.0 };
+    held(buf, at, len, 0.35, 0.07, |t, left| {
         let index = 1.6 * (-t / 0.35).exp() + 0.25;
         let y = (TAU * f * t + index * (TAU * f * t).sin()).sin() + (TAU * f * tine * t).sin() * 0.14 * (-t / 0.02).exp();
-        put(buf, at + i, y * (t / 0.002).min(1.0) * (-t / 1.6).exp() * off * vol);
-    }
+        y * (t / 0.002).min(1.0) * (-t / 1.6).exp() * left * vol
+    });
 }
 
 /// A steel pan, by FM: bright and short, with an out-of-tune shimmer above it.
 fn steel(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let f = hz(midi as f32);
-    for i in 0..len + secs(0.3) {
-        let t = i as f32 / SR;
-        let off = if i > len { (-((i - len) as f32 / SR) / 0.09).exp() } else { 1.0 };
+    held(buf, at, len, 0.3, 0.09, |t, left| {
         let y = (TAU * f * t + 1.3 * (-t / 0.2).exp() * (TAU * 2.0 * f * t).sin()).sin() * (-t / 0.7).exp()
             + (TAU * f * 2.98 * t).sin() * 0.28 * (-t / 0.16).exp() + (TAU * f * 4.07 * t).sin() * 0.12 * (-t / 0.07).exp();
-        put(buf, at + i, y * (t / 0.003).min(1.0) * off * vol);
-    }
+        y * (t / 0.003).min(1.0) * left * vol
+    });
 }
 
 /// Voices in close harmony singing "ooh": three a few cents apart, each a saw breathed through the vowel's two
@@ -105,16 +121,15 @@ fn choir(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let mut ph = [0.0f32, 0.37, 0.71];
     let det = [-0.08, 0.0, 0.07];
     let mut rng = Rng(midi as u32 * 131 + at as u32);
-    for i in 0..len + secs(0.25) {
-        let t = i as f32 / SR;
-        let vib = 0.16 * ((t - 0.15) / 0.3).clamp(0.0, 1.0) * (TAU * 5.4 * t).sin();
-        let env = (t / 0.07).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.12).exp() } else { 1.0 };
+    held(buf, at, len, 0.25, 0.12, |t, left| {
+        let vib = vibrato(t, 0.16, 5.4, 0.15, 0.3);
+        let env = (t / 0.07).min(1.0) * left;
         let mut x = 0.0;
         for k in 0..3 { let d = hz(midi as f32 + det[k] + vib) / SR; ph[k] += d; x += saw(ph[k], d); }
         let x = x / 3.0 + rng.noise() * 0.04;
         let y = f1.step(x, 320.0, 0.25).1 + f2.step(x, 800.0, 0.3).1 * 0.45 + f3.step(x, 2500.0, 0.5).1 * 0.08;
-        put(buf, at + i, y * env * vol);
-    }
+        y * env * vol
+    });
 }
 
 /// The surf guitar: a plucked string, bright on the pick and fading quick, its pitch dipped and back by the
@@ -122,16 +137,14 @@ fn choir(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
 fn twang(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let mut flt = Svf::default();
     let mut ph = 0.0f32;
-    for i in 0..len + secs(0.25) {
-        let t = i as f32 / SR;
+    held(buf, at, len, 0.25, 0.06, |t, left| {
         let dip = -0.25 * ((t - 0.12) / 0.15).clamp(0.0, 1.0) * (1.0 - ((t - 0.3) / 0.2).clamp(0.0, 1.0));
         let d = hz(midi as f32 + dip) / SR;
         ph += d;
-        let off = if i > len { (-((i - len) as f32 / SR) / 0.06).exp() } else { 1.0 };
         let x = saw(ph, d) * 0.7 + square(ph + 0.25, d, 0.3) * 0.3;
         let y = flt.step(x, 900.0 + 3800.0 * (-t / 0.09).exp(), 0.45).0;
-        put(buf, at + i, (y * 1.8).tanh() * (t / 0.002).min(1.0) * (0.45 + 0.55 * (-t / 0.35).exp()) * off * vol);
-    }
+        (y * 1.8).tanh() * (t / 0.002).min(1.0) * (0.45 + 0.55 * (-t / 0.35).exp()) * left * vol
+    });
 }
 
 /// Synth brass: three saws a few cents apart through a low-pass that opens with the note's swell.
@@ -140,15 +153,14 @@ fn brass(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let mut flt = Svf::default();
     let mut ph = [0.0f32, 0.33, 0.71];
     let det = [0.9954, 1.0, 1.004];
-    for i in 0..len + secs(0.14) {
-        let t = i as f32 / SR;
-        let env = (t / 0.012).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.05).exp() } else { 1.0 };
+    held(buf, at, len, 0.14, 0.05, |t, left| {
+        let env = (t / 0.012).min(1.0) * left;
         let open = (t / 0.03).min(1.0) * (0.45 + 0.55 * (-t / 0.18).exp());
         let mut x = 0.0;
         for k in 0..3 { let d = f * det[k] / SR; ph[k] += d; x += saw(ph[k], d); }
         let y = flt.step(x / 3.0, 450.0 + 2600.0 * open, 0.6).0;
-        put(buf, at + i, y * env * vol);
-    }
+        y * env * vol
+    });
 }
 
 /// A soft string-machine pad: two saws apart, darkly filtered, slow in and slow out.
@@ -156,14 +168,13 @@ fn pad(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let f = hz(midi as f32);
     let mut flt = Svf::default();
     let (mut a, mut b) = (0.0f32, 0.5f32);
-    for i in 0..len + secs(0.45) {
-        let t = i as f32 / SR;
-        let env = (t / 0.18).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.15).exp() } else { 1.0 };
+    held(buf, at, len, 0.45, 0.15, |t, left| {
+        let env = (t / 0.18).min(1.0) * left;
         let (da, db) = (f * 0.994 / SR, f * 1.006 / SR);
         a += da; b += db;
         let y = flt.step((saw(a, da) + saw(b, db)) * 0.5, 1100.0, 0.9).0;
-        put(buf, at + i, y * env * vol);
-    }
+        y * env * vol
+    });
 }
 
 /// The synth bass: a saw over a square sub through a resonant filter that snaps shut: the octave-bouncing pluck.
@@ -171,32 +182,30 @@ fn bass(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
     let f = hz(midi as f32);
     let mut flt = Svf::default();
     let (mut a, mut s) = (0.0f32, 0.0f32);
-    for i in 0..len + secs(0.03) {
-        let t = i as f32 / SR;
-        let env = (t / 0.003).min(1.0) * (0.7 + 0.3 * (-t / 0.1).exp()) * if i > len { (-((i - len) as f32 / SR) / 0.008).exp() } else { 1.0 };
+    held(buf, at, len, 0.03, 0.008, |t, left| {
+        let env = (t / 0.003).min(1.0) * (0.7 + 0.3 * (-t / 0.1).exp()) * left;
         let d = f / SR;
         a += d; s += d * 0.5;
         let x = saw(a, d) * 0.6 + square(s, d * 0.5, 0.5) * 0.5;
         let y = flt.step(x, 160.0 + 1700.0 * (-t / 0.07).exp(), 0.35).0;
-        put(buf, at + i, y * env * vol);
-    }
+        y * env * vol
+    });
 }
 
 /// The lead synth: a pulse and a saw, gliding from the note before, vibrato coming in as a note is held.
 fn lead(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32) {
     let mut flt = Svf::default();
     let (mut a, mut b) = (0.0f32, 0.25f32);
-    for i in 0..len + secs(0.1) {
-        let t = i as f32 / SR;
+    held(buf, at, len, 0.1, 0.035, |t, left| {
         let glide = from as f32 + (midi - from) as f32 * (t / 0.04).min(1.0);
-        let vib = 0.22 * ((t - 0.25) / 0.3).clamp(0.0, 1.0) * (TAU * 5.6 * t).sin();
+        let vib = vibrato(t, 0.22, 5.6, 0.25, 0.3);
         let f = hz(glide + vib);
         let d = f / SR;
         a += d; b += d * 1.003;
-        let env = (t / 0.008).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.035).exp() } else { 1.0 };
+        let env = (t / 0.008).min(1.0) * left;
         let y = flt.step(square(a, d, 0.32) * 0.5 + saw(b, d) * 0.5, 3200.0, 0.7).0;
-        put(buf, at + i, y * env * vol);
-    }
+        y * env * vol
+    });
 }
 
 /// An overdriven guitar for the solos: a saw and a square driven hard into a speaker's roll-off, each note bent up
@@ -205,18 +214,17 @@ fn guitar(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32
     let (mut flt, mut body) = (Svf::default(), Svf::default());
     let (mut a, mut b) = (0.0f32, 0.4f32);
     let start = if (midi - from).abs() <= 2 { from as f32 } else { midi as f32 - 1.0 };
-    for i in 0..len + secs(0.12) {
-        let t = i as f32 / SR;
+    held(buf, at, len, 0.12, 0.05, |t, left| {
         let bend = start + (midi as f32 - start) * (t / 0.06).min(1.0);
-        let vib = 0.35 * ((t - 0.2) / 0.4).clamp(0.0, 1.0) * (TAU * 5.2 * t).sin();
+        let vib = vibrato(t, 0.35, 5.2, 0.2, 0.4);
         let f = hz(bend + vib);
         let d = f / SR;
         a += d; b += d * 1.002;
-        let env = (t / 0.004).min(1.0) * (0.75 + 0.25 * (-t / 0.25).exp()) * if i > len { (-((i - len) as f32 / SR) / 0.05).exp() } else { 1.0 };
+        let env = (t / 0.004).min(1.0) * (0.75 + 0.25 * (-t / 0.25).exp()) * left;
         let x = ((saw(a, d) * 0.6 + square(b, d, 0.5) * 0.4) * 4.5).tanh();
         let y = flt.step(x, 2600.0, 0.5).0 + body.step(x, 900.0, 0.4).1 * 0.4;
-        put(buf, at + i, y * env * vol);
-    }
+        y * env * vol
+    });
 }
 
 /// A tenor saxophone: a saw breathed through two formants of the bore and the mouth, scooping up into each note,
@@ -226,86 +234,76 @@ fn sax(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32) {
     let mut ph = 0.0f32;
     let mut rng = Rng(midi as u32 * 77 + at as u32);
     let start = if (midi - from).abs() <= 3 { from as f32 } else { midi as f32 - 0.6 };
-    for i in 0..len + secs(0.1) {
-        let t = i as f32 / SR;
+    held(buf, at, len, 0.1, 0.04, |t, left| {
         let scoop = start + (midi as f32 - start) * (t / 0.05).min(1.0);
-        let vib = 0.18 * ((t - 0.25) / 0.3).clamp(0.0, 1.0) * (TAU * 4.8 * t).sin();
+        let vib = vibrato(t, 0.18, 4.8, 0.25, 0.3);
         let f = hz(scoop + vib);
         let d = f / SR;
         ph += d;
-        let env = (t / 0.03).min(1.0) * if i > len { (-((i - len) as f32 / SR) / 0.04).exp() } else { 1.0 };
+        let env = (t / 0.03).min(1.0) * left;
         let src = saw(ph, d) + rng.noise() * 0.12 * (0.5 + 0.5 * (-t / 0.08).exp());
         let y = f1.step(src, 650.0, 0.5).1 + f2.step(src, 1550.0, 0.6).1 * 0.7 + br.step(src, 3000.0, 0.9).1 * 0.15;
-        put(buf, at + i, (y * 1.4).tanh() * env * vol);
-    }
+        (y * 1.4).tanh() * env * vol
+    });
 }
 
 fn kick(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut ph = 0.0f32;
-    for i in 0..secs(0.32) {
-        let t = i as f32 / SR;
+    lay(buf, at, 0.32, |t| {
         ph += (50.0 + 140.0 * (-t / 0.02).exp()) / SR;
         let y = ((TAU * ph).sin() * 1.8).tanh() * (-t / 0.2).exp() + rng.noise() * 0.25 * (-t / 0.002).exp();
-        put(buf, at + i, y * vol);
-    }
+        y * vol
+    });
 }
 
 /// The gated snare: a crack and its big room, cut off short.
 fn snare(dry: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let (mut bp, mut room) = (Svf::default(), Svf::default());
-    for i in 0..secs(0.32) {
-        let t = i as f32 / SR;
+    lay(dry, at, 0.32, |t| {
         let gate = if t < 0.22 { 1.0 } else { (-(t - 0.22) / 0.012).exp() };
         let crack = bp.step(rng.noise(), 2600.0, 0.8).1 * (-t / 0.06).exp() + (TAU * 185.0 * t).sin() * 0.7 * (-t / 0.04).exp();
         let tail = room.step(rng.noise(), 4500.0, 1.2).0 * 0.55 * (-t / 0.45).exp() * (t / 0.01).min(1.0);
-        put(dry, at + i, (crack + tail) * gate * vol);
-    }
+        (crack + tail) * gate * vol
+    });
 }
 
 fn clap(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let mut bp = Svf::default();
-    for i in 0..secs(0.2) {
-        let t = i as f32 / SR;
+    lay(buf, at, 0.2, |t| {
         let burst = [0.0, 0.009, 0.019].iter().map(|&s| if t >= s && t < s + 0.005 { 1.0 } else { 0.0 }).sum::<f32>()
             + if t >= 0.019 { (-(t - 0.019) / 0.06).exp() } else { 0.0 };
-        put(buf, at + i, bp.step(rng.noise(), 1200.0, 0.9).1 * burst * vol);
-    }
+        bp.step(rng.noise(), 1200.0, 0.9).1 * burst * vol
+    });
 }
 
 fn hat(buf: &mut [f32], at: usize, vol: f32, open: bool, rng: &mut Rng) {
     let mut hp = Svf::default();
     let decay = if open { 0.16 } else { 0.022 };
-    for i in 0..secs(decay * 4.0) {
-        let t = i as f32 / SR;
-        put(buf, at + i, hp.step(rng.noise(), 7500.0, 1.0).2 * (-t / decay).exp() * vol);
-    }
+    lay(buf, at, decay * 4.0, |t| hp.step(rng.noise(), 7500.0, 1.0).2 * (-t / decay).exp() * vol);
 }
 
 fn tom(buf: &mut [f32], at: usize, f: f32, vol: f32) {
     let mut ph = 0.0f32;
-    for i in 0..secs(0.4) {
-        let t = i as f32 / SR;
+    lay(buf, at, 0.4, |t| {
         ph += f * (1.0 + 0.7 * (-t / 0.03).exp()) / SR;
-        put(buf, at + i, ((TAU * ph).sin() * 1.5).tanh() * (-t / 0.22).exp() * vol);
-    }
+        ((TAU * ph).sin() * 1.5).tanh() * (-t / 0.22).exp() * vol
+    });
 }
 
 fn crash(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
     let (mut hp, mut bp) = (Svf::default(), Svf::default());
-    for i in 0..secs(2.2) {
-        let t = i as f32 / SR;
+    lay(buf, at, 2.2, |t| {
         let n = rng.noise();
-        put(buf, at + i, (hp.step(n, 5000.0, 1.0).2 * 0.6 + bp.step(n, 8000.0, 0.5).1 * 0.4) * (-t / 0.9).exp() * vol);
-    }
+        (hp.step(n, 5000.0, 1.0).2 * 0.6 + bp.step(n, 8000.0, 0.5).1 * 0.4) * (-t / 0.9).exp() * vol
+    });
 }
 
 fn cowbell(buf: &mut [f32], at: usize, vol: f32) {
     let mut bp = Svf::default();
-    for i in 0..secs(0.25) {
-        let t = i as f32 / SR;
+    lay(buf, at, 0.25, |t| {
         let x = square(587.0 * t, 587.0 / SR, 0.5) + square(845.0 * t, 845.0 / SR, 0.5);
-        put(buf, at + i, bp.step(x, 800.0, 0.6).1 * (-t / 0.07).exp() * vol);
-    }
+        bp.step(x, 800.0, 0.6).1 * (-t / 0.07).exp() * vol
+    });
 }
 
 /// A chorus: the signal plus itself a wavering 12 ms later.
@@ -1042,12 +1040,10 @@ fn brake_wave() -> Vec<f32> {
 
 /// A brake squeak as the car comes to a stop: a thin whistle near 3 kHz.
 fn squeak_wave() -> Vec<f32> {
-    let n = SR as usize;
-    (0..n).map(|i| {
-        let t = i as f32 / SR;
+    samples(1.0, |t, _| {
         let th = TAU * 3100.0 * t - (30.0 / 6.0) * (TAU * 6.0 * t).cos();
         (th.sin() + (2.0 * th).sin() * 0.15) * (0.7 + 0.3 * (TAU * 3.0 * t).sin())
-    }).collect()
+    })
 }
 
 /// Gravel under the tyres: stones crackling over a low rumble.
@@ -1242,19 +1238,16 @@ fn gull_sfx(kind: u32) -> Vec<u8> {
     let cut = if kind == 2 { 2600.0 } else { 4200.0 };
     for v in &mut buf { *v = lp.step(*v, cut, 0.9).0; }
     for (d, g) in [(secs(0.11), 0.2), (secs(0.29), 0.1)] { for i in (d..buf.len()).rev() { buf[i] += buf[i - d] * g; } }
-    normalize(&mut buf, 1.0);
-    encode_pcm16_half(&limit_pcm16(&buf, 16_000.0))
+    one_shot(buf, 16_000.0)
 }
 
 /// Nitrous: the valve's hiss as it opens, then the engine's roar swelling under the rush of gas for the shot's three
 /// seconds, the exhaust crackling as it fades.
 fn nitro_sfx() -> Vec<u8> {
-    let n = secs(3.2);
     let mut rng = Rng(0x4170);
     let (mut hiss, mut roar, mut body) = (Svf::default(), Svf::default(), Svf::default());
     let mut ph = 0.0f32;
-    let buf: Vec<f32> = (0..n).map(|i| {
-        let t = i as f32 / SR;
+    let buf = samples(3.2, |t, _| {
         let w = rng.noise();
         let valve = hiss.step(w, 5200.0, 0.9).1 * (-t / 0.25).exp() * 1.2;
         let swell = (t / 0.4).min(1.0) * ((3.2 - t) / 0.8).clamp(0.0, 1.0);
@@ -1265,21 +1258,17 @@ fn nitro_sfx() -> Vec<u8> {
         let rush = roar.step(w, 1600.0, 0.5).1 * 0.45;
         let crackle = if t > 2.2 && rng.next_f32() < 0.004 { 2.0 } else { 0.0 } * w;
         (valve + (low * 1.4 + rush) * swell + crackle).tanh() * 0.9
-    }).collect();
-    let mut buf = buf;
-    normalize(&mut buf, 1.0);
-    encode_pcm16_half(&limit_pcm16(&buf, 18_000.0))
+    });
+    one_shot(buf, 18_000.0)
 }
 
 /// The shift up: the throttle snapped shut on the V8 at speed, its firings falling from 5800 to 4300 rpm in a fifth of
 /// a second, rung through the exhaust's boom, and a pop or two of unburnt fuel in the pipes.
 fn shift_sfx() -> Vec<u8> {
-    let n = secs(0.32);
     let mut rng = Rng(0x5B1A);
     let (mut boom, mut body) = (Svf::default(), Svf::default());
     let mut ph = 0.0f32;
-    let mut buf: Vec<f32> = (0..n).map(|i| {
-        let t = i as f32 / SR;
+    let buf = samples(0.32, |t, _| {
         let rpm = 4300.0 + 1500.0 * (-t / 0.07).exp();
         let was = ph;
         ph += rpm / 15.0 / SR;
@@ -1288,25 +1277,22 @@ fn shift_sfx() -> Vec<u8> {
         let pop = if t > 0.08 && rng.next_f32() < 0.0012 { rng.noise() * 8.0 } else { 0.0 };
         let y = boom.step(x + pop, 110.0, 0.3).1 + body.step(x + pop, 420.0, 0.4).1 * 0.6;
         (y * 1.5).tanh() * (t / 0.004).min(1.0) * (-t / 0.12).exp()
-    }).collect();
-    normalize(&mut buf, 1.0);
-    encode_pcm16_half(&limit_pcm16(&buf, 18_000.0))
+    });
+    one_shot(buf, 18_000.0)
 }
 
 /// Between stations: crackling static and a whistle sliding down.
 fn static_sfx() -> Vec<u8> {
     let mut rng = Rng(41);
     let mut bp = Svf::default();
-    let n = secs(0.4);
     let mut crackle = 0.0f32;
-    let mut buf: Vec<f32> = (0..n).map(|i| {
-        let t = i as f32 / SR;
+    let mut buf = samples(0.4, |t, _| {
         if rng.next_f32() < 0.002 { crackle = 1.0; }
         crackle *= 0.995;
         let hiss = bp.step(rng.noise(), 1800.0, 1.4).1 * (0.5 + crackle);
         let whistle = (TAU * (2600.0 * t - 1400.0 * t * t / 0.4 / 2.0 * 2.0)).sin() * 0.2;
         (hiss + whistle) * (t / 0.02).min(1.0) * ((0.4 - t) / 0.08).min(1.0)
-    }).collect();
+    });
     normalize(&mut buf, 1.0);
     encode_pcm16_mono(&limit_pcm16(&buf, 14_000.0))
 }
@@ -1389,17 +1375,14 @@ fn traffic_ratio(k: usize) -> f32 { 2f32.powf((k as f32 - 2.0) * TRAFFIC_STEP / 
 /// A car going by close: air torn past the open car, a band of noise falling from bright to dull as it swells and
 /// fades.
 fn pass_sfx() -> Vec<u8> {
-    let n = secs(0.7);
     let mut rng = Rng(0x9A55);
     let mut bp = Svf::default();
-    let mut buf: Vec<f32> = (0..n).map(|i| {
-        let t = i as f32 / SR;
+    let buf = samples(0.7, |t, _| {
         let f = 2600.0 * (500.0f32 / 2600.0).powf((t / 0.6).min(1.0));
         let env = (t / 0.12).min(1.0).powi(2) * (-(t - 0.12).max(0.0) / 0.18).exp();
         bp.step(rng.noise(), f, 0.7).1 * env
-    }).collect();
-    normalize(&mut buf, 1.0);
-    encode_pcm16_half(&limit_pcm16(&buf, 18_000.0))
+    });
+    one_shot(buf, 18_000.0)
 }
 
 /// Mama Torque's engine missing a beat: unburnt fuel going off in a wet, loose exhaust. `fires` pops a second, slowing
@@ -1408,8 +1391,7 @@ fn misfire(dur: f32, fires: f32, slowed: f32, from: f32, to: f32) -> Vec<u8> {
     let mut rng = Rng(0x7077);
     let (mut pipe, mut mouth) = (Svf::default(), Svf::default());
     let (mut ph, mut pop) = (1.0f32, 0.0f32);
-    let mut buf: Vec<f32> = (0..secs(dur + 0.08)).map(|i| {
-        let t = i as f32 / SR;
+    let buf = samples(dur + 0.08, |t, _| {
         let k = (t / dur).min(1.0);
         ph += fires * (1.0 + (slowed - 1.0) * k) / SR;
         if ph >= 1.0 && t < dur { ph -= 1.0; pop = 0.8 + 0.4 * rng.next_f32(); }
@@ -1418,9 +1400,8 @@ fn misfire(dur: f32, fires: f32, slowed: f32, from: f32, to: f32) -> Vec<u8> {
         let hz = from * (to / from).powf(k);
         let tick = if t > dur { rng.noise() * (-(t - dur) / 0.008).exp() * 0.5 } else { 0.0 };
         (pipe.step(x, hz, 0.22).1 * 1.6 + mouth.step(x, hz * 3.4, 0.35).1 * 0.7 + tick).tanh() * (t / 0.002).min(1.0)
-    }).collect();
-    normalize(&mut buf, 1.0);
-    encode_pcm16_half(&limit_pcm16(&buf, 24_000.0))
+    });
+    one_shot(buf, 24_000.0)
 }
 /// PLUTT: one fat pop dropping away. PRRT: a roll of small ones running down.
 fn plutt_sfx() -> Vec<u8> { misfire(0.17, 9.0, 1.0, 330.0, 95.0) }
@@ -1431,8 +1412,7 @@ fn prrt_sfx() -> Vec<u8> { misfire(0.38, 44.0, 0.5, 260.0, 190.0) }
 fn clutch_sfx() -> Vec<u8> {
     let mut rng = Rng(0xC1A7);
     let (mut teeth, mut strike) = (Svf::default(), Svf::default());
-    let mut buf: Vec<f32> = (0..secs(0.42)).map(|i| {
-        let t = i as f32 / SR;
+    let buf = samples(0.42, |t, _| {
         let w = rng.noise();
         let thump = |at: f32, hz: f32, fade: f32| { let s = t - at; if s < 0.0 { 0.0 } else { (TAU * hz * s * (1.0 - s)).sin() * (-s / fade).exp() } };
         let grind = if (0.04..0.14).contains(&t) { teeth.step(w * (TAU * 95.0 * t).sin().max(0.0), 2300.0, 0.3).1 * 0.9 } else { 0.0 };
@@ -1442,9 +1422,8 @@ fn clutch_sfx() -> Vec<u8> {
                 + strike.step(w, 3000.0, 0.8).1 * (-s / 0.006).exp() * 1.6
         };
         (thump(0.0, 85.0, 0.035) + grind + clack + thump(0.155, 120.0, 0.06) * 1.3).tanh()
-    }).collect();
-    normalize(&mut buf, 1.0);
-    encode_pcm16_half(&limit_pcm16(&buf, 28_000.0))
+    });
+    one_shot(buf, 28_000.0)
 }
 
 /// Her nitrous lighting: a crack and a boom, then a turbine's howl climbing and tearing off into the distance.
@@ -1453,8 +1432,7 @@ fn blast_sfx() -> Vec<u8> {
     let mut rng = Rng(0xB1A5);
     let (mut roar, mut air) = (Svf::default(), Svf::default());
     let (mut sub, mut howl) = (0.0f32, 0.0f32);
-    let mut buf: Vec<f32> = (0..secs(SECS)).map(|i| {
-        let t = i as f32 / SR;
+    let buf = samples(SECS, |t, _| {
         let w = rng.noise();
         sub += (34.0 + 80.0 * (-t / 0.12).exp()) / SR;
         // Up through the gears for half a second, then falling as she leaves (the Doppler shift).
@@ -1463,93 +1441,84 @@ fn blast_sfx() -> Vec<u8> {
         let boom = (TAU * sub).sin() * (-t / 0.45).exp() * 1.5 + w * (-t / 0.02).exp();
         let away = (t / 0.12).min(1.0) * (-(t - 0.45).max(0.0) / 0.6).exp() * ((SECS - t) / 0.2).min(1.0);
         let whine = ((TAU * howl).sin() + 0.4 * (TAU * howl * 2.01).sin()) * 0.22;
-        boom + (whine + roar.step(w, 420.0 + hz * 0.6, 0.6).1 * 0.9 + air.step(w, 4200.0, 0.9).1 * 0.25) * away
-    }).map(|v| (v * 1.3).tanh()).collect();
-    normalize(&mut buf, 1.0);
-    encode_pcm16_half(&limit_pcm16(&buf, 26_000.0))
+        ((boom + (whine + roar.step(w, 420.0 + hz * 0.6, 0.6).1 * 0.9 + air.step(w, 4200.0, 0.9).1 * 0.25) * away) * 1.3).tanh()
+    });
+    one_shot(buf, 26_000.0)
 }
 
-/// The effects, as `sounds/NAME.wav`: one-shots at the full rate, loops at half.
+/// The effects: one-shots at the full rate, loops at half.
 pub fn sounds() -> Vec<Asset> {
-    const ENGINES: [&str; ENGINE_BANDS] = [
-        "sounds/engine0.wav", "sounds/engine1.wav", "sounds/engine2.wav", "sounds/engine3.wav", "sounds/engine4.wav", "sounds/engine5.wav",
-        "sounds/engine6.wav", "sounds/engine7.wav", "sounds/engine8.wav", "sounds/engine9.wav", "sounds/engine10.wav", "sounds/engine11.wav",
-        "sounds/engine12.wav", "sounds/engine13.wav", "sounds/engine14.wav", "sounds/engine15.wav", "sounds/engine16.wav", "sounds/engine17.wav",
-        "sounds/engine18.wav", "sounds/engine19.wav", "sounds/engine20.wav", "sounds/engine21.wav", "sounds/engine22.wav", "sounds/engine23.wav",
-    ];
-    const OVERRUNS: [&str; ENGINE_BANDS] = [
-        "sounds/overrun0.wav", "sounds/overrun1.wav", "sounds/overrun2.wav", "sounds/overrun3.wav", "sounds/overrun4.wav", "sounds/overrun5.wav",
-        "sounds/overrun6.wav", "sounds/overrun7.wav", "sounds/overrun8.wav", "sounds/overrun9.wav", "sounds/overrun10.wav", "sounds/overrun11.wav",
-        "sounds/overrun12.wav", "sounds/overrun13.wav", "sounds/overrun14.wav", "sounds/overrun15.wav", "sounds/overrun16.wav", "sounds/overrun17.wav",
-        "sounds/overrun18.wav", "sounds/overrun19.wav", "sounds/overrun20.wav", "sounds/overrun21.wav", "sounds/overrun22.wav", "sounds/overrun23.wav",
-    ];
-    let mut out = vec![
-        ("sounds/beep.wav", beep_sfx()),
-        ("sounds/go.wav", go_sfx()),
-        ("sounds/checkpoint.wav", checkpoint_sfx()),
-        ("sounds/fork.wav", fork_sfx()),
-        ("sounds/bump.wav", bump_sfx()),
-        ("sounds/crash.wav", crash_sfx()),
-        ("sounds/scrape.wav", scrape_sfx()),
-        ("sounds/close.wav", close_sfx()),
-        ("sounds/card.wav", card_sfx()),
-        ("sounds/goal.wav", goal_sfx()),
-        ("sounds/time_up.wav", time_up_sfx()),
-        ("sounds/tick.wav", tick_sfx()),
-        ("sounds/nitro.wav", nitro_sfx()),
-        ("sounds/shift.wav", shift_sfx()),
-        ("sounds/static.wav", static_sfx()),
-        ("sounds/squeal.wav", loop_wav(squeal_wave())),
-        ("sounds/brake.wav", loop_wav(brake_wave())),
-        ("sounds/squeak.wav", loop_wav(squeak_wave())),
-        ("sounds/gravel.wav", loop_wav(gravel_wave())),
-        ("sounds/traffic_far.wav", loop_wav(engine_wave(2700.0, 1.0))),
-    ];
-    for (k, name) in ENGINES.iter().enumerate() { out.push((name, loop_wav(v8(band_rpm(k), 1.0)))); }
+    let mut out = blip::assets([
+        ("beep", beep_sfx()),
+        ("go", go_sfx()),
+        ("checkpoint", checkpoint_sfx()),
+        ("fork", fork_sfx()),
+        ("bump", bump_sfx()),
+        ("crash", crash_sfx()),
+        ("scrape", scrape_sfx()),
+        ("close", close_sfx()),
+        ("card", card_sfx()),
+        ("goal", goal_sfx()),
+        ("time_up", time_up_sfx()),
+        ("tick", tick_sfx()),
+        ("nitro", nitro_sfx()),
+        ("shift", shift_sfx()),
+        ("static", static_sfx()),
+        ("squeal", loop_wav(squeal_wave())),
+        ("brake", loop_wav(brake_wave())),
+        ("squeak", loop_wav(squeak_wave())),
+        ("gravel", loop_wav(gravel_wave())),
+        ("traffic_far", loop_wav(engine_wave(2700.0, 1.0))),
+        ("pass", pass_sfx()),
+        ("horn", horn_sfx()),
+        ("plutt", plutt_sfx()),
+        ("prrt", prrt_sfx()),
+        ("clutch", clutch_sfx()),
+        ("blast", blast_sfx()),
+        ("heart", heart_sfx()),
+    ]);
+    for k in 0..ENGINE_BANDS {
+        out.push((format!("engine{k}"), loop_wav(v8(band_rpm(k), 1.0))));
+        out.push((format!("overrun{k}"), loop_wav(v8(band_rpm(k), 0.0))));
+    }
     // A car close by at five pitches, for the Doppler shift as it closes in and falls away (mix.rs).
-    const TRAFFIC: [&str; TRAFFIC_PITCHES] = ["sounds/traffic0.wav", "sounds/traffic1.wav", "sounds/traffic2.wav", "sounds/traffic3.wav", "sounds/traffic4.wav"];
-    for (k, name) in TRAFFIC.iter().enumerate() { out.push((name, loop_wav(engine_wave(3300.0 * traffic_ratio(k), 1.0)))); }
-    out.push(("sounds/pass.wav", pass_sfx()));
-    out.push(("sounds/horn.wav", horn_sfx()));
-    out.extend([("sounds/plutt.wav", plutt_sfx()), ("sounds/prrt.wav", prrt_sfx()), ("sounds/clutch.wav", clutch_sfx()), ("sounds/blast.wav", blast_sfx())]);
-    out.push(("sounds/heart.wav", heart_sfx()));
-    for (k, name) in OVERRUNS.iter().enumerate() { out.push((name, loop_wav(v8(band_rpm(k), 0.0)))); }
+    out.extend((0..TRAFFIC_PITCHES).map(|k| (format!("traffic{k}"), loop_wav(engine_wave(3300.0 * traffic_ratio(k), 1.0)))));
     out
 }
 
 /// The background sounds the game fetches once it is up (`blip::LateSound`), beside the music.
-fn late() -> Vec<(String, Vec<u8>)> {
-    blip::wav::tunes(&[
-        ("wind_low", &|| loop_wav(wind_low_wave())),
-        ("wind_high", &|| loop_wav(wind_high_wave())),
-        ("wind_whistle", &|| loop_wav(wind_whistle_wave())),
-        ("surf", &|| loop_wav(surf_wave())),
-        ("rush", &|| loop_wav(rush_wave())),
-        ("gull", &|| gull_sfx(0)),
-        ("gull2", &|| gull_sfx(1)),
-        ("gull3", &|| gull_sfx(2)),
+fn late() -> Vec<Asset> {
+    blip::assets([
+        ("wind_low", loop_wav(wind_low_wave())),
+        ("wind_high", loop_wav(wind_high_wave())),
+        ("wind_whistle", loop_wav(wind_whistle_wave())),
+        ("surf", loop_wav(surf_wave())),
+        ("rush", loop_wav(rush_wave())),
+        ("gull", gull_sfx(0)),
+        ("gull2", gull_sfx(1)),
+        ("gull3", gull_sfx(2)),
     ])
 }
 
 /// The music: each tune as a WAV to play, and the late sounds.
-pub fn music() -> Vec<(String, Vec<u8>)> {
-    let mut out = blip::wav::tunes(&[
-        ("SEA_BREEZE", &|| SEA_BREEZE.render()),
-        ("HIGH_TIDE", &|| HIGH_TIDE.render()),
-        ("SUNNY_SIDE", &|| SUNNY_SIDE.render()),
-        ("COAST_LINE", &|| COAST_LINE.render()),
-        ("SMOOTH_FM", &|| SMOOTH_FM.render()),
-        ("POSTCARD", &|| POSTCARD.render()),
-        ("ISLAND_TIME", &|| songs::ISLAND_TIME.render()),
-        ("MANGO", &|| songs::MANGO.render()),
-        ("SATURDAY", &|| songs::SATURDAY.render()),
-        ("LEMONADE", &|| songs::LEMONADE.render()),
-        ("NIGHT_DRIVE", &|| songs::NIGHT_DRIVE.render()),
-        ("OPEN_ROAD", &|| songs::OPEN_ROAD.render()),
-        ("SANDBAR", &|| songs::SANDBAR.render()),
-        ("AFTER_HOURS", &|| songs::AFTER_HOURS.render()),
-        ("CURL", &|| songs::CURL.render()),
-        ("TWIST", &|| songs::TWIST.render()),
+pub fn music() -> Vec<Asset> {
+    let mut out = blip::assets([
+        ("SEA_BREEZE", SEA_BREEZE.render()),
+        ("HIGH_TIDE", HIGH_TIDE.render()),
+        ("SUNNY_SIDE", SUNNY_SIDE.render()),
+        ("COAST_LINE", COAST_LINE.render()),
+        ("SMOOTH_FM", SMOOTH_FM.render()),
+        ("POSTCARD", POSTCARD.render()),
+        ("ISLAND_TIME", songs::ISLAND_TIME.render()),
+        ("MANGO", songs::MANGO.render()),
+        ("SATURDAY", songs::SATURDAY.render()),
+        ("LEMONADE", songs::LEMONADE.render()),
+        ("NIGHT_DRIVE", songs::NIGHT_DRIVE.render()),
+        ("OPEN_ROAD", songs::OPEN_ROAD.render()),
+        ("SANDBAR", songs::SANDBAR.render()),
+        ("AFTER_HOURS", songs::AFTER_HOURS.render()),
+        ("CURL", songs::CURL.render()),
+        ("TWIST", songs::TWIST.render()),
     ]);
     out.extend(late());
     out
@@ -1563,7 +1532,7 @@ mod tests {
 
     #[test]
     fn every_loop_runs_on_into_its_start_without_a_click() {
-        let all = sounds().into_iter().map(|(n, wav)| (n.to_string(), wav)).chain(late());
+        let all = sounds().into_iter().chain(late());
         for (name, wav) in all.filter(|(n, _)| n.contains("engine") || n.contains("overrun") || n.contains("wind") || n.contains("surf")
             || n.contains("squeal") || n.contains("brake") || n.contains("squeak") || n.contains("gravel") || n.contains("traffic") || n.contains("rush")) {
             let s = pcm(&wav);

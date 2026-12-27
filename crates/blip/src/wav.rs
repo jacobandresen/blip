@@ -27,8 +27,18 @@ impl Rng {
 
 /// Mix `secs` of a voice into `buf` from `start`: `voice(t)` is its sample `t` seconds in. It stops at the buffer's end.
 pub fn lay(buf: &mut [f32], start: usize, secs: f32, mut voice: impl FnMut(f32) -> f32) {
+    lay_n(buf, start, (secs * SAMPLE_RATE as f32) as usize, |_, t| voice(t));
+}
+
+/// [`lay`] for a voice of `n` samples that needs to know where it is among them: `voice(i, t)` is its sample `i`, `t` seconds in.
+pub fn lay_n(buf: &mut [f32], start: usize, n: usize, mut voice: impl FnMut(usize, f32) -> f32) {
+    for (i, v) in buf.iter_mut().skip(start).take(n).enumerate() { *v += voice(i, i as f32 / SAMPLE_RATE as f32); }
+}
+
+/// A new sound of `secs`: `voice(t, k)` is its sample `t` seconds in, `k` of the way through (0 up to 1).
+pub fn samples(secs: f32, mut voice: impl FnMut(f32, f32) -> f32) -> Vec<f32> {
     let n = (secs * SAMPLE_RATE as f32) as usize;
-    for (i, v) in buf.iter_mut().skip(start).take(n).enumerate() { *v += voice(i as f32 / SAMPLE_RATE as f32); }
+    (0..n).map(|i| voice(i as f32 / SAMPLE_RATE as f32, i as f32 / n as f32)).collect()
 }
 
 /// Fold what rings out past a loop's `body` samples back over its start, so the loop repeats without a seam; the
@@ -157,6 +167,9 @@ pub(crate) fn encode_at(samples: &[i16], rate: u32) -> Vec<u8> {
     out
 }
 
+/// Number of samples in `s` seconds.
+pub fn secs(s: f32) -> usize { (s * SAMPLE_RATE as f32) as usize }
+
 /// Number of samples for a given duration in milliseconds.
 pub fn ms_to_samples(ms: f32) -> usize {
     (SAMPLE_RATE as f32 * ms / 1000.0) as usize
@@ -203,11 +216,6 @@ pub fn env(i: usize, n: usize, attack: usize, release: usize) -> f32 {
     } else {
         1.0
     }
-}
-
-/// A game's tunes as files, `music/NAME.wav`, for its build script.
-pub fn tunes(list: &[(&str, &dyn Fn() -> Vec<u8>)]) -> Vec<(String, Vec<u8>)> {
-    list.iter().map(|(name, make)| (format!("music/{name}.wav"), make())).collect()
 }
 
 #[cfg(test)]

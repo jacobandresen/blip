@@ -263,48 +263,48 @@ fn lost_sfx() -> Vec<u8> {
     let fall = cosy::glide(0.9, 700.0, 60.0, Tone::Pulse(0.4), 0.8, 14.0);
     cosy::sfx(&cosy::mix(fall, &cosy::snap(0.5, 300.0, 21), 0.0, 1.0))
 }
-/// The effects, as `sounds/NAME.wav`.
+/// The effects.
 pub fn sounds() -> Vec<Asset> {
-    vec![
-        ("sounds/fire.wav", fire_sfx()),
-        ("sounds/empty.wav", cosy::sfx(&cosy::snap(0.05, 500.0, 2))),
-        ("sounds/cannon.wav", cannon_sfx(false)),
-        ("sounds/cannon_full.wav", cannon_sfx(true)),
-        ("sounds/charged.wav", cosy::sfx(&organ(&[64, 71, 76], 0.06, 0.6))),
-        ("sounds/kill0.wav", kill_sfx(900.0, 11)),
-        ("sounds/kill1.wav", kill_sfx(760.0, 12)),
-        ("sounds/kill2.wav", kill_sfx(1050.0, 13)),
-        ("sounds/dive.wav", cosy::sfx(&cosy::glide(0.55, 980.0, 300.0, Tone::Tri, 0.6, 18.0))),
-        ("sounds/lane.wav", cosy::sfx(&cosy::mix(cosy::ding(520.0, 0.08), &cosy::ding(520.0, 0.08), 0.16, 1.0))),
-        ("sounds/clink.wav", cosy::sfx(&cosy::ding(1500.0, 0.05))),
-        ("sounds/crumble.wav", cosy::sfx(&cosy::mix(cosy::snap(0.5, 260.0, 8), &cosy::snap(0.3, 180.0, 9), 0.12, 0.8))),
-        ("sounds/gate.wav", cosy::sfx(&cosy::mix(cosy::glide(0.3, 900.0, 110.0, Tone::Pulse(0.15), 0.8, 0.0), &cosy::ding(780.0, 0.2), 0.05, 0.6))),
-        ("sounds/buoys.wav", cosy::sfx(&cosy::sparkle(0.5, 76, 4, 4))),
-        ("sounds/link0.wav", link_sfx(52, 31)),
-        ("sounds/link1.wav", link_sfx(55, 32)),
-        ("sounds/link2.wav", link_sfx(57, 33)),
-        ("sounds/link3.wav", link_sfx(59, 34)),
-        ("sounds/finale.wav", finale_sfx()),
-        ("sounds/help.wav", cosy::sfx(&organ(&[60, 64, 67, 72, HOLD], 0.09, 0.6))),
-        ("sounds/lost.wav", lost_sfx()),
-        ("sounds/shield.wav", cosy::sfx(&cosy::mix(cosy::boing(0.3, 220.0), &cosy::ding(880.0, 0.2), 0.0, 0.6))),
-        ("sounds/back.wav", cosy::sfx(&cosy::glide(0.4, 220.0, 660.0, Tone::Sine, 0.5, 0.0))),
-        ("sounds/jump.wav", jump_sfx()),
-        ("sounds/arrive.wav", cosy::sfx(&organ(&[55, HOLD, 59, HOLD, 62, HOLD, 67, HOLD, HOLD, HOLD], 0.14, 0.6))),
-        ("sounds/over.wav", cosy::sfx(&organ(&[64, HOLD, 62, HOLD, 60, HOLD, 59, HOLD, 52, HOLD, HOLD, HOLD], 0.15, 0.6))),
-        ("sounds/home.wav", cosy::sfx(&organ(&[60, 64, 67, 72, HOLD, 71, 72, 76, HOLD, HOLD, HOLD], 0.15, 0.6))),
-        ("sounds/life.wav", cosy::sfx(&organ(&[67, 72, 76, 79, HOLD], 0.08, 0.6))),
-        ("sounds/join.wav", cosy::sfx(&organ(&[55, 62, 67], 0.08, 0.6))),
-    ]
+    blip::assets([
+        ("fire", fire_sfx()),
+        ("empty", cosy::sfx(&cosy::snap(0.05, 500.0, 2))),
+        ("cannon", cannon_sfx(false)),
+        ("cannon_full", cannon_sfx(true)),
+        ("charged", cosy::sfx(&organ(&[64, 71, 76], 0.06, 0.6))),
+        ("kill0", kill_sfx(900.0, 11)),
+        ("kill1", kill_sfx(760.0, 12)),
+        ("kill2", kill_sfx(1050.0, 13)),
+        ("dive", cosy::sfx(&cosy::glide(0.55, 980.0, 300.0, Tone::Tri, 0.6, 18.0))),
+        ("lane", cosy::sfx(&cosy::mix(cosy::ding(520.0, 0.08), &cosy::ding(520.0, 0.08), 0.16, 1.0))),
+        ("clink", cosy::sfx(&cosy::ding(1500.0, 0.05))),
+        ("crumble", cosy::sfx(&cosy::mix(cosy::snap(0.5, 260.0, 8), &cosy::snap(0.3, 180.0, 9), 0.12, 0.8))),
+        ("gate", cosy::sfx(&cosy::mix(cosy::glide(0.3, 900.0, 110.0, Tone::Pulse(0.15), 0.8, 0.0), &cosy::ding(780.0, 0.2), 0.05, 0.6))),
+        ("buoys", cosy::sfx(&cosy::sparkle(0.5, 76, 4, 4))),
+        ("link0", link_sfx(52, 31)),
+        ("link1", link_sfx(55, 32)),
+        ("link2", link_sfx(57, 33)),
+        ("link3", link_sfx(59, 34)),
+        ("finale", finale_sfx()),
+        ("help", cosy::sfx(&organ(&[60, 64, 67, 72, HOLD], 0.09, 0.6))),
+        ("lost", lost_sfx()),
+        ("shield", cosy::sfx(&cosy::mix(cosy::boing(0.3, 220.0), &cosy::ding(880.0, 0.2), 0.0, 0.6))),
+        ("back", cosy::sfx(&cosy::glide(0.4, 220.0, 660.0, Tone::Sine, 0.5, 0.0))),
+        ("jump", jump_sfx()),
+        ("arrive", cosy::sfx(&organ(&[55, HOLD, 59, HOLD, 62, HOLD, 67, HOLD, HOLD, HOLD], 0.14, 0.6))),
+        ("over", cosy::sfx(&organ(&[64, HOLD, 62, HOLD, 60, HOLD, 59, HOLD, 52, HOLD, HOLD, HOLD], 0.15, 0.6))),
+        ("home", cosy::sfx(&organ(&[60, 64, 67, 72, HOLD, 71, 72, 76, HOLD, HOLD, HOLD], 0.15, 0.6))),
+        ("life", cosy::sfx(&organ(&[67, 72, 76, 79, HOLD], 0.08, 0.6))),
+        ("join", cosy::sfx(&organ(&[55, 62, 67], 0.08, 0.6))),
+    ])
 }
 
 /// The music: each tune as a WAV to play, and each layer of the techno as `SET_LAYER`.
-pub fn music() -> Vec<(String, Vec<u8>)> {
-    let mut all = blip::wav::tunes(&[("SHED", &|| shed_song().render())]);
+pub fn music() -> Vec<Asset> {
+    let mut all = blip::assets([("SHED", shed_song().render())]);
     for (s, set) in TECHNO.iter().enumerate() {
         for (l, layer) in LAYERS.iter().enumerate() {
             let seed = 0x0B17_0100 + (s * 8 + l) as u32;
-            all.extend(blip::wav::tunes(&[(&format!("{}_{layer}", set.name), &|| techno_layer(set, l, seed))]));
+            all.push((format!("{}_{layer}", set.name), techno_layer(set, l, seed)));
         }
     }
     all

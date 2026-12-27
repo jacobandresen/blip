@@ -4,7 +4,7 @@
 
 use std::f32::consts::PI;
 
-use crate::wav::{fade_out as fade_out_samples, limit_pcm16, warm, Rng};
+use crate::wav::{fade_out as fade_out_samples, limit_pcm16, samples, warm, Rng};
 use crate::wav::{encode_pcm16_mono, encode_pcm16_music, SAMPLE_RATE};
 
 /// Samples a second, as a float.
@@ -81,16 +81,15 @@ pub fn note(buf: &mut [f32], start: usize, len: usize, midi: i32, vol: f32, v: V
         if j >= buf.len() { break; }
         let t = i as f32 / SR;
         let held = i < len;
+        // how much of a held note is left once it is let go
+        let release = if held { 1.0 } else { 1.0 - (i - len) as f32 / (tail * SR) };
         let env = match v {
             Voice::Lead => {
                 let a = (t / 0.008).min(1.0);
                 let d = 0.75 + 0.25 * (-t / 0.18).exp();
-                if held { a * d } else { d * (1.0 - (i - len) as f32 / (tail * SR)) }
+                if held { a * d } else { d * release }
             }
-            Voice::Bass => {
-                let a = (t / 0.004).min(1.0) * (0.6 + 0.4 * (-t / 0.09).exp());
-                if held { a } else { a * (1.0 - (i - len) as f32 / (tail * SR)) }
-            }
+            Voice::Bass => (t / 0.004).min(1.0) * (0.6 + 0.4 * (-t / 0.09).exp()) * release,
             Voice::Arp => {
                 let a = (t / 0.002).min(1.0) * (-t / 0.05).exp();
                 if held { a } else { 0.0 }
@@ -98,36 +97,18 @@ pub fn note(buf: &mut [f32], start: usize, len: usize, midi: i32, vol: f32, v: V
             Voice::Bell => (t / 0.003).min(1.0) * (-t / 0.25).exp(),
             Voice::Marimba => (t / 0.002).min(1.0) * (-t / 0.13).exp(),
             Voice::Glock => (t / 0.001).min(1.0) * (-t / 0.35).exp(),
-            Voice::Theremin => {
-                let a = (t / 0.03).min(1.0);
-                if held { a } else { a * (1.0 - (i - len) as f32 / (tail * SR)) }
-            }
+            Voice::Theremin => (t / 0.03).min(1.0) * release,
             Voice::Glass => (t / 0.004).min(1.0) * (-t / 0.55).exp(),
             Voice::Pluck => (t / 0.001).min(1.0) * (-t / 0.09).exp(),
             Voice::Kalimba => (t / 0.0015).min(1.0) * (-t / 0.32).exp(),
             // an electric piano: a quick strike settling to a held tone, a soft fall after the key lifts
-            Voice::Keys => {
-                let a = (t / 0.002).min(1.0) * (0.35 + 0.65 * (-t / 0.45).exp());
-                if held { a } else { a * (1.0 - (i - len) as f32 / (tail * SR)) }
-            }
+            Voice::Keys => (t / 0.002).min(1.0) * (0.35 + 0.65 * (-t / 0.45).exp()) * release,
             // a pipe: the wind arrives at once and stays, and the room keeps a little of it
-            Voice::Organ => {
-                let a = (t / 0.012).min(1.0);
-                if held { a } else { a * (1.0 - (i - len) as f32 / (tail * SR)) }
-            }
-            Voice::Saw => {
-                let a = (t / 0.004).min(1.0) * (0.7 + 0.3 * (-t / 0.12).exp());
-                if held { a } else { a * (1.0 - (i - len) as f32 / (tail * SR)) }
-            }
-            Voice::Growl => {
-                let a = (t / 0.002).min(1.0) * (0.45 + 0.55 * (-t / 0.06).exp());
-                if held { a } else { a * (1.0 - (i - len) as f32 / (tail * SR)) }
-            }
+            Voice::Organ => (t / 0.012).min(1.0) * release,
+            Voice::Saw => (t / 0.004).min(1.0) * (0.7 + 0.3 * (-t / 0.12).exp()) * release,
+            Voice::Growl => (t / 0.002).min(1.0) * (0.45 + 0.55 * (-t / 0.06).exp()) * release,
             // the bellows: a soft swell in, a steady breath, a short sigh out
-            Voice::Accordion => {
-                let a = (t / 0.025).min(1.0) * (0.85 + 0.15 * (-t / 0.1).exp());
-                if held { a } else { a * (1.0 - (i - len) as f32 / (tail * SR)) }
-            }
+            Voice::Accordion => (t / 0.025).min(1.0) * (0.85 + 0.15 * (-t / 0.1).exp()) * release,
         };
         let vib = match v {
             Voice::Lead => 1.0 + 0.004 * (2.0 * PI * 5.5 * t).sin() * (t / 0.15).min(1.0),
@@ -205,9 +186,7 @@ pub fn jingle_with(notes: &[i32], step: f32, lead: Voice, lead_oct: i32, double:
     let mut buf = vec![0.0f32; st * (notes.len() + 8)];
     render_jingle(&mut buf, notes, st, lead, 12 * lead_oct, 0.36, double.map(|(d, o)| (d, 12 * o, 0.14)));
     buf.resize(buf.len() + (SR * 1.2) as usize, 0.0); // room for a long ring
-    let end = buf.iter().rposition(|x| x.abs() > 1e-3).map_or(1, |i| i + 1);
-    buf.truncate(end);
-    fade_out(&mut buf, 0.03);
+    trim(&mut buf, 0.03);
     finish_warm(buf, 21_000.0)
 }
 
@@ -218,10 +197,15 @@ pub fn run(notes: &[i32], step: f32, v: Voice, vol: f32) -> Vec<f32> {
     for (k, n) in notes.iter().enumerate() {
         if *n >= 0 { note(&mut buf, k * st, st, *n, vol, v); }
     }
+    trim(&mut buf, 0.02);
+    buf
+}
+
+/// Cut the silence off the end, fading the last `secs` of what is left.
+fn trim(buf: &mut Vec<f32>, secs: f32) {
     let end = buf.iter().rposition(|x| x.abs() > 1e-3).map_or(1, |i| i + 1);
     buf.truncate(end);
-    fade_out(&mut buf, 0.02);
-    buf
+    fade_out(buf, secs);
 }
 
 /// Fade the last `secs` to silence, so a cut-off ring never clicks.
@@ -248,19 +232,21 @@ fn tone(t: Tone, ph: f32) -> f32 {
     }
 }
 
+/// A tone of `dur` seconds whose pitch moves: `hz(t, k)` is its frequency `t` seconds in, `k` of the way through, and
+/// `wave(phase, t, k)` its sample there.
+pub fn sweep(dur: f32, mut hz: impl FnMut(f32, f32) -> f32, mut wave: impl FnMut(f32, f32, f32) -> f32) -> Vec<f32> {
+    let mut ph = 0.0f32;
+    samples(dur, |t, k| {
+        ph += hz(t, k) / SR;
+        wave(ph, t, k)
+    })
+}
+
 /// A pitch glide from `f0` to `f1` Hz (exponential) over `dur` seconds,
 /// fading as (1 - k)^`fade`, with an optional `wobble` (Hz depth at 7 Hz).
-pub fn glide(dur: f32, f0: f32, f1: f32, t: Tone, fade: f32, wobble: f32) -> Vec<f32> {
-    let n = (dur * SR) as usize;
-    let mut ph = 0.0f32;
-    (0..n).map(|i| {
-        let tt = i as f32 / SR;
-        let k = i as f32 / n as f32;
-        let f = f0 * (f1 / f0).powf(k) + wobble * (2.0 * PI * 7.0 * tt).sin();
-        ph += f / SR;
-        let a = (tt / 0.003).min(1.0) * (1.0 - k).powf(fade);
-        tone(t, ph) * a
-    }).collect()
+pub fn glide(dur: f32, f0: f32, f1: f32, shape: Tone, fade: f32, wobble: f32) -> Vec<f32> {
+    sweep(dur, |t, k| f0 * (f1 / f0).powf(k) + wobble * (2.0 * PI * 7.0 * t).sin(),
+        |ph, t, k| tone(shape, ph) * ((t / 0.003).min(1.0) * (1.0 - k).powf(fade)))
 }
 
 /// A round wet "bloop": a sine rising (or falling) with a breath of air.
@@ -276,64 +262,34 @@ pub fn bloop(dur: f32, f0: f32, f1: f32, seed: u32) -> Vec<f32> {
 
 /// A bell ding at `freq`, ringing for about `ring` seconds.
 pub fn ding(freq: f32, ring: f32) -> Vec<f32> {
-    let n = ((ring * 4.0).max(0.15) * SR) as usize;
-    let mut ph = 0.0f32;
-    (0..n).map(|i| {
-        let t = i as f32 / SR;
-        ph += freq / SR;
+    sweep((ring * 4.0).max(0.15), |_, _| freq, |ph, t, _| {
         ((2.0 * PI * ph).sin() + 0.4 * (2.0 * PI * ph * 2.0).sin() + 0.12 * (2.0 * PI * ph * 3.01).sin())
             * (t / 0.002).min(1.0) * (-t / ring).exp() * 0.6
-    }).collect()
+    })
 }
 
 /// A soft rubbery boing: a sine dropping fast from `f * 2.2` to `f`.
 pub fn boing(dur: f32, f: f32) -> Vec<f32> {
-    let n = (dur * SR) as usize;
-    let mut ph = 0.0f32;
-    (0..n).map(|i| {
-        let t = i as f32 / SR;
-        let k = i as f32 / n as f32;
-        ph += (f + f * 1.2 * (-t / 0.04).exp()) / SR;
-        (2.0 * PI * ph).sin() * (t / 0.002).min(1.0) * (1.0 - k) * 0.75
-    }).collect()
+    sweep(dur, |t, _| f + f * 1.2 * (-t / 0.04).exp(), |ph, t, k| (2.0 * PI * ph).sin() * (t / 0.002).min(1.0) * (1.0 - k) * 0.75)
 }
 
 /// A two-step chirp, `fa` then `fb`, on a thin pulse.
 pub fn chirp(dur: f32, fa: f32, fb: f32) -> Vec<f32> {
-    let n = (dur * SR) as usize;
-    let mut ph = 0.0f32;
-    (0..n).map(|i| {
-        let k = i as f32 / n as f32;
-        ph += if k < 0.4 { fa } else { fb } / SR;
-        pulse(ph, 0.25) * (1.0 - k) * 0.5
-    }).collect()
+    sweep(dur, |_, k| if k < 0.4 { fa } else { fb }, |ph, _, k| pulse(ph, 0.25) * (1.0 - k) * 0.5)
 }
 
 /// Glassy pings climbing from `midi` by `interval` semitones, `steps` of them.
 pub fn sparkle(dur: f32, midi: i32, steps: i32, interval: i32) -> Vec<f32> {
-    let n = (dur * SR) as usize;
     let each = dur / steps as f32;
-    let mut ph = 0.0f32;
-    (0..n).map(|i| {
-        let t = i as f32 / SR;
-        let step = ((t / each) as i32).min(steps - 1);
-        ph += midi_hz(midi + step * interval) / SR;
-        (2.0 * PI * ph).sin() * (-(t % each) / 0.05).exp() * 0.5
-    }).collect()
+    sweep(dur, |t, _| midi_hz(midi + ((t / each) as i32).min(steps - 1) * interval),
+        |ph, t, _| (2.0 * PI * ph).sin() * (-(t % each) / 0.05).exp() * 0.5)
 }
 
 /// A bright snap, for a pop.
 pub fn snap(dur: f32, f0: f32, seed: u32) -> Vec<f32> {
     let mut rng = Rng(seed | 1);
-    let n = (dur * SR) as usize;
-    let mut ph = 0.0f32;
-    (0..n).map(|i| {
-        let t = i as f32 / SR;
-        let k = i as f32 / n as f32;
-        ph += (f0 - f0 * 0.66 * k) / SR;
-        let w = rng.noise();
-        (2.0 * PI * ph).sin() * (-t / 0.025).exp() + w * (-t / 0.008).exp() * 0.5
-    }).collect()
+    sweep(dur, |_, k| f0 - f0 * 0.66 * k,
+        |ph, t, _| (2.0 * PI * ph).sin() * (-t / 0.025).exp() + rng.noise() * (-t / 0.008).exp() * 0.5)
 }
 
 /// `b` into `a` at `at` seconds, scaled by `gain`, growing `a` as needed.

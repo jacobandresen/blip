@@ -304,7 +304,7 @@ fn engine_drive() {
     let sounds = tunes::sounds();
     let bands = |kind: &str| -> Vec<Vec<i16>> {
         (0..ENGINE_BANDS).map(|k| {
-            let (_, wav) = sounds.iter().find(|(n, _)| *n == format!("sounds/{kind}{k}.wav")).unwrap();
+            let (_, wav) = sounds.iter().find(|(n, _)| *n == format!("{kind}{k}")).unwrap();
             blip::wav::pcm_samples(wav).collect()
         }).collect()
     };

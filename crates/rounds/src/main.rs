@@ -8,7 +8,7 @@ use blip::input::{
     coin_start, key_held, key_pressed, play_again, BLIP_KEY_A, BLIP_KEY_BUTTON2, BLIP_KEY_D, BLIP_KEY_DOWN, BLIP_KEY_F,
     BLIP_KEY_G, BLIP_KEY_J, BLIP_KEY_K, BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_S, BLIP_KEY_SPACE, BLIP_KEY_UP, BLIP_KEY_W,
 };
-use blip::{play_sfx_volume, web, window_conf, Blip, Jukebox};
+use blip::{play_sfx_volume, web, Blip, Jukebox};
 
 mod bot;
 mod draw;
@@ -88,14 +88,9 @@ fn track(g: &Game) -> Option<usize> {
     }
 }
 
-fn conf() -> macroquad::window::Conf {
-    window_conf("ROUNDS", WIN_W, WIN_H)
-}
+blip::game!("ROUNDS", WIN_W, WIN_H, run_game);
 
-#[blip::macroquad::main(conf)]
-async fn main() {
-    blip::bot::playthroughs(bot::PLAYTHROUGHS);
-    let mut blip = Blip::new(WIN_W, WIN_H);
+async fn run_game(mut blip: Blip) {
     blip.set_bloom(0.35);
     let mut g = Game::new();
     // The tandem's back seat stays open for a friend on their own device.

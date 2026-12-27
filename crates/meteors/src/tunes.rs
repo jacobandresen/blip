@@ -193,31 +193,31 @@ fn crystal() -> Vec<u8> {
     cosy::sfx(&cosy::mix(cosy::run(&[88, 95], 0.05, Voice::Glass, 0.5), &cosy::sparkle(0.25, 100, 4, 7), 0.05, 0.3))
 }
 
-/// The effects, as `sounds/NAME.wav`.
+/// The effects.
 pub fn sounds() -> Vec<Asset> {
-    vec![
-        ("sounds/fire.wav", fire_zap()),
-        ("sounds/thrust.wav", thrust()),
-        ("sounds/crystal.wav", crystal()),
-        ("sounds/bang_large.wav", bang(0)),
-        ("sounds/bang_medium.wav", bang(1)),
-        ("sounds/bang_small.wav", bang(2)),
-        ("sounds/saucer_big.wav", saucer(false)),
-        ("sounds/saucer_small.wav", saucer(true)),
-        ("sounds/hyperspace.wav", hyperspace()),
-        ("sounds/extra_life.wav", extra_life()),
-        ("sounds/streak2.wav", streak_up(2)),
-        ("sounds/streak3.wav", streak_up(3)),
-        ("sounds/streak4.wav", streak_up(4)),
-        ("sounds/ship_explosion.wav", ship_explosion()),
-    ]
+    blip::assets([
+        ("fire", fire_zap()),
+        ("thrust", thrust()),
+        ("crystal", crystal()),
+        ("bang_large", bang(0)),
+        ("bang_medium", bang(1)),
+        ("bang_small", bang(2)),
+        ("saucer_big", saucer(false)),
+        ("saucer_small", saucer(true)),
+        ("hyperspace", hyperspace()),
+        ("extra_life", extra_life()),
+        ("streak2", streak_up(2)),
+        ("streak3", streak_up(3)),
+        ("streak4", streak_up(4)),
+        ("ship_explosion", ship_explosion()),
+    ])
 }
 
 /// The music: each tune as a WAV to play.
-pub fn music() -> Vec<(String, Vec<u8>)> {
-    blip::wav::tunes(&[
-        ("DRIFT", &|| drift_song().render()),
-        ("BLOOM", &|| bloom_song().render()),
-        ("STORM", &|| storm_song().render()),
+pub fn music() -> Vec<Asset> {
+    blip::assets([
+        ("DRIFT", drift_song().render()),
+        ("BLOOM", bloom_song().render()),
+        ("STORM", storm_song().render()),
     ])
 }

@@ -98,11 +98,11 @@ fn planet() -> Vec<u8> {
 }
 
 pub fn generate() -> Vec<Asset> {
-    vec![
-        ("images/soft_glow.png", soft_glow()),
-        ("images/planet.png", planet()),
-        ("images/title_ship.png", title_ship()),
-        ("images/title_rock_large.png", title_rock(96, 40.0, [0.78, 1.0, 0.88, 1.08, 0.75, 0.96, 1.12, 0.84, 1.0, 0.9])),
-        ("images/title_rock_medium.png", title_rock(64, 22.0, [0.86, 1.12, 0.78, 0.96, 1.08, 0.82, 1.04, 0.9, 1.14, 0.8])),
-    ]
+    blip::assets([
+        ("soft_glow", soft_glow()),
+        ("planet", planet()),
+        ("title_ship", title_ship()),
+        ("title_rock_large", title_rock(96, 40.0, [0.78, 1.0, 0.88, 1.08, 0.75, 0.96, 1.12, 0.84, 1.0, 0.9])),
+        ("title_rock_medium", title_rock(64, 22.0, [0.86, 1.12, 0.78, 0.96, 1.08, 0.82, 1.04, 0.9, 1.14, 0.8])),
+    ])
 }

@@ -74,5 +74,5 @@ fn film_poster() -> Vec<u8> {
 }
 
 pub fn generate() -> Vec<Asset> {
-    vec![("images/film_poster.png", film_poster())]
+    blip::assets([("film_poster", film_poster())])
 }
