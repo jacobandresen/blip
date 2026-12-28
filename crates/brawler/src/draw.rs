@@ -9,6 +9,7 @@ mod pose;
 mod body;
 mod hud;
 mod screens;
+mod car;
 mod lesson;
 #[cfg(feature = "gallery")]
 mod gallery;
@@ -19,6 +20,7 @@ pub(crate) use pose::*;
 pub(crate) use body::*;
 pub(crate) use hud::*;
 pub(crate) use screens::*;
+pub(crate) use car::*;
 pub(crate) use lesson::*;
 #[cfg(feature = "gallery")]
 pub(crate) use gallery::*;
@@ -73,6 +75,7 @@ pub(crate) fn draw_screen(blip: &Blip, g: &Game) {
             tint_light(None);
             blip.set_offset(0.0, 0.0);
             draw_words(blip, g);
+            draw_super(blip, g);
             if g.state == State::Training { return draw_lesson(blip, g); }
             draw_hud(blip, g);
             draw_banner(blip, g);

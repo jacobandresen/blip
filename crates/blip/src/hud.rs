@@ -72,7 +72,10 @@ impl Blip {
     }
 
     /// The HUD's bar on a title screen, the best score in its middle, as an arcade's attract mode shows it.
-    pub fn draw_attract_bar(&self) { self.draw_attract_bar_with(crate::web::high_score()); }
+    pub fn draw_attract_bar(&self) { self.draw_attract_bar_with(self.hi()); }
+
+    /// The machine's best: the top of its table, or this browser's best where that is higher or there is no table.
+    fn hi(&self) -> i32 { crate::web::high_score().max(self.board.top()) }
 
     fn draw_attract_bar_with(&self, hi: i32) {
         self.draw_hud_bar(HUD_BAR);
@@ -134,7 +137,7 @@ impl Blip {
         self.draw_text(&count, right - count_w, ty, 2.0, BLIP_CREAM);
 
         // ---- HI <score>, centred in the gap ----
-        let best = crate::web::high_score();
+        let best = self.hi();
         // Past the best, the HI is this run's score (classic cabinets show the new best as it is made).
         let since = match (best > 0 && run_best > best, self.past_best.get()) {
             (false, _) => f32::INFINITY,
@@ -165,6 +168,9 @@ impl Blip {
     /// button are labelled START; "PRESS START TO START" said it twice) or TAP TO START, white at size 3, outlined so
     /// it reads over artwork too.
     pub fn draw_start_prompt(&self, y: f32) {
+        self.on_title();
+        // It blinks, as a cabinet waiting for a coin does: lit two thirds of each 1.2 s, so it is read at a glance.
+        if crate::now() % 1.2 > 0.8 { return; }
         let prompt = crate::web::controls().pick("PRESS START", "PRESS START", "TAP TO START");
         self.draw_centered_outlined(prompt, self.width as f32 / 2.0, y, 3.0, BLIP_WHITE, BLIP_BLACK);
     }

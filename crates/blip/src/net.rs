@@ -11,7 +11,7 @@
 //! player two's ([`seat_keys`] says which), the host's finger as touch slot 0 and the guest's as slot 1. Time is
 //! the tick count at 60 Hz and the random numbers start from the match's seed.
 //!
-//! The page (blip-net's `dist/blip-net.js`, set up by `web/blip_net.js`) carries the bytes. Natively `BLIP_NET_RECORD=<file>` plays through this layer
+//! The page (blip-net's `dist/blip-net.js`, set up by `web/friend.js`) carries the bytes. Natively `BLIP_NET_RECORD=<file>` plays through this layer
 //! alone (one seat, no delay) and writes every tick's inputs and checksums; `BLIP_NET_REPLAY=<file>` plays them back
 //! instead of the keys and exits with an error at the first checksum that differs.
 

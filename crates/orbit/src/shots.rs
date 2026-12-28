@@ -108,8 +108,9 @@ fn down(g: &mut Game, i: usize, by: usize, sfx: &Sounds) {
     let run = g.streak.hit();
     g.log.swirls += 1;
     g.award(500 * run, x, y - 14.0);
-    g.fx.popup(CX, CY - 60.0, "WHOLE SWIRL", BLIP_GOLD);
     g.chain.light(f.a, f.d, f.kind % KINDS, PER_SWIRL, run);
+    // (The star's call stands where this would.)
+    if !star::earn(g, sfx) { g.fx.popup(CX, CY - 60.0, "WHOLE SWIRL", BLIP_GOLD); }
     blip::bot::add("whole_swirls", 1.0);
 }
 

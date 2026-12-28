@@ -1,4 +1,4 @@
-// Blip's side of Play with a friend without a browser (web/blip_net.js on blip-net): the words a player sees, and no
+// Blip's side of Play with a friend without a browser (web/friend.js on blip-net): the words a player sees, and no
 // server. blip-net's own parts are tested in blip-net.
 
 import test from 'node:test';
@@ -9,7 +9,7 @@ import { webcrypto } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { blipNetSource } from './lib/blip-net.mjs';
 
-const source = readFileSync(new URL('../web/blip_net.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../web/friend.js', import.meta.url), 'utf8');
 const context = { BLIP_GAMES: { rally: { name: 'RALLY', net: true }, serpent: { name: 'SERPENT' } }, TextEncoder, TextDecoder, crypto: webcrypto, setTimeout, clearTimeout, setInterval, clearInterval,
   URLSearchParams, Uint8Array, Promise, Math, JSON, Set, Date, Object, Array, Number, String, Error };
 context.globalThis = context;
@@ -92,13 +92,13 @@ test('Blip\'s own web pages name no broker, STUN, TURN or socket (public servers
   const dir = new URL('../web/', import.meta.url);
   // Ours, not the engine's vendored bundle (miniquad's mq_js_bundle.js carries an unused network plugin).
   const files = readdirSync(dir).filter((f) => /\.(js|html)$/.test(f) && !/^mq_js_bundle|\.min\.js$/.test(f));
-  assert.ok(files.includes('blip_net.js') && files.includes('lobby.html'));
+  assert.ok(files.includes('friend.js') && files.includes('lobby.html'));
   for (const f of files) {
     const text = readFileSync(new URL(f, dir), 'utf8');
     const hit = text.match(/['"`](?:stun|turns?):|wss:\/\/|mqtt|new WebSocket|hivemq|emqx|mosquitto/i);
     assert.equal(hit && hit[0], null, f);
   }
-  const netSource = readFileSync(new URL('blip_net.js', dir), 'utf8');
+  const netSource = readFileSync(new URL('friend.js', dir), 'utf8');
   assert.equal((netSource.match(/fetch\(/g) || []).length, 1, 'one fetch: the page\'s own wasm, for its build');
   // blip-net itself still defaults to host-only (iceServers: []) for Blip-Beep.
   const lib = await blipNetSource();

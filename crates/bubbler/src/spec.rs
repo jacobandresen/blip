@@ -117,6 +117,7 @@ impl blip::spec::Rules for Room {
         let g = &mut self.g;
         match fact {
             "round" => { g.load_round(v as usize - 1); self.begin(); }
+            "letters" => for k in 0..v as usize { g.letters.have[k] = true; },
             "hearts" => g.p[0].lives = v as i32,
             "score" => g.p[0].score = v as i32,
             "hat" => g.p[0].hat = v > 0.0,
@@ -176,6 +177,12 @@ impl blip::spec::Rules for Room {
                 self.g.fruits.push(Fruit { x, y, vx: 0.0, vy: 0.0, kind: v as usize - 1, t: 1.0, on_ground: true, active: true });
                 self.frame(&[]);
             }
+            "catch letter" => {
+                let (x, y) = (self.g.p[0].cx(), self.g.p[0].cy());
+                let which = self.g.letters.have.iter().position(|h| !h).expect("a letter to catch");
+                self.g.letters.afloat.push(letters::Letter { which, x, y, t: 1.0, rest: 1.0 });
+                self.frame(&[]);
+            }
             "it wants to leap" => { self.g.enemies.last_mut().expect("a monster").jump_cd = 0.0; self.frame(&[]); }
             "it wants to throw" => { self.g.enemies.last_mut().expect("a monster").shot_cd = 0.0; self.frame(&[]); }
             "come near" => { self.g.p[0].x = self.g.enemies.last().expect("a monster").x - 2.5 * TILE; }
@@ -222,6 +229,8 @@ impl blip::spec::Rules for Room {
             "bubble tile" => tiles(g.bubbles.first()?.x),
             "bubble floats" => yes(g.bubbles.first()?.phase == Phase::Float),
             "caught" => g.bubbles.iter().filter(|b| b.trapped.is_some()).count() as f64,
+            "letters afloat" => g.letters.afloat.len() as f64,
+            "letters" => g.letters.have.iter().filter(|h| **h).count() as f64,
             "sweets" => g.fruits.len() as f64,
             "best sweet" => g.fruits.iter().map(|f| f.kind + 1).max()? as f64,
             "angry monsters" => others(g).filter(|e| e.angry).count() as f64,

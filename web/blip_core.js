@@ -109,7 +109,7 @@ function blipSetControls(choice) {
 // `capLabel` is printed on the panel by a one-button game's caps (default FIRE; a two-button game labels its `buttons`).
 // `medals`: the scores that win bronze, silver and gold (bots measured 2026-12-19 over 3 minutes: bronze just past random
 // play, silver a good game, gold two to three times that).
-// `net: true` offers the game for two devices (blip_net.js, lobby.html).
+// `net: true` offers the game for two devices (friend.js, lobby.html).
 // `controls` is the key legend a PC sees after the first coin: [label, keys, alternative keys]; `hint` labels the touch strip; `mouseHint` labels a touchscreen laptop's mouse controls.
 var BLIP_GAMES = {
   serpent:            { name: 'SERPENT', medals: [300, 2000, 8000], legend: 'STEER',  accent: '50, 200, 50', capLabel: 'START', touchControls: [['STEER',['SWIPE']],['START',['TAP']]], controls: [['STEER',['↑','←','↓','→'],['W','A','S','D']],['START',['SPACE']]],

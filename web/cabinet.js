@@ -125,7 +125,7 @@ var BLIP_ATTRACT = {
 };
 var blipArcadeSound=(function(){
   var ROOM=.24,HEARD=2.5;
-  var slugs=[],pos=0,placed=NaN,enabled=false,ducked=false,ctx=null,room=null,machines={},ambience=null,timer=null,coinAt=0,clicksAt=0,fxAt=0;
+  var slugs=[],pos=0,placed=NaN,enabled=false,ducked=false,ctx=null,room=null,machines={},ambience=null,timer=null,jukebox=null,bar=0,barAt=0,coinAt=0,clicksAt=0,fxAt=0;
   function wanted() { return enabled&&!document.hidden; }
   function wake(unlock) {
     if(!wanted()){sleep();return;}
@@ -137,6 +137,7 @@ var blipArcadeSound=(function(){
       if(ctx.state!=='running'){ctx.resume().then(function(){wake();}).catch(function(){});return;}
       room=ctx.createGain();room.gain.value=ROOM*(ducked?.5:1);room.connect(blipOut(ctx));
       ambience=makeAmbience();
+      jukebox=makeJukebox();bar=0;barAt=ctx.currentTime+1.5;
       coinAt=ctx.currentTime+8+Math.random()*12;
       clicksAt=ctx.currentTime+2.5+Math.random()*4;
       fxAt=ctx.currentTime+5+Math.random()*7;
@@ -149,10 +150,11 @@ var blipArcadeSound=(function(){
     clearInterval(timer);timer=null;
     Object.keys(machines).forEach(drop);
     ambience.forEach(function(node){if(node.stop)node.stop();node.disconnect();});ambience=null;
+    jukebox.disconnect();jukebox=null;
     var fading=room;fading.gain.setTargetAtTime(0,ctx.currentTime,.1);setTimeout(function(){fading.disconnect();},600);
     room=null;
   }
-  // Warm room air, gentle row-of-CRTs hum, and a softly breathing stereo murmur across the wooden hall.
+  // Warm room air, gentle row-of-CRTs hum, and a softly breathing stereo murmur across the hall.
   function makeAmbience() {
     var nodes=[];
     // Warm fan/room air bed (brown-smoothed noise, lowpass 340 Hz).
@@ -182,6 +184,38 @@ var blipArcadeSound=(function(){
       noise.start();swell.start();nodes.push(noise,band,level,swell,depth);
     });
     return nodes;
+  }
+  // ---- The jukebox ---- At the far end of the hall, heard through the crowd: a slow synth-pop tune of our own, its top
+  // end lost on the way. Eight bars of chords, a bass on the off-beats, a drum machine, and an arpeggio every other time round.
+  var CHORDS=[[45,60,64,69],[41,57,60,65],[48,55,64,67],[43,59,62,67],[45,60,64,69],[41,57,60,65],[50,57,62,65],[52,59,62,68]],BEAT=.56;
+  function makeJukebox() {
+    var far=ctx.createBiquadFilter(),level=ctx.createGain();
+    far.type='lowpass';far.frequency.value=720;level.gain.value=.5;
+    far.connect(level);level.connect(room);
+    // Unplugged with the room: the tune's own notes run out by themselves.
+    return {input:far,disconnect:function(){far.disconnect();level.disconnect();}};
+  }
+  function jukeNote(midi,at,length,wave,peak) {
+    var osc=ctx.createOscillator(),env=ctx.createGain();
+    osc.type=wave;osc.frequency.value=440*Math.pow(2,(midi-69)/12);
+    env.gain.setValueAtTime(.0001,at);env.gain.exponentialRampToValueAtTime(peak,at+.02);
+    env.gain.exponentialRampToValueAtTime(.0001,at+length);
+    osc.connect(env);env.connect(jukebox.input);osc.start(at);osc.stop(at+length+.02);
+    osc.onended=function(){osc.disconnect();env.disconnect();};
+  }
+  function jukeBar(at) {
+    var chord=CHORDS[bar%8],i;
+    for(i=1;i<4;i++)jukeNote(chord[i],at,BEAT*3.9,'triangle',.05);
+    for(i=0;i<8;i++)jukeNote(chord[0]-(i%2?0:12),at+i*BEAT/2,BEAT*.42,'sawtooth',.075);
+    for(i=0;i<4;i++){
+      var kick=ctx.createOscillator(),thump=ctx.createGain(),t=at+i*BEAT;
+      kick.frequency.setValueAtTime(130,t);kick.frequency.exponentialRampToValueAtTime(42,t+.12);
+      thump.gain.setValueAtTime(i%2?.06:.16,t);thump.gain.exponentialRampToValueAtTime(.001,t+.16);
+      kick.connect(thump);thump.connect(jukebox.input);kick.start(t);kick.stop(t+.18);
+      (function(kick,thump){kick.onended=function(){kick.disconnect();thump.disconnect();};}(kick,thump));
+    }
+    if(bar%16>=8)for(i=0;i<8;i++)jukeNote(chord[1+[0,1,2,1][i%4]]+12,at+i*BEAT/2,BEAT*.45,'square',.022);
+    bar++;
   }
   function machine(slug) {
     var tune=BLIP_ATTRACT[slug];
@@ -231,6 +265,7 @@ var blipArcadeSound=(function(){
         m.next+=tune.notes.length*tune.beat+6+Math.random()*4;
       }
     });
+    while(barAt<horizon){jukeBar(barAt);barAt+=BEAT*4;}
     if(coinAt<horizon){coinDrop(coinAt);coinAt+=12+Math.random()*18;}
     if(clicksAt<horizon){distantClicks(clicksAt);clicksAt+=4.5+Math.random()*5;}
     if(fxAt<horizon){distantFx(fxAt);fxAt+=7+Math.random()*8;}
@@ -684,11 +719,11 @@ function playArcadeDock() {
     var button = switchButton('home-switch-btn', 'home-switch', 'Switch to the home screen', 'Home screen',
       '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="4" height="4" rx="1.2"/><rect x="7" y="1" width="4" height="4" rx="1.2"/><rect x="1" y="7" width="4" height="4" rx="1.2"/><rect x="7" y="7" width="4" height="4" rx="1.2"/></svg>');
     button.addEventListener('click', function () { blipSetFrontend('home'); location.replace(up + 'home.html'); });
-    // The way to the source, in the bar's far corner: its words show as a bubble under it (blip.css).
+    // The way to the source, a lit button in the bar's far corner: its words show as a bubble under it (blip.css).
     var code = document.createElement('a');
     code.id = 'github-link'; code.href = 'https://github.com/jacobandresen/blip'; code.target = '_blank'; code.rel = 'noopener';
     code.setAttribute('aria-label', 'Blip on GitHub: come and help build the arcade');
-    code.innerHTML = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4 4.2V9.8M10 4.2V5.2Q10 7 8 7H6Q4 7 4 8.6"/><circle cx="4" cy="2.8" r="1.5"/><circle cx="10" cy="2.8" r="1.5"/><circle cx="4" cy="11.2" r="1.5"/></svg>' +
+    code.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><i>GitHub</i>' +
       '<span><b>The next game could be yours!</b>Got an idea, a bug or a new level? Come and build Blip with us on GitHub.</span>';
     document.body.appendChild(code);
     var mute = document.getElementById('mute-btn');

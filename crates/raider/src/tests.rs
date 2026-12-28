@@ -44,7 +44,7 @@ const F: f32 = 1.0 / 60.0;
 
 #[test]
 fn radio_calls_fit_the_screen() {
-    let src = [include_str!("wingman.rs"), include_str!("launch.rs"), include_str!("wrecks.rs"), include_str!("rescue.rs"), include_str!("enemies.rs"), include_str!("duel.rs")].concat();
+    let src = [include_str!("wingman.rs"), include_str!("launch.rs"), include_str!("wrecks.rs"), include_str!("rescue.rs"), include_str!("enemies.rs"), include_str!("duel.rs"), include_str!("medals.rs")].concat();
     for call in src.split('"').skip(1).step_by(2).filter(|s| s.len() > 12 && s.chars().all(|c| !c.is_lowercase())) {
         for line in call.split('|') {
             assert!(blip::text_width(line, 2.0) <= WIN_W as f32 - 40.0, "{line} is too wide");

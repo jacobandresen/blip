@@ -25,6 +25,7 @@ mod draw;
 mod players;
 mod bubbles;
 mod candies;
+mod letters;
 mod hazards;
 mod scenes;
 use hazards::*;
@@ -537,6 +538,7 @@ struct Stats {
 
 struct Game {
     stats: Stats,
+    letters: letters::Letters,
     chain: (i32, f32), // the last multi-catch and how long its banner has left
     state: State,
     round: usize,
@@ -611,6 +613,7 @@ impl Game {
         let mut g = Self {
             stats: Stats::default(),
             chain: (0, 0.0),
+            letters: letters::Letters::default(),
             state: State::Title,
             round: 0,
             tiles: [[Tile::Empty; COLS]; ROWS],
@@ -710,6 +713,7 @@ impl Game {
             self.p[i].alive = false;
         }
         self.run_best = 0;
+        self.letters = letters::Letters::default();
         self.two_up = two;
         web::set_players(if two { 1 } else { 2 });
         self.load_round(blip::bot::level(ROUNDS));
@@ -979,6 +983,7 @@ fn update_play(g: &mut Game, dt: f32, inp: [Input; 2], sfx: &Sounds) {
     update_chewing(g, dt);
     let shot_hits = move_shots(g, dt, player_starts);
     hurt_players(g, sfx, skull_motion, shot_hits, player_starts, &enemy_starts);
+    letters::update(g, dt, sfx);
     g.enemies.retain(|e| e.active);
     if !players_left(g) {
         // Out of hearts: a continue is offered first, so a child can play on from the round reached.
@@ -991,7 +996,8 @@ fn update_play(g: &mut Game, dt: f32, inp: [Input; 2], sfx: &Sounds) {
     }
     let trapped = g.bubbles.iter().any(|b| b.trapped.is_some());
     let death_pending = g.p.iter().any(|p| p.joined && p.dead_t > 0.0);
-    if g.enemies.is_empty() && !trapped && !death_pending { room_cleared(g, sfx); }
+    // A treat leaves a moment to gather its sweets.
+    if g.enemies.is_empty() && !trapped && !death_pending && g.letters.treat <= 0.0 { room_cleared(g, sfx); }
 }
 
 /// The round has run long: every monster turns angry.
@@ -1013,14 +1019,18 @@ fn room_cleared(g: &mut Game, sfx: &Sounds) {
     g.state_t = 0.0;
     g.skull.active = false;
     g.shots.clear();
-    g.extend = false;
-    for p in &mut g.p {
-        if p.joined && p.lives > 0 && p.lives < EXTEND_MAX {
-            p.lives += 1;
-            g.extend = true;
-        }
-    }
+    g.extend = share_heart(g);
     play_sfx(&sfx.clear);
+}
+
+/// A heart for every player still in, up to EXTEND_MAX; whether anyone had room for it.
+fn share_heart(g: &mut Game) -> bool {
+    let mut any = false;
+    for p in g.p.iter_mut().filter(|p| p.joined && p.lives > 0 && p.lives < EXTEND_MAX) {
+        p.lives += 1;
+        any = true;
+    }
+    any
 }
 
 const TRACKS: [&str; 7] = ["THEME", "BOUNCE", "CASCADE", "SLIDE", "CLEVER", "TECHNO", "HURRY"];
@@ -1176,6 +1186,7 @@ fn update_clear(g: &mut Game, dt: f32, inp: [Input; 2], sfx: &Sounds) {
     move_players(g, inp, dt, sfx);
     move_bubbles(g, dt, inp, sfx, &[], player_starts);
     move_candies(g, dt, sfx, player_starts);
+    letters::update(g, dt, sfx);
     if g.state_t > 1.0 {
         let tick = (g.state_t * 8.0) as i32 != ((g.state_t - dt) * 8.0) as i32;
         if let Some(i) = g.bubbles.iter().position(|b| b.active).filter(|_| tick) {

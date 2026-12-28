@@ -8,6 +8,8 @@ extern "C" {
     fn blip_paddles(left: f32, right: f32);
     fn blip_game_over(score: i32);
     fn blip_high_score() -> i32;
+    fn blip_board(at: i32) -> i32;
+    fn blip_keep_board(at: i32, value: i32);
     fn blip_goal(which: i32) -> i32;
     fn blip_touch_down(slot: i32) -> i32;
     fn blip_touch_pos(slot: i32, axis: i32) -> f32;
@@ -141,6 +143,7 @@ pub(crate) fn picture(width: i32, height: i32) {
 /// Report the final score to the shell, which keeps this browser's best.
 /// Call once on entering game over; natively it ends a bot run.
 pub fn report_score(score: i32) {
+    crate::board::report(score);
     #[cfg(target_arch = "wasm32")]
     unsafe { blip_game_over(score); }
     #[cfg(not(target_arch = "wasm32"))]
@@ -149,6 +152,29 @@ pub fn report_score(score: i32) {
         crate::bot::finish("over");
     }
 }
+
+/// Where the page keeps the initials a player last entered in any game, in [`board`]'s numbers.
+pub(crate) const BOARD_INITIALS: usize = 10;
+
+/// A number of the high-score table the page keeps for this game (`board::Table`): each row's score and its packed
+/// initials, best first, then the last initials entered. 0 for one never kept; natively kept while the game runs.
+pub(crate) fn board(at: usize) -> i32 {
+    #[cfg(target_arch = "wasm32")]
+    unsafe { blip_board(at as i32) }
+    #[cfg(not(target_arch = "wasm32"))]
+    BOARD.lock().map_or(0, |b| b[at])
+}
+
+/// Keep a number of the table.
+pub(crate) fn keep_board(at: usize, value: i32) {
+    #[cfg(target_arch = "wasm32")]
+    unsafe { blip_keep_board(at as i32, value); }
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(mut b) = BOARD.lock() { b[at] = value; }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+static BOARD: std::sync::Mutex<[i32; BOARD_INITIALS + 1]> = std::sync::Mutex::new([0; BOARD_INITIALS + 1]);
 
 /// Whether `score` beats this browser's best, when there is one to beat: game over plays a happy sting instead.
 pub fn beats_best(score: i32) -> bool {

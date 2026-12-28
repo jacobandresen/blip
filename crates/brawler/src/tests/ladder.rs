@@ -260,3 +260,91 @@ pub(crate) fn everyone_beaten_has_a_place_at_the_ending() {
     }
     assert!(xs.windows(2).all(|p| p[1] > p[0]), "the places overlap or cross: {xs:?}");
 }
+
+#[test]
+fn a_ladder_without_a_continue_brings_the_shadow_and_the_title_is_kept_either_way() {
+    for (continues, beaten) in [(0, true), (0, false), (1, true)] {
+        let mut g = Game { continues, ..Game::new() };
+        g.start_match(RUNGS - 1);
+        (g.state, g.p[0].rounds) = (State::MatchEnd, ROUNDS_TO_WIN);
+        g.phase.start(0.1);
+        run_phase(&mut g, update_match_end);
+        assert_eq!((g.state, g.shadow_due()), (State::Won, continues == 0));
+        if continues > 0 { continue; }
+        let score = g.sess.score;
+        run_phase(&mut g, await_shadow);
+        run_phase(&mut g, update_challenger);
+        assert_eq!((g.state, g.p[1].who), (State::Vs, g.pick));
+        assert!((g.difficulty - LAST_RUNG).abs() < 1e-4);
+        g.start_round();
+        assert_eq!(g.p[1].who, g.pick);
+        g.p[usize::from(!beaten)].rounds = ROUNDS_TO_WIN;
+        g.state = State::MatchEnd;
+        g.phase.start(0.1);
+        run_phase(&mut g, update_match_end);
+        assert_eq!((g.state, g.shadow, g.shadow_due()), (State::Won, Some(beaten), false));
+        assert_eq!(g.sess.score - score, if beaten { SHADOW_BEATEN } else { 0 });
+    }
+}
+
+#[test]
+fn in_survival_the_boss_is_met_not_chosen() {
+    let boss = FIGHTERS.iter().position(|a| a.boss).unwrap();
+    for (survival, chosen) in [(None, true), (Some(0), false)] {
+        for step in [MenuIn { fwd: true, ..MenuIn::default() }, MenuIn { back: true, ..MenuIn::default() }] {
+            let mut g = Game { state: State::Select, survival, ..Game::new() };
+            let mut seen = false;
+            for _ in 0..ROSTER { update_menus(&mut g, [step, MenuIn::default()]); seen |= g.pick == boss; }
+            assert_eq!(seen, chosen, "survival {survival:?}");
+        }
+    }
+    assert!(Game::new().build_ladder().contains(&boss));
+}
+
+#[test]
+fn survival_goes_on_with_the_same_bar_until_somebody_wins_it() {
+    let mut g = Game { survival: Some(0), ..Game::new() };
+    g.start_match(0);
+    let full = g.p[0].health;
+    for beaten in 1..=RUNGS as u32 + 1 {
+        (g.state, g.bonus) = (State::RoundEnd, [0; 3]);
+        (g.p[0].rounds, g.p[1].rounds, g.p[0].health) = (1, 0, 20);
+        g.phase.start(0.1);
+        run_phase(&mut g, update_round_end);
+        assert_eq!((g.state, g.survival), (State::RoundIntro, Some(beaten)));
+        assert!(g.p[0].health > 20 && g.p[0].health < full, "health {}", g.p[0].health);
+        assert_eq!(g.p[1].health, FIGHTERS[g.p[1].who].health);
+        assert!(g.difficulty <= LAST_RUNG + 0.001);
+    }
+    g.state = State::RoundEnd;
+    (g.p[0].rounds, g.p[1].rounds) = (0, 1);
+    g.phase.start(0.1);
+    run_phase(&mut g, update_round_end);
+    assert_eq!(g.state, State::Over, "one lost round is the end of it");
+}
+
+/// How long hammering low kicks takes to wreck the car, as the fighter `who`: seconds, or the parts left.
+fn wreck_with(who: usize) -> Result<f32, usize> {
+    let mut g = Game { pick: who, ..Game::new() };
+    g.start_match(BONUS_AFTER[2]);
+    g.start_bonus();
+    let mut t = 0.0;
+    while g.state == State::Bonus && g.bonus_done <= 0.0 {
+        let front = g.barrels.iter().find(|b| b.hp > 0).map_or(0.0, |b| b.x - b.wide / 2.0);
+        let near = front - g.p[0].x < g.p[0].width() / 2.0 + 8.0;
+        let press = near && ((t * 60.0) as u32).is_multiple_of(6);
+        update_bonus(&mut g, F, Input { right: true, kick_low: press, ..Input::default() });
+        t += F;
+    }
+    let left = g.barrels.iter().filter(|b| b.hp > 0).count();
+    if left == 0 { Ok(t) } else { Err(left) }
+}
+
+#[test]
+fn everybody_can_wreck_the_car_in_time_and_nobody_at_once() {
+    for (who, fighter) in FIGHTERS.iter().enumerate().take(ROSTER) {
+        let t = wreck_with(who);
+        println!("{:8} {t:?}", fighter.name);
+        assert!(t.is_ok_and(|t| (6.0..BONUS_SECS).contains(&t)), "{}: {t:?}", fighter.name);
+    }
+}

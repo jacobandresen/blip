@@ -4,7 +4,7 @@
 
 use blip::angle_diff;
 
-use crate::arena::{Pt, Steer, World, GLIDE};
+use crate::arena::{Pt, Steer, World, EGG_R, GLIDE, TURN};
 
 /// How far a snake looks ahead when it is deciding where to go.
 const LOOK: f32 = 70.0;
@@ -18,12 +18,27 @@ const FAN: [f32; 13] = [
     0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0, 1.25, -1.25, 1.5, -1.5,
 ];
 
-/// An unspent gap offers a route through the growing trails and pays once.
+/// Rivals race for the egg from this round on; before it, it is left to the people.
+const EGG_ROUND: i32 = 3;
+
+/// The egg, if `who` goes for eggs and can reach it: one inside its own turning circle would only be circled.
+fn egg(w: &World, who: usize) -> Option<Pt> {
+    let s = &w.snakes[who];
+    if !s.human && w.humans > 0 && w.round < EGG_ROUND { return None; }
+    let r = GLIDE / TURN;
+    w.egg.filter(|e| [-1.0f32, 1.0].iter().all(|side| {
+        let centre = Pt::new(s.head.x - s.heading.sin() * r * side, s.head.y + s.heading.cos() * r * side);
+        centre.dist(*e) > r - EGG_R * 0.7
+    }))
+}
+
+/// What is worth going for: the egg, or an unspent gap (a route through the growing trails, which pays once) that is
+/// much nearer.
 fn quarry(w: &World, who: usize) -> Option<Pt> {
     let head = w.snakes[who].head;
 
-    let mut hole = None;
-    let mut hole_d = f32::MAX;
+    let mut hole = egg(w, who);
+    let mut hole_d = hole.map_or(f32::MAX, |e| head.dist(e) * 0.4);
     for (j, s) in w.snakes.iter().enumerate() {
         if j == who {
             continue;

@@ -49,7 +49,8 @@ pub fn drive(g: &Game) {
             hit_boxes(g);
             let me = g.player_x + ALIEN_W as f32 / 2.0;
             let want = if in_danger(g, me) { nearest_safe_spot(g, me) } else { aim_point(g, me) };
-            pad.fire();
+            // (A lance waits for its column.)
+            if !g.lance || (me - want).abs() < 5.0 || g.sess.level > 1 && g.aliens_alive() < 4 { pad.fire(); }
             match dodge_bombs(g, want) {
                 Some(dir) => { pad.steer(0.0, dir as f32, 0.5); }
                 None => { pad.steer(me, want, 3.0); }
@@ -186,9 +187,20 @@ fn aim_point(g: &Game, me: f32) -> f32 {
     let half = ALIEN_W as f32 / 2.0;
     if let Some(d) = g.diver { return d.x + half; }
     if g.boss_active { return g.boss_x + BOSS_W / 2.0; }
+    if g.lance { if let Some(x) = fullest_column(g, me) { return x; } }
     if let Some(x) = saucer_shot(g) { return x; }
     let worth = |a: &Alien| a.y - (a.x - me).abs() * 0.3 - if behind_shield(g, a.x + half) { 400.0 } else { 0.0 };
     g.aliens.iter().filter(|a| a.alive).max_by(|p, q| worth(p).total_cmp(&worth(q))).map_or(me, |a| a.x + half + lead(g, a))
+}
+
+/// Where to stand to send a lance up the column with the most invaders in it, the nearest of those.
+fn fullest_column(g: &Game, me: f32) -> Option<f32> {
+    let half = ALIEN_W as f32 / 2.0;
+    (0..g.active_cols).filter_map(|c| {
+        let column: Vec<&Alien> = (0..g.active_rows).map(|r| &g.aliens[(r * g.active_cols + c) as usize]).filter(|a| a.alive).collect();
+        let x = column.last().map(|a| a.x + half + lead(g, a))?;
+        (x > half && x < WIN_W as f32 - half).then_some((column.len(), x))
+    }).max_by(|(n, x), (m, y)| n.cmp(m).then((y - me).abs().total_cmp(&(x - me).abs()))).map(|(_, x)| x)
 }
 
 /// Where to stand to hit the crossing saucer, leading it, if that column is

@@ -115,12 +115,6 @@ document.querySelectorAll('#game-grid .card').forEach(function(card){
   // A sticker a small fan slapped on the cabinet, just over Start where she could reach.
   var sticker=(BLIP_GAMES[slug]||{}).sticker;
   if(sticker){var tag=document.createElement('span');tag.className='machine-sticker';tag.setAttribute('aria-hidden','true');tag.innerHTML='<b></b>';tag.firstChild.textContent=sticker;card.appendChild(tag);}
-  // Today's game wears a gold sign on its marquee; won, the days in a row.
-  var today=blipToday();
-  if(today.slug===slug){
-    var sign=document.createElement('span');sign.className='machine-today';
-    sign.textContent=today.won?'\u2605 WON'+(today.row>1?' \u00d7'+today.row:''):'TODAY';card.appendChild(sign);
-  }
   card.querySelector('.machine-start').addEventListener('click',function(event){
     event.preventDefault();event.stopPropagation();
     if(!card.classList.contains('card-focused')){if(focusArcadeCard)focusArcadeCard(card);return;}
@@ -391,7 +385,8 @@ fitRoom();
     var machine=gameMachine(),style=grid.style;
     var names=['--deck-x','--deck-y','--deck-w','--deck-height','--deck-page-w','--deck-page-h','--deck-shift','--deck-shift-x','--deck-scale','--deck-squeeze',
       '--monitor-ring','--monitor-radius','--rom-inset','--rom-radius','--rom-ring'];
-    if(Math.abs(machine.monitor.w/machine.monitor.h-BLIP_MONITOR_ASPECT)>.02){names.forEach(function(n){style.removeProperty(n);});return;}
+    if(Math.abs(machine.monitor.w/machine.monitor.h-BLIP_MONITOR_ASPECT)>.02){names.forEach(function(n){style.removeProperty(n);});grid.removeAttribute('data-fitted');return;}
+    grid.setAttribute('data-fitted','');
     var m=machine.monitor,p=machine.panel,k=267/m.w;
     // With its housing, which stands 8 out each side and 10 above the deck (blip.css .deck-housing).
     var sx=8,sy=10;
@@ -427,10 +422,13 @@ fitRoom();
   fitDecks();
   window.addEventListener('resize',fitDecks);
   // A few things in the room (web/room.js), each standing in the gap to a machine's right, in its 3D space.
-  var THINGS={rally:'plant',raider:'pots',meteors:'shield',serpent:'sword'};
+  // Neon hangs over a few of the machines.
+  var THINGS={rally:'plant',raider:'change',meteors:'shield',serpent:'sword',kubo:'gumballs'};
+  var SIGNS={rally:'arcade',defender:'rocket',rounds:'open',coast:'palm'};
   cards.forEach(function(c){
-    var name=THINGS[c.getAttribute('data-machine')];
-    if(name)BlipRoom.build(document,c,name);
+    var slug=c.getAttribute('data-machine');
+    if(THINGS[slug])BlipRoom.build(document,c,THINGS[slug]);
+    if(SIGNS[slug])BlipRoom.hang(document,c,SIGNS[slug]);
   });
   // Each machine's shadow on the wall behind it (arcade.css).
   function shadow(c){
@@ -747,7 +745,7 @@ fitRoom();
     var name=(card.querySelector('.machine-marquee-name')||{}).textContent||'',words=walkMarquee.firstChild;
     words.textContent=name;
     placeWalkName(words,name);
-    walkMarquee.style.background=getComputedStyle(card).getPropertyValue('--machine-marquee');
+    ['background','--marquee-row'].forEach(function(p){walkMarquee.style.setProperty(p,getComputedStyle(card).getPropertyValue(p==='background'?'--machine-marquee':p));});
   }
   // The name as large and where the game page draws it (cabinet.js fitName remembers it), so the hand-over keeps its
   // size. Before that page has been seen at this width: a phone's name fits between the home switch and the game

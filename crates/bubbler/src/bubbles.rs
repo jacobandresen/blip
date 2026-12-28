@@ -66,6 +66,7 @@ pub(super) fn pop_chain(g: &mut Game, start: usize, by: usize, sfx: &Sounds) {
         play_sfx(&sfx.kill);
     }
     if kills >= 2 {
+        letters::let_go(g, chain_at.0, sfx);
         g.chain = (kills as i32, 1.2);
         g.shake = 0.25 + 0.08 * kills as f32;
         play_sfx(&sfx.sparkle);

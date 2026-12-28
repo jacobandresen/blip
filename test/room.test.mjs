@@ -17,6 +17,17 @@ for (const [name, make] of Object.entries(Room.THINGS)) {
   });
 }
 
+for (const [name, make] of Object.entries(Room.SIGNS)) {
+  test(`the ${name} sign hangs clear above its machine, no wider than it`, () => {
+    const sign = make();
+    assert.ok(sign.w <= 300, `${sign.w} wide`);
+    // The marquee's top is 660 up and the eye about 500, in front of the wall by 1100 (arcade.js EYE).
+    const seenFoot = 500 + (Room.SIGN_Y - 500) * 1100 / (1100 - Room.WALL);
+    assert.ok(seenFoot > 660, `its foot shows at ${seenFoot.toFixed(0)}`);
+    assert.ok(!decodeURIComponent(sign.art.split('"')[1]).includes('undefined'), 'every letter has its tube');
+  });
+}
+
 test('the sword stands in its stand: its point in the base, its grip in the fork', () => {
   const [base, plinth, , , forkL, forkR, sword] = Room.THINGS.sword();
   // In the sword's picture (80 x 330) the grip is 14 wide, from 52 to 104 down from its top.

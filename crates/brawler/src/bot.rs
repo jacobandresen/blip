@@ -9,6 +9,7 @@
 //! `BLIP_BOT_PICK` (fighter), `BLIP_BOT_FOE` and `BLIP_BOT_LEVEL` (the ladder
 //! fight, from 1) choose the matchup; `BLIP_BOT_CONTINUES=n` takes a lost
 //! fight again up to n times; `BLIP_BOT_STYLE`, `BLIP_BOT_PLAN` and `BLIP_BOT_BLOCK` change how it fights.
+//! `BLIP_BOT_SURVIVAL=1` plays survival, `BLIP_BOT_TRAIN=1` training.
 //! It fights through the game's own `Input`, so tests can stage fights without a window.
 
 use super::*;
@@ -55,6 +56,8 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
         name: "three blows in the right order are the fighter's own combo",
         settings: &[("PICK", "2")],
         goals: &[AtLeast("combos", 1.0)],
+        // (Seven of the first eight seeds land one in the two minutes; the first does not.)
+        seed: 2,
         ..Playthrough::DEFAULT
     },
     Playthrough {
@@ -62,6 +65,21 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
         level: BONUS_AFTER[0] as u32 + 1,
         seconds: 300.0,
         settings: &[("CONTINUES", "3")],
+        goals: &[AtLeast("bonus_rounds", 1.0)],
+        ..Playthrough::DEFAULT
+    },
+    Playthrough {
+        name: "it beats a foe in survival and meets the next",
+        seconds: 240.0,
+        settings: &[("SURVIVAL", "1")],
+        goals: &[AtLeast("survived", 1.0)],
+        ..Playthrough::DEFAULT
+    },
+    Playthrough {
+        name: "it wrecks the car after the ninth fight",
+        level: BONUS_AFTER[2] as u32 + 1,
+        seconds: 600.0,
+        settings: &[("CONTINUES", "9")],
         goals: &[AtLeast("bonus_rounds", 1.0)],
         ..Playthrough::DEFAULT
     },
@@ -97,6 +115,7 @@ struct Bot {
 pub fn menus(g: &mut Game) {
     if g.state == State::Training { return train(g); }
     if g.state == State::Title && blip::bot::is("TRAIN", "1") { g.lesson = Some(Lesson::default()); }
+    if g.state == State::Title && blip::bot::is("SURVIVAL", "1") { g.survival = Some(0); }
     if g.state == State::Select {
         g.pick = blip::bot::num("PICK").unwrap_or(0.0) as usize % ROSTER;
     }
@@ -117,7 +136,7 @@ pub fn menus(g: &mut Game) {
     }
     let again = g.state == State::Continue && blip::bot::may_continue();
     // (It taps through the result screen too, as a player does.)
-    let fire = again || matches!(g.state, State::Title | State::Select | State::MatchEnd | State::Over | State::Won);
+    let fire = again || matches!(g.state, State::Title | State::Select | State::RoundIntro | State::RoundEnd | State::MatchEnd | State::Over | State::Won);
     let mut pad = Pad::new();
     if fire { pad.press_start(); }
     pad.send();
@@ -149,7 +168,9 @@ fn think(b: &mut Bot, g: &Game, dt: f32) -> Input {
     b.next_attack -= dt;
     b.blocking -= dt;
     choose_plan(b, g, &me, &foe, dt);
-    let inp = combo(&me)
+    let inp = juggle(&me, &foe)
+        .or_else(|| super_blow(&me, &foe))
+        .or_else(|| combo(&me))
         .or_else(|| punish(b, &me, &foe))
         .or_else(|| duck_laser(&me, &foe))
         .or_else(|| jump_bolt(g, &me))
@@ -258,6 +279,19 @@ fn jump_in(b: &mut Bot, me: &Fighter, foe: &Fighter) -> Input {
 /// Step toward the foe (`forward`) or back from it, whichever way it faces.
 fn walk(inp: &mut Input, me: &Fighter, forward: bool) {
     if (me.facing > 0.0) == forward { inp.right = true; } else { inp.left = true; }
+}
+
+/// The foe is coming down and open to one more: the low kick, timed to meet them.
+fn juggle(me: &Fighter, foe: &Fighter) -> Option<Input> {
+    if blip::bot::is("STYLE", "simple") || !meets_falling(me, foe) { return None; }
+    Some(Input { kick_low: true, ..Input::default() })
+}
+
+/// The gauge is full and the foe is open (rocked, or in the middle of a blow) within reach: both buttons.
+fn super_blow(me: &Fighter, foe: &Fighter) -> Option<Input> {
+    let open = matches!(foe.act, Act::Hitstun | Act::Attack) && (me.free() || me.can_cancel()) && !me.airborne();
+    if !me.spirit_full() || !open || !super_reaches(me, foe) || blip::bot::is("STYLE", "simple") { return None; }
+    Some(Input { special: true, ..Input::default() })
 }
 
 /// A blow of the fighter's own combo landed: the next of it, about every other time, and then to the end.

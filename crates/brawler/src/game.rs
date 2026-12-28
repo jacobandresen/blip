@@ -78,6 +78,8 @@ pub(crate) struct Barrel {
     /// Clocks for the drawing: since it was last struck, and since it broke.
     pub(crate) hit_t: f32,
     pub(crate) broke_t: f32,
+    /// How wide it is: a barrel, or a part of the car.
+    pub(crate) wide: f32,
 }
 /// The most barrels a bonus round has.
 pub(crate) const BARRELS: usize = 10;
@@ -87,7 +89,12 @@ pub(crate) const BARREL_W: f32 = 40.0;
 pub(crate) const BARREL_ROLL: f32 = 90.0;
 /// The bonus round: after which fights it comes, how long it lasts, and
 /// how long its result stays up.
-pub(crate) const BONUS_AFTER: [usize; 2] = [2, 5];
+pub(crate) const BONUS_AFTER: [usize; 3] = [2, 5, 8];
+/// The third bonus round's car: where it stands, its three parts from the front, and the light blows each takes. (Hammering
+/// low kicks wrecks it in 12 to 17 of the 20 seconds, whoever it is.)
+pub(crate) const CAR_X: f32 = 360.0;
+pub(crate) const CAR_PARTS: [(f32, f32); 3] = [(-88.0, 66.0), (4.0, 118.0), (92.0, 56.0)];
+pub(crate) const CAR_HP: i32 = 9;
 pub(crate) const BONUS_SECS: f32 = 20.0;
 pub(crate) const BONUS_TALLY: f32 = 2.4;
 
@@ -175,6 +182,8 @@ pub(crate) struct Bolt {
     pub(crate) owner: usize,
     pub(crate) active: bool,
     pub(crate) damage: i32,
+    /// Thrown by a super: it breaks an ordinary bolt it meets and flies on.
+    pub(crate) superb: bool,
 }
 
 /// A called lowrider keeps its own clock and launch mark if its caller is hit.
@@ -276,8 +285,10 @@ pub(crate) struct Game {
     pub(crate) fade: f32,
     /// Nobody has landed a blow yet this round.
     pub(crate) untouched: bool,
-    /// The time and vitality bonus of the round just won, for the tally.
-    pub(crate) bonus: [i32; 2],
+    /// What player one has lost this fight to each kind of `Harm`.
+    pub(crate) taken: [i32; 5],
+    /// The time, vitality and style bonus of the round just won, for the tally.
+    pub(crate) bonus: [i32; 3],
     pub(crate) result: RoundResult,
     pub(crate) hitspark: [Spark; 4],
     pub(crate) shake: f32,
@@ -315,6 +326,10 @@ pub(crate) struct Game {
     pub(crate) frozen: [(bool, bool); 2],
     /// Training, chosen at the title: how far it has got.
     pub(crate) lesson: Option<Lesson>,
+    /// Survival, chosen at the title: how many have been beaten. One round each, on one bar.
+    pub(crate) survival: Option<u32>,
+    /// The hidden last fight, against one's own shadow: whether it has been won, once it has come.
+    pub(crate) shadow: Option<bool>,
     pub(crate) now: f32,
     /// Menu edge detection, per player and per direction. A menu step
     /// and a punch are not the same event, and sharing the slots made
@@ -334,6 +349,9 @@ pub(crate) struct Game {
     pub(crate) quake_t: f32,
     /// Real seconds of slow motion left on the finishing blow.
     pub(crate) slow: f32,
+    /// Real seconds left of the stillness a super sets off with, and whose it is.
+    pub(crate) flash: f32,
+    pub(crate) flash_by: usize,
     /// The announcer's verdict on how the round was won: PERFECT, GREAT.
     pub(crate) call: &'static str,
 }
@@ -362,7 +380,7 @@ impl Game {
             state: State::Title,
             sess: Session::new(1),
             p: [Fighter::new(0, 200.0, 1.0), Fighter::new(1, 440.0, -1.0)],
-            bolts: [Bolt { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, owner: 0, active: false, damage: 0 }; 4],
+            bolts: [Bolt { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, owner: 0, active: false, damage: 0, superb: false }; 4],
             drivebys: [DriveBy::default(); 2],
             demo: false,
             idle: 0.0,
@@ -380,6 +398,7 @@ impl Game {
                 rolls: false,
                 hit_t: 9.0,
                 broke_t: -1.0,
+                wide: BARREL_W,
             }; BARRELS],
             bonus_total: 0,
             bonus_done: 0.0,
@@ -398,7 +417,8 @@ impl Game {
             phase: Timer::default(),
             cont: blip::Continue::default(),
             banner: "",
-            bonus: [0, 0],
+            bonus: [0; 3],
+            taken: [0; 5],
             untouched: true,
             fade: 0.0,
             mercy: 0.0,
@@ -422,6 +442,8 @@ impl Game {
             motion: [Motion::default(); 2],
             frozen: [(false, false); 2],
             lesson: None,
+            survival: None,
+            shadow: None,
             now: 0.0,
             sel_held: [[false; 2]; 2],
             sel_fire: [false; 2],
@@ -432,6 +454,8 @@ impl Game {
             quake_x: 0.0,
             quake_t: 0.0,
             slow: 0.0,
+            flash: 0.0,
+            flash_by: 0,
             call: "",
         }
     }
@@ -456,6 +480,12 @@ impl Game {
     /// cannot bring the same fighter to the same fight.
     pub(crate) fn taken_by_other(&self, who: usize, at: usize) -> bool {
         self.mode == Mode::Versus && self.locked[1 - who] && self.picked(1 - who) == at
+    }
+
+    /// Whether player `who` may not choose fighter `at`. In survival the boss is met, not chosen: his laser ends a round,
+    /// and mashing the buttons as him beat 10 foes against 1 or 2 as the others (`mashing_through_survival`).
+    pub(crate) fn barred(&self, who: usize, at: usize) -> bool {
+        self.taken_by_other(who, at) || self.survival.is_some() && FIGHTERS[at].boss
     }
 
     /// The ladder: every other fighter, once. Round the roster from the pick,
@@ -483,6 +513,9 @@ impl Game {
         self.start_round();
     }
 
+    /// The bonus round is the car, not barrels.
+    pub(crate) fn wrecking(&self) -> bool { self.opponent_index == BONUS_AFTER[2] }
+
     /// The bonus round: the player alone at home with a row of barrels and
     /// a clock.
     pub(crate) fn start_bonus(&mut self) {
@@ -491,14 +524,16 @@ impl Game {
         // Nobody to fight: the second fighter is only where the first one
         // looks, and is never drawn.
         self.p[1] = Fighter::new(self.pick, 0.0, -1.0);
-        // The first bonus round is the row; the second is the fall.
-        let falling = self.opponent_index != BONUS_AFTER[0];
-        self.bonus_total = if falling { BARRELS } else { 5 };
+        // The first bonus round is the row, the second the fall, the third the car.
+        let (falling, car) = (self.opponent_index == BONUS_AFTER[1], self.opponent_index == BONUS_AFTER[2]);
+        self.bonus_total = if car { CAR_PARTS.len() } else if falling { BARRELS } else { 5 };
         let none =
-            Barrel { x: 0.0, y: FLOOR_Y, vx: 0.0, vy: 0.0, wait: 0.0, hp: 0, rolls: false, hit_t: 9.0, broke_t: -1.0 };
+            Barrel { x: 0.0, y: FLOOR_Y, vx: 0.0, vy: 0.0, wait: 0.0, hp: 0, rolls: false, hit_t: 9.0, broke_t: -1.0, wide: BARREL_W };
         for (i, b) in self.barrels.iter_mut().enumerate() {
             *b = if i >= self.bonus_total {
                 none
+            } else if car {
+                Barrel { x: CAR_X + CAR_PARTS[i].0, wide: CAR_PARTS[i].1, hp: CAR_HP, ..none }
             } else if falling {
                 Barrel {
                     x: 90.0 + blip::scatter(i, 0xb0) * 460.0,
@@ -525,7 +560,7 @@ impl Game {
         self.slow = 0.0;
         self.clock = BONUS_SECS;
         self.bonus_done = 0.0;
-        self.bonus = [0, 0];
+        self.bonus = [0; 3];
         self.state = State::Bonus;
         self.fade = FADE;
     }
@@ -560,16 +595,19 @@ impl Game {
     /// stage, the difficulty, round one.
     pub(crate) fn start_match(&mut self, opponent_index: usize) {
         self.opponent_index = opponent_index;
+        self.taken = [0; 5];
         blip::bot::levels(RUNGS);
         blip::bot::reached_level(opponent_index as i32 + 1);
-        let foe = self.build_ladder()[opponent_index];
+        // (Survival goes round the ladder again and again.)
+        let foe = if self.shadow.is_some() { self.pick } else { self.build_ladder()[opponent_index % RUNGS] };
         self.stage = home_of(foe);
         // Below zero the CPU also hesitates (see cpu_think): the first fights
         // are ones a newcomer can win. The dial climbs evenly to the last,
         // less a little for each continue.
         self.difficulty =
-            FIRST_RUNG + (LAST_RUNG - FIRST_RUNG) * opponent_index as f32 / (RUNGS - 1) as f32 - self.mercy;
-        self.p[0] = Fighter::new(self.pick, 200.0, 1.0);
+            FIRST_RUNG + (LAST_RUNG - FIRST_RUNG) * opponent_index.min(RUNGS - 1) as f32 / (RUNGS - 1) as f32 - self.mercy;
+        // The player's spirit goes with them up the ladder.
+        self.p[0] = Fighter { spirit: self.p[0].spirit, ..Fighter::new(self.pick, 200.0, 1.0) };
         self.p[1] = Fighter::new(foe, 440.0, -1.0);
         self.round = 1;
         self.start_round();
@@ -580,10 +618,12 @@ impl Game {
     pub(crate) fn start_round(&mut self) {
         let (a, b) = (self.p[0].who, self.p[1].who);
         let (r0, r1) = (self.p[0].rounds, self.p[1].rounds);
+        let spirit = [self.p[0].spirit, self.p[1].spirit];
         self.p[0] = Fighter::new(a, 200.0, 1.0);
         self.p[1] = Fighter::new(b, 440.0, -1.0);
         self.p[0].rounds = r0;
         self.p[1].rounds = r1;
+        (self.p[0].spirit, self.p[1].spirit) = (spirit[0], spirit[1]);
         for b in &mut self.bolts {
             b.active = false;
         }
@@ -599,6 +639,7 @@ impl Game {
         self.untouched = true;
         self.ghost = [self.p[0].health as f32, self.p[1].health as f32];
         self.slow = 0.0;
+        self.flash = 0.0;
         self.quake_t = 0.0;
         self.call = "";
         self.hitstop = 0.0;
@@ -606,13 +647,35 @@ impl Game {
         self.view = View::aim(&self.p);
         self.banner = "ROUND";
         self.state = State::RoundIntro;
-        self.phase.start(ROUND_INTRO);
+        self.phase.start(if self.bows() { ROUND_INTRO } else { NEXT_INTRO });
         self.bowed = false;
         self.cpu_plan = CpuPlan::Wait;
         self.cpu_delay = 0.4;
         let salt = (self.now * 977.0) as u32 ^ (self.round as u32) << 20 ^ (self.opponent_index as u32) << 24;
         self.cpu_style = Plan::pick_by(&self.p[1], salt);
         self.demo_style = Plan::pick_by(&self.p[0], salt ^ 0x5A5A);
+    }
+
+    /// Whether this round opens with a bow: the first of a fight, and the first of a survival run.
+    pub(crate) fn bows(&self) -> bool { self.round == 1 && self.survival.is_none_or(|beaten| beaten == 0) }
+
+    /// The ladder climbed without a continue: the shadow is still to come.
+    pub(crate) fn shadow_due(&self) -> bool { self.state == State::Won && self.continues == 0 && self.shadow.is_none() }
+
+    pub(crate) fn rounds_to_win(&self) -> i32 { if self.survival.is_some() { 1 } else { ROUNDS_TO_WIN } }
+
+    /// Survival: the next foe steps up at once, and the last round's letter gives some of the bar back.
+    pub(crate) fn next_survivor(&mut self) {
+        let beaten = self.survival.unwrap_or(0) + 1;
+        self.survival = Some(beaten);
+        blip::bot::add("survived", 1.0);
+        self.sess.add_score(SURVIVED * beaten as i32);
+        let full = self.p[0].arch().health;
+        let health = (self.p[0].health + full * healed(grade(self.bonus)) / 100).min(full);
+        self.start_match(self.opponent_index + 1);
+        self.p[0].health = health;
+        self.ghost[0] = health as f32;
+        self.fade = FADE;
     }
 
     /// GIOTTO's three brothers come in from behind him, one after another. Each side has three slots of its own,
@@ -657,7 +720,7 @@ impl Game {
             (y, dx / d * LASER_SPEED, dy / d * LASER_SPEED)
         };
         if let Some(b) = self.bolts.iter_mut().find(|b| !b.active) {
-            *b = Bolt { x, y, vx, vy, owner, active: true, damage };
+            *b = Bolt { x, y, vx, vy, owner, active: true, damage, superb: f.superb };
         }
     }
 
@@ -676,7 +739,7 @@ impl Game {
         let y = FLOOR_Y - 57.0 + driveby_bounce(t) + dy;
         if let Some(b) = self.bolts.iter_mut().find(|b| !b.active) {
             *b = Bolt { x, y, vx: facing * 520.0, vy: 0.0, owner, active: true,
-                damage: (damage / 3).max(2) };
+                damage: (damage / 3).max(2), superb: false };
         }
     }
 

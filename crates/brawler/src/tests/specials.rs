@@ -158,7 +158,7 @@ pub(crate) fn in_range(a: usize, d: usize, mv: MoveId) -> [Fighter; 2] {
 
 #[test]
 pub(crate) fn two_bolts_cancel_and_the_laser_burns_through() {
-    let bolt = |x: f32, vx: f32, owner: usize| Bolt { x, y: 276.0, vx, vy: 0.0, owner, active: true, damage: 16 };
+    let bolt = |x: f32, vx: f32, owner: usize| Bolt { x, y: 276.0, vx, vy: 0.0, owner, active: true, damage: 16, superb: false };
     let mut g = Game::new();
     g.p = [at(0, 100.0, 1.0), at(3, 540.0, -1.0)];
     g.bolts[0] = bolt(300.0, 300.0, 0);

@@ -150,7 +150,9 @@ fn fly(g: &Game, i: usize, pad: &mut Pad) {
     let gain = |to: f32| aims.iter().map(|&(a, w)| w * (1.0 - (angle_diff(s.a + to, a).abs() / 0.12).min(1.0))).sum::<f32>();
     let other = &g.ships[1 - i];
     let crowd = |to: f32| if other.alive && angle_diff(s.a + to, other.a).abs() < 0.5 { 1.5 } else { 0.0 };
-    let to = best((-26..=26).map(|k| k as f32 * 0.08), |to| risk(to) - gain(to) * 1.6 + to.abs() * 0.55 + crowd(to)).unwrap_or(0.0);
+    // A star near the ring is worth leaving a shot for.
+    let star = |to: f32| g.star.filter(|p| p.d > 0.45).map_or(0.0, |p| angle_diff(s.a + to, p.a).abs() * 4.0);
+    let to = best((-26..=26).map(|k| k as f32 * 0.08), |to| risk(to) - gain(to) * 1.6 + to.abs() * 0.55 + crowd(to) + star(to)).unwrap_or(0.0);
     let [up, down, left, right, fire, cannon] = if g.two_up { if i == 0 { P1_KEYS } else { P2_KEYS } } else { SOLO }.map(|k| k[0]);
     if to.abs() > 0.05 {
         // Point the stick at the eighth of the circle just past where it wants to be, on the same side.

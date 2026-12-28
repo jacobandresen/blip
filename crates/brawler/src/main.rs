@@ -18,6 +18,8 @@ mod keys;
 mod fight;
 mod flow;
 mod training;
+mod spirit;
+mod tips;
 mod sound;
 mod shots;
 mod draw;
@@ -44,6 +46,8 @@ use keys::*;
 use fight::*;
 use flow::*;
 use training::*;
+use spirit::*;
+use tips::*;
 use sound::{throat_of, Sfx, Sounds};
 
 // ---- stage ---------------------------------------------------------------
@@ -124,7 +128,10 @@ async fn run_game(mut blip: Blip) {
                 let m = read_menu(&mut g);
                 update_vs(&mut g, dt, m[0].fire || m[1].fire);
             }
-            State::RoundIntro => update_round_intro(&mut g, dt),
+            State::RoundIntro => {
+                if pressed(&mut g) { hurry_intro(&mut g); }
+                update_round_intro(&mut g, dt);
+            }
             // Here comes a new challenger: player two's punch button, in a game they are not in.
             State::Fight if solo && blip::two_players_allowed() && (any_pressed(P2.punch) || p2_waiting) => { p2_waiting = false; challenge(&mut g); }
             State::Fight => update_fight(&mut g, dt),
@@ -136,8 +143,10 @@ async fn run_game(mut blip: Blip) {
             State::Challenger => update_challenger(&mut g, dt),
             State::Bonus => update_bonus_stage(&mut g, dt),
             State::RoundEnd => {
+                // (Once the letter has landed.)
+                if pressed(&mut g) && g.phase.remaining() < ROUND_END - 1.1 { g.phase.start(f32::MIN_POSITIVE); }
                 update_round_end(&mut g, dt);
-                if g.state == State::MatchEnd {
+                if matches!(g.state, State::MatchEnd | State::Over) {
                     music.stop();
                     let lost = g.mode == Mode::Solo && g.p[0].rounds < g.p[1].rounds;
                     g.snd(if lost { Sfx::Lose } else { Sfx::Win });
@@ -186,6 +195,14 @@ fn track(g: &Game) -> Option<usize> {
     else { None }
 }
 
+/// What one player can choose at the title.
+pub(crate) const GAMES: [&str; 3] = ["LADDER", "SURVIVAL", "TRAINING"];
+pub(crate) fn game_chosen(g: &Game) -> usize { if g.survival.is_some() { 1 } else if g.lesson.is_some() { 2 } else { 0 } }
+fn choose_game(g: &mut Game, at: usize) {
+    g.survival = (at == 1).then_some(0);
+    g.lesson = (at == 2).then(Lesson::default);
+}
+
 /// The title and the fighter select: a title nobody touches starts showing the game off.
 fn update_title_menus(g: &mut Game, dt: f32) {
     let mut m = read_menu(g);
@@ -195,10 +212,12 @@ fn update_title_menus(g: &mut Game, dt: f32) {
     if !friend { m[1] = MenuIn::default(); }
     if g.state == State::Title {
         g.menu = if friend { 1 } else { 0 };
-        // Alone, the stick turns between the ladder and training.
-        if friend { g.lesson = None; }
-        else if m[0].back || m[0].fwd {
-            g.lesson = if g.lesson.is_some() { None } else { Some(Lesson::default()) };
+        // Alone, the stick turns between the ladder, survival and training.
+        if friend { (g.lesson, g.survival) = (None, None); }
+        // (A playtest plays the game it is told to, so random keys and the bot are compared at the same one.)
+        else if !blip::bot::active() && (m[0].back || m[0].fwd) {
+            let at = game_chosen(g) + if m[0].fwd { 1 } else { GAMES.len() - 1 };
+            choose_game(g, at % GAMES.len());
             g.idle = 0.0;
             g.snd(Sfx::Tick);
         }
@@ -213,12 +232,25 @@ fn update_title_menus(g: &mut Game, dt: f32) {
     if g.idle > ATTRACT_AFTER { g.start_demo(); }
 }
 
-/// Each round opens with the fighters bowing to each other, then the bell.
+/// Whether either player has just pressed a button, on a screen that only waits.
+fn pressed(g: &mut Game) -> bool {
+    let m = read_menu(g);
+    !g.demo && (m[0].fire || (g.mode == Mode::Versus && m[1].fire))
+}
+
+/// A press cuts the bow short, once it has begun: straight to FIGHT.
+fn hurry_intro(g: &mut Game) {
+    if g.phase.remaining() <= FIGHT_CALL || g.phase.remaining() > ROUND_INTRO - 0.4 { return; }
+    g.phase.start(FIGHT_CALL);
+    for f in &mut g.p { if f.act == Act::Bow { (f.act, f.t) = (Act::Idle, 0.0); } }
+}
+
+/// The first round opens with the fighters bowing to each other, then the bell.
 fn update_round_intro(g: &mut Game, dt: f32) {
     if !g.bowed {
         g.bowed = true;
         g.snd(Sfx::Drums);
-        for f in &mut g.p { f.act = Act::Bow; f.shown = Act::Bow; f.t = 0.0; }
+        if g.bows() { for f in &mut g.p { f.act = Act::Bow; f.shown = Act::Bow; f.t = 0.0; } }
     }
     let mut cues = vec![];
     // Who faces whom is known before the bell: DRAKE warms up against LANCER.
@@ -339,6 +371,7 @@ fn continue_screen(g: &mut Game, dt: f32) {
 
 /// Game over or the tournament won: once the screen has had its moment, either player takes it back to the title.
 fn last_screen(g: &mut Game, dt: f32) {
+    if g.shadow_due() { return await_shadow(g, dt); }
     g.phase.tick(dt);
     let m = read_menu(g);
     if !g.phase.active() && (m[0].fire || m[1].fire) { *g = fresh_game(); }

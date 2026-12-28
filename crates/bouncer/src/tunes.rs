@@ -234,6 +234,7 @@ pub fn sounds() -> Vec<Asset> {
         ("chain_2", chain_chime(2)),
         ("chain_3", chain_chime(3)),
         ("wall_hit", wall_hit()),
+        ("bell", cosy::sfx(&cosy::run(&[91, 98], 0.05, Voice::Bell, 0.9))),
         ("bomb", bomb_sfx()),
         ("life_lost", life_lost()),
         ("win", win()),

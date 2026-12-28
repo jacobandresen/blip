@@ -205,6 +205,7 @@ fn goal(g: &Game) -> (f32, f32) {
         .chain(g.rafts.iter().filter(|r| r.active && r.y > WIN_H as f32 * 0.45).map(|r| (r.x - PLAYER_W as f32 / 2.0, WIN_H as f32 - 150.0)))
         .next();
     if let Some(at) = pickup { return at; }
+    if let Some((x, y)) = medal_near(g) { return (x, y.clamp(WIN_H as f32 - 230.0, WIN_H as f32 - 150.0)); }
     // A crate is worth the detour once the belt is under half.
     if g.ammo * 2 < AMMO_MAX {
         if let Some(c) = g.crates.iter().find(|c| c.active && c.y > 40.0) { return (c.x - PLAYER_W as f32 / 2.0 + CRATE_W / 2.0, c.y); }
@@ -224,6 +225,9 @@ fn goal(g: &Game) -> (f32, f32) {
         };
     (aim_x, WIN_H as f32 - 150.0)
 }
+
+/// A medal low enough to go for: earlier than this the plane only waits for it at the edge.
+fn medal_near(g: &Game) -> Option<(f32, f32)> { g.medal.filter(|m| m.1 > 110.0) }
 
 /// Where a bandit is coming up from behind: its arrow, or the ace itself while it is below the plane climbing.
 fn bandit_x(g: &Game, cy: f32) -> Option<f32> {
@@ -263,6 +267,7 @@ fn fly_ahead(g: &Game, first: Stick, then: Stick) -> [(f32, f32); 16] {
 fn best_move(g: &Game) -> (i32, i32) {
     let threats = threats(g);
     let (tx, ty) = goal(g);
+    let medal = medal_near(g).is_some();
     let risk = |(dx, dy): Stick, (dx2, dy2): Stick| {
         let path = fly_ahead(g, (dx, -dy), (dx2, -dy2));
         let mut cost = 0.0;
@@ -281,7 +286,8 @@ fn best_move(g: &Game) -> (i32, i32) {
             }
         }
         let (px, py) = path[5];
-        cost + ((px - tx).abs() / WIN_W as f32) * 0.8 + ((py - ty).abs() / WIN_H as f32) * 0.3
+        // (A medal is worth more daring than a better line on a plane.)
+        cost + ((px - tx).abs() / WIN_W as f32) * if medal { 2.4 } else { 0.8 } + ((py - ty).abs() / WIN_H as f32) * 0.3
     };
     // Throttle is airspeed: no slowing down near a stall.
     let moves = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (dx, dy))).filter(|&(_, dy)| !(dy == 1 && g.airspeed < 0.55));

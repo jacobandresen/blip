@@ -18,6 +18,7 @@ mod hazards;
 mod levels;
 mod ring;
 mod shots;
+mod star;
 
 use crew::{friend, Help, Log};
 use foes::{Bolt, Fly, Foe, Swirl, ENTER_SECS};
@@ -63,7 +64,7 @@ const REST_STOP: usize = 3;
 pub enum State { Title, Play, Arrive, Bonus, Card, Over, Home }
 
 blip::sounds!(pub Sounds {
-    fire, empty, cannon, cannon_full, charged, dive, lane, clink, crumble, gate, buoys, finale, help, lost,
+    fire, empty, star, cannon, cannon_full, charged, dive, lane, clink, crumble, gate, buoys, finale, help, lost,
     shield, back, jump, arrive, over, home, life, join,
     kill: [blip::BlipSound; 3] = [blip::sound!("kill0"), blip::sound!("kill1"), blip::sound!("kill2")],
     link: [blip::BlipSound; 4] = [blip::sound!("link0"), blip::sound!("link1"), blip::sound!("link2"), blip::sound!("link3")],
@@ -100,6 +101,7 @@ pub struct Game {
     pub next_gate: f32,
     pub buoys: Option<Buoys>,
     pub buoys_came: bool,
+    pub star: Option<star::Star>,
     /// The ring's depth: 1, or less as it draws in.
     pub narrow: f32,
     pub log: Log,
@@ -127,7 +129,7 @@ impl Game {
             sess: Session::new(LIVES).extend_at(EXTRA_LIFE.0, EXTRA_LIFE.1), wave: 0, wave_t: 0.0, beat: 0.0, was: 0.0, streak: Streak::new(1, STREAK_MAX),
             foes: Vec::new(), swirls: [Swirl::default(); SWIRLS], chain: Default::default(), sent: 0, next_swirl: 0.0, next_dive: 0.0, settled_t: 0.0, clear_t: 0.0,
             shots: Vec::new(), blasts: Vec::new(), bolts: Vec::new(), rocks: Vec::new(), gates: Vec::new(), next_rock: 0.0, next_gate: 0.0,
-            buoys: None, buoys_came: false, narrow: 1.0, log: Log::default(), blanket: false, bonus_hit: 0, flight_hit: [0; FLIGHTS], answered: false, coins: 1,
+            buoys: None, buoys_came: false, star: None, narrow: 1.0, log: Log::default(), blanket: false, bonus_hit: 0, flight_hit: [0; FLIGHTS], answered: false, coins: 1,
             call: (String::new(), BLIP_CREAM, 9.0), fx: Fx::new(), shake: Shake::new(0.35, 5.0), wait: Timer::default(),
             cont: blip::Continue::default(), offering: false, flow: 0.0 }
     }
@@ -161,6 +163,7 @@ impl Game {
         self.streak.miss();
         self.log = Log::default();
         self.blanket = false;
+        self.star = None;
         blip::bot::levels(WAVES);
         web::set_players(if two { 1 } else { 2 });
         self.load_wave((self.sess.level.max(1) as usize - 1).min(WAVES - 1));
@@ -301,19 +304,23 @@ fn update_play(g: &mut Game, inp: &[Input; 2], dt: f32, sfx: &Sounds) {
     foes::update_bolts(g, dt);
     hazards::update(g, dt, sfx);
     shots::update(g, dt, sfx);
+    star::update(g, dt, sfx);
     hit_ships(g, sfx);
     if g.state != State::Play { return; }
-    if g.sent == SWIRLS && g.foes.is_empty() && g.buoys.is_none() { g.clear_t += dt; }
+    let last = g.wave_in_stop() + 1 == WAVES_PER_STOP;
+    // (A star earned with the stop's last swirl can still be fetched.)
+    if g.sent == SWIRLS && g.foes.is_empty() && g.buoys.is_none() && !(last && g.star.is_some()) { g.clear_t += dt; }
     if g.clear_t > 0.9 && g.ships.iter().any(|s| s.alive) {
         blip::bot::add("waves", 1.0);
         g.blanket = false;
-        if g.wave_in_stop() + 1 < WAVES_PER_STOP { g.load_wave(g.wave + 1); } else { arrive(g, sfx); }
+        if last { arrive(g, sfx); } else { g.load_wave(g.wave + 1); }
     }
 }
 
 fn arrive(g: &mut Game, sfx: &Sounds) {
     g.answered = g.log.answered(g.stop());
     g.sweep_out();
+    g.star = None;
     g.shots.clear();
     g.blasts.clear();
     g.set(State::Arrive);

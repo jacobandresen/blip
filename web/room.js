@@ -1,7 +1,7 @@
 /* Things in the arcade room, standing in the gaps between the machines in a machine's own CSS 3D space, so the browser
- * draws them from wherever the player stands. What is round (pots, a bush) or flat (a sword, a shield) is one upright
+ * draws them from wherever the player stands. What is round (a bush, a gumball machine) or flat (a sword, a shield) is one upright
  * picture facing the player, painted in detail (a plane facing the player keeps its shape in perspective, and the
- * machines never turn); what has corners (the sword's stand) is boxes with wood on their faces. A machine's frame: x
+ * machines never turn); what has corners (the sword's stand, the change machine) is boxes. A machine's frame: x
  * from its left edge (it is 300 wide; the gap to the next is x 300 to 480), y up from the floor, z toward the player
  * from its front (it is 200 deep; the wall is at -215). No DOM until build(), so test/room.test.mjs checks the parts. */
 var BlipRoom = (function () {
@@ -20,33 +20,6 @@ var BlipRoom = (function () {
   }
   // A seeded random, so the leaves fall the same way every time.
   function seeded(n) { return function () { n = (n * 16807) % 2147483647; return n / 2147483647; }; }
-
-  // A clay pot: a full body on a foot, a short neck, a flared lip round a dark mouth, a band scored round it. tall: a
-  // jar, slimmer and higher shouldered.
-  function potArt(tall) {
-    var body = tall
-      ? 'M42 128C28 126 20 112 18 90C16 66 24 50 38 44L42 34L35 30C35 25 45 22 60 22C75 22 85 25 85 30L78 34L82 44C96 50 104 66 102 90C100 112 92 126 78 128Z'
-      : 'M40 128C22 126 8 110 8 86C8 64 22 50 36 44L40 34L34 30C34 25 44 22 60 22C76 22 86 25 86 30L80 34L84 44C98 50 112 64 112 86C112 110 98 126 80 128Z';
-    return svg(120, 130,
-      "<defs><radialGradient id='b' cx='.36' cy='.42' r='.7'><stop offset='0' stop-color='#f0a070'/><stop offset='.4' stop-color='#cf7040'/>" +
-      "<stop offset='.8' stop-color='#94441f'/><stop offset='1' stop-color='#5c2612'/></radialGradient>" +
-      "<radialGradient id='m' cx='.5' cy='.35' r='.6'><stop offset='0' stop-color='#1e0c06'/><stop offset='1' stop-color='#4a2010'/></radialGradient>" +
-      "<linearGradient id='l' x2='0' y2='1'><stop offset='0' stop-color='#f2a676'/><stop offset='1' stop-color='#a4502a'/></linearGradient>" +
-      grain('g', '.9', [.25, .12, .05], .5, 4) + "<filter id='s'><feGaussianBlur stdDeviation='3'/></filter></defs>" +
-      "<path d='" + body + "' fill='url(#b)'/><path d='" + body + "' fill='#000' filter='url(#g)'/>" +
-      // the scored band, and its light lower edge
-      "<path d='M14 74Q60 86 106 74' fill='none' stroke='#6a2c14' stroke-width='2'/><path d='M14 76.5Q60 88.5 106 76.5' fill='none' stroke='#f0a070' stroke-opacity='.5' stroke-width='1'/>" +
-      "<path d='M12 94Q60 106 108 94' fill='none' stroke='#6a2c14' stroke-width='1.5'/>" +
-      // the lip: its top face, the mouth inside it, and its rounded front
-      "<ellipse cx='60' cy='27' rx='27' ry='7' fill='url(#l)'/><ellipse cx='60' cy='27.5' rx='20' ry='4.6' fill='url(#m)'/>" +
-      "<path d='M33 29C34 33 44 36 60 36C76 36 86 33 87 29' fill='none' stroke='#7a3418' stroke-width='1.5'/>" +
-      // a glaze highlight and the shade where the body meets the floor
-      "<ellipse cx='38' cy='70' rx='9' ry='16' fill='#fff' opacity='.35' filter='url(#s)' transform='rotate(18 38 70)'/>" +
-      "<ellipse cx='34' cy='66' rx='2.5' ry='6' fill='#fff' opacity='.5' transform='rotate(18 34 66)'/>" +
-      // the honey floor's light thrown back up on its lower side
-      "<path d='M22 112C34 124 86 124 98 112C92 122 76 127 60 127C44 127 28 122 22 112Z' fill='#f0b860' opacity='.28'/>" +
-      "<path d='M30 124C46 129 74 129 90 124' fill='none' stroke='#3a1408' stroke-width='3' opacity='.6'/>");
-  }
 
   // A cream china pot with a blue band, and a bush of leaves, each shaded by where it sits in the bush.
   function plantArt() {
@@ -147,6 +120,79 @@ var BlipRoom = (function () {
       "<circle cx='38' cy='28' r='1.6' fill='#fff' opacity='.9'/><path d='M30 22C33 18 38 17 42 18' fill='none' stroke='#fff' stroke-width='1.6' opacity='.6' stroke-linecap='round'/>");
   }
 
+  // ---- Neon ---- Letters as a glass bender makes them: one stroke each on a 4 x 6 grid.
+  var TUBE = {
+    A: 'M0 6V2L2 0L4 2V6M0 4H4', C: 'M4 1L3 0H1L0 1V5L1 6H3L4 5', D: 'M0 0V6H2L4 4V2L2 0Z',
+    E: 'M4 0H0V6H4M0 3H3', G: 'M4 1L3 0H1L0 1V5L1 6H3L4 5V3H2.5', H: 'M0 0V6M4 0V6M0 3H4', L: 'M0 0V6H4', N: 'M0 6V0L4 6V0',
+    O: 'M1 0H3L4 1V5L3 6H1L0 5V1Z', P: 'M0 6V0H3L4 1V2L3 3H0', R: 'M0 6V0H3L4 1V2L3 3H0M2 3L4 6',
+    T: 'M0 0H4M2 0V6'
+  };
+  function word(text, x, y, size) {
+    return text.split('').map(function (c) {
+      var path = "<path transform='translate(" + x.toFixed(1) + ' ' + y + ') scale(' + size + ")' d='" + TUBE[c] + "'/>";
+      x += size * 5.6;
+      return path;
+    }).join('');
+  }
+  // A neon sign: each [colour, drawing] is a tube 5 wide with a pale core, over a wide and a near glow of its colour.
+  function neon(w, h, tubes) {
+    return { w: w, h: h, light: tubes[0][0], art: svg(w, h, "<defs><filter id='a' x='-30%' y='-60%' width='160%' height='220%'><feGaussianBlur stdDeviation='9'/></filter>" +
+      "<filter id='b' x='-30%' y='-60%' width='160%' height='220%'><feGaussianBlur stdDeviation='3'/></filter></defs>" +
+      "<g fill='none' stroke-linecap='round' stroke-linejoin='round'>" + tubes.map(function (t) {
+        var line = function (color, width, more) { return "<g stroke='" + color + "' stroke-width='" + width + "' " + (more || '') + '>' + t[1].replace(/<path /g, "<path vector-effect='non-scaling-stroke' ") + '</g>'; };
+        return line(t[0], 14, "opacity='.6' filter='url(#a)'") + line(t[0], 9, "opacity='.85' filter='url(#b)'") + line(t[0], 6) + line('#fff', 2.2, "opacity='.85'");
+      }).join('') + '</g>') };
+  }
+  var PINK = '#ff3ea5', CYAN = '#2de2e6', AMBER = '#ffb52e', VIOLET = '#a06bff', LIME = '#7cf25c';
+  var SIGNS = {
+    // The hall's name between two arrows.
+    arcade: function () {
+      return neon(300, 110, [[PINK, word('ARCADE', 58, 38, 5.8)], [CYAN, "<path d='M20 40L36 55L20 70M280 40L264 55L280 70'/><path d='M50 22H250M50 90H250'/>"]]);
+    },
+    // A sun going down behind the sea, a palm beside it.
+    palm: function () {
+      return neon(300, 120, [[AMBER, "<path d='M92 88A58 58 0 0 1 208 88'/><path d='M98 66H202M112 50H188'/>"], [CYAN, "<path d='M62 88H238M84 99H216M108 110H192'/>"],
+        [LIME, "<path d='M236 24C224 14 210 16 202 26M236 24C228 22 216 30 214 42M236 24C250 14 264 18 270 30M236 24C246 24 256 34 256 46M236 24C238 14 246 8 256 8'/>"], [PINK, "<path d='M236 24C242 46 242 68 234 88'/>"]]);
+    },
+    // A rocket off to the stars.
+    rocket: function () {
+      return neon(300, 120, [[CYAN, "<path d='M116 76L130 44C146 34 168 28 190 28C186 50 176 70 162 82L134 92Z'/><path d='M160 48A7 7 0 1 0 160.1 48Z'/>"],
+        [PINK, "<path d='M122 60L104 64L98 82L116 76M148 88L142 106L126 112L134 92'/>"], [AMBER, "<path d='M114 88L84 112M106 82L72 100M122 96L104 114'/><path d='M226 26V42M218 34H234M76 30V42M70 36H82M250 74V84M245 79H255'/>"]]);
+    },
+    open: function () {
+      return neon(300, 110, [[CYAN, word('OPEN', 34, 36, 5.6)], [PINK, word('LATE', 176, 40, 4.4)], [VIOLET, "<path d='M16 18H284V88H16Z'/>"]]);
+    }
+  };
+
+  // A change machine: a steel front with a lit head, a note slot, a cup for the coins and a dented kick plate.
+  function changeArt(w, h) {
+    return svg(w, h, "<defs><linearGradient id='m' x2='1'><stop offset='0' stop-color='#59606e'/><stop offset='.3' stop-color='#a7b0bf'/><stop offset='1' stop-color='#4b515e'/></linearGradient>" +
+      "<linearGradient id='l' x2='0' y2='1'><stop offset='0' stop-color='#fff3b0'/><stop offset='1' stop-color='#ffb62e'/></linearGradient></defs>" +
+      "<rect width='" + w + "' height='" + h + "' fill='url(#m)'/><rect x='6' y='8' width='" + (w - 12) + "' height='34' rx='3' fill='url(#l)' stroke='#20160a' stroke-width='2'/>" +
+      "<g transform='translate(" + (w / 2 - 38.5) + " 18)' fill='none' stroke='#7a1f12' stroke-width='3.4' stroke-linejoin='round'>" + word('CHANGE', 0, 0, 2.3).replace(/<path /g, "<path vector-effect='non-scaling-stroke' ") + '</g>' +
+      "<rect x='14' y='54' width='" + (w - 28) + "' height='52' rx='3' fill='#23262e' stroke='#0c0d11' stroke-width='1.5'/><rect x='24' y='64' width='" + (w - 48) + "' height='7' rx='2' fill='#07080a'/>" +
+      "<path d='M28 80H" + (w - 28) + "M28 88H" + (w - 44) + "' stroke='#6d7686' stroke-width='2.5'/><circle cx='" + (w - 24) + "' cy='97' r='3.5' fill='#5dff7a'/>" +
+      "<path d='M" + (w / 2 - 22) + " 124H" + (w / 2 + 22) + "V142A22 15 0 0 1 " + (w / 2 - 22) + " 142Z' fill='#0b0c10' stroke='#d8dde6' stroke-width='2'/>" +
+      "<circle cx='" + (w / 2 - 6) + "' cy='147' r='5' fill='#d9dde4' stroke='#6d7686'/><circle cx='" + (w / 2 + 6) + "' cy='149' r='5' fill='#eef0f4' stroke='#6d7686'/>" +
+      "<path d='M8 " + (h - 34) + 'H' + (w - 8) + "' stroke='#2c3038' stroke-width='1.5'/><path d='M14 58L8 120' stroke='#fff' stroke-width='2' opacity='.25'/>");
+  }
+  // A gumball machine on its stand: a glass globe of balls under a red cap.
+  function gumballArt() {
+    var rnd = seeded(23), balls = '', colors = ['#ff4f6d', '#ffd23e', '#4fd0ff', '#7cf25c', '#ff9a3e', '#f3f0ff', '#c07bff'];
+    for (var row = 0; row < 7; row++) for (var col = 0; col < 8; col++) {
+      var x = 26 + col * 10 + (row % 2) * 5, y = 78 - row * 8.6;
+      if (Math.hypot(x - 63, y - 52) < 33) balls += "<circle cx='" + x + "' cy='" + y.toFixed(1) + "' r='5.4' fill='" + colors[Math.floor(rnd() * 7)] + "'/><circle cx='" + (x - 1.8) + "' cy='" + (y - 2).toFixed(1) + "' r='1.4' fill='#fff' opacity='.8'/>";
+    }
+    return svg(126, 240, "<defs><linearGradient id='r' x2='1'><stop offset='0' stop-color='#8f1220'/><stop offset='.3' stop-color='#ff4a55'/><stop offset='1' stop-color='#6d0c18'/></linearGradient>" +
+      "<linearGradient id='k' x2='1'><stop offset='0' stop-color='#3c3f48'/><stop offset='.35' stop-color='#b9bec9'/><stop offset='1' stop-color='#2b2d34'/></linearGradient></defs>" +
+      "<ellipse cx='63' cy='232' rx='38' ry='7' fill='url(#k)'/><rect x='57' y='138' width='12' height='92' fill='url(#k)'/>" +
+      "<circle cx='63' cy='52' r='40' fill='#241c4c'/>" + balls + "<circle cx='63' cy='52' r='40' fill='#bfe4ff' opacity='.13'/><circle cx='63' cy='52' r='40' fill='none' stroke='#dff1ff' stroke-width='2' opacity='.7'/>" +
+      "<path d='M34 40A33 33 0 0 1 52 22' fill='none' stroke='#fff' stroke-width='5' opacity='.6' stroke-linecap='round'/>" +
+      "<path d='M43 14A28 9 0 0 1 83 14L87 20H39Z' fill='url(#r)'/><rect x='57' y='3' width='12' height='6' rx='3' fill='url(#k)'/>" +
+      "<path d='M36 84H90L98 140H28Z' fill='url(#r)'/><rect x='47' y='94' width='32' height='26' rx='3' fill='url(#k)'/><circle cx='63' cy='107' r='8' fill='#22242a'/><path d='M57 107H69' stroke='#e8ebf0' stroke-width='3'/>" +
+      "<path d='M52 126H74V136H52Z' fill='#1a0408'/>");
+  }
+
   // A small brass plaque on a box's front, engraved with a line of text.
   function plaque(w, h) {
     var pw = 34, ph = h - 8, px = (w - pw) / 2, py = 4;
@@ -166,11 +212,9 @@ var BlipRoom = (function () {
   }
 
   var THINGS = {
-    // Two clay pots against the wall.
-    pots: function () {
-      return [{ kind: 'picture', x: 360, y: 0, z: -175, w: 70, h: 92, art: potArt(true) },
-        { kind: 'picture', x: 428, y: 0, z: -150, w: 60, h: 65, art: potArt() }];
-    },
+    // A change machine against the wall.
+    change: function () { return [{ kind: 'box', x: 390, y: 0, z: -165, w: 96, h: 250, d: 74, front: changeArt(96, 250), side: '#3a3f4a' }]; },
+    gumballs: function () { return [{ kind: 'picture', x: 390, y: 0, z: -150, w: 126, h: 240, art: gumballArt() }]; },
     // A leafy bush in a china pot.
     plant: function () { return [{ kind: 'picture', x: 390, y: 0, z: -165, w: 112, h: 136, art: plantArt() }]; },
     // A shield of our own on its point, its top resting on the wall: leant back LEAN, its point stands H sin LEAN out.
@@ -212,7 +256,7 @@ var BlipRoom = (function () {
   }
   function at(x, y, z) { return 'translate3d(' + x + 'px,' + (-y) + 'px,' + z + 'px)'; }
   // Light on a face from the upper left and in front: a veil of shade over its texture.
-  function veil(k) { return k < 1 ? 'linear-gradient(rgb(20 10 4 / ' + (1 - k).toFixed(2) + '),rgb(20 10 4 / ' + (1 - k).toFixed(2) + ')),' : 'linear-gradient(rgb(255 240 210 / ' + (k - 1).toFixed(2) + '),rgb(255 240 210 / ' + (k - 1).toFixed(2) + ')),'; }
+  function veil(k) { return k < 1 ? 'linear-gradient(rgb(6 3 18 / ' + (1 - k).toFixed(2) + '),rgb(6 3 18 / ' + (1 - k).toFixed(2) + ')),' : 'linear-gradient(rgb(235 220 255 / ' + (k - 1).toFixed(2) + '),rgb(235 220 255 / ' + (k - 1).toFixed(2) + ')),'; }
   // The shadow a part casts on the wall: the lamp hangs to the left, in front and above, so a part d in front of the
   // wall throws it 0.55 d to the right and 0.45 d down; what falls below the floor is cut off there.
   function cast(doc, g, p, x, y, w, h, background) {
@@ -227,22 +271,22 @@ var BlipRoom = (function () {
     box: function (doc, g, p) {
       var c = at(p.x, p.y + p.h / 2, p.z);
       if (p.h > 40) cast(doc, g, p, p.x, p.y, p.w, p.h, '#000');
-      face(doc, g, p.w, p.h, c + ' translateZ(' + p.d / 2 + 'px)', veil(.92) + wood(p.w, p.h, p.h > p.w ? 'up' : 'across', p.plaque ? plaque(p.w, p.h) : ''));
-      var side = wood(p.d, p.h, p.h > p.d ? 'up' : 'across');
+      face(doc, g, p.w, p.h, c + ' translateZ(' + p.d / 2 + 'px)', veil(.92) + (p.front || wood(p.w, p.h, p.h > p.w ? 'up' : 'across', p.plaque ? plaque(p.w, p.h) : '')));
+      var side = p.side ? 'linear-gradient(' + p.side + ',' + p.side + ')' : wood(p.d, p.h, p.h > p.d ? 'up' : 'across');
       face(doc, g, p.d, p.h, c + ' rotateY(-90deg) translateZ(' + p.w / 2 + 'px)', veil(1.06) + side);
       face(doc, g, p.d, p.h, c + ' rotateY(90deg) translateZ(' + p.w / 2 + 'px)', veil(.6) + side);
       // The top, and the slot cut in it for whatever stands there (its place from the top face's back left corner).
       var slot = p.slot ? "<rect x='" + (p.slot.x - p.slot.w / 2 - (p.x - p.w / 2)) + "' y='" + (p.slot.z - p.slot.d / 2 - (p.z - p.d / 2)) + "' width='" + p.slot.w +
         "' height='" + p.slot.d + "' rx='1' fill='#1a0c04'/>" : '';
       var bevel = "<path d='M0 " + p.d + 'H' + p.w + "' stroke='#ffe2b0' stroke-width='2' opacity='.5'/><path d='M1 0V" + p.d + "' stroke='#ffe2b0' stroke-width='1.5' opacity='.35'/>";
-      face(doc, g, p.w, p.d, c + ' rotateX(90deg) translateZ(' + p.h / 2 + 'px)', veil(1.12) + wood(p.w, p.d, 'across', slot + bevel));
+      face(doc, g, p.w, p.d, c + ' rotateX(90deg) translateZ(' + p.h / 2 + 'px)', veil(1.12) + (p.side ? side : wood(p.w, p.d, 'across', slot + bevel)));
     },
     picture: function (doc, g, p) {
       var c = at(p.x, p.y, p.z) + ' rotateX(' + (p.lean || 0) + 'deg) translate3d(0,' + (-p.h / 2) + 'px,0)';
       if (!p.lean) cast(doc, g, p, p.x, p.y, p.w, p.h, p.art);
       if (p.edge) face(doc, g, p.w, p.h, c + ' translateZ(' + (-p.edge) + 'px)', p.art).style.filter = 'brightness(.35)';
       // What leans on the wall darkens it behind, toward the lower right as the light falls.
-      if (p.lean) face(doc, g, p.w * 1.3, p.h * 1.1, at(p.x + 10, p.h * .5, WALL + 1), 'radial-gradient(closest-side,rgb(20 10 6 / .45),transparent)');
+      if (p.lean) face(doc, g, p.w * 1.3, p.h * 1.1, at(p.x + 10, p.h * .5, WALL + 1), 'radial-gradient(closest-side,rgb(6 3 18 / .45),transparent)');
       face(doc, g, p.w, p.h, c, p.art);
     }
   };
@@ -256,12 +300,24 @@ var BlipRoom = (function () {
       x0 = Math.min(x0, e[0][0]); x1 = Math.max(x1, e[0][1]); z0 = Math.min(z0, e[2][0]); z1 = Math.max(z1, e[2][1]);
     });
     var shadow = face(doc, g, x1 - x0 + 24, Math.max(z1 - z0, 40) + 24, at((x0 + x1) / 2 + 8, .5, (z0 + z1) / 2 - 4) + ' rotateX(90deg)',
-      'radial-gradient(closest-side,rgb(20 10 6 / .7),rgb(20 10 6 / .35) 45%,transparent)');
+      'radial-gradient(closest-side,rgb(6 3 18 / .7),rgb(6 3 18 / .35) 45%,transparent)');
     shadow.style.borderRadius = '50%';
     parts.forEach(function (p) { DRAW[p.kind](doc, g, p); });
     card.appendChild(g);
     return g;
   }
-  return { THINGS: THINGS, GAP: GAP, WALL: WALL, extent: extent, build: build };
+  // A neon sign on the wall over a machine, wholly above its marquee (the machine is 660 high) seen from where the player
+  // stands, and its light on the wall round it.
+  var SIGN_Y = 712;
+  function hang(doc, card, name) {
+    var g = doc.createElement('span'), s = SIGNS[name](), y = SIGN_Y + s.h / 2;
+    g.className = 'room-thing room-sign';
+    g.setAttribute('aria-hidden', 'true');
+    face(doc, g, s.w * 1.5, s.h * 2, at(150, y, WALL + 1), 'radial-gradient(closest-side,' + s.light + '55,transparent)');
+    face(doc, g, s.w, s.h, at(150, y, WALL + 6), s.art);
+    card.appendChild(g);
+    return g;
+  }
+  return { THINGS: THINGS, SIGNS: SIGNS, GAP: GAP, WALL: WALL, SIGN_Y: SIGN_Y, extent: extent, build: build, hang: hang };
 }());
 if (typeof module !== 'undefined') module.exports = BlipRoom;

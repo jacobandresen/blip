@@ -43,6 +43,7 @@ pub(crate) fn title_fighter(who: usize, x: f32, facing: f32, u: f32, first: bool
 /// The title screen: the sign, the whole roster under it, and two fighters at
 /// a time showing what they do. It still says only what is needed to start.
 pub(crate) fn draw_title(blip: &Blip, g: &Game) {
+    blip.on_title();
     let now = g.now;
     // A night stage, knocked back so the sign is the brightest thing on it.
     draw_temple(blip, 0.0, now, Roar::QUIET);
@@ -110,11 +111,21 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
 
     // The prompt, on the boards: the one line that has to be found. It
     // breathes with the menu line; a sign this size blinking is a strobe.
-    let train = g.lesson.is_some();
-    blip.draw_centered_outlined(if train { "PRESS PUNCH TO TRAIN" } else { "PRESS PUNCH TO START" }, cx, 348.0, 3.0,
+    let chosen = game_chosen(g);
+    blip.draw_centered_outlined(["PRESS PUNCH TO START", "HOW MANY CAN YOU BEAT?", "PRESS PUNCH TO TRAIN"][chosen], cx, 346.0, 3.0,
         blip::BLIP_GOLD, INK);
-    let other = if train { "DOWN: THE LADDER" } else { "DOWN: TRAINING" };
-    blip.draw_centered(&if keys { format!("F OR SPACE START   {other}") } else { other.to_string() }, 376.0, 2.0, dim);
+    // The games side by side, the chosen one lit between two arrows.
+    let step = 150.0;
+    for (i, name) in GAMES.iter().enumerate() {
+        let (x, on) = (cx + (i as f32 - 1.0) * step, i == chosen);
+        let half = text_w(name, 2.0) / 2.0;
+        blip.draw_text(name, (x - half).round(), 377.0, 2.0, if on { BLIP_WHITE } else { with_alpha(dim, 0.55) });
+        if !on { continue; }
+        for side in [-1.0f32, 1.0] {
+            let tip = x + side * (half + 13.0 + 2.0 * (now * 5.0).sin());
+            blip.fill_triangle((tip, 383.0), (tip - side * 7.0, 377.0), (tip - side * 7.0, 389.0), blip::BLIP_GOLD);
+        }
+    }
     // The record to beat, when the kiosk knows of one.
     let hi = web::high_score();
     if hi > 0 {
@@ -216,6 +227,7 @@ pub(crate) fn draw_select(blip: &Blip, g: &Game) {
         let name_size = select_info_size(a.name, cw - 4.0);
         blip.draw_text(a.name, cx - text_w(a.name, name_size) / 2.0, y0 + ch - 15.0, name_size,
             if on1 || on2 { BLIP_WHITE } else { BlipColor { r: 0.6, g: 0.6, b: 0.66, a: 1.0 } });
+        if !versus && g.barred(0, i) { blip.fill_rect(x, y0, cw, ch, BlipColor { r: 0.03, g: 0.03, b: 0.06, a: 0.72 }); }
         let frame = if on1 && on2 { BLIP_WHITE }
             else if on1 { if versus { p1c } else { rgb(a.accent()) } }
             else if on2 { p2c }
@@ -351,7 +363,8 @@ pub(crate) fn draw_bonus(blip: &Blip, g: &Game) {
     let c = |r: f32, g: f32, b: f32| BlipColor { r, g, b, a: 1.0 };
     let (wood, dark, hoop) = (c(0.66, 0.42, 0.22), c(0.44, 0.26, 0.13), c(0.30, 0.31, 0.36));
     let floor = FLOOR_Y + shake;
-    for (i, b) in g.barrels.iter().enumerate() {
+    if g.wrecking() { draw_car(blip, g, shake); }
+    for (i, b) in g.barrels.iter().enumerate().filter(|_| !g.wrecking()) {
         if b.hp <= 0 && b.broke_t < 0.0 { continue; }
         if b.hp <= 0 {
             // Staves thrown up and out, and gone before they land twice.
@@ -442,9 +455,9 @@ pub(crate) fn draw_bonus(blip: &Blip, g: &Game) {
     draw_fighter(blip, g, 0);
     for s in g.hitspark.iter().filter(|s| s.ttl > 0.0) { draw_splash(blip, s); }
 
-    stamp(blip, if formless(g.p[0].who) { "BREAK THE BOARDS" } else { "BONUS ROUND" }, 14.0, 3.0, BLIP_YELLOW);
+    stamp(blip, if formless(g.p[0].who) && !g.wrecking() { "BREAK THE BOARDS" } else { "BONUS ROUND" }, 14.0, 3.0, BLIP_YELLOW);
     // (Enter the Dragon's line, under DRAKE's.)
-    if formless(g.p[0].who) { 
+    if formless(g.p[0].who) && !g.wrecking() {
         // (Either side of the clock, which stood on it.)
         let (left, mid) = ("BOARDS DON'T", WIN_W as f32 / 2.0);
         blip.draw_text(left, mid - 34.0 - text_w(left, 1.0), 58.0, 1.0, PALE);
@@ -465,7 +478,7 @@ pub(crate) fn draw_bonus(blip: &Blip, g: &Game) {
         stamp(blip, &format!("{secs}"), 46.0, 4.0, hurry);
         if g.clock > BONUS_SECS - 1.8 {
             let falling = g.barrels.iter().any(|b| b.rolls);
-            stamp(blip, if falling { "SMASH THEM AS THEY FALL!" } else { "BREAK THE BARRELS!" }, 110.0, 3.0, BLIP_WHITE);
+            stamp(blip, if g.wrecking() { "WRECK THE CAR!" } else if falling { "SMASH THEM AS THEY FALL!" } else { "BREAK THE BARRELS!" }, 110.0, 3.0, BLIP_WHITE);
         }
     }
 }
@@ -556,6 +569,7 @@ pub(crate) fn draw_ending(blip: &Blip, g: &Game) {
     stamp(blip, FIGHTERS[g.pick].name, 92.0, 3.0, rgb(FIGHTERS[g.pick].accent()));
     // The score counts from the last continue, so say how the run went.
     let run = match g.continues {
+        _ if g.shadow == Some(true) => "NO CONTINUES, AND NOT EVEN A SHADOW LEFT".to_string(),
         0 => "THE WHOLE LADDER WITHOUT A CONTINUE".to_string(),
         1 => "SCORE SINCE THE CONTINUE".to_string(),
         n => format!("{n} CONTINUES"),
@@ -610,12 +624,15 @@ pub(crate) fn draw_vs(blip: &Blip, g: &Game) {
         let a = &who[i];
         let cx = w / 2.0 + side * (218.0 + off);
         draw_bust(blip, a, cx, py, pw, side, shade(tint[i], 0.75), Mood::Calm);
+        let shadow = i == 1 && g.shadow.is_some();
+        if shadow { blip.fill_rect(cx - pw / 2.0, py, pw, pw, with_alpha(INK, 0.7)); }
         blip.fill_rect(cx - pw / 2.0 - 4.0, py + pw, pw + 8.0, 34.0, INK);
         if g.mode == Mode::Versus {
             let label = if i == 0 { "PLAYER 1" } else { "PLAYER 2" };
             blip.draw_text(label, cx - text_w(label, 1.0) / 2.0, py - 16.0, 1.0, grey);
         }
-        blip.draw_text(a.name, cx - text_w(a.name, 3.0) / 2.0, py + pw + 6.0, 3.0, BLIP_WHITE);
+        let name = if shadow { "SHADOW" } else { a.name };
+        blip.draw_text(name, cx - text_w(name, 3.0) / 2.0, py + pw + 6.0, 3.0, BLIP_WHITE);
         // DRAKE's billing carries his creed under the name.
         if formless(g.p[i].who) {
             let creed = "NO WAY AS WAY";
@@ -623,7 +640,9 @@ pub(crate) fn draw_vs(blip: &Blip, g: &Game) {
         }
 
         let f = Fighter::new(g.p[i].who, w / 2.0 + side * (64.0 + off), -side);
+        SHADOW.set(shadow);
         draw_body(blip, &f, g.now, ground - FLOOR_Y, 0.0, i, true);
+        SHADOW.set(false);
     }
 
     // It lands big and settles.
@@ -641,7 +660,9 @@ pub(crate) fn draw_vs(blip: &Blip, g: &Game) {
             stamp_at(blip, "STYLE VS STYLE", w / 2.0, 140.0, 2.0, BLIP_WHITE);
         }
     }
-    stamp(blip, STAGE_NAMES[g.stage % STAGES], 14.0, 2.0, grey);
+    let stage = STAGE_NAMES[g.stage % STAGES];
+    let place = if g.shadow.is_some() { "THE LAST CHALLENGER".to_string() } else if g.survival.is_some() { format!("SURVIVAL - {stage}") } else if g.mode == Mode::Solo { format!("FIGHT {} OF {} - {stage}", g.opponent_index + 1, RUNGS) } else { stage.to_string() };
+    stamp(blip, &place, 14.0, 2.0, grey);
     if g.mode != Mode::Solo { return; }
 
     // The ladder: everyone still to come, and a cross through the beaten.
@@ -675,6 +696,5 @@ pub(crate) fn draw_vs(blip: &Blip, g: &Game) {
         blip.draw_rect(x, y0, cw, cw, frame);
         if next { blip.draw_rect(x - 1.0, y0 - 1.0, cw + 2.0, cw + 2.0, frame); }
     }
-    let rung = format!("FIGHT {} OF {}", g.opponent_index + 1, RUNGS);
-    stamp(blip, &rung, y0 - 24.0, 2.0, BLIP_YELLOW);
+    stamp(blip, if g.shadow.is_some() { "IT KNOWS EVERYTHING YOU KNOW" } else { tip(g.opponent_index) }, y0 - 24.0, 2.0, BLIP_YELLOW);
 }

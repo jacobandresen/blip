@@ -176,7 +176,8 @@ test('a PC arrives on a wall that says what to press; coins need no mouse: fire 
   assert.equal(await wall(page), true, 'no coin wall on arrival with no credit');
   const says = (selector) => page.evaluate((selector) => [...document.querySelectorAll('#need-coin-overlay ' + selector)]
     .filter((s) => s.offsetParent).map((s) => s.textContent).join(), selector);
-  assert.equal(await says('.nco-go span'), 'PRESS SPACE TO PLAY');
+  assert.equal(await says('.nco-play'), 'Play');
+  assert.match(await says('.nco-how span'), /press Space/);
   assert.equal(await says('.nco-legend .pc-label'), 'TURN,THRUST,FIRE,HYPERSPACE'); // the keys, before the first coin
   await page.keyboard.press(' ');
   await page.waitForFunction(() => !document.getElementById('need-coin-overlay').classList.contains('visible'));

@@ -98,6 +98,12 @@ fn through_sfx() -> Vec<u8> {
     cosy::sfx(&cosy::mix(slip, &cosy::run(&[81, 88], 0.05, Voice::Pluck, 0.45), 0.02, 1.0))
 }
 
+/// An egg swallowed: a gulp down, then two bright plucks.
+fn egg_sfx() -> Vec<u8> {
+    let gulp: Vec<f32> = cosy::glide(0.12, 620.0, 210.0, Tone::Tri, 1.2, 0.0).iter().map(|v| v * 0.45).collect();
+    cosy::sfx(&cosy::mix(gulp, &cosy::run(&[76, 84], 0.06, Voice::Pluck, 0.5), 0.09, 1.0))
+}
+
 /// A new pit: four plucked notes climbing, a bell under them.
 fn pit_sfx() -> Vec<u8> {
     cosy::jingle_with(&[62, 66, 69, 74, H, H], 0.07, Voice::Pluck, 0, Some((Voice::Bell, -1)))
@@ -118,6 +124,7 @@ fn game_over_sfx() -> Vec<u8> {
 pub fn sounds() -> Vec<Asset> {
     blip::assets([
         ("through", through_sfx()),
+        ("egg", egg_sfx()),
         ("strike", strike_sfx()),
         ("pit", pit_sfx()),
         ("game_over", game_over_sfx()),

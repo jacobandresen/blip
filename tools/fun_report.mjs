@@ -81,9 +81,11 @@ const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 const sd = (xs) => xs.length < 2 ? 0 : Math.sqrt(xs.reduce((a, b) => a + (b - mean(xs)) ** 2, 0) / (xs.length - 1));
 const round = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
 
-/** One seed's measures: its bot run against random play over all seeds (random play is a baseline, not a pair). */
+/** One seed's measures: its bot run against random play over all seeds (random play is a baseline, not a pair).
+ * `randomScore` is undefined when random play never got into the bot's game: no skill measure then. */
 function measures(bot, randomScore, react, lives) {
-  const m = { skill: clamp01(Math.log10(((bot.score ?? 0) + 1) / (randomScore + 1)) / 2) };
+  const m = {};
+  if (randomScore !== undefined) m.skill = clamp01(Math.log10(((bot.score ?? 0) + 1) / (randomScore + 1)) / 2);
   // Counted passes, with one near miss and one hit added (Laplace's rule): a run has only a few passes, and one hit in
   // a run with none else scored close calls 0 and moved a seed's fun by 33 points.
   const [near, hits] = [bot.fun_near_pm ?? 0, bot.fun_hits_pm ?? 0].map((pm) => pm * (bot.t ?? Number(secs)) / 60);
@@ -115,7 +117,12 @@ for (const game of games) {
     : seeds.map((s) => run(game, { BLIP_BOT_SEED: String(s), BLIP_BOT_FUZZ: String(s) }));
   const reacts = saved ? saved[game].runs.map((r) => r.react)
     : seeds.map((s) => run(game, { BLIP_BOT_SEED: String(s), BLIP_BOT_REACT: REACT_MS }));
-  const randomScore = mean(randoms.filter((r) => !r.error).map((r) => r.score ?? 0));
+  // Random keys can choose another game at the title (Brawler's training): with a level in the bots' runs and none in
+  // random play's, their scores are of two different games.
+  const played = (runs) => runs.some((r) => r.level !== undefined);
+  const strayed = played(bots) && !played(randoms);
+  const randomScore = strayed ? undefined : mean(randoms.filter((r) => !r.error).map((r) => r.score ?? 0));
+  if (strayed) console.error(`${game}: random play never started the game the bots play, so skill is not measured`);
   const lives = [...bots, ...randoms, ...reacts].some((r) => r && (r.deaths ?? 0) > 0);
   const perSeed = bots.map((b, i) => (b.error ? null : { seed: playedSeeds[i], m: measures(b, randomScore, reacts[i], lives) }));
   const ok = perSeed.filter(Boolean);

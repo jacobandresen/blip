@@ -15,7 +15,8 @@ pub(super) fn blocks() -> impl Iterator<Item = (usize, usize, usize)> {
 /// Any bullet against the shields: it takes out one block.
 pub(super) fn hit_shields(g: &mut Game, bullet_starts: &[(f32, f32); N_BULLETS], bullet_was_active: &[bool; N_BULLETS]) {
     for bi in 0..N_BULLETS {
-        if !g.bullets[bi].active { continue; }
+        // (A lance passes through and leaves them whole.)
+        if !g.bullets[bi].active || (bi < MAX_PLAYER_BULLETS && g.lancing.is_some()) { continue; }
         for (s, r, c) in blocks() {
             if !g.shields[s].alive[r][c] { continue; }
             let (bx, by) = shield_block_xy(&g.shields[s], r, c);

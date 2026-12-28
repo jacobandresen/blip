@@ -374,20 +374,20 @@ body.cabinet-page .ts-hint {color:#c2b49c;font-family:'Courier New',monospace;}
    The arcade's cabinets and the game page's top bar show the same sign; it is the same machine. */
 @font-face {font-family:'Press Start 2P';src:url(press-start-2p.woff2) format('woff2');font-display:swap}
 
-[data-machine="rally"] {--machine-trim:#e2513a}
-[data-machine="serpent"] {--machine-trim:#3ec44f;--marquee-ink:#f3ffdc}
-[data-machine="bouncer"] {--machine-trim:#1fb7c4;--marquee-ink:#efffff}
-[data-machine="defender"] {--machine-trim:#b046d6;--marquee-ink:#fbeaff}
-[data-machine="meteors"] {--machine-trim:#8e98b3;--marquee-ink:#fff}
-[data-machine="raider"] {--machine-trim:#3a6fe0;--marquee-ink:#eef4ff}
-[data-machine="brawler"] {--machine-trim:#e0362a;--marquee-ink:#fff3c4}
-[data-machine="bubbler"] {--machine-trim:#45b6f0;--marquee-ink:#ffffff}
-[data-machine="adder"] {--machine-trim:#e09a2a;--marquee-ink:#fff5d8}
-[data-machine="warlock"] {--machine-trim:#9a46d6;--marquee-ink:#f6ecff}
-[data-machine="rounds"] {--machine-trim:#f07896;--marquee-ink:#fff6e6}
-[data-machine="kubo"] {--machine-trim:#fac43c;--marquee-ink:#fff6dc}
-[data-machine="coast"] {--machine-trim:#28b496;--marquee-ink:#eafff6}
-[data-machine="orbit"] {--machine-trim:#ec4894;--marquee-ink:#ffeccb}
+[data-machine="rally"] {--machine-trim:#e2513a;--marquee-row:3}
+[data-machine="serpent"] {--machine-trim:#3ec44f;--marquee-row:0;--marquee-ink:#f3ffdc}
+[data-machine="bouncer"] {--machine-trim:#1fb7c4;--marquee-row:1;--marquee-ink:#efffff}
+[data-machine="defender"] {--machine-trim:#b046d6;--marquee-row:2;--marquee-ink:#fbeaff}
+[data-machine="meteors"] {--machine-trim:#8e98b3;--marquee-row:4;--marquee-ink:#fff}
+[data-machine="raider"] {--machine-trim:#3a6fe0;--marquee-row:5;--marquee-ink:#eef4ff}
+[data-machine="brawler"] {--machine-trim:#e0362a;--marquee-row:6;--marquee-ink:#fff3c4}
+[data-machine="bubbler"] {--machine-trim:#45b6f0;--marquee-row:7;--marquee-ink:#ffffff}
+[data-machine="adder"] {--machine-trim:#e09a2a;--marquee-row:8;--marquee-ink:#fff5d8}
+[data-machine="warlock"] {--machine-trim:#9a46d6;--marquee-row:9;--marquee-ink:#f6ecff}
+[data-machine="rounds"] {--machine-trim:#f07896;--marquee-row:10;--marquee-ink:#fff6e6}
+[data-machine="kubo"] {--machine-trim:#fac43c;--marquee-row:11;--marquee-ink:#fff6dc}
+[data-machine="coast"] {--machine-trim:#28b496;--marquee-row:12;--marquee-ink:#eafff6}
+[data-machine="orbit"] {--machine-trim:#ec4894;--marquee-row:13;--marquee-ink:#ffeccb}
 
 .machine-marquee,#game-grid .card-title.machine-marquee {
   /* !important where the arcade's older card rules force a plain title. */
@@ -399,6 +399,17 @@ body.cabinet-page .ts-hint {color:#c2b49c;font-family:'Courier New',monospace;}
   background:var(--machine-marquee)!important;
   border:3px solid #09080c;border-radius:4px 4px 2px 2px;
   box-shadow:inset 0 0 0 1px #ffffff55,inset 0 -5px 9px #0006,0 0 24px color-mix(in srgb,var(--trim) 45%,transparent),0 5px 0 #050407;
+}
+
+/* The game's picture on each side of its name (tools/make_marquee_art.mjs), two pixels to one, both facing it. */
+:is(.machine-marquee-name,.walk-marquee b)::before,:is(.machine-marquee-name,.walk-marquee b)::after {
+  content:'';display:inline-block;width:36px;height:28px;margin:-8px 14px -8px 0;vertical-align:middle;
+  background:url(marquee.svg) 0 calc(var(--marquee-row) * -28px)/36px auto;image-rendering:pixelated;
+}
+:is(.machine-marquee-name,.walk-marquee b)::after {margin:-8px 0 -8px 14px;transform:scaleX(-1)}
+/* A phone's top bar has room for the name alone. */
+@media (max-width:620px) {
+  :is(#marquee-name .machine-marquee-name,.walk-marquee b)::before,:is(#marquee-name .machine-marquee-name,.walk-marquee b)::after {content:none}
 }
 
 /* No double-tap-to-zoom: an iPad fires it on fast repeated taps and jumps the
@@ -664,12 +675,16 @@ body:has(#glcanvas) #card-button {
 .home-switch:focus-visible, .mute-switch:focus-visible {outline:2px solid #fff3ca;outline-offset:3px}
 /* A thumb needs more than the 22px disc. */
 .home-switch::after, .mute-switch::after, #github-link::after {content:'';position:absolute;inset:-10px}
-/* The link to the source, in the bar's right corner, with an invitation in a bubble under it. */
+#github-link::after {inset:-8px -4px} /* clear of the "?" beside it on a phone */
+/* The link to the source, lit gold in the bar's right corner, with an invitation in a bubble under it. */
 #github-link {
-  position:fixed;z-index:521;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;text-decoration:none;
-  top:calc((var(--cabinet-fascia-height) - 22px) / 2 + env(safe-area-inset-top,0px));right:calc(env(safe-area-inset-right,0px) + 35px);
+  position:fixed;z-index:521;height:28px;padding:0 12px 0 8px;display:flex;align-items:center;gap:7px;border-radius:14px;text-decoration:none;
+  color:var(--blip-ink);background:linear-gradient(#ffe39a,#f2b53c);box-shadow:0 0 0 1px #000,0 2px 4px #000a,inset 0 1px #fff9;
+  top:calc((var(--cabinet-fascia-height) - 28px) / 2 + env(safe-area-inset-top,0px));right:calc(env(safe-area-inset-right,0px) + 24px);
 }
-#github-link svg {width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
+#github-link:is(:hover,:focus-visible) {background:linear-gradient(#fff0c2,#ffc85a);box-shadow:0 0 0 1px #000,0 0 12px #ffc85a99,inset 0 1px #fff9}
+#github-link svg {width:18px;height:18px;fill:currentColor}
+#github-link i {font:10px/1 var(--blip-pixel)}
 #github-link:focus-visible {outline:2px solid #fff3ca;outline-offset:3px}
 #github-link span {
   position:absolute;top:calc(100% + 14px);right:-6px;width:230px;padding:12px 14px;border:3px solid var(--blip-ink);border-radius:12px;
@@ -679,7 +694,8 @@ body:has(#glcanvas) #card-button {
 #github-link b {display:block;margin-bottom:6px;font:10px/1.5 var(--blip-pixel)}
 #github-link:is(:hover,:focus-visible) span {opacity:1;visibility:visible;translate:0 0}
 :is(:root[data-appstyle],:root[data-bare],:root[data-fullscreen]:not([data-has-touch])) #github-link {display:none}
-@media (max-width:480px) {#github-link {right:calc(env(safe-area-inset-right,0px) + 10px)}}
+/* A narrow bar keeps the mark alone. */
+@media (max-width:700px) {#github-link {right:calc(env(safe-area-inset-right,0px) + 8px);padding:0 5px} #github-link i {display:none}}
 
 /* ==== The game page ==== Game pages (game.html) and the deck preview: <html class="game-page">. */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -833,7 +849,7 @@ canvas {
   color:var(--blip-cream);background:var(--blip-ink);pointer-events:auto;touch-action:none;
 }
 :is(#need-coin-overlay, #net-card).visible {display:grid}
-/* A two-device match's word (blip_net.js): over the coin wall, and the game shows through while it waits. */
+/* A two-device match's word (friend.js): over the coin wall, and the game shows through while it waits. */
 /* The blip-beep card: arcade pop on the night while two friends link up; send is hot pink, catch electric cyan. */
 :root {--net-send:#ff3d9a;--net-catch:#2de1ff;--net-night:#120f24}
 #net-card {z-index:151;background:#08061ad1;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
@@ -1108,14 +1124,20 @@ canvas {
 .nco-legend .pc-keys i {color:#a89c84}
 .nco-sub {margin-top:13px;font-weight:700}
 .nco-how {color:#a89c84;letter-spacing:.04em}
-.nco-go {margin-top:22px;color:var(--blip-cream);font-size:clamp(11px,1.8vw,14px);line-height:1.5;text-wrap:balance;animation:nco-blink 1.2s steps(2,jump-none) infinite}
-.nco-go kbd {padding:3px 8px;border:2px solid var(--blip-cream);border-radius:3px;background:var(--blip-ink);color:var(--blip-gold);font:inherit}
-.nco-how {font-size:8px;line-height:1.6}
+/* The one thing to press: a game for one. */
+.nco-play {
+  margin-top:24px;padding:16px 40px;border:3px solid var(--blip-ink);border-radius:999px;background:linear-gradient(#ffe39a,#f2b53c);color:var(--blip-ink);
+  font:22px/1 var(--blip-pixel);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;touch-action:manipulation;
+  box-shadow:0 5px 0 #a86f12,0 0 26px #ffc85a80;animation:nco-glow 1.8s ease-in-out infinite;
+}
+.nco-play:is(:hover,:focus-visible) {background:#fff0c2;outline:none}
+.nco-play:active {translate:0 4px;box-shadow:0 1px 0 #a86f12}
+.nco-how {font-size:10px;line-height:1.6}
 :root[data-has-touch] .nco-pc, :root:not([data-has-touch]) .nco-touch {display:none}
 #need-coin-overlay.visible {cursor:pointer}
-@keyframes nco-blink {50% {opacity:.35}}
-/* Play with a friend: a glowing pill under the top bar, and a button on the coin wall; a page already in a match shows
-   neither. */
+@keyframes nco-glow {50% {box-shadow:0 5px 0 #a86f12,0 0 40px #ffc85acc}}
+/* Play with a friend: a glowing pill under the top bar once the coin wall is down, and a quiet line on the wall, where
+   Play comes first; a page already in a match shows neither. */
 .friend-tab {
   position:fixed;z-index:520;left:0;right:0;width:max-content;margin:auto;
   top:calc(var(--cabinet-fascia-height) + env(safe-area-inset-top,0px) + 6px);
@@ -1132,10 +1154,10 @@ canvas {
 .dare-tab:is(:hover,:focus-visible) {background:var(--blip-cream);outline:none}
 :is(.dare-tab[hidden],:root:is([data-net],[data-card]) .dare-tab,:root[data-fullscreen]:not([data-has-touch]) :is(.dare-tab,.today-note)) {display:none}
 .today-note {background:var(--blip-cream);pointer-events:none}
-:is(.friend-tab,.nco-net) svg {width:20px;height:12px;flex:none}
+.friend-tab svg {width:20px;height:12px;flex:none}
 .friend-tab:is(:hover,:focus-visible) {background:var(--blip-gold);outline:none}
 @keyframes friend-glow {50% {box-shadow:0 3px 0 var(--blip-ink),0 0 26px #2de1ffcc}}
-:root:is([data-net],[data-friend-off],[data-card]) .friend-tab, :root[data-net] #cc-friend {display:none}
+:root:is([data-net],[data-friend-off],[data-card]) .friend-tab, .need-coin .friend-tab, :root[data-net] #cc-friend {display:none}
 /* On the top bar beside the title: a smaller sticker in the bar's own light, the mark alone where space is short. */
 .friend-tab:is(.docked,.in-bar) {
   gap:6px;
@@ -1157,20 +1179,20 @@ canvas {
 /* Fullscreen arcade and bare pages have no top bar: the pill hangs from the screen's top edge instead. */
 :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) .friend-tab {top:calc(env(safe-area-inset-top,0px) + 8px)}
 .nco-net {
-  display:none;
-  margin-top:18px;
-  padding:9px 14px;
-  border:3px solid var(--blip-ink);
-  border-radius:999px;
-  background:var(--net-send);
-  color:var(--blip-ink);
-  font-size:11px;
-  text-decoration:none;
-  text-transform:none;
-  box-shadow:0 3px 0 var(--blip-ink),0 0 14px #ff3d9a80;
+  display:none;margin-top:14px;padding:10px;color:#a89c84;font-size:9px;text-transform:none;text-decoration:underline;text-underline-offset:4px;
 }
-:root[data-net-game]:not([data-net]) .nco-net {display:inline-flex;align-items:center;gap:8px}
-@media (prefers-reduced-motion:reduce) {.nco-go {animation:none}}
+.nco-net:is(:hover,:focus-visible) {color:var(--blip-cream)}
+/* A short screen: everything closer, so the panel stays above the deck. */
+@media (max-height:600px) {
+  #need-coin-overlay {padding:8px}
+  .nco-panel {padding:10px 16px 6px;letter-spacing:.03em}
+  .nco-legend {margin-top:6px}
+  .nco-sub {margin-top:9px}
+  .nco-play {margin-top:10px;padding:12px 32px;font-size:18px}
+  .nco-net {margin-top:4px;font-size:8px}
+}
+:root[data-net-game]:not([data-net]) .nco-net {display:inline-block}
+@media (prefers-reduced-motion:reduce) {.nco-play {animation:none}}
 :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) :is(#need-coin-overlay, #net-card) {
   bottom:0;
 }
@@ -1351,12 +1373,15 @@ canvas {
   font: 400 12px/1 var(--app-font); color: rgba(235, 235, 245, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* The first time: the card says how to begin. */
-:root[data-appstyle][data-intro] .cc-paper::after {
-  content: 'Press any key to play'; display: block; margin-top: 12px;
-  font: 400 13px/1.3 var(--app-font); color: rgba(235, 235, 245, .6);
+/* The first time the card is an invitation: the keys and Play. The rest waits under "?". */
+.cc-play { display: none; }
+:root[data-appstyle][data-intro] :is(.cc-control-options, #cc-install) { display: none; }
+:root[data-appstyle][data-intro] #cc-friend { background: none; color: rgba(235, 235, 245, .6); font-weight: 400; }
+:root[data-appstyle][data-intro] .cc-play {
+  display: block; width: 100%; min-height: 50px; margin-top: 16px; border: 0; border-radius: 14px;
+  background: #34c759; color: #fff; font: 700 19px/1 var(--app-font); cursor: pointer;
 }
-:root[data-appstyle][data-intro][data-has-touch] .cc-paper::after { content: 'Tap to play'; }
+:root[data-appstyle] .cc-play:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 /* The top bar is the machine's marquee (blip.css), the sign it wears in the arcade, lit across the whole bar
    with the game's name; the flip tiles and the ROM slot are gone. App style keeps its own title bar. */
@@ -1408,24 +1433,30 @@ body:has(#launch-frame:not(.launch-frame-out)) #loader { visibility: hidden; }
 .blip-box {background:var(--blip-ink);box-shadow:inset 0 0 0 2px var(--blip-ink),inset 0 0 0 4px var(--blip-cream);border-radius:3px}
 
 /* ==== The machine ==== Physical surfaces shared by the arcade's cabinets and the game pages (data-machine). */
-/* The room the machines stand in, after a house in Link's Awakening (the 2019 remake): wood-planked walls between
-   dark posts under a stone cap, a skirting board and honey floorboards. --room-floor-at is where the wall meets the floor. Every pattern repeats in 288px (arcade.js slideRoom). */
-:root {--room-paper:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cdefs%3E%3ClinearGradient id='pl' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23a06e42'/%3E%3Cstop offset='0.12' stop-color='%238e5e36'/%3E%3Cstop offset='0.88' stop-color='%237c4e2c'/%3E%3Cstop offset='1' stop-color='%235a361e'/%3E%3C/linearGradient%3E%3ClinearGradient id='pl2' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%239a6a40'/%3E%3Cstop offset='0.12' stop-color='%23885a34'/%3E%3Cstop offset='0.88' stop-color='%2376482a'/%3E%3Cstop offset='1' stop-color='%2356341c'/%3E%3C/linearGradient%3E%3ClinearGradient id='post' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%237e4c2a'/%3E%3Cstop offset='.25' stop-color='%23603a20'/%3E%3Cstop offset='1' stop-color='%233e2414'/%3E%3C/linearGradient%3E%3Cpattern id='w' width='288' height='60' patternUnits='userSpaceOnUse'%3E%3Crect x='0' y='0' width='288' height='30' fill='url(%23pl)'/%3E%3Crect x='0' y='30' width='288' height='30' fill='url(%23pl2)'/%3E%3Crect x='0' y='29' width='288' height='1.5' fill='%233a2214'/%3E%3Crect x='0' y='59' width='288' height='1' fill='%233a2214'/%3E%3Crect x='80' y='12' width='70' height='1' fill='%236a4026' opacity='.45'/%3E%3Crect x='170' y='44' width='60' height='1' fill='%236a4026' opacity='.45'/%3E%3Crect x='120' y='6' width='40' height='1' fill='%23b07a4c' opacity='.3'/%3E%3Crect x='0' y='0' width='26' height='60' fill='url(%23post)'/%3E%3Crect x='26' y='0' width='4' height='60' fill='rgba(20,10,10,.3)'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='100%25' height='100%25' fill='url(%23w)'/%3E%3C/svg%3E");
-  --room-beam:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='288' height='34'%3E%3Cdefs%3E%3ClinearGradient id='c' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23b4b89c'/%3E%3Cstop offset='1' stop-color='%238e927a'/%3E%3C/linearGradient%3E%3ClinearGradient id='cs' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='rgba(20,10,10,.45)'/%3E%3Cstop offset='1' stop-color='rgba(20,10,10,0)'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='0' y='0' width='288' height='26' fill='url(%23c)'/%3E%3Crect x='0' y='0' width='288' height='3' fill='%23c8ccb0'/%3E%3Crect x='0' y='26' width='288' height='8' fill='url(%23cs)'/%3E%3Crect x='143' y='0' width='2' height='26' fill='%237e826c'/%3E%3C/svg%3E");
-  --room-dado:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='288' height='26'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%235a361e'/%3E%3Cstop offset='1' stop-color='%233a2214'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='0' y='0' width='288' height='26' fill='url(%23s)'/%3E%3Crect x='0' y='0' width='288' height='3' fill='%238a5a34'/%3E%3Crect x='0' y='23' width='288' height='3' fill='%232a160c'/%3E%3C/svg%3E");
-  --room-boards:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='288' height='60'%3E%3Cdefs%3E%3ClinearGradient id='f1' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f2c470'/%3E%3Cstop offset='0.2' stop-color='%23e0aa54'/%3E%3Cstop offset='1' stop-color='%23c88c3c'/%3E%3C/linearGradient%3E%3ClinearGradient id='f2' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ecbc66'/%3E%3Cstop offset='0.2' stop-color='%23d8a24c'/%3E%3Cstop offset='1' stop-color='%23c08436'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='0' y='0' width='288' height='30' fill='url(%23f1)'/%3E%3Crect x='0' y='30' width='288' height='30' fill='url(%23f2)'/%3E%3Crect x='0' y='28.5' width='288' height='1.5' fill='%238a5424'/%3E%3Crect x='0' y='58.5' width='288' height='1.5' fill='%238a5424'/%3E%3Crect x='40' y='0' width='1.5' height='28.5' fill='%239a6028'/%3E%3Crect x='184' y='30' width='1.5' height='28.5' fill='%239a6028'/%3E%3Crect x='90' y='12' width='80' height='1' fill='%23b07a36' opacity='.45'/%3E%3Crect x='210' y='44' width='60' height='1' fill='%23b07a36' opacity='.45'/%3E%3C/svg%3E");
-  /* Light from the ceiling, falling off towards the floor and the room's sides. */
-  --room-light:radial-gradient(ellipse 70% 45% at 50% 0,rgb(255 214 170 / .14),transparent 75%),linear-gradient(90deg,rgb(0 0 0 / .4),transparent 18% 82%,rgb(0 0 0 / .4))}
+/* The room the machines stand in, an arcade hall of the 1980s: violet panelled walls with painted stripes, a neon tube
+   under a black ceiling, a black skirting and a blacklight carpet of neon shapes. --room-floor-at is where the wall
+   meets the floor. Every pattern repeats in 288px (arcade.js slideRoom). */
+:root {--room-paper:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2346308c'/%3E%3Cstop offset='.45' stop-color='%2333246c'/%3E%3Cstop offset='1' stop-color='%2321184a'/%3E%3C/linearGradient%3E%3Cpattern id='w' width='288' height='288' patternUnits='userSpaceOnUse'%3E%3Cpath d='M0 0H4V288H0ZM144 0H148V288H144Z' fill='%23120c2c' opacity='.55'/%3E%3Cpath d='M4 0H6V288H4ZM148 0H150V288H148Z' fill='%239a86e8' opacity='.16'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='100%25' height='100%25' fill='url(%23g)'/%3E%3Crect width='100%25' height='100%25' fill='url(%23w)'/%3E%3C/svg%3E");
+  --room-band:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='288' height='66'%3E%3Cpath d='M0 0H288V14H0Z' fill='%23f9b21e'/%3E%3Cpath d='M0 18H288V32H0Z' fill='%23f4662a'/%3E%3Cpath d='M0 36H288V50H0Z' fill='%23e0367e'/%3E%3Cpath d='M0 54H288V64H0Z' fill='%237d3fc4'/%3E%3Cpath d='M0 0H4V66H0ZM144 0H148V66H144Z' fill='%23120c2c' opacity='.4'/%3E%3C/svg%3E");
+  --room-beam:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='288' height='70'%3E%3Cdefs%3E%3ClinearGradient id='c' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230a0716'/%3E%3Cstop offset='1' stop-color='%23171029'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff3ea5' stop-opacity='.6'/%3E%3Cstop offset='.35' stop-color='%23ff3ea5' stop-opacity='.2'/%3E%3Cstop offset='1' stop-color='%23ff3ea5' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='288' height='24' fill='url(%23c)'/%3E%3Crect y='22' width='288' height='48' fill='url(%23h)'/%3E%3Crect y='22' width='288' height='7' rx='0' fill='%23ff3ea5'/%3E%3Crect y='24' width='288' height='3' fill='%23ffe3f3'/%3E%3Cpath d='M66 18H76V32H66ZM210 18H220V32H210Z' fill='%231b1430'/%3E%3C/svg%3E");
+  --room-dado:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='288' height='26'%3E%3Crect width='288' height='26' fill='%230d0a1c'/%3E%3Crect width='288' height='2' fill='%235a48a0'/%3E%3Crect y='23' width='288' height='3' fill='%2304030a'/%3E%3C/svg%3E");
+  --room-carpet:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='288' height='288'%3E%3Crect width='288' height='288' fill='%23191046'/%3E%3Cg stroke-linejoin='round' stroke-linecap='round' opacity='.86'%3E%3Cg transform='translate(22 20)rotate(310)'%3E%3Cpath d='M-15 4L-8-6L0 4L8-6L15 4' fill='none' stroke='%23ff3ea5' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(72 24)rotate(101)'%3E%3Cpath d='M0-11L11 9H-11Z' fill='%23f9c80e'/%3E%3C/g%3E%3Cg transform='translate(117 23)rotate(212)'%3E%3Ccircle r='9' fill='none' stroke='%23ff6c11' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(165 22)rotate(265)'%3E%3Cpath d='M-9-9H9V9H-9Z' fill='none' stroke='%23ff6c11' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(216 22)rotate(111)'%3E%3Cpath d='M-15 0C-10-12-5-12 0 0S10 12 15 0' fill='none' stroke='%23ff3ea5' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(262 25)rotate(257)'%3E%3Cpath d='M-9-9H9V9H-9Z' fill='none' stroke='%23ff3ea5' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(27 72)rotate(35)'%3E%3Cpath d='M-15 4L-8-6L0 4L8-6L15 4' fill='none' stroke='%23f9c80e' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(71 75)rotate(7)'%3E%3Cpath d='M-15 0C-10-12-5-12 0 0S10 12 15 0' fill='none' stroke='%238a5bff' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(124 70)rotate(60)'%3E%3Cpath d='M-9-9H9V9H-9Z' fill='none' stroke='%23ff3ea5' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(172 74)rotate(155)'%3E%3Ccircle cx='-7' r='3.5' fill='%232de2e6'/%3E%3Ccircle cx='7' cy='6' r='3.5' fill='%238a5bff'/%3E%3Ccircle cx='4' cy='-8' r='3' fill='%232de2e6'/%3E%3C/g%3E%3Cg transform='translate(212 76)rotate(299)'%3E%3Ccircle r='9' fill='none' stroke='%23f9c80e' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(260 73)rotate(342)'%3E%3Cpath d='M0-11L11 9H-11Z' fill='%23ff6c11'/%3E%3C/g%3E%3Cg transform='translate(24 123)rotate(156)'%3E%3Cpath d='M-15 0C-10-12-5-12 0 0S10 12 15 0' fill='none' stroke='%23ff3ea5' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(71 122)rotate(183)'%3E%3Ccircle cx='-7' r='3.5' fill='%232de2e6'/%3E%3Ccircle cx='7' cy='6' r='3.5' fill='%23ff6c11'/%3E%3Ccircle cx='4' cy='-8' r='3' fill='%23ff3ea5'/%3E%3C/g%3E%3Cg transform='translate(116 123)rotate(39)'%3E%3Ccircle r='9' fill='none' stroke='%232de2e6' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(167 120)rotate(38)'%3E%3Cpath d='M0-11L11 9H-11Z' fill='%23ff6c11'/%3E%3C/g%3E%3Cg transform='translate(216 123)rotate(35)'%3E%3Ccircle r='9' fill='none' stroke='%238a5bff' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(266 121)rotate(133)'%3E%3Ccircle cx='-7' r='3.5' fill='%23ff3ea5'/%3E%3Ccircle cx='7' cy='6' r='3.5' fill='%23f9c80e'/%3E%3Ccircle cx='4' cy='-8' r='3' fill='%238a5bff'/%3E%3C/g%3E%3Cg transform='translate(22 168)rotate(92)'%3E%3Cpath d='M-15 0C-10-12-5-12 0 0S10 12 15 0' fill='none' stroke='%23f9c80e' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(75 165)rotate(57)'%3E%3Ccircle cx='-7' r='3.5' fill='%23ff6c11'/%3E%3Ccircle cx='7' cy='6' r='3.5' fill='%238a5bff'/%3E%3Ccircle cx='4' cy='-8' r='3' fill='%232de2e6'/%3E%3C/g%3E%3Cg transform='translate(123 167)rotate(316)'%3E%3Cpath d='M-9-9H9V9H-9Z' fill='none' stroke='%23ff6c11' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(166 165)rotate(287)'%3E%3Cpath d='M0-11L11 9H-11Z' fill='%23ff3ea5'/%3E%3C/g%3E%3Cg transform='translate(218 167)rotate(310)'%3E%3Ccircle cx='-7' r='3.5' fill='%23ff3ea5'/%3E%3Ccircle cx='7' cy='6' r='3.5' fill='%23f9c80e'/%3E%3Ccircle cx='4' cy='-8' r='3' fill='%238a5bff'/%3E%3C/g%3E%3Cg transform='translate(260 164)rotate(201)'%3E%3Cpath d='M0-11L11 9H-11Z' fill='%232de2e6'/%3E%3C/g%3E%3Cg transform='translate(23 217)rotate(356)'%3E%3Ccircle r='9' fill='none' stroke='%238a5bff' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(69 217)rotate(178)'%3E%3Cpath d='M0-11L11 9H-11Z' fill='%23ff3ea5'/%3E%3C/g%3E%3Cg transform='translate(120 217)rotate(165)'%3E%3Ccircle r='9' fill='none' stroke='%23ff3ea5' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(165 217)rotate(294)'%3E%3Cpath d='M0-11L11 9H-11Z' fill='%23f9c80e'/%3E%3C/g%3E%3Cg transform='translate(218 215)rotate(38)'%3E%3Cpath d='M-15 0C-10-12-5-12 0 0S10 12 15 0' fill='none' stroke='%23f9c80e' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(264 219)rotate(142)'%3E%3Cpath d='M0-11L11 9H-11Z' fill='%23ff6c11'/%3E%3C/g%3E%3Cg transform='translate(27 266)rotate(87)'%3E%3Cpath d='M-15 4L-8-6L0 4L8-6L15 4' fill='none' stroke='%232de2e6' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(70 267)rotate(249)'%3E%3Ccircle r='9' fill='none' stroke='%232de2e6' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(120 264)rotate(267)'%3E%3Cpath d='M-15 0C-10-12-5-12 0 0S10 12 15 0' fill='none' stroke='%23f9c80e' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(170 260)rotate(282)'%3E%3Cpath d='M-15 4L-8-6L0 4L8-6L15 4' fill='none' stroke='%238a5bff' stroke-width='4'/%3E%3C/g%3E%3Cg transform='translate(212 267)rotate(351)'%3E%3Cpath d='M0-11L11 9H-11Z' fill='%23ff3ea5'/%3E%3C/g%3E%3Cg transform='translate(261 263)rotate(171)'%3E%3Ccircle cx='-7' r='3.5' fill='%23ff3ea5'/%3E%3Ccircle cx='7' cy='6' r='3.5' fill='%23ff3ea5'/%3E%3Ccircle cx='4' cy='-8' r='3' fill='%23f9c80e'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  /* Dim between the machines: the light is the tube's, the signs' and the screens'. */
+  --room-light:radial-gradient(ellipse 70% 45% at 50% 0,rgb(255 120 200 / .1),transparent 75%),linear-gradient(90deg,rgb(4 2 14 / .5),transparent 18% 82%,rgb(4 2 14 / .5))}
 #game-grid,body,.room-wall,.room-floor {
-  --room:linear-gradient(180deg,transparent var(--room-floor-at),rgb(0 0 0 / .2) var(--room-floor-at),rgb(0 0 0 / .6)),
+  --room:linear-gradient(180deg,transparent var(--room-floor-at),rgb(4 2 14 / .25) var(--room-floor-at),rgb(4 2 14 / .65)),
     var(--room-dado) 0 calc(var(--room-floor-at) - 26px) / 288px 26px repeat-x,
-    var(--room-beam) 0 0 / 288px 34px repeat-x,var(--room-paper) 0 0 / 100% var(--room-floor-at) no-repeat,var(--room-boards) 0 var(--room-floor-at) / 288px 60px repeat}
+    var(--room-beam) 0 0 / 288px 70px repeat-x,
+    var(--room-band) 0 calc(var(--room-floor-at) * .6) / 288px 66px repeat-x,
+    var(--room-paper) 0 0 / 100% var(--room-floor-at) no-repeat,var(--room-carpet) 0 var(--room-floor-at) / 288px 288px repeat}
 body {--room-floor-at:91vh}
 #game-grid {--room-floor-at:var(--room-floor-y,68%)}
 /* Physical surfaces shared by the overview cabinet and its game page. Layout stays with each view. */
 [data-machine] {
   --trim:var(--machine-trim,#9a9aa6);
   --machine-body:linear-gradient(90deg,#ffffff10,transparent 7% 93%,#00000040),linear-gradient(180deg,#24212b,#131117 38%,#0d0c11);
+  /* Three stripes printed across the front and the sides, light to dark in the game's colour. */
+  --machine-art:linear-gradient(116deg,transparent 26%,color-mix(in srgb,var(--trim) 80%,#fff) 26.2% 31%,transparent 31.2% 33%,var(--trim) 33.2% 38%,transparent 38.2% 40%,color-mix(in srgb,var(--trim) 55%,#000) 40.2% 45%,transparent 45.2%);
   --machine-monitor:radial-gradient(ellipse at 30% 0,#ffffff12,transparent 50%),#09090c;
   --machine-monitor-ring:inset 0 0 0 4px #000,inset 0 0 0 6px color-mix(in srgb,var(--trim) 70%,#fff),inset 0 0 0 8px #050507,0 4px 10px #000c;
   /* The tube under its glass: a soft reflection from above and darker corners. */
@@ -1446,7 +1477,8 @@ body {--room-floor-at:91vh}
 :root {--machine-speaker-band:18px}
 :root[data-layout="landscape"],:root[data-bare],:root[data-fullscreen]:not([data-has-touch]) {--machine-speaker-band:0px}
 :root[data-machine]:not([data-appstyle],[data-deck-preview]) body {
-  background:var(--machine-body);
+  /* The stripes are below the deck, where a phone's page ends. */
+  background:var(--machine-art) 0 100vh / 100% 99vw no-repeat,var(--machine-body);
 }
 :root[data-machine]:not([data-appstyle]) #arcade-bezel {
   top:calc(var(--cabinet-fascia-height) + env(safe-area-inset-top,0px) + var(--machine-speaker-band,0px));
@@ -1521,13 +1553,13 @@ body > .machine-speaker {
   border-bottom:1px solid #050506;
   box-shadow:0 1px 0 #ffffff12,0 6px 16px #000b,inset 0 1px #ffffff1f;
 }
-:root:not([data-appstyle]) :is(.home-switch,.mute-switch,#card-button,#github-link) {
+:root:not([data-appstyle]) :is(.home-switch,.mute-switch,#card-button) {
   border:0;color:#d7dbe0;
   background:radial-gradient(circle at 50% 30%,#3a3b40,#16171a 70%,#0b0b0d);
   box-shadow:0 0 0 1px #000,0 1px 0 1px #ffffff1a,0 2px 4px #000a,inset 0 1px #ffffff40;
 }
 :root:not([data-appstyle])[data-muted] .mute-switch {color:#7b7f88}
-:root:not([data-appstyle]) :is(.home-switch,.mute-switch,#card-button,#github-link):is(:hover,:focus-visible),
+:root:not([data-appstyle]) :is(.home-switch,.mute-switch,#card-button):is(:hover,:focus-visible),
 :root:not([data-appstyle])[data-card] #card-button,
 :root:not([data-appstyle]) body:has(#glcanvas) #card-button {
   color:#fff;background:radial-gradient(circle at 50% 30%,#4b4d53,#1d1e22 70%,#0b0b0d);
@@ -1568,6 +1600,8 @@ body > .machine-speaker {
     box-shadow:none;
     background:
       linear-gradient(90deg,var(--trim) 0 6px,#0008 6px 8px,transparent 8px calc(100% - 8px),#0008 calc(100% - 8px) calc(100% - 6px),var(--trim) calc(100% - 6px)) center top / var(--column) 100% no-repeat,
+      /* The stripes start 55% down the front, which is 300 wide and 660 high. */
+      var(--machine-art) center calc(var(--column) * 1.21) / var(--column) calc(var(--column) * .99) no-repeat,
       linear-gradient(90deg,#ffffff10,transparent 7% 93%,#00000040) center top / var(--column) 100% no-repeat,
       linear-gradient(180deg,#24212b,#131117 38%,#0d0c11) center top / var(--column) 100% no-repeat,
       linear-gradient(90deg,transparent calc(50% - var(--column) / 2 - 56px),#0008 calc(50% - var(--column) / 2),#0008 calc(50% + var(--column) / 2),transparent calc(50% + var(--column) / 2 + 56px)),

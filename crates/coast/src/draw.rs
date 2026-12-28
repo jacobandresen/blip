@@ -1361,7 +1361,7 @@ fn title(blip: &Blip) {
     blip.draw_attract_bar();
     blip.draw_logo("COAST", SCREEN_W / 2.0, 70.0, 9.0, rgb([255, 176, 96]));
     blip.draw_centered_outlined("A SUMMER ROAD TRIP", SCREEN_W / 2.0, 158.0, 2.0, BLIP_CREAM, BLIP_INK);
-    if blip::blink(1.6) { blip.draw_start_prompt(SCREEN_H - 120.0); }
+    blip.draw_start_prompt(SCREEN_H - 120.0);
 }
 
 /// A song's name as it comes on the radio, under the stage's: a quaver and the title, fading in and out over four

@@ -116,6 +116,10 @@ body {
 .search-pill:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .home-actions { display:flex; justify-content:center; align-items:center; gap:8px; margin:0 auto 12px; }
 .home-actions .search-pill { margin:0; }
+/* The way to the source, the brighter of the two. */
+.github-pill { background: #fff; color: #16131f; text-decoration: none; }
+.github-pill svg { width: 15px; height: 15px; }
+.github-pill:active { background: #d9d6e4; }
 .search-sheet {
   position: fixed; inset: 0; z-index: 25;
   padding: calc(env(safe-area-inset-top, 0px) + 14px) calc(env(safe-area-inset-right, 0px) + 16px) 16px calc(env(safe-area-inset-left, 0px) + 16px);

@@ -113,6 +113,9 @@ const STREAK_PER: i32 = 3;
 // At 5 the bot scored five times what random fire did (skill 0.36 in the fun report): a steady eye kept x5 for most of
 // a wave while random fire seldom passed x2, so a higher cap pays the aim that earns it.
 const STREAK_MAX: i32 = 8;
+/// Every tenth hit in a row loads a lance: the next shot goes through everything in its column. Random fire seldom gets
+/// ten in a row, so it is the eye that earns it, and the fullest column that makes the most of it.
+const LANCE_EVERY: i32 = 10;
 /// Invaders this close above the ground line turn it into a warning.
 const LANDING_WARN: i32 = 110;
 
@@ -210,6 +213,9 @@ struct Game {
     chips: Vec<Chip>,
     /// Alien hits in a row without a miss: one more multiple every STREAK_PER, up to STREAK_MAX.
     streak: blip::Streak,
+    /// A lance is loaded; and the one in the air, with how many it has hit.
+    lance: bool,
+    lancing: Option<i32>,
     /// A run that just broke, and seconds it stays shown (in red, under the ground).
     lost_run: (i32, f32),
     /// Seconds to the next dive; the alien shaking before it goes and how
@@ -289,11 +295,21 @@ impl Game {
             fx: Fx::new(),
             chips: Vec::new(),
             streak: blip::Streak::new(STREAK_PER, STREAK_MAX),
+            lance: false,
+            lancing: None,
             lost_run: (0, 0.0),
             dive_cd: 0.0,
             dive_pick: None,
             diver: None,
         }
+    }
+
+    /// One more hit in a row: the multiple it earns, and every LANCE_EVERY of them a lance.
+    fn count_hit(&mut self) -> i32 {
+        let times = self.streak.hit();
+        self.lance |= self.streak.count % LANCE_EVERY == 0;
+        self.lancing = self.lancing.map(|n| n + 1);
+        times
     }
 
     fn aliens_alive(&self) -> i32 {
@@ -434,6 +450,7 @@ impl Game {
         self.fx.clear();
         self.chips.clear();
         self.streak.miss();
+        (self.lance, self.lancing) = (false, None);
         self.dive_cd = rand_int(DIVE_EVERY.0, DIVE_EVERY.1) as f32;
         self.dive_pick = None;
         self.diver = None;
@@ -547,7 +564,10 @@ fn expire_player_shots(g: &mut Game, went_over_top: &[bool; MAX_PLAYER_BULLETS])
     for (i, &expired) in went_over_top.iter().enumerate() {
         if expired && g.bullets[i].active {
             g.bullets[i].active = false;
-            g.streak.miss();
+            // (A lance that hit something is no miss.)
+            let hits = g.lancing.take().unwrap_or(0);
+            if hits == 0 { g.streak.miss(); }
+            if hits > 1 { blip::bot::add("lanced", f64::from(hits)); }
         }
     }
 }
@@ -637,7 +657,8 @@ fn fire(g: &mut Game, sfx: &Sounds) {
             || Stick::Up.active());
     if shoot {
         if let Some(i) = g.free_bullet(true) {
-            play_sfx(&sfx.shoot);
+            g.lancing = std::mem::take(&mut g.lance).then_some(0);
+            if g.lancing.is_some() { blip::play_sfx_volume(&sfx.laser_blast, 0.5); } else { play_sfx(&sfx.shoot); }
             g.bullets[i] = Bullet {
                 x: g.player_x + (ALIEN_W / 2 - 4) as f32,
                 y: (GROUND_Y - 28) as f32,

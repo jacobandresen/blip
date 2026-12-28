@@ -6,11 +6,15 @@ use super::*;
 
 /// How long the announcement of a second player stays up.
 pub(crate) const CHALLENGER_SECS: f32 = 2.4;
+/// The champion's moment before the shadow comes, and the points for beating it.
+pub(crate) const SHADOW_AFTER: f32 = 4.5;
+pub(crate) const SHADOW_BEATEN: i32 = 20000;
 /// How long the result of a match stays up: long enough to read what the
 /// winner has to say.
 pub(crate) const MATCH_END: f32 = 3.6;
-/// How long the title is left alone before the attract mode starts.
-pub(crate) const ATTRACT_AFTER: f32 = 12.0;
+/// How long the title is left alone before the attract mode starts: after the high-score table has had its turn (12 s of
+/// title, 7 of table: blip's `board`).
+pub(crate) const ATTRACT_AFTER: f32 = 20.0;
 pub(crate) const GRAVITY: f32 = 1500.0;
 /// How long a knocked-down body is in the air by default, seconds.
 pub(crate) const FALL: f32 = 0.34;

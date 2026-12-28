@@ -92,6 +92,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         let by = by0 + (w * 22.0).sin() * w * 1.0;
         blip.draw_texture(&brick[g.bricks[i].kind], bx, by, BRICK_W as f32, BRICK_H as f32);
     }
+    bell::draw(blip, &g.bell);
     for s in &g.shards { draw_shard(blip, s); }
 
     // Pickups sway as they fall, with a color-coded glow and short vertical trail so good vs. bad drops read at a glance.

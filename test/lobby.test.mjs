@@ -1,4 +1,4 @@
-// Comprehensive DOM and interaction tests for web/blip_net.js and web/lobby.html:
+// Comprehensive DOM and interaction tests for web/friend.js and web/lobby.html:
 // playWithFriend, Lobby code mode (pageMatch), Blip-Beep fallback, lobby.html health checks,
 // wrong-game redirects, handoffs, clipboard/share, coins, and every failure state.
 
@@ -10,7 +10,7 @@ import { webcrypto } from 'node:crypto';
 import { blipNetSource } from './lib/blip-net.mjs';
 
 const blipNetLibSrc = await blipNetSource();
-const blipNetPageSrc = readFileSync(new URL('../web/blip_net.js', import.meta.url), 'utf8');
+const blipNetPageSrc = readFileSync(new URL('../web/friend.js', import.meta.url), 'utf8');
 const lobbyHtml = readFileSync(new URL('../web/lobby.html', import.meta.url), 'utf8');
 
 const GAMES = {
@@ -24,7 +24,7 @@ const GAMES = {
   bouncer: { slug: 'bouncer', name: 'BOUNCER', net: false, accent: '#cccccc' },
 };
 
-// ---- Minimal DOM engine sufficient for web/blip_net.js and web/lobby.html ----
+// ---- Minimal DOM engine sufficient for web/friend.js and web/lobby.html ----
 
 function createDom({ html = '', docClasses = [], url = 'https://example.com/rally/index.html' } = {}) {
   const doc = { activeElement: null, readyState: 'complete', visibilityState: 'visible', _listeners: {} };
