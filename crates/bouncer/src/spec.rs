@@ -151,6 +151,14 @@ impl blip::spec::Rules for Wall {
                 self.wait(if act == "dash right" { 0.1 } else { 0.5 });
                 self.hold(&[BLIP_KEY_RIGHT], v);
             }
+            "ring bell" => for _ in 0..v as i32 {
+                self.in_play();
+                let speed = self.g.ball_speed;
+                self.g.bell.swing = 0.0;
+                let x = bell::bell_x(&self.g.bell);
+                self.ball(x, HUD_H as f32 + 20.0, 0.0, -speed);
+                self.frame(&[]);
+            },
             "land at" => self.land(v as f32, &[]),
             "meet" => self.land(0.0, &[if v == 2.0 { BLIP_KEY_RIGHT } else { BLIP_KEY_LEFT }]),
             "meet dashing" => {

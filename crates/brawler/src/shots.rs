@@ -37,6 +37,13 @@
 //! | 36 | LANCER against LANCER: the second in navy |
 //! | 37 | training |
 //! | 38 | a trick as it plays (BLIP_WHO the fighter, BLIP_TRICK 0 to 2 or a plain blow of `BLOWS` from 3, BLIP_AT frames in, BLIP_GAP further apart) |
+//! | 39 | a super as it plays (BLIP_WHO, BLIP_AT as 38; the first 33 frames stand still) |
+//! | 45, 46 | the shadow: its billing, and the fight (BLIP_WHO) |
+//! | 44 | the select screen for survival |
+//! | 43 | survival, the sixth foe stepping up |
+//! | 42 | the continue count after a lost fight |
+//! | 41 | the third bonus round (BLIP_AT blows already landed) |
+//! | 40 | a round won: the tally and its letter |
 
 use super::*;
 
@@ -54,15 +61,24 @@ pub(crate) fn pose(g: &mut Game, shot_frame: &mut u32) {
         // The title is where the game already is.
     } else if scene == 15 {
         g.poster = true;
-    } else if matches!(scene, 19 | 21 | 29) {
+    } else if matches!(scene, 19 | 21 | 29 | 41) {
         // The bonus round, a barrel already gone and one cracked (29: DRAKE's, boards).
         if g.state != State::Bonus {
             g.pick = if scene == 29 { 12 } else { 0 };
             g.start_bonus();
             g.p[0].x = 250.0;
-            g.opponent_index = if scene == 21 { BONUS_AFTER[1] } else { BONUS_AFTER[0] };
+            g.opponent_index = if scene == 41 { BONUS_AFTER[2] } else if scene == 21 { BONUS_AFTER[1] } else { BONUS_AFTER[0] };
             g.start_bonus();
             g.p[0].x = 250.0;
+            if scene == 41 {
+                g.p[0].x = 160.0;
+                for _ in 0..env_number("BLIP_AT") {
+                    let b = &mut g.barrels[..3];
+                    if let Some(b) = b.iter_mut().find(|b| b.hp > 0) { b.hp -= 1; if b.hp == 0 { b.broke_t = 0.3; } }
+                }
+                g.clock = 13.2;
+                return;
+            }
             g.barrels[0] = Barrel { hp: 0, broke_t: 0.25, wait: 0.0, ..g.barrels[0] };
             if scene == 21 { g.barrels[1].wait = 0.0; g.barrels[2] = Barrel { wait: 0.0, y: FLOOR_Y, vx: 90.0, ..g.barrels[2] }; }
             g.barrels[1].hp = 1;
@@ -110,7 +126,7 @@ pub(crate) fn pose(g: &mut Game, shot_frame: &mut u32) {
             30 => (0, 12, 9),
             31 | 34 | 35 => (12, 13, 10),
             10 => (4, 0, 2),
-            38 => (env_number("BLIP_WHO"), usize::from(env_number("BLIP_WHO") == 0), 1),
+            38 | 39 => (env_number("BLIP_WHO"), usize::from(env_number("BLIP_WHO") == 0), 1),
             _ => (0, 5, 4),
         };
         if *shot_frame == 1 {
@@ -156,7 +172,7 @@ pub(crate) fn pose(g: &mut Game, shot_frame: &mut u32) {
             g.p[0].called = matches!(scene, 18 | 22);
             g.p[0].start_attack(MoveId::Special);
         }
-        if *shot_frame == 1 && scene == 38 {
+        if *shot_frame == 1 && matches!(scene, 38 | 39) {
             // (A grab or a rising fist starts closer.)
             let blow = env_number("BLIP_TRICK").checked_sub(3).map(|n| BLOWS[n % BLOWS.len()]);
             let trick = if blow.is_some() { 0 } else { env_number("BLIP_TRICK") };
@@ -169,13 +185,40 @@ pub(crate) fn pose(g: &mut Game, shot_frame: &mut u32) {
                 for (i, f) in g.p.iter().enumerate() { draw::hang_loose(f, g.now, &mut draw::pose_of(g.now, f, i), g.hitstop > 0.0, i); }
             };
             settle(g);
-            g.p[0].start_attack(blow.unwrap_or(MoveId::Trick(trick as u8)));
+            if scene == 39 { g.p[0].spirit = SPIRIT_FULL; }
+            g.p[0].start_attack(if scene == 39 { MoveId::Special } else { blow.unwrap_or(MoveId::Trick(trick as u8)) });
             // (A counter needs a blow to answer.)
             if blow.is_none() && FIGHTERS[a].trick(trick).0 == Special::Counter { g.p[1].start_attack(MoveId::Haymaker); }
             for _ in 0..env_number("BLIP_AT") {
                 if g.state != State::Fight { break; } step_fight(g, F, Input::default(), Input::default());
                 settle(g);
             }
+        }
+        if *shot_frame == 1 && scene == 40 {
+            (g.p[0].kinds, g.p[0].flair, g.p[0].spirit) = (0b11_1111, 3, 60.0);
+            (g.p[0].health, g.p[1].health) = (78, 0);
+            for _ in 0..110 { if g.state == State::Fight { step_fight(g, F, Input::default(), Input::default()); } else { update_round_end(g, F); } }
+        }
+        if scene == 40 { g.phase.start(0.5); }
+        if matches!(scene, 45 | 46) && *shot_frame == 1 {
+            g.pick = env_number("BLIP_WHO");
+            g.shadow = Some(false);
+            g.start_match(RUNGS);
+            g.state = State::Fight;
+            if scene == 45 { g.announce(); g.phase.start(VS_SECS - 0.8); }
+        }
+        if scene == 44 { (g.state, g.survival, g.pick) = (State::Select, Some(0), 5); }
+        if *shot_frame == 1 && scene == 43 {
+            g.survival = Some(4);
+            g.start_match(4);
+            (g.bonus, g.p[0].health) = ([3000, 2000, 2000], 30);
+            g.next_survivor();
+        }
+        if scene == 43 { g.phase.start(1.0); }
+        if scene == 42 {
+            g.state = State::Continue;
+            g.taken = [40, 80, 20, 0, 60];
+            g.cont.start(CONTINUE_SECS);
         }
         if *shot_frame == 4 && scene == 2 {
             g.p[0].y = FLOOR_Y - 130.0;

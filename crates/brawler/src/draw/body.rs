@@ -6,6 +6,7 @@ use super::*;
 std::thread_local! {
     /// Drawing the second of two of the same fighter: the alternate colours, as an arcade gives player two.
     pub(crate) static SECOND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(crate) static SHADOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// What hangs loose on each fighter drawn, by slot.
     static LOOSE: std::cell::RefCell<[Loose; 6]> = const { std::cell::RefCell::new([Loose::STILL; 6]) };
     /// The head and hands of each fighter drawn, by slot.
@@ -115,6 +116,12 @@ pub(crate) fn second_look(l: Look) -> Look {
     Look { cloth: shade(l.cloth, 0.55), ..l }
 }
 
+/// The champion's shadow: the same fighter with the light gone out of every colour.
+fn shadow_look(l: Look) -> Look {
+    let night = |c: BlipColor, k: f32| blend(shade(c, k), rgb((0.10, 0.07, 0.20)), 0.55);
+    Look { cloth: night(l.cloth, 0.35), trim: night(l.trim, 0.8), skin: night(l.skin, 0.42), hair: night(l.hair, 0.3), ..l }
+}
+
 /// One of the two fighters, with the hit shake and (in versus) the player's
 /// mark under them.
 pub(crate) fn draw_fighter(blip: &Blip, g: &Game, i: usize) {
@@ -134,8 +141,10 @@ pub(crate) fn draw_fighter(blip: &Blip, g: &Game, i: usize) {
         stroke(blip, V(f.x - w, FLOOR_Y + shake + 2.0), V(f.x + w, FLOOR_Y + shake + 2.0),
             2.2, 2.2, c);
     }
+    SHADOW.set(i == 1 && g.shadow.is_some());
     draw_body(blip, &g.p[i], g.now, shake, g.hitstop, i, true);
     SECOND.set(false);
+    SHADOW.set(false);
 }
 
 /// The face a fighter is wearing for what they are doing.
@@ -229,7 +238,7 @@ pub(crate) fn draw_body(blip: &Blip, f: &Fighter, now: f32, shift: f32, hitstop:
     // DRAKE fights on with the suit top torn away once he has taken real punishment (under 45%).
     let torn = formless(f.who) && (f.health as f32) < a.health as f32 * 0.45;
     let near = Look { wind, whip, blink, prone, floor: FLOOR_Y + shift, claw, torn, scars: torn, ..look_of(&a, flash) };
-    let near = if SECOND.get() { second_look(near) } else { near };
+    let near = if SHADOW.get() { shadow_look(near) } else if SECOND.get() { second_look(near) } else { near };
     let far = Look { far: true, tone: FAR, ..near };
 
     if shadow { draw_afterimages(blip, f, &a, now, shift, i); }
@@ -888,6 +897,11 @@ pub(crate) fn draw_fight(blip: &Blip, g: &Game) {
         // Over the scenery the camera shows (a camera-sized margin either side).
         blip.fill_rect(-200.0, -200.0, WIN_W as f32 + 400.0, FLOOR_Y + 200.0, BlipColor { r: 0.02, g: 0.01, b: 0.04, a: if formless(f.who) { 0.62 } else { 0.42 } * k });
     }
+    // A super setting off: the whole stage goes dark behind the two of them for as long as everything stands still.
+    if g.flash > 0.0 {
+        let k = ((SUPER_FLASH - g.flash) / 0.08).min(1.0) * (g.flash / 0.08).min(1.0);
+        blip.fill_rect(-200.0, -200.0, WIN_W as f32 + 400.0, FLOOR_Y + 200.0, BlipColor { r: 0.02, g: 0.01, b: 0.08, a: 0.72 * k });
+    }
     // The one-inch punch landing: a white ring bursting from the fist, gone in a quarter of a second.
     for f in g.p.iter().filter(|f| formless(f.who) && f.act == Act::Attack && f.mv == MoveId::Special
         && f.special() == Special::OneInch && f.hit_clean) {
@@ -965,7 +979,14 @@ pub(crate) fn draw_fight(blip: &Blip, g: &Game) {
         } else {
             tail
         };
-        draw_bolt(blip, f.who, V(b.x, b.y), b.vx.signum(), g.now, from);
+        let dir = b.vx.signum();
+        if b.superb {
+            // Three in a row, the two behind weaving.
+            for (behind, up) in [(46.0, 7.0), (24.0, -7.0)] {
+                draw_bolt(blip, f.who, V(b.x - dir * behind, b.y + up * (g.now * 22.0).sin()), dir, g.now, from);
+            }
+        }
+        draw_bolt(blip, f.who, V(b.x, b.y), dir, g.now, from);
     }
 
     for s in g.hitspark.iter().filter(|s| s.ttl > 0.0) { draw_splash(blip, s); }
@@ -981,7 +1002,7 @@ pub(crate) fn draw_words(blip: &Blip, g: &Game) {
         let sz = if age < 0.08 { 3.0 } else { 2.0 };
         let (wx, wy) = g.view.screen(w.x, w.y);
         let (x, y) = (wx - text_w(w.text, sz) / 2.0, wy - age * 22.0);
-        let x = x.clamp(4.0, WIN_W as f32 - text_w(w.text, sz) - 4.0);
+        let x = x.clamp(12.0, WIN_W as f32 - text_w(w.text, sz) - 12.0);
         let a = (w.ttl * 4.0).min(1.0);
         for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
             blip.draw_text(w.text, x + dx * sz, y + dy * sz, sz, with_alpha(INK, a));

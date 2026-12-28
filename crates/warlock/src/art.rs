@@ -1586,9 +1586,7 @@ impl Art {
             draw_rectangle(0.0, 452.0 + k as f32 * 8.0, WIN_W as f32, 8.0, c(0.0, 0.0, 0.01, 0.06 * k as f32));
         }
         let by = web::controls();
-        if blip::blink_at(t, 2.0) {
-            blip.draw_start_prompt(470.0);
-        }
+        blip.draw_start_prompt(470.0);
         blip.draw_centered_outlined(
             by.pick("ARROWS MOVE  SPACE BOLT  Z REVEAL", "STICK MOVE  A BOLT  B REVEAL", "DRAG TO MOVE  TAP BOLT OR REVEAL"),
             WIN_W as f32 / 2.0,

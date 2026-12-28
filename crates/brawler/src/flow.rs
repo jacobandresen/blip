@@ -34,14 +34,14 @@ pub(crate) fn read_menu(g: &mut Game) -> [MenuIn; 2] {
 }
 
 /// The title and the select screen. Returns the sound to make, if any.
-/// The next fighter from player `who`'s cursor, `step` along the roster (wrapping), stepping over any the other player
-/// has already taken rather than stopping on one `who` may not confirm.
+/// The next fighter from player `who`'s cursor, `step` along the roster (wrapping), stepping over any
+/// `who` may not confirm.
 fn next_free(g: &Game, who: usize, step: usize) -> usize {
     let n = ROSTER;
     let mut at = g.picked(who);
     for _ in 0..n {
         at = (at + step) % n;
-        if !g.taken_by_other(who, at) { break; }
+        if !g.barred(who, at) { break; }
     }
     at
 }
@@ -100,16 +100,13 @@ fn select_menu(g: &mut Game, m: [MenuIn; 2]) -> Option<Cue> {
     for (who, min) in m.iter().enumerate().take(players) {
         if g.locked[who] { continue; }
         let n = ROSTER;
-        // A cursor steps over a fighter the other player has
-        // already taken rather than stopping on one it is not
-        // allowed to confirm.
         for (step, moved) in [(n - 1, min.back), (1, min.fwd)] {
             if !moved { continue; }
             let at = next_free(g, who, step);
             g.set_pick(who, at);
             cue = Some(Cue::Step);
         }
-        if min.fire && !g.taken_by_other(who, g.picked(who)) {
+        if min.fire && !g.barred(who, g.picked(who)) {
             g.locked[who] = true;
             g.costume[who] = min.alt;
             // Move the other player's cursor off a fighter now taken,
@@ -173,6 +170,11 @@ pub(crate) fn update_bonus(g: &mut Game, dt: f32, inp: Input) -> Option<bool> {
     apply_input(&mut g.p[0], inp, false, dt);
     advance(&mut g.p[0], dt);
     g.p[0].x = clamp(g.p[0].x, WALL_MARGIN, WIN_W as f32 - WALL_MARGIN);
+    // The car is in the way: up to the first part of it still standing.
+    if g.wrecking() {
+        let front = g.barrels.iter().filter(|b| b.hp > 0).map(|b| b.x - b.wide / 2.0).fold(f32::INFINITY, f32::min);
+        g.p[0].x = g.p[0].x.min((front - g.p[0].width() / 2.0).max(WALL_MARGIN));
+    }
     let event = strike_barrel(g, me);
 
     let done = g.barrels.iter().all(|b| b.hp <= 0);
@@ -180,7 +182,7 @@ pub(crate) fn update_bonus(g: &mut Game, dt: f32, inp: Input) -> Option<bool> {
     let cleared = broken == g.bonus_total;
     if done || g.clock <= 0.0 {
         // Every barrel inside the time: the clock is paid out as well.
-        g.bonus = [if cleared { g.clock.max(0.0) as i32 * 100 + 3000 } else { 0 }, broken as i32];
+        g.bonus = [if cleared { g.clock.max(0.0) as i32 * 100 + 3000 } else { 0 }, broken as i32, 0];
         g.sess.add_score(g.bonus[0]);
         g.bonus_done = BONUS_TALLY;
         if g.p[0].free() && !g.p[0].airborne() && cleared { g.p[0].act = Act::Victory; g.p[0].t = 0.0; }
@@ -211,14 +213,14 @@ fn strike_barrel(g: &mut Game, me: f32) -> Option<bool> {
     let (hx, _, hw, _) = g.p[0].hit_box()?;
     let heavy = g.p[0].scaled(move_data(g.p[0].mv)).damage >= 12;
     let b = g.barrels.iter_mut().filter(|b| b.hp > 0 && b.wait <= 0.0 && b.y > FLOOR_Y - 150.0)
-        .filter(|b| hx < b.x + BARREL_W / 2.0 && hx + hw > b.x - BARREL_W / 2.0)
+        .filter(|b| hx < b.x + b.wide / 2.0 && hx + hw > b.x - b.wide / 2.0)
         .min_by(|a, b| (a.x - me).abs().total_cmp(&(b.x - me).abs()))?;
     b.hp -= if heavy { 2 } else { 1 };
     b.hit_t = 0.0;
-    let (x, y, broke) = (b.x, b.y, b.hp <= 0);
+    let (x, y, wide, broke) = (b.x, b.y, b.wide, b.hp <= 0);
     if broke { b.broke_t = 0.0; }
     g.p[0].hit_done = true;
-    g.spark(x - g.p[0].facing * BARREL_W / 2.0, y - 34.0, broke, false);
+    g.spark(x - g.p[0].facing * wide / 2.0, y - 34.0, broke, false);
     g.hitstop = hitstop_for(if heavy { 12 } else { 6 }, broke, false);
     if broke { g.rouse(0.10); }
     g.sess.add_score(if broke { 1000 } else { 100 });
@@ -228,6 +230,18 @@ fn strike_barrel(g: &mut Game, me: f32) -> Option<bool> {
 /// A second player has pressed their button in the middle of a solo fight.
 /// The fight stops where it is for the announcement.
 pub(crate) fn challenge(g: &mut Game) {
+    g.shadow = None;
+    announce_challenger(g);
+}
+
+/// The champion has had the ending's first moments: their shadow steps up. The title is theirs whatever comes of it.
+pub(crate) fn await_shadow(g: &mut Game, dt: f32) {
+    if !g.phase.tick(dt) { return; }
+    g.shadow = Some(false);
+    announce_challenger(g);
+}
+
+fn announce_challenger(g: &mut Game) {
     g.state = State::Challenger;
     g.phase.start(CHALLENGER_SECS);
     g.snd(Sfx::Gong);
@@ -238,6 +252,11 @@ pub(crate) fn challenge(g: &mut Game) {
 /// their fighters, as from the title.
 pub(crate) fn update_challenger(g: &mut Game, dt: f32) {
     if !g.phase.tick(dt) { return; }
+    if g.shadow.is_some() {
+        (g.p[0].rounds, g.p[1].rounds) = (0, 0);
+        g.start_match(RUNGS);
+        return g.announce();
+    }
     let keep = g.pick;
     *g = Game::new();
     g.mode = Mode::Versus;
@@ -306,6 +325,11 @@ pub(crate) fn update_match_end(g: &mut Game, dt: f32) {
     }
     let won = g.p[0].rounds > g.p[1].rounds;
     blip::bot::add(if won { "fights_won" } else { "fights_lost" }, 1.0);
+    if g.shadow.is_some() {
+        g.shadow = Some(won);
+        if won { g.sess.add_score(SHADOW_BEATEN); }
+        return crown(g);
+    }
     if !won {
         g.state = State::Continue;
         g.cont.start(CONTINUE_SECS);
@@ -322,8 +346,14 @@ pub(crate) fn update_match_end(g: &mut Game, dt: f32) {
     } else {
         g.sess.add_score(5000);
         blip::bot::finish("won");
-        g.sess.report();
-        g.state = State::Won;
-        g.phase.start(1.2);
+        crown(g);
     }
+}
+
+/// The ending. The score is reported when the last fight is over, and the shadow may still be to come.
+fn crown(g: &mut Game) {
+    g.state = State::Won;
+    if g.shadow_due() { return g.phase.start(SHADOW_AFTER); }
+    g.sess.report();
+    g.phase.start(1.2);
 }

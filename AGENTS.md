@@ -16,7 +16,7 @@ wrappers. Do not publish or push unless asked.
 | The arcade room | `web/index.html`, `web/arcade.css`, `web/arcade.js`, `web/aisle.js`, `web/room.js`, `web/cabinet.js` |
 | The control deck (stick, pad, buttons) | `<blip-deck>` from jsDelivr (below), `web/controller.js`, `web/machine-deck.html` |
 | Home Screen | `web/home.*` |
-| Play with a friend (#107, #109) | blip-net (below); `crates/blip/src/net.rs` (keys and seats on its lockstep), `web/blip_net.js` (the card, words, lobby, coins, hand-off), `web/lobby.html` |
+| Play with a friend (#107, #109) | blip-net (below); `crates/blip/src/net.rs` (keys and seats on its lockstep), `web/friend.js` (the card, words, lobby, coins, hand-off), `web/lobby.html` |
 | Tests | `test/*.mjs` (`node:test`), helpers in `test/lib/` |
 | Tools | `tools/*.mjs`; `tools/lib/args.mjs` reads their options, `tools/lib/process.mjs` runs programs |
 
@@ -53,9 +53,10 @@ Never edit these by hand; regenerate them:
 - `web/<game>/icon-*`, `manifest.json`: `node tools/make_game_icons.mjs`
 - `web/<game>/share.jpg`, `web/share.jpg` (what a shared link shows): `node tools/make_share_images.mjs [game]`
 - `web/<game>/attract.webp`: `node tools/make_attract_strips.mjs <game>`
+- `web/marquee.svg` (the pictures beside the marquees' names): `node tools/make_marquee_art.mjs`
 - Brawler's pose sheets, card and poster: `node tools/make_brawler_art.mjs`
 
-A change under `web/` needs `node tools/bump_web_versions.mjs` (once per commit: the service worker's cache
+A change under `web/` needs `node tools/bump_web_versions.mjs` (before a push; it compares with `origin/main`: the service worker's cache
 and the `?v=` links), then `npm run build:web` to copy `game.html` to the game pages.
 
 ## A new game

@@ -22,6 +22,14 @@ pub const ROUND_POINTS: i32 = 250;
 pub const HOLE_S: usize = 10;
 pub const HOLE_WAIT: f32 = 2.5;
 pub const ROUND_WAIT: f32 = 2.0;
+/// An egg lies out in the open this long into a round, and again this long after one is eaten. Without it the bot left
+/// the stick alone 44 % of the time (fun report busy 0.55): nothing in the pit was worth turning for.
+pub const EGG_WAIT: f32 = 2.4;
+pub const EGG_POINTS: i32 = 100;
+pub const EGG_R: f32 = 10.0;
+/// Room an egg wants round it, and how far from every head it lies: a race, not a gift.
+const EGG_ROOM: f32 = 26.0;
+const EGG_RACE: f32 = 90.0;
 const CLEAR_OF: f32 = 64.0;
 const SELF_SKIP: usize = 4;
 
@@ -64,6 +72,7 @@ enum Hit {
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Event {
     Through,
+    Egg { human: bool },
     Kill,
     /// A viper is out; `human` when a person steered it.
     Die { human: bool },
@@ -82,6 +91,8 @@ pub struct Snake {
     pub lives: i32,
     pub alive: bool,
     pub holes: Vec<Hole>,
+    /// Eggs eaten this round: each is worth one more.
+    pub eggs: i32,
     hole_wait: f32,
     gap_left: usize,
     travelling: f32,
@@ -100,6 +111,7 @@ impl Snake {
             lives: if human { LIVES } else { 1 },
             alive: true,
             holes: Vec::new(),
+            eggs: 0,
             hole_wait: HOLE_WAIT,
             gap_left: 0,
             travelling: 0.0,
@@ -195,6 +207,8 @@ pub struct World {
     pub banner_t: f32,
     pub events: Vec<Event>,
     pub round_wait: f32,
+    pub egg: Option<Pt>,
+    pub egg_wait: f32,
 }
 
 /// How far from `from` towards `to` the pit's wall lies; the whole distance if it is not in the way.
@@ -247,6 +261,8 @@ impl World {
             banner_t: 0.0,
             events: Vec::new(),
             round_wait: 0.0,
+            egg: None,
+            egg_wait: EGG_WAIT,
         }
     }
 
@@ -422,6 +438,7 @@ impl World {
             if self.round_wait == 0.0 { self.next_round(); }
             return;
         }
+        self.lay_egg(dt);
         let mut moves = self.plan_moves(dt, steers);
         heads_meet(&mut moves);
         // `i` pairs each move with its slot: the eliminations are indexed by it too.
@@ -436,7 +453,7 @@ impl World {
         }
         for (i, movement) in moves.into_iter().enumerate() {
             if let Some((from, to, _)) = movement {
-                if self.snakes[i].alive { self.snakes[i].grow(from, to); }
+                if self.snakes[i].alive { self.eat(i, from, to); self.snakes[i].grow(from, to); }
             }
         }
         if self.humans_out() {
@@ -471,6 +488,37 @@ impl World {
             moves[i] = Some((from, to, hit));
         }
         moves
+    }
+
+    /// The next egg, once its wait is over and some place has the room (a full pit may have none: it is tried again).
+    fn lay_egg(&mut self, dt: f32) {
+        if self.egg.is_some() { return; }
+        self.egg_wait -= dt;
+        if self.egg_wait > 0.0 { return; }
+        self.egg_wait = 0.25;
+        let nearest = |p: Pt, human: bool| self.snakes.iter().filter(|s| s.alive && s.human == human)
+            .map(|s| s.head.dist(p)).fold(f32::MAX, f32::min);
+        // The fairest race of a few places: as far from the nearest person as from the nearest rival.
+        self.egg = (0..8)
+            .map(|_| Pt::new(rand_range_f32(PIT_X + 40.0, PIT_X + PIT_W - 40.0), rand_range_f32(PIT_Y + 40.0, PIT_Y + PIT_H - 40.0)))
+            .filter(|&p| nearest(p, true).min(nearest(p, false)) > EGG_RACE && self.room_at(p) > EGG_ROOM)
+            .min_by(|&a, &b| (nearest(a, true) - nearest(a, false)).max(0.0).total_cmp(&(nearest(b, true) - nearest(b, false)).max(0.0)));
+    }
+
+    /// The first head to reach the egg has it.
+    fn eat(&mut self, i: usize, from: Pt, to: Pt) {
+        let Some(p) = self.egg else { return };
+        if !segment_circle_overlap(from.x, from.y, to.x, to.y, p.x, p.y, EGG_R + BODY_R) { return; }
+        self.egg = None;
+        self.egg_wait = EGG_WAIT;
+        let s = &mut self.snakes[i];
+        s.eggs += 1;
+        let pts = EGG_POINTS * self.round * s.eggs;
+        s.score += pts;
+        self.fx.popup(p.x, p.y - 14.0, &format!("+{pts}"), s.colour());
+        self.fx.burst(p.x, p.y, 8, 70.0, blip::BLIP_CREAM);
+        self.events.push(Event::Egg { human: s.human });
+        if s.human { blip::bot::add("eggs", 1.0); }
     }
 
     fn go_through(&mut self, i: usize, j: usize, k: usize, at: Pt) {
@@ -525,6 +573,7 @@ impl World {
     fn next_round(&mut self) {
         self.round += 1;
         self.banner_t = 0.0;
+        (self.egg, self.egg_wait) = (None, EGG_WAIT);
         let old = std::mem::take(&mut self.snakes);
         for s in old {
             let (head, heading) = self.find_spawn();

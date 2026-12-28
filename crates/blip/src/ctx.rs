@@ -50,6 +50,8 @@ pub struct Blip {
     pub(crate) multiple: std::cell::Cell<(i32, i32, f32)>, // (shown, before the change, seconds since)
     /// Seconds since this run's score passed the best (infinite while it has not): the HUD's HI follows it then.
     pub(crate) past_best: std::cell::Cell<f32>,
+    /// The high-score table (`board`).
+    pub(crate) board: crate::board::Keeper,
     // ---- screenshot capture (native only) ----
     /// This run only takes a picture (`BLIP_SCREENSHOT_OUT`): the game sets up its scene and stands still.
     pub screenshot_mode:   bool,
@@ -98,6 +100,7 @@ impl Blip {
             speed_rt: Default::default(),
             multiple: std::cell::Cell::new((1, 1, f32::INFINITY)),
             past_best: std::cell::Cell::new(f32::INFINITY),
+            board: Default::default(),
             screenshot_mode,
             screenshot_frame: 0,
             screenshot_frame_target,
@@ -216,6 +219,11 @@ impl Blip {
     /// then yield to macroquad and wait for the next frame.
     /// Call this exactly once at the bottom of your game loop.
     pub async fn next_frame(&mut self) {
+        self.keep_board().await;
+        self.present().await;
+    }
+
+    pub(crate) async fn present(&mut self) {
         // A match behind the clock (a display slower than 60 Hz) plays its next tick at once and this picture is never
         // shown; `net::step` caps the debt at three ticks.
         if crate::net::due() {

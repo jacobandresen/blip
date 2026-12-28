@@ -244,7 +244,7 @@ body.konami-shake { animation: konami-shake 0.55s ease; }
   --trim:var(--machine-trim,var(--c));
   top:auto;bottom:3%;height:660px!important;width:300px!important;padding:0!important;
   border:0;border-radius:3px;overflow:visible;transform-style:preserve-3d;transform-origin:50% 100%;
-  background:var(--machine-body);
+  background:var(--machine-art) 0 100% / 100% 45% no-repeat,var(--machine-body);
   box-shadow:inset 6px 0 var(--trim),inset -6px 0 var(--trim),inset 8px 0 #0008,inset -8px 0 #0008;
   filter:none!important;opacity:1;clip-path:none;
   transition:none;
@@ -270,7 +270,7 @@ body.konami-shake { animation: konami-shake 0.55s ease; }
 #game-grid .card .machine-side {pointer-events:auto!important;cursor:pointer}
 .machine-side.right {left:100%;transform-origin:0 50%;transform:rotateY(90deg);clip-path:polygon(0 0,58% 0,100% 6%,100% 100%,10% 100%,10% 95.5%,0 95.5%)}
 .machine-side.left {right:100%;transform-origin:100% 50%;transform:rotateY(-90deg);clip-path:polygon(100% 0,42% 0,0 6%,0 100%,90% 100%,90% 95.5%,100% 95.5%)}
-.machine-side::before {content:'';position:absolute;inset:5px;clip-path:inherit;background:linear-gradient(180deg,#1d1a22,#0d0c12 55%,#08070b)}
+.machine-side::before {content:'';position:absolute;inset:5px;clip-path:inherit;background:var(--machine-art) 0 60% / 100% 62% no-repeat,linear-gradient(180deg,#1d1a22,#0d0c12 55%,#08070b)}
 /* The sides turn away from the light. */
 .machine-side::after {content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0000,#0007)}
 .machine-side.left::after {background:linear-gradient(270deg,#0000,#0007)}
@@ -307,9 +307,11 @@ body.konami-shake { animation: konami-shake 0.55s ease; }
 }
 /* Scanlines, the tube's dark corners and a glare off the glass. */
 #game-grid .game-rom::after {content:'';position:absolute;inset:0;z-index:2;pointer-events:none}
-.machine-instructions {position:absolute;left:12px;right:12px;bottom:6px;z-index:3;height:auto;margin:0;padding:0;border:0;background:none;box-shadow:none;
+.machine-instructions {position:absolute;left:12px;right:12px;bottom:4px;z-index:3;height:auto;margin:0;padding:2px 0;border:0;background:none;box-shadow:none;
   color:color-mix(in srgb,var(--trim) 70%,#fff);text-align:center;font:400 7px/1 'Press Start 2P','Courier New',monospace;letter-spacing:.06em;text-shadow:none;white-space:nowrap;overflow:hidden}
 .machine-instructions::before {content:none}
+/* The tube as large as the game page's leaves no room under it for them. */
+#game-grid[data-fitted] .machine-instructions {display:none}
 /* Attract mode: the chosen machine blinks its call to play, with the credit count in the corner. */
 .machine-attract {
   position:absolute;
@@ -370,10 +372,6 @@ body.cabinet-page .screen-bezel {bottom:0!important}
 .machine-deck-cheek {position:absolute;top:0;left:0;width:calc(var(--deck-height,42px) * .45);height:var(--deck-height,42px);transform-origin:0 0;transform:rotateY(90deg);
   clip-path:polygon(0 0,0 100%,100% 72%);background:linear-gradient(90deg,#393039,#17131a 35%,#0b090e);}
 .machine-deck-cheek.right {left:100%;background:linear-gradient(90deg,#211c24,#0b090e 80%)}
-/* Today's game: a gold sign hung askew on the marquee's corner, lit. */
-.machine-today {position:absolute;z-index:6;left:-5%;top:-2.6%;transform:translateZ(2px) rotate(-9deg);padding:7px 9px 6px;
-  border:3px solid #09080c;border-radius:6px;background:linear-gradient(#ffe27a,#ffbf2e);color:#2a1c05;
-  font:400 12px/1 'Press Start 2P','Courier New',monospace;white-space:nowrap;box-shadow:0 2px 0 #09080c,0 0 18px #ffc83399}
 /* A vinyl sticker on the cabinet's front, put on by hand just above and right of Start: askew, die-cut with a
    white edge, a sheen, one corner peeling, lit as dimly as the cabinet around it. */
 .machine-sticker {position:absolute;z-index:5;left:calc(50% + 14px);top:calc(69.5% - 30px);transform:translateZ(1px) rotate(-13deg) skewX(-3deg);
@@ -444,18 +442,18 @@ body.cabinet-page .screen-bezel {bottom:0!important}
    right side, under the light; and each machine's shadow on the wall. */
 #game-grid {background:#0c090f}
 #game-grid::after {content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:var(--room-light),linear-gradient(180deg,transparent 82%,rgb(20 10 6 / .4))}
+  background:var(--room-light),linear-gradient(180deg,transparent 82%,rgb(4 2 14 / .4))}
 .room-wall,.room-floor {position:absolute;z-index:-1;pointer-events:none}
 /* While the eye walks in (arcade.js), the room's patterns keep their raster rather than redrawing every frame. */
 #game-grid[data-walking] :is(.room-wall,.room-floor) {will-change:transform}
 .room-wall {top:0;bottom:0;left:0;right:-288px;background:var(--room)}
 /* The floor, lying from the wall (its top edge) out past the player (its bottom edge, FLOOR_FRONT in front of the
-   machines): honey boards, darker where they meet the wall. */
+   machines): the carpet, darker where it meets the wall. */
 .room-floor {left:-100%;width:300%;transform-origin:50% 100%;
-  background:linear-gradient(180deg,rgb(20 10 10 / .55),rgb(20 10 10 / .18) 30px,transparent 90px),var(--room-boards) 0 0 / 288px 60px}
+  background:linear-gradient(180deg,rgb(4 2 14 / .7),rgb(4 2 14 / .3) 40px,transparent 130px),var(--room-carpet) 0 0 / 288px 288px}
 /* The light hangs above and to the left, as in the games: each machine's shadow falls on the wall behind it a little
    right and down, and pools on the floor round its foot. Each lit marquee and screen casts a soft spill of its own
-   trim colour onto the planks behind it and the floorboards in front, brighter on the machine you face. */
+   trim colour onto the wall behind it and the carpet in front, brighter on the machine you face. */
 #game-grid .card-backlight {position:absolute;left:4%;right:-10%;top:6%;bottom:0;transform:translateZ(-214px);border-radius:14px;
   background:rgb(16 8 20 / .5);box-shadow:0 0 30px 16px rgb(16 8 20 / .5)}
 #game-grid .card-backlight::before {content:'';position:absolute;left:-52%;right:-46%;top:-30%;height:88%;border-radius:50%;pointer-events:none;
@@ -463,7 +461,7 @@ body.cabinet-page .screen-bezel {bottom:0!important}
   opacity:.45;transition:opacity .45s}
 #game-grid .card-focused .card-backlight::before {opacity:.78}
 #game-grid .card-floorshadow {position:absolute;left:-3%;right:-9%;bottom:0;height:236px;border-radius:24px;
-  transform-origin:50% 100%;transform:translateZ(26px) rotateX(90deg);background:rgb(30 14 6 / .8);box-shadow:0 0 26px 20px rgb(30 14 6 / .62)}
+  transform-origin:50% 100%;transform:translateZ(26px) rotateX(90deg);background:rgb(6 3 18 / .8);box-shadow:0 0 26px 20px rgb(6 3 18 / .62)}
 #game-grid .card-floorshadow::before {content:'';position:absolute;left:-32%;right:-26%;top:70%;height:150px;border-radius:50%;pointer-events:none;
   background:radial-gradient(ellipse 54% 52% at 50% 58%,color-mix(in srgb,var(--trim) 72%,#fff),color-mix(in srgb,var(--trim) 54%,transparent) 42%,transparent 76%);
   opacity:.42;transition:opacity .45s}

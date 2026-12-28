@@ -22,6 +22,7 @@ mod draw;
 mod ball;
 mod bricks;
 mod drops;
+mod bell;
 use drops::*;
 use ball::*;
 use bricks::*;
@@ -217,6 +218,7 @@ struct Game {
     saves: i32,
     /// Bricks broken since the ball last left the paddle (see CHAIN_MAX).
     chain: i32,
+    bell: bell::Bell,
     shake: Shake,
     fx: Fx,
     shards: Vec<Shard>,
@@ -255,6 +257,7 @@ impl Game {
             saved: false,
             saves: 0,
             chain: 0,
+            bell: bell::Bell::default(),
             shake: Shake::default(),
             fx: Fx::new(),
             shards: Vec::new(),
@@ -421,7 +424,7 @@ blip::sounds!(Sounds {
     brick_hit: [blip::BlipSound; 3] = [blip::sound!("brick_hit_0"), blip::sound!("brick_hit_1"), blip::sound!("brick_hit_2")],
     brick_break: [blip::BlipSound; 3] = [blip::sound!("brick_break_0"), blip::sound!("brick_break_1"), blip::sound!("brick_break_2")],
     chain_chime: [blip::BlipSound; 4] = [blip::sound!("chain_0"), blip::sound!("chain_1"), blip::sound!("chain_2"), blip::sound!("chain_3")],
-    wall_hit, bomb, life_lost, win, pickup_good, pickup_bad, pickup_life,
+    wall_hit, bell, bomb, life_lost, win, pickup_good, pickup_bad, pickup_life,
 });
 
 /// A random take of an impact sound, louder for a harder hit.
@@ -470,6 +473,7 @@ fn move_paddle(g: &mut Game, dt: f32) {
 
 fn update_launch(g: &mut Game, dt: f32) {
     g.chain = 0;
+    g.bell.rings = 0;
     move_paddle(g, dt);
     g.fx.update(dt);
     g.ball_x = g.pad_x + (g.pad_w / 2.0 - BALL_W as f32 / 2.0);
@@ -493,6 +497,7 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
     move_drops(g, dt, sfx);
     g.fx.update(dt);
     shake_and_tumble(g, dt);
+    bell::update(g, dt);
     g.since_break += dt;
     g.in_play += dt;
 

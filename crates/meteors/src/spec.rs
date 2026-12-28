@@ -174,8 +174,12 @@ impl blip::spec::Rules for Field {
             }
             "large saucer shoots" | "small saucer shoots" => self.saucer_shoots(act == "large saucer shoots"),
             "saucer comes" => spawn_saucer(&mut self.g),
-            "fly through crystal" => {
+            "fly through crystal" => for _ in 0..v as i32 {
                 self.g.crystals.push(Crystal { x, y, vx: 0.0, vy: 0.0, ttl: 1.0 });
+                self.frame(&[]);
+            },
+            "crystal fades" => {
+                self.g.crystals.push(Crystal { x: 40.0, y: PLAY_Y0 + 40.0, vx: 0.0, vy: 0.0, ttl: DT / 2.0 });
                 self.frame(&[]);
             }
             "safe jump" => for _ in 0..100 {

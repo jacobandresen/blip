@@ -267,6 +267,7 @@ fn lost_sfx() -> Vec<u8> {
 pub fn sounds() -> Vec<Asset> {
     blip::assets([
         ("fire", fire_sfx()),
+        ("star", cosy::sfx(&cosy::mix(cosy::sparkle(0.6, 84, 5, 5), &cosy::glide(0.7, 1760.0, 660.0, Tone::Sine, 0.6, 9.0), 0.0, 0.4))),
         ("empty", cosy::sfx(&cosy::snap(0.05, 500.0, 2))),
         ("cannon", cannon_sfx(false)),
         ("cannon_full", cannon_sfx(true)),

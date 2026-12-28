@@ -267,6 +267,7 @@ impl blip::spec::Rules for Sky {
                 }
                 self.frame(&[]);
             }
+            "catch medal" => { self.g.medal = Some(self.centre()); self.frame(&[]); }
             "shoot down fighter" => self.shoot_down(EnemyKind::Grunt),
             "shoot down raider" => self.shoot_down(EnemyKind::Weaver),
             "shoot down ace" => self.shoot_down(EnemyKind::Ace),
@@ -409,6 +410,7 @@ impl blip::spec::Rules for Sky {
             "score" => g.sess.score as f64,
             "level" => g.sess.level as f64,
             "kills in a row" => g.streak.count as f64,
+            "medal" => yes(g.medal.is_some()),
             "take-off took" => self.took as f64,
             "taking off" => yes(g.state == State::Launch),
             "flying" => yes(g.state == State::Play),

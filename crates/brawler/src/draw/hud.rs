@@ -62,25 +62,29 @@ pub(crate) fn draw_hud(blip: &Blip, g: &Game) {
         blip.fill_rect(fx, y + bar_h - 4.0, w, 4.0, shade(c, 0.78));
         blip.draw_rect(x - 1.0, y - 1.0, bar_w + 2.0, bar_h + 2.0, blip::BLIP_CREAM);
 
-        let name = f.arch().name;
+        draw_spirit(blip, g, i, x, y + bar_h + 2.0, bar_w);
+
+        // Full, the gauge says every other second how to spend it, where the player's own name was.
+        let call = f.spirit_full() && (g.mode == Mode::Versus || i == 0) && !g.demo && g.now.rem_euclid(1.6) < 0.8;
+        let name = if call { "PUNCH+KICK!" } else if i == 1 && g.shadow.is_some() { "SHADOW" } else { f.arch().name };
         let nx = if i == 0 { inset } else { WIN_W as f32 - inset - text_w(name, 2.0) };
-        blip.draw_text_outlined(name, nx, y + bar_h + 6.0, 2.0, BLIP_WHITE, INK);
+        blip.draw_text_outlined(name, nx, y + bar_h + 12.0, 2.0, if call { blip::BLIP_GOLD } else { BLIP_WHITE }, INK);
 
         // Round pips: a fighter needs two, so two lamps say everything.
-        for r in 0..ROUNDS_TO_WIN {
+        for r in 0..if g.survival.is_some() { 0 } else { ROUNDS_TO_WIN } {
             // Inboard of the name, hard against the clock.
             let px = if i == 0 { x + bar_w - 10.0 - r as f32 * 14.0 } else { x + r as f32 * 14.0 };
             let lit = f.rounds > r;
-            blip.fill_circle(px + 5.0, y + bar_h + 10.0, 5.5, INK);
-            blip.fill_circle(px + 5.0, y + bar_h + 10.0, 4.0,
+            blip.fill_circle(px + 5.0, y + bar_h + 17.0, 5.5, INK);
+            blip.fill_circle(px + 5.0, y + bar_h + 17.0, 4.0,
                 if lit { blip::BLIP_GOLD } else { BlipColor { r: 0.25, g: 0.25, b: 0.28, a: 1.0 } });
         }
     }
 
     // The run's score, in a solo game: under the player's own name.
     if g.mode == Mode::Solo && !g.demo {
-        blip.draw_coin(inset, 61.0, 2.0);
-        blip.draw_text_outlined(&format!("{}", g.sess.score), inset + 24.0, 64.0, 2.0, PALE, INK);
+        blip.draw_coin(inset, 67.0, 2.0);
+        blip.draw_text_outlined(&format!("{}", g.sess.score), inset + 24.0, 70.0, 2.0, PALE, INK);
     }
 
     let secs = g.clock.max(0.0).ceil() as i32;
@@ -92,11 +96,47 @@ pub(crate) fn draw_hud(blip: &Blip, g: &Game) {
 
     // The stage's name gives way at the round's end to whose round it was, which is written there.
     if g.state == State::RoundEnd { return; }
-    let stage = STAGE_NAMES[g.stage % STAGES];
+    let foe = g.survival.map(|beaten| format!("FOE {}", beaten + 1));
+    let stage = foe.as_deref().unwrap_or(STAGE_NAMES[g.stage % STAGES]);
     // A tight blip box: the round's calls land just under it.
     let tw = text_w(stage, 2.0);
     blip.draw_panel(cx - tw / 2.0 - 10.0, 59.0, tw + 18.0, 24.0, 1.0);
     blip.draw_text(stage, (cx - tw / 2.0).round(), 64.0, 2.0, PALE);
+}
+
+/// The spirit gauge: a thin blue bar hung under the health, filling away from the clock's side as the health does, in
+/// four notches; gold and beating when it is full. The boss has none.
+fn draw_spirit(blip: &Blip, g: &Game, i: usize, x: f32, y: f32, w: f32) {
+    let f = &g.p[i];
+    if !f.has_spirit() { return; }
+    // A little shorter than the health bar, at the clock's end.
+    let (w, h) = (w * 0.72, 5.0);
+    let x = if i == 0 { x + w * (1.0 / 0.72 - 1.0) } else { x };
+    blip.fill_rect(x - 2.0, y - 1.0, w + 4.0, h + 3.0, INK);
+    blip.fill_rect(x, y, w, h, BlipColor { r: 0.08, g: 0.12, b: 0.26, a: 1.0 });
+    let full = f.spirit_full();
+    let lit = w * (f.spirit / SPIRIT_FULL).clamp(0.0, 1.0);
+    let c = if !full { BlipColor { r: 0.30, g: 0.68, b: 1.0, a: 1.0 } }
+        else if blip::blink_at(g.now, 5.0) { BLIP_WHITE } else { blip::BLIP_GOLD };
+    blip.fill_rect(if i == 0 { x + w - lit } else { x }, y, lit, h, c);
+    blip.fill_rect(if i == 0 { x + w - lit } else { x }, y, lit, 1.0, blend(c, BLIP_WHITE, 0.5));
+    if !full { for k in 1..4 { blip.fill_rect((x + w * k as f32 / 4.0).round(), y, 1.0, h, INK); } }
+}
+
+/// A super setting off: its name across the middle of the darkened stage, flying in and settling.
+pub(crate) fn draw_super(blip: &Blip, g: &Game) {
+    if g.flash <= 0.0 { return; }
+    let k = ((SUPER_FLASH - g.flash) / 0.16).clamp(0.0, 1.0);
+    let f = g.p[g.flash_by];
+    let from = if g.flash_by == 0 { -1.0 } else { 1.0 };
+    let (w, mid) = (WIN_W as f32, 102.0);
+    // A band in the fighter's colour behind the name, opening from the middle.
+    let tall = 44.0 * k;
+    blip.fill_rect(0.0, mid + 14.0 - tall / 2.0, w, tall, with_alpha(shade(rgb(f.arch().accent()), 0.55), 0.85));
+    blip.fill_rect(0.0, mid + 14.0 - tall / 2.0 - 3.0, w, 3.0, BLIP_WHITE);
+    blip.fill_rect(0.0, mid + 14.0 + tall / 2.0, w, 3.0, BLIP_WHITE);
+    let name = f.special_name();
+    stamp_at(blip, name, w / 2.0 + from * (1.0 - k) * w * 0.6, mid, 4.0, BLIP_WHITE);
 }
 
 /// The words over the fight for the current state: the round call, the
@@ -106,12 +146,12 @@ pub(crate) fn draw_banner(blip: &Blip, g: &Game) {
     match g.state {
         State::RoundIntro => {
             // One round each: this one decides it.
-            let last = g.p.iter().all(|f| f.rounds == ROUNDS_TO_WIN - 1);
-            let r = if last { "FINAL ROUND".to_string() } else { format!("ROUND {}", g.round) };
+            let last = g.p.iter().all(|f| f.rounds == g.rounds_to_win() - 1);
+            let r = if g.survival.is_some() { g.p[1].arch().name.to_string() } else if last { "FINAL ROUND".to_string() } else { format!("ROUND {}", g.round) };
             stamp(blip, &r, cy, 4.0, blip::BLIP_GOLD);
             // How far up the ladder this is.
             if g.mode == Mode::Solo {
-                let rung = format!("FIGHT {} OF {}", g.opponent_index + 1, RUNGS);
+                let rung = if g.shadow.is_some() { "THE LAST CHALLENGER".to_string() } else { g.survival.map_or_else(|| format!("FIGHT {} OF {}", g.opponent_index + 1, RUNGS), |n| format!("{n} BEATEN - NEXT")) };
                 stamp(blip, &rung, cy - 28.0, 2.0, PALE);
             }
             let left = g.phase.remaining();
@@ -130,13 +170,30 @@ pub(crate) fn draw_banner(blip: &Blip, g: &Game) {
             } else if g.slow <= 0.0 && g.result != RoundResult::Draw {
                 // Whose round it was, in their colour.
                 let a = g.p[(g.result == RoundResult::P2) as usize].arch();
-                stamp(blip, &format!("{} WINS", a.name), cy - 84.0, 3.0, rgb(a.accent()));
+                let name = if g.shadow.is_some() && g.result == RoundResult::P2 { "SHADOW" } else { a.name };
+                stamp(blip, &format!("{name} WINS"), cy - 84.0, 3.0, rgb(a.accent()));
             }
             // The tally, once the fighters have settled.
-            if g.bonus != [0, 0] && g.slow <= 0.0 {
-                let grey = PALE;
-                stamp(blip, &format!("TIME {}", g.bonus[0]), cy - 54.0, 2.0, grey);
-                stamp(blip, &format!("VITAL {}", g.bonus[1]), cy - 34.0, 2.0, grey);
+            if g.bonus != [0; 3] && g.slow <= 0.0 {
+                // The three bonuses count in one after another, and then the letter lands beside them.
+                let age = ROUND_END - SLOW_MO_SECS * SLOW_MO - g.phase.remaining();
+                let (x, top) = (WIN_W as f32 * 0.74, 108.0);
+                blip.draw_panel(x - 92.0, top - 10.0, 218.0, 74.0, 1.0);
+                for (k, name) in ["TIME", "VITAL", "STYLE"].into_iter().enumerate() {
+                    let run = ((age - k as f32 * 0.2) / 0.2).clamp(0.0, 1.0);
+                    if run <= 0.0 { continue; }
+                    let (y, n) = (top + k as f32 * 19.0, (g.bonus[k] as f32 * run) as i32 / 100 * 100);
+                    blip.draw_text(name, x - 80.0, y, 2.0, PALE);
+                    let n = format!("{n}");
+                    blip.draw_text(&n, x + 60.0 - text_w(&n, 2.0), y, 2.0, BLIP_WHITE);
+                }
+                let landed = age - 0.7;
+                if landed > 0.0 {
+                    let sz = if landed < 0.08 { 8.0 } else { 6.0 };
+                    let letter = grade(g.bonus);
+                    let c = match letter { "S" => blip::BLIP_GOLD, "A" => BlipColor { r: 1.0, g: 0.45, b: 0.35, a: 1.0 }, "B" => BlipColor { r: 0.40, g: 0.72, b: 1.0, a: 1.0 }, _ => PALE };
+                    stamp_at(blip, letter, x + 95.0, top + 27.0 - sz * 4.0, sz, c);
+                }
             }
         }
         State::MatchEnd => {
@@ -151,7 +208,7 @@ pub(crate) fn draw_banner(blip: &Blip, g: &Game) {
             stamp(blip, "A NEW CHALLENGER", cy + 34.0, 4.0, c);
         }
         State::Continue => {
-            blip.draw_panel(WIN_W as f32 * 0.06, cy - 30.0, WIN_W as f32 * 0.88, 150.0, 1.0);
+            blip.draw_panel(WIN_W as f32 * 0.06, cy - 30.0, WIN_W as f32 * 0.88, 178.0, 1.0);
             stamp(blip, "CONTINUE", cy - 14.0, 4.0, blip::BLIP_GOLD);
             // The count lands big each second and settles.
             let left = g.cont.remaining();
@@ -159,6 +216,7 @@ pub(crate) fn draw_banner(blip: &Blip, g: &Game) {
             let n = format!("{}", left.ceil() as i32);
             stamp(blip, &n, cy + 26.0 - (sz - 7.0) * 4.0, sz, BLIP_WHITE);
             stamp(blip, "ONE COIN - PRESS PUNCH TO FIGHT AGAIN", cy + 96.0, 2.0, PALE);
+            stamp(blip, advice(&g.taken), cy + 122.0, 2.0, BLIP_YELLOW);
         }
         State::Over if g.mode == Mode::Versus => {
             // Two people played a match; one of them won it. "GAME
@@ -185,7 +243,8 @@ pub(crate) fn draw_banner(blip: &Blip, g: &Game) {
         State::Over => {
             blip.draw_medals(g.sess.run_best(), cy - 62.0);
             stamp(blip, "GAME OVER", cy, 5.0, BlipColor { r: 0.95, g: 0.3, b: 0.3, a: 1.0 });
-            let s = format!("SCORE {}", g.sess.score);
+            let beaten = g.survival.map_or(String::new(), |n| format!("{n} BEATEN   "));
+            let s = format!("{beaten}SCORE {}", g.sess.score);
             stamp(blip, &s, cy + 50.0, 2.0, BLIP_WHITE);
             if !g.phase.active() { blip.draw_centered(web::controls().pick("PRESS START", "PRESS START", "PRESS PUNCH"), cy + 86.0, 2.0, blip::BLIP_GOLD); }
         }

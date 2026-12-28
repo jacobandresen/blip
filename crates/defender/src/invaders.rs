@@ -129,7 +129,7 @@ pub(super) fn drop_bombs(g: &mut Game, dt: f32) {
     }
 }
 
-/// Player bullets against the formation: the lowest alien in a bullet's path falls, for points that grow with a streak.
+/// Player bullets against the formation: the lowest alien in a bullet's path falls (a lance fells all of them), for points that grow with a streak.
 pub(super) fn shoot_aliens(g: &mut Game, bullet_starts: &[(f32, f32); N_BULLETS], sfx: &Sounds) {
     // `bi` pairs the bullet slot with its swept start (the player slots head the array).
     for (bi, start) in bullet_starts.iter().enumerate().take(MAX_PLAYER_BULLETS) {
@@ -147,20 +147,23 @@ pub(super) fn shoot_aliens(g: &mut Game, bullet_starts: &[(f32, f32); N_BULLETS]
                 let (ax, ay, kind) = (g.aliens[ai].x, g.aliens[ai].y, g.aliens[ai].kind);
                 g.spawn_explosion(ax, ay);
                 g.aliens[ai].alive = false;
-                g.bullets[bi].active = false;
+                let lance = g.lancing.is_some();
+                g.bullets[bi].active = lance;
                 blip::bot::add("invaders", 1.0);
-                let times = g.streak.hit();
-                let pts = match kind { 0 => 30, 1 => 20, _ => 10 } * g.sess.level * times;
+                let times = g.count_hit();
+                // Each further one on the same lance pays once more: the full column is worth waiting for.
+                let on_lance = g.lancing.unwrap_or(1);
+                let pts = match kind { 0 => 30, 1 => 20, _ => 10 } * g.sess.level * times * on_lance;
                 g.sess.add_score(pts);
                 let (cx, cy) = (ax + ALIEN_W as f32 / 2.0, ay + ALIEN_H as f32 / 2.0);
                 g.fx.burst(cx, cy, 10, 110.0, alien_color(kind));
                 break_alien(g, ax, ay, kind, g.bullets[bi].x);
-                if times > 1 {
-                    g.fx.popup(cx, cy - 6.0, &format!("{pts} X{times}"), BLIP_YELLOW);
+                if times * on_lance > 1 {
+                    g.fx.popup(cx, cy - 6.0, &format!("{pts} X{}", times * on_lance), BLIP_YELLOW);
                 } else {
                     g.fx.popup(cx, cy - 6.0, &format!("{pts}"), alien_color(kind));
                 }
-                break 'rows;
+                if !lance { break 'rows; }
             }
         }
     }
@@ -207,12 +210,12 @@ pub(super) fn shoot_diver(g: &mut Game, bullet_starts: &[(f32, f32); N_BULLETS],
             if !g.bullets[bi].active { continue; }
             if bullet_hits_rect(*start, (g.bullets[bi].x, g.bullets[bi].y),
                                 d.x, d.y, ALIEN_W as f32, ALIEN_H as f32) {
-                g.bullets[bi].active = false;
+                g.bullets[bi].active = g.lancing.is_some();
                 g.diver = None;
                 blip::bot::add("divers", 1.0);
                 play_sfx(&sfx.explosion);
                 g.spawn_explosion(d.x, d.y);
-                g.streak.hit();
+                g.count_hit();
                 let pts = match d.kind { 0 => 30, 1 => 20, _ => 10 } * g.sess.level * 2;
                 g.sess.add_score(pts);
                 let (cx, cy) = (d.x + ALIEN_W as f32 / 2.0, d.y + ALIEN_H as f32 / 2.0);

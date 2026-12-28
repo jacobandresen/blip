@@ -119,6 +119,15 @@ impl Blip {
         draw_triangle(a.into(), b.into(), c.into(), col);
     }
 
+    /// A five-pointed star round (`x`, `y`), its points at `r`, turned clockwise by `turn` radians from upright.
+    pub fn fill_star(&self, x: f32, y: f32, r: f32, turn: f32, col: Color) {
+        let at = |k: i32| {
+            let (a, r) = (turn + k as f32 * std::f32::consts::PI / 5.0, if k % 2 == 0 { r } else { r * 0.45 });
+            (x + a.sin() * r, y - a.cos() * r)
+        };
+        for k in 0..10 { self.fill_triangle(at(k), at(k + 1), (x, y), col); }
+    }
+
     /// Fill the quad `a`, `b`, `c`, `d` (convex, in order round it) as two triangles.
     pub fn fill_quad(&self, a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32), col: Color) {
         self.fill_triangle(a, b, c, col);

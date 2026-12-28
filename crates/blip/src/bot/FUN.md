@@ -14,7 +14,8 @@ measures, `tools/fun_report.mjs` scores them, and CI fails a pull request that m
 | Calm | 1 | are lives lost one at a time? | `(deaths - quick deaths + 1) / (deaths + 1)`; quick is within 10 s of the last | Pedersen et al. 2010 |
 | Difficulty | 1 | can a person survive it? | deaths a minute at 250 ms reaction time (`BLIP_BOT_REACT`): 1 up to 3, 0 at 30 | Isaksen et al. 2015 |
 
-Close calls need a bot that reports hit boxes, from the same named source as the game's collision code. Calm and
+Skill counts only when random play got into the game the bots play (a level in its runs), not another one chosen at the
+title. Close calls need a bot that reports hit boxes, from the same named source as the game's collision code. Calm and
 difficulty count only where a life can be lost. Levels with twice a game's death rate, and 3 or more deaths, are listed
 as spikes.
 

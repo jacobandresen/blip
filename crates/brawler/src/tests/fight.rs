@@ -587,3 +587,32 @@ fn mashing_up_the_ladder() {
         eprintln!("{:>9}: {wins:?} mean {}", style.map_or("bot".into(), |s| format!("{s:?}")), wins.iter().sum::<i32>() / RUNGS as i32);
     }
 }
+
+#[test]
+#[ignore = "a measurement, printed: cargo test --release -p brawler mashing_through_survival -- --ignored --nocapture"]
+fn mashing_through_survival() {
+    let _sim = simulating(7);
+    const RUNS: usize = 20;
+    for style in [None, Some(Masher::Frantic), Some(Masher::Child)] {
+        let mut by = [0u32; ROSTER];
+        for n in (0..RUNS * ROSTER).filter(|n| !FIGHTERS[n % ROSTER].boss) {
+            let mut g = Game { survival: Some(0), pick: n % ROSTER, ..Game::new() };
+            g.start_match(0);
+            let mut was = Input::default();
+            loop {
+                g.state = State::Fight;
+                for frame in 0..8100 {
+                    if g.p[0].rounds + g.p[1].rounds > 0 { break; }
+                    let p = match style { None => bot::fight(&g, F), Some(s) => mash(s, frame, &mut was, &g.p[0]) };
+                    let cpu = cpu_turn(&mut g, 1, F);
+                    step_fight(&mut g, F, p, cpu);
+                }
+                if g.p[0].rounds == 0 || g.survival >= Some(40) { break; }
+                g.next_survivor();
+            }
+            by[n % ROSTER] += g.survival.unwrap();
+        }
+        let each: Vec<String> = FIGHTERS.iter().zip(by).map(|(f, b)| format!("{} {:.1}", f.name, b as f32 / RUNS as f32)).collect();
+        eprintln!("{:>9}: mean {:.1} beaten; {}", style.map_or("bot".into(), |s| format!("{s:?}")), by.iter().sum::<u32>() as f32 / (RUNS * RUNGS) as f32, each.join(", "));
+    }
+}

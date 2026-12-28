@@ -421,6 +421,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
     }
     for r in pool_iter(&g.rafts) { draw_raft(blip, r.x, r.y); }
     for c in pool_iter(&g.crates) { draw_crate(blip, c.x, c.y); }
+    if let Some((x, y)) = g.medal { draw_medal(blip, x, y); }
 
     // Shadows first (a separate pass, not interleaved with the sprites) so a
     // low enemy's shadow never draws over another plane sitting behind it.
@@ -796,10 +797,9 @@ fn draw_splashes(blip: &Blip, g: &Game) {
     }
 }
 
-/// An ammunition crate under its parachute: a khaki canopy on four lines over an olive box with a stencilled band.
-pub(super) fn draw_crate(blip: &Blip, x: f32, y: f32) {
-    let (cx, top) = (x + CRATE_W / 2.0, y - 22.0);
-    blip.fill_circle(cx + 4.0, y + CRATE_H + 6.0, 7.0, BlipColor::new(0.0, 0.0, 0.0, 0.18));
+/// A parachute: a khaki canopy on four lines that meet the load at (`cx`, `y`).
+pub(super) fn draw_chute(blip: &Blip, cx: f32, y: f32) {
+    let top = y - 22.0;
     for k in [-1.0f32, -0.4, 0.4, 1.0] {
         blip.draw_line_ex(cx + k * 13.0, top + 4.0, cx + k * 5.0, y + 1.0, 1.0, BlipColor::new(0.2, 0.2, 0.18, 0.8));
     }
@@ -813,6 +813,13 @@ pub(super) fn draw_crate(blip: &Blip, x: f32, y: f32) {
     }
     for k in [-7.0f32, 0.0, 7.0] { blip.draw_line_ex(cx + k * 0.3, top - 9.0, cx + k, top + 4.0, 1.0, BlipColor::new(0.6, 0.56, 0.42, 1.0)); }
     blip.fill_rect(cx - 15.0, top + 4.0, 30.0, 1.5, BLIP_INK);
+}
+
+/// An ammunition crate under its parachute: an olive box with a stencilled band.
+pub(super) fn draw_crate(blip: &Blip, x: f32, y: f32) {
+    let cx = x + CRATE_W / 2.0;
+    blip.fill_circle(cx + 4.0, y + CRATE_H + 6.0, 7.0, BlipColor::new(0.0, 0.0, 0.0, 0.18));
+    draw_chute(blip, cx, y);
     blip.fill_rect(x - 1.0, y - 1.0, CRATE_W + 2.0, CRATE_H + 2.0, BLIP_INK);
     blip.fill_rect(x, y, CRATE_W, CRATE_H, BlipColor::new(0.36, 0.42, 0.22, 1.0));
     blip.fill_rect(x, y + CRATE_H * 0.4, CRATE_W, 3.0, BLIP_GOLD);

@@ -103,6 +103,7 @@ impl blip::spec::Rules for Sky {
             "invaders" => for a in g.aliens.iter_mut().skip(v as usize) { a.alive = false; },
             "shield blocks" => for (s, r, c) in blocks().skip(v as usize) { g.shields[s].alive[r][c] = false; },
             "next dive" => g.dive_cd = v as f32,
+            "lance is loaded" => g.lance = true,
             "ray came" => g.laser_used_this_level = true,
             "grace for the cannon" => self.safe = true,
             _ => return false,
@@ -132,6 +133,12 @@ impl blip::spec::Rules for Sky {
                 for a in self.g.aliens.iter_mut().take(last) { a.alive = false; }
                 let a = self.g.aliens[last];
                 self.shot_at(a.x + ALIEN_W as f32 / 2.0, a.y + 8.0);
+            }
+            "shoot up a full column" => {
+                let x = self.g.aliens[0].x;
+                self.g.player_x = x;
+                self.tap(&[BLIP_KEY_SPACE]);
+                self.hold(&[], 1.3);
             }
             "shoot saucer" => {
                 if !self.g.ufo_active { send_ufo(&mut self.g, &self.sfx); self.g.ufo_x = 200.0; }
@@ -247,6 +254,8 @@ impl blip::spec::Rules for Sky {
             "dives" => self.dives as f64,
             "mothership" => yes(g.boss_active),
             "mothership on the field" => yes(g.boss_x >= 0.0 && g.boss_x + BOSS_W <= WIN_W as f32),
+            "lance is loaded" => yes(g.lance),
+            "hits in a row" => g.streak.count as f64,
             "hits it takes" => g.boss_hp as f64,
             "mothership speed" => share(g.boss_speed()),
             "seconds between volleys" => g.boss_volley_gap() as f64,

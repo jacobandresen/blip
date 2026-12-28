@@ -25,6 +25,8 @@ register_plugin = function (importObject) {
     };
     importObject.env.blip_game_over = function (score) { window.blipGameOver(score); };
     importObject.env.blip_high_score = function () { return window.blipHighScore(); };
+    importObject.env.blip_board = function (at) { return window.blipBoard(at); };
+    importObject.env.blip_keep_board = function (at, value) { window.blipKeepBoard(at, value); };
     importObject.env.blip_goal = function (which) { return window.blipGoal(which); };
     // Touch play: is a finger down in this slot, and where, as a
     // fraction of the canvas (axis 0 = x, 1 = y).
@@ -58,7 +60,7 @@ register_plugin = function (importObject) {
     importObject.env.blip_haptic = function () {
         if (typeof window.blipHaptic === 'function') window.blipHaptic();
     };
-    // A two-device match (blip_net.js); without one the game plays alone.
+    // A two-device match (friend.js); without one the game plays alone.
     // blip-net missing (offline before it was cached): the five calls say "no match".
     if (window.BlipNet) window.BlipNet.plug(importObject.env, function () { return window.blipNetMatch || null; }, function () { return wasm_memory; });
     else ['blip_net_seat', 'blip_net_seed', 'blip_net_send', 'blip_net_recv', 'blip_net_report'].forEach(function (k) { importObject.env[k] = function () { return 0; }; });
@@ -431,6 +433,20 @@ function blipHighScore() {
 }
 window.blipHighScore = blipHighScore;
 
+// The machine's high-score table (crates/blip/src/board.rs): ten numbers a game, and the initials last entered, which
+// every game shares.
+function boardOf(key) {
+  try { var kept = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(kept) ? kept : []; } catch (e) { return []; }
+}
+function boardKey(at) { return at < 10 ? 'blip-board-' + (GAME ? GAME.slug : '') : 'blip-initials'; }
+window.blipBoard = function (at) { return boardOf(boardKey(at))[at % 10] | 0; };
+window.blipKeepBoard = function (at, value) {
+  var kept = boardOf(boardKey(at));
+  for (var i = 0; i < at % 10; i++) kept[i] = kept[i] | 0;
+  kept[at % 10] = value;
+  try { localStorage.setItem(boardKey(at), JSON.stringify(kept)); } catch (e) {}
+};
+
 // Called from WASM (Rally) when a game starts: one player at each device, nothing to change here.
 window.blipSetMode = function () {};
 
@@ -468,12 +484,28 @@ document.getElementById('insert-coin-btn').addEventListener('click', function ()
   else coinIn();
 });
 
-// The wall itself is a coin slot: a click on it is a credit.
+// One press on the wall, on Play or anywhere, puts the coin in and starts a game for one. A game waiting for its coin
+// goes on by itself; one still loading starts when it is ready.
+var playWanted = false;
 overlay.addEventListener('click', function (e) {
-  if (e.target.closest && e.target.closest('a')) return;   // Play with a friend is not a coin
-  if (e.isTrusted && !returningToCabinet && getCoins() < MAX_COINS) coinIn();
+  if (e.target.closest && e.target.closest('a')) {   // Play with a friend is not a coin
+    if (window.BlipNet && GAME) { e.preventDefault(); BlipNet.playWithFriend(GAME.slug); }
+    return;
+  }
+  if (!e.isTrusted || returningToCabinet || !overlay.classList.contains('visible')) return;
+  var waiting = coinsOwed > 0;
+  if (getCoins() < MAX_COINS) coinIn();
   try { canvas.focus(); } catch (err) {}
+  if (waiting || overlay.classList.contains('visible')) return;
+  if (gameIsReady()) setTimeout(pressStart, 60); else playWanted = true;
 });
+function gameIsReady() { return document.documentElement.hasAttribute('data-game-ready'); }
+// One press, past the title: a game with a fighter select opens on it, so the player picks their own.
+function pressStart() {
+  canvas.focus({preventScroll:true});
+  canvas.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:' ',code:'Space'}));
+  setTimeout(function(){canvas.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true,cancelable:true,key:' ',code:'Space'}));},80);
+}
 
 // The controls card (cabinet.js builds it): this game's keys and touch choices.
 var cardApi = (function () {
@@ -508,6 +540,7 @@ var cardApi = (function () {
   // Play with a friend where the card covers the pill (blip.css).
   var friend = GAME.net ? '<button type="button" id="cc-friend">Play with a friend</button>' : '';
   install = install || friend ? '<p class="cc-install">' + friend + install + '</p>' : '';
+  if (appStyle) install = '<button type="button" class="cc-play">Play</button>' + install;
   var api = blipControlsCard({
     label: 'HOW TO PLAY', name: GAME.name, html: choices + '<div class="pc-legend">' + cardLegend() + '</div>' + install,
     after: function (open) {
@@ -597,8 +630,8 @@ document.addEventListener('click', function (e) {
 if (new URLSearchParams(location.search).has('install')) showInstallSheet();
 
 // ---- App mode: the first time, how to play ---- The game's first frame
-// comes up under its controls card, paused; any key, tap or Escape starts
-// play. Once per game (blip-seen-<slug>).
+// comes up under its controls card, paused; Play, any key or a tap on the card
+// starts a game for one, Escape shows the title. Once per game (blip-seen-<slug>).
 function introduceControls() {
   var root = document.documentElement;
   if (!cardApi || !GAME || !root.hasAttribute('data-appstyle')) return;
@@ -610,11 +643,15 @@ function introduceControls() {
     if (!root.hasAttribute('data-card')) { root.removeAttribute('data-intro'); obs.disconnect(); }
   }).observe(root, { attributes: true, attributeFilter: ['data-card'] });
   cardApi.set(true);
+  document.getElementById('controls-card').addEventListener('click', function (e) {
+    if (root.hasAttribute('data-intro') && !e.target.closest('#cc-friend')) setTimeout(pressStart, 60);
+  }, true); // before the card's own listener puts it away
   function onKey(e) {
     window.removeEventListener('keydown', onKey, true);
     if (!root.hasAttribute('data-card')) return;
     e.preventDefault(); e.stopImmediatePropagation();
     cardApi.set(false);
+    if (e.key !== 'Escape') setTimeout(pressStart, 60);
   }
   window.addEventListener('keydown', onKey, true);
 }
@@ -634,6 +671,7 @@ var overlayWasVisible = overlay.classList.contains('visible');
 new MutationObserver(function () {
   var vis = overlay.classList.contains('visible');
   document.body.classList.toggle('need-coin', vis);
+  placeFriend();
   if (vis) {
     if (window.BlipController) window.BlipController.releaseAll();
     if (window.blipReleaseTouch) window.blipReleaseTouch();
@@ -1008,17 +1046,14 @@ window.blipCanvasReady=function(){
       sessionStorage.removeItem('blip-cabinet-start');
     } catch(e) {}
     // A game that shows its title at the cabinet waits there for the player's own Fire.
-    if(!cabinetStart || (GAME && GAME.cabinetTitle) || getCoins()<=0) { dropLaunchFrame(); return; }
+    if(!playWanted && (!cabinetStart || (GAME && GAME.cabinetTitle)) || getCoins()<=0) { dropLaunchFrame(); return; }
     function beginCabinetPlay() {
       if(document.hidden) {
         document.addEventListener('visibilitychange',beginCabinetPlay,{once:true});
         return;
       }
       if(getCoins()<=0){dropLaunchFrame();return;}
-      canvas.focus({preventScroll:true});
-      // One press, past the title: a game with a fighter select opens on it, so the player picks their own.
-      canvas.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:' ',code:'Space'}));
-      setTimeout(function(){canvas.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true,cancelable:true,key:' ',code:'Space'}));},80);
+      pressStart();
       setTimeout(dropLaunchFrame,400);
     }
     setTimeout(beginCabinetPlay,180);
@@ -1064,14 +1099,14 @@ var isRally = window.location.pathname.indexOf('/rally/') !== -1;
 // Not the high-score prompt's: its Enter and Escape are for the name field.
 // Fire, Enter and 5 insert a coin at the wall; controls never add credit during play.
 window.addEventListener('keydown', function (e) {
-  // Keys for Play with a friend and its choice are for those buttons: no coin, and not the game's.
-  if (e.target && e.target.closest && e.target.closest('.friend-tab, #net-card')) return;
+  // Keys for Play, Play with a friend and its choice are for those buttons: no coin, and not the game's.
+  if (e.target && e.target.closest && e.target.closest('.friend-tab, #net-card, #need-coin-overlay')) return;
   var wall = overlay.classList.contains('visible');
   var coinKey = e.key === '5' || (wall && (e.key === ' ' || e.key === 'Enter'));
   var muteKey = e.key === 'm' || e.key === 'M';
   var leaveKey = e.key === 'Escape' || e.key === 'Backspace';
   // isTrusted: the deck and a gamepad send synthetic keys, gated elsewhere.
-  if (coinKey && !e.repeat && e.isTrusted && getCoins() < MAX_COINS) coinIn();
+  if (coinKey && !e.repeat && e.isTrusted && getCoins() < MAX_COINS) { coinIn(); if (wall && e.key === ' ' && !gameIsReady()) playWanted = true; }
   if (wall && !coinKey && !muteKey && !leaveKey) e.stopImmediatePropagation();
 }, true);
 
@@ -1554,7 +1589,7 @@ window.addEventListener('keydown', function (e) {
       tap:  { key: ' ', code: 'Space' },
       sweep: blipDial.sweep,
       position: blipDial.position,
-      // A match plays a key DELAY ticks late: let go about that much travel early (blip_net.js sets the match later).
+      // A match plays a key DELAY ticks late: let go about that much travel early (friend.js sets the match later).
       get lead() { return window.blipNetMatch ? 0.12 : 0.03; }
     });
     return;

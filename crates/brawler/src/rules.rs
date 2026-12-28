@@ -416,7 +416,8 @@ fn fly(f: &mut Fighter, dt: f32) {
         // Blocked or whiffed: at least this much left to pay.
         // Connected: at most this much.
         f.t = if f.mv == MoveId::Uppercut {
-            f.t.min(total - 8.0 * F)
+            // (Landed clean, it is over almost at once: the body is still in the air.)
+            if f.hit_clean { f.t.max(total - 3.0 * F) } else { f.t.min(total - 8.0 * F) }
         } else if f.hit_clean {
             f.t.max(total - FLY_HIT_LAG)
         } else {
@@ -462,7 +463,8 @@ fn run_out(f: &mut Fighter, dt: f32) {
             }
         }
         Act::Knockdown => {
-            f.combo = 0;
+            // (The count runs on into the blow in the air.)
+            if !f.airborne() || f.loft != Loft::Open { f.combo = 0; }
             // Down, then up with a moment of invulnerability — otherwise
             // a knockdown is a free second hit and the game becomes one
             // sweep repeated.
@@ -522,9 +524,9 @@ pub(crate) fn master_edge(attacker: &Fighter, defender: &Fighter) -> f32 {
 }
 
 /// Is this fighter untouchable right now? Only on the way up from a
-/// knockdown, and only briefly; and while falling, so nobody is juggled.
+/// knockdown, and only briefly; while falling, unless open to one more blow; and then not once down.
 pub(crate) fn invulnerable(f: &Fighter) -> bool {
-    f.act == Act::Knockdown && (f.t > 0.85 || f.airborne())
+    f.act == Act::Knockdown && (f.t > 0.85 || f.airborne() != (f.loft == Loft::Open)) || f.unstoppable()
 }
 
 /// Resolve `attacker`'s active hitbox against `defender`. Returns the
@@ -636,6 +638,10 @@ fn land_blow(attacker: &mut Fighter, defender: &mut Fighter, m: &MoveData) -> (i
 
 /// Knocked down (anyone hit in the air is too).
 fn floor(attacker: &mut Fighter, defender: &mut Fighter) {
+    let again = defender.act == Act::Knockdown && defender.loft == Loft::Open;
+    attacker.juggled = again;
+    let up = attacker.mv == MoveId::Uppercut || attacker.throwing(Special::Rise);
+    defender.loft = if again { Loft::Spent } else if up { Loft::Open } else { Loft::Closed };
     defender.act = Act::Knockdown;
     // Somebody DRAKE put down gets the thumb across the nose while they lie there (1.4 s, about their time down).
     if formless(attacker.who) { attacker.taunt = 1.4; }
@@ -652,8 +658,9 @@ fn floor(attacker: &mut Fighter, defender: &mut Fighter) {
         MoveId::Throw => (34.0, 130.0),
         _ if attacker.grabbing() => (60.0, 120.0),
         MoveId::Sweep => (14.0, 120.0),
-        MoveId::Uppercut => (62.0, 90.0),
-        MoveId::Special if attacker.special() == Special::Rise => (74.0, 90.0),
+        // (High enough to meet on the way down with the feet back on the floor: at 84 there was no time for it.)
+        MoveId::Uppercut => (110.0, 45.0),
+        MoveId::Special if attacker.special() == Special::Rise => (120.0, 45.0),
         MoveId::Special if attacker.special() == Special::Slide => (18.0, 150.0),
         MoveId::Special if attacker.special() == Special::Quake => (54.0, 60.0),
         MoveId::Special if attacker.special() == Special::BullRush => (40.0, 260.0),

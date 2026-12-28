@@ -80,6 +80,8 @@ fn think(g: &Game, pi: usize, mem: &mut Mind) -> Input {
     let fruit = best(g.fruits.iter().filter(|f| f.on_ground && (f.y + 8.0 - py).abs() < 30.0), |f| (f.x - px).abs());
     let target = if let Some(b) = trapped {
         Some((b.x, b.y, true))
+    } else if let Some(l) = best(g.letters.afloat.iter().filter(|l| l.y > py - 110.0 && l.y < py + 30.0), |l| (l.x - px).abs()) {
+        Some((letters::sway(l), l.y, true))
     } else if let Some(f) = fruit.filter(|f| (f.x - px).abs() < 160.0) {
         Some((f.x + 8.0, py, true))
     } else {

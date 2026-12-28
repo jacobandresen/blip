@@ -10,6 +10,8 @@ pub(crate) enum Sfx {
     HitLight(usize),
     HitHeavy, Crunch, Land, Cheer, Roar, Whoosh, Gi, Block, Bell, Ko, Projectile, Laser, Quake,
     Parry, Counter, Fruit, Tick, Gong, Whistle, Thwip, Drums, Smash, Tweet, Bellow, Swing, Win, Lose,
+    /// The spirit gauge full, and a super setting off.
+    Ready, Super,
     /// The Colosseum's kitten, at a knockout.
     Meow,
     /// A kick landing, light or heavy: shin and instep, not knuckles.
@@ -123,6 +125,8 @@ blip::sounds!(
         /// The giant's rage jump, and any blow with a whole body behind it.
         bellow,
         swing,
+        ready,
+        super_blow,
         /// The match decided: played alone, the stage music stopped under it.
         win,
         lose,
@@ -174,6 +178,8 @@ impl Sounds {
             Sfx::Tweet => &self.tweet,
             Sfx::Bellow => &self.bellow,
             Sfx::Swing => &self.swing,
+            Sfx::Ready => &self.ready,
+            Sfx::Super => &self.super_blow,
             Sfx::Win => &self.win,
             Sfx::Lose => &self.lose,
             Sfx::Meow => &self.meow,

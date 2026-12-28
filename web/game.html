@@ -36,7 +36,7 @@
   </script>
   <style>:root[data-launching] body{visibility:hidden}</style>
   <script src="../howler.min.js"></script>
-  <script src="../blip_core.js?v=38"></script>
+  <script src="../blip_core.js?v=39"></script>
   <script>(function () {
     var g = blipGameFromPath(location.pathname);
     if (!g) return;
@@ -45,12 +45,12 @@
     var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
-  <script src="../cabinet.js?v=125"></script>
-  <link rel="stylesheet" href="../blip.css?v=224">
+  <script src="../cabinet.js?v=126"></script>
+  <link rel="stylesheet" href="../blip.css?v=226">
   <script src="../controller.js?v=4" defer></script>
-  <script src="../game.js?v=50" defer blocking="render"></script>
+  <script src="../game.js?v=51" defer blocking="render"></script>
   <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.4.0/dist/blip-net.js" defer></script>
-  <script src="../blip_net.js?v=22" defer></script>
+  <script src="../friend.js?v=1" defer></script>
 </head>
 <body class="cabinet-page">
   <!-- page-intro -->
@@ -80,9 +80,9 @@
     <div class="nco-panel blip-box">
       <div class="nco-msg">HOW TO PLAY</div>
       <div class="pc-legend nco-legend"></div>
-      <div class="nco-sub nco-go"><span class="nco-pc">PRESS <kbd>SPACE</kbd> TO PLAY</span><span class="nco-touch">TAP TO INSERT A COIN</span></div>
-      <div class="nco-sub nco-how"><span class="nco-pc">Space inserts a coin and starts · or press 5 for a coin</span><span class="nco-touch">Then tap again to start</span></div>
-      <a class="nco-net" href="?friend=1"><svg viewBox="0 0 10 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 0h2v2H1zM0 2h4v4H0zM7 0h2v2H7zM6 2h4v4H6z"/></svg>Play with a friend</a>
+      <button type="button" class="nco-play">Play</button>
+      <div class="nco-sub nco-how"><span class="nco-pc">or press Space · free · just you</span><span class="nco-touch">Free · just you</span></div>
+      <a class="nco-net" href="?friend=1">or play with a friend</a>
     </div>
   </div>
 

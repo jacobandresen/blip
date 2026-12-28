@@ -322,12 +322,12 @@ pub(super) fn draw_saucer(blip: &Blip, s: &Saucer, level: i32) {
 }
 
 /// A crystal: a turning diamond with a bright heart, blinking as it fades.
-pub(super) fn draw_crystal(blip: &Blip, c: &Crystal, t: f32) {
+pub(super) fn draw_crystal(blip: &Blip, c: &Crystal, color: BlipColor, t: f32) {
     if c.ttl < CRYSTAL_WARN && blip::blink_at(c.ttl, 8.0) { return; }
     let k = (t * 2.0).cos();
     let pts: Vec<(f32, f32)> = [(0.0, -1.3), (1.0, 0.0), (0.0, 1.3), (-1.0, 0.0)].iter()
         .map(|&(x, y)| (c.x + (x * k * 0.6 + 0.4 * x) * CRYSTAL_R, c.y + y * CRYSTAL_R)).collect();
-    outlined_shape(blip, (c.x, c.y), &pts, BLIP_SEA, 1.5);
+    outlined_shape(blip, (c.x, c.y), &pts, color, 1.5);
     blip.fill_circle(c.x - 1.0, c.y - 2.0, 1.5 + (t * 6.0).sin().abs() * 1.0, BLIP_CREAM);
 }
 
@@ -370,7 +370,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, blot: &Texture2D, planet: &Textur
         blip.draw_line_ex(p.0, p.1, q.0, q.1, 2.0, col);
     }
     if g.saucer.active { draw_saucer(blip, &g.saucer, g.sess.level); }
-    for c in &g.crystals { draw_crystal(blip, c, t); }
+    for c in &g.crystals { draw_crystal(blip, c, crystal_color(g), t); }
     g.fx.draw(blip);
     if g.wave_t < WAVE_BANNER_SECS && g.state == State::Play {
         let a = (1.0 - g.wave_t / WAVE_BANNER_SECS).min(0.5) * 2.0;

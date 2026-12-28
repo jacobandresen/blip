@@ -65,6 +65,7 @@ pub(super) fn fly_ball(g: &mut Game, dt: f32, active_speed: f32, sfx: &Sounds) -
         let pad_x = pad_start_x + g.pad_vx * dt * (step as f32 + 0.5) / substeps as f32;
         bounce_off_paddle(g, active_speed, pad_x, sfx);
         hit_bricks(g, active_speed, sfx);
+        bell::ring(g, sfx);
 
         if g.ball_y > WIN_H as f32 {
             g.fx.burst(g.ball_x + BALL_W as f32 / 2.0, WIN_H as f32 - 4.0, 14, 160.0, BLIP_RED);
@@ -185,6 +186,7 @@ pub(super) fn bounce_off_paddle(g: &mut Game, speed: f32, pad_x: f32, sfx: &Soun
     play_variant(&sfx.paddle_hit, speed);
     web::haptic();
     g.chain = 0;
+    g.bell.rings = 0;
     let cx = g.ball_x + BALL_W as f32 / 2.0;
     g.fx.ring(cx, PAD_Y as f32, 22.0, 0.25, BlipColor { r: 0.6, g: 0.85, b: 1.0, a: 0.8 });
     g.pad_kick_v = 40.0 + 70.0 * (speed / BALL_SPEED_MAX).min(1.0);

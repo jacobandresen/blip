@@ -86,6 +86,7 @@ fn tunnel(blip: &Blip, g: &Game, art: &Art) {
     for i in order { draw_foe(blip, &g.foes[i], art, (hop, tell_secs(g))); }
     if STOPS[g.stop()].dust && g.state == State::Play { dust(blip, g, art); }
     for r in &g.rocks { draw_rock(blip, r, art, g.flow); }
+    star::draw(blip, g);
     for q in &g.gates { draw_gate(blip, q, g.narrow, art); }
     if let Some(b) = &g.buoys { draw_buoys(blip, b, art); }
     for b in &g.blasts { draw_blast(blip, b, art); }
@@ -517,7 +518,7 @@ fn home_words(blip: &Blip, g: &Game) {
         blip.draw_centered_outlined(&format!("SCORE {}", g.sess.run_best()), CX, 184.0, 3.0, BLIP_WHITE, BLIP_INK);
         blip.draw_medals(g.sess.run_best(), 216.0);
     }
-    if !g.wait.active() && blink(1.5) { blip.draw_start_prompt(296.0); }
+    if !g.wait.active() { blip.draw_start_prompt(296.0); }
     blip.draw_attract_bar();
     let _ = RING;
 }

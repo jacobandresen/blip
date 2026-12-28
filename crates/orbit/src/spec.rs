@@ -195,6 +195,10 @@ impl blip::spec::Rules for Flight {
             "fire both cannons" => { self.frame(&[BLIP_KEY_BUTTON2]); self.frame(&[BLIP_KEY_K]); }
             "shoot foe" => self.shoot_foe(v as f32),
             "shoot foes" => for _ in 0..v as i32 { self.shoot_foe(0.5); },
+            "catch star" => {
+                self.g.star = Some(star::Star { a, d, rest: 1.0 });
+                star::update(&mut self.g, DT, &self.sfx);
+            }
             "swirl comes" => self.send(),
             "shoot whole swirl" => {
                 self.send();
@@ -248,6 +252,8 @@ impl blip::spec::Rules for Flight {
             "foes" => g.foes.len() as f64,
             "settled foes" => g.foes.iter().filter(|f| f.settled()).count() as f64,
             "seconds between its foes" => ((g.foes[0].t - g.foes[1].t) / press(g.wave).speed) as f64,
+            "star" => yes(self.g.star.is_some()),
+            "hours to the star" => turn(angle_diff(self.g.ships[0].a, self.g.star?.a).abs()),
             "run" => g.streak.multiple() as f64,
             "diving" => yes(g.foes.iter().any(|f| matches!(f.fly, Fly::Dive { .. }))),
             "bolts" => g.bolts.len() as f64,

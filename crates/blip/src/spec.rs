@@ -51,7 +51,7 @@ struct Rule<'a> { line: usize, name: &'a str, steps: Vec<Step<'a>>, map: Vec<&'a
 struct Spec<'a> { rules: Vec<Rule<'a>>, key: Vec<(char, &'a str)> }
 
 /// The release of [blip-spec](https://github.com/jacobandresen/blip-spec) the games keep.
-const VERSION: &str = "v1.0.0";
+const VERSION: &str = "v1.1.0";
 
 /// The text of a game's spec: from the directory `BLIP_SPEC` names, or else from the release, fetched with git into
 /// `target/` the first time.

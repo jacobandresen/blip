@@ -8,6 +8,7 @@
 //! | The canvas, the frame loop, the camera | [`ctx`] ([`Blip`]) and its drawing methods (`draw`, [`font`]) |
 //! | The CRT the canvas is shown through | `glass`, its shaders in `crt` |
 //! | Score, lives, level, game over | [`session`] ([`Session`]) |
+//! | The high-score table and its initials | `board` |
 //! | Keys, whatever the controller | [`input`] |
 //! | Delays, cooldowns, blinking | [`timer`] ([`Timer`]) |
 //! | Sparks, popups, screen shake | [`fx`] |
@@ -176,6 +177,7 @@ engine! {
     }
 
     pub mod audio;
+    mod board;
     pub mod bot;
     pub mod color;
     pub mod ctx;

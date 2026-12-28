@@ -68,6 +68,8 @@ const CRYSTAL_R:      f32 = 9.0;
 // At 150 a crystal paid less than the shooting the chase cost (the bot's score fell 13 %); 500 makes it a prize.
 const CRYSTAL_POINTS: i32 = 500;
 const MAX_CRYSTALS:   usize = 3;
+/// Each crystal caught with none let fade since pays 500 more, up to this many times.
+const CRYSTAL_RUN: i32 = 4;
 
 /// A crystal drifting where a rock broke.
 #[derive(Copy, Clone)]
@@ -212,6 +214,8 @@ struct Game {
     wave_t: f32,
     fx: Fx,
     crystals: Vec<Crystal>,
+    /// Crystals caught since one last faded.
+    crystal_run: i32,
     /// The screen shakes as the ship goes (see SHIP_SHAKE).
     shake: Shake,
 }
@@ -235,6 +239,7 @@ impl Game {
             wave_t: 0.0,
             fx: Fx::new(),
             crystals: Vec::new(),
+            crystal_run: 0,
             shake: SHIP_SHAKE,
         }
     }
@@ -273,6 +278,7 @@ impl Game {
         self.debris = [DEBRIS_OFF; MAX_DEBRIS];
         self.fx.clear();
         self.crystals.clear();
+        self.crystal_run = 0;
         self.saucer.active = false;
         let (lo, hi) = saucer_spawn_range(self.sess.level);
         self.saucer_cd = rand_range_f32(lo, hi);
@@ -390,6 +396,7 @@ fn kill_ship(g: &mut Game, sfx: &Sounds) {
     if !g.ship_alive { return; }
     play_sfx(&sfx.ship_boom);
     g.ship_alive = false;
+    g.crystal_run = 0;
     g.streak.miss();
     let (sx, sy, svx, svy) = (g.ship.x, g.ship.y, g.ship.vx, g.ship.vy);
     burst(g, sx, sy, svx, svy, 7, 12.0, 110.0, BLIP_SEA);
@@ -598,14 +605,21 @@ fn move_bullets(g: &mut Game, dt: f32) -> [bool; MAX_BULLETS] {
     spent
 }
 
-/// Crystals drift and fade; the ship flying through one takes its points.
+/// What the next crystal pays shows in the colour of all of them.
+fn crystal_color(g: &Game) -> BlipColor {
+    [BLIP_SEA, BLIP_LEAF, BLIP_PLUM, BLIP_GOLD][g.crystal_run.min(CRYSTAL_RUN - 1) as usize]
+}
+
+/// Crystals drift and fade; the ship flying through one takes its points (see CRYSTAL_RUN).
 fn collect_crystals(g: &mut Game, dt: f32, sfx: &Sounds) {
     for c in &mut g.crystals {
         c.x = wrap(c.x + c.vx * dt, 0.0, PLAY_W as f32);
         c.y = wrap(c.y + c.vy * dt, PLAY_Y0, PLAY_Y0 + PLAY_H as f32);
         c.ttl -= dt;
     }
+    let there = g.crystals.len();
     g.crystals.retain(|c| c.ttl > 0.0);
+    if g.crystals.len() < there { g.crystal_run = 0; }
     if !g.ship_alive { return; }
     let (sx, sy) = (g.ship.x, g.ship.y);
     let mut taken = Vec::new();
@@ -617,9 +631,12 @@ fn collect_crystals(g: &mut Game, dt: f32, sfx: &Sounds) {
     for (x, y) in taken {
         play_sfx(&sfx.crystal);
         blip::bot::add("crystals", 1.0);
-        g.fx.popup(x, y - 12.0, &format!("{CRYSTAL_POINTS}"), BLIP_SEA);
-        g.fx.ring(x, y, 28.0, 0.35, BLIP_SEA);
-        award(g, sfx, CRYSTAL_POINTS);
+        let color = crystal_color(g);
+        g.crystal_run = (g.crystal_run + 1).min(CRYSTAL_RUN);
+        let points = CRYSTAL_POINTS * g.crystal_run;
+        g.fx.popup(x, y - 12.0, &points.to_string(), color);
+        g.fx.ring(x, y, 22.0 + 6.0 * g.crystal_run as f32, 0.35, color);
+        award(g, sfx, points);
     }
 }
 

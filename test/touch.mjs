@@ -289,6 +289,18 @@ test('on a PC a click on the coin wall inserts a coin and leaves the game focuse
   assert.equal(await page.evaluate(() => document.activeElement.id), 'glcanvas');
 });
 
+test('someone new on a phone: Play is the one big button, and one tap starts a game for one', async (t) => {
+  const { page, origin } = await openPage(t, { viewport: PHONE, hasTouch: true, isMobile: true });
+  await page.goto(`${origin}/bubbler/index.html`);
+  assert.ok(!await page.locator('.friend-tab').isVisible(), 'a friend can come later');
+  const [play, friend] = await Promise.all(['.nco-play', '.nco-net'].map((s) => page.locator(s).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))));
+  assert.ok(play > 2 * friend, `Play stands out: ${play} px against ${friend} px`);
+  await page.locator('.nco-play').tap(); // the game may still be loading
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-in-play'));
+  assert.equal(await page.evaluate(() => getCoins()), 0, 'one tap, one coin');
+  assert.ok(!await page.locator('#net-card').isVisible());
+});
+
 test('the end of a game stays in view; starting again without a credit brings up the coin wall', async (t) => {
   const { page, origin } = await openPage(t, { viewport: DESKTOP });
   await page.goto(`${origin}/serpent/index.html`);
@@ -320,9 +332,8 @@ test("today's game is the same for everyone, is won with its bronze medal, and c
   const first = await page.evaluate(() => blipToday());
   // Short of the bronze medal, or in another game, nothing is won.
   assert.deepEqual(await page.evaluate(({ slug, goal }) => [blipWinToday(slug, goal - 1), blipWinToday('rally', 1e6)], first), [0, 0]);
-  // The arcade opens at it, its sign lit.
+  // The arcade opens at it.
   await page.goto(`${origin}/index.html`);
-  assert.equal(await page.textContent('.card-focused .machine-today'), 'TODAY');
   assert.equal(await page.getAttribute('.card-focused', 'data-machine'), first.slug);
   await page.goto(`${origin}/${first.slug}/index.html`);
   assert.match(await page.textContent('.nco-msg'), /^TODAY'S GAME: SCORE [\d,]+ TO WIN THE DAY$/);

@@ -69,6 +69,7 @@ test('the home screen shows every game as an app with its own icon, and nothing 
   assert.deepEqual(apps.filter((a) => a.badge).map((a) => a.slug).sort(), ['adder', 'brawler', 'bubbler', 'kubo', 'orbit', 'raider', 'rally', 'rounds', 'warlock']);
   assert.ok(await page.locator('#dock-arcade').isVisible(), 'the dock has the way back to BLIP Home');
   assert.equal(await page.locator('#dock-arcade').getAttribute('aria-label'), 'BLIP Home');
+  assert.ok(await page.locator('#github-pill').isVisible(), 'the way to the source stands beside Search');
   assert.match(await page.locator('#dock-arcade img').getAttribute('src'), /^icon\.svg/);
   const cabinet = requested.filter((p) => /cabinet\.js|blip\.css|deck\.js|howler|game\.js/.test(p));
   assert.deepEqual(cabinet, [], 'the home screen loads none of the cabinet');
@@ -342,9 +343,10 @@ test('the first time a game opens in app mode it shows its controls, paused, unt
   await page.goto(`${origin}/bouncer/?app`);   // the game itself runs here
   await page.waitForFunction(() => document.documentElement.hasAttribute('data-card'), null, { timeout: 30000 });
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-paused')), true);
-  assert.match(await page.locator('.cc-paper').evaluate((el) => getComputedStyle(el, '::after').content), /Press any key to play/);
+  assert.ok(await page.locator('.cc-play').isVisible(), 'the card has a Play button');
   await page.keyboard.press('Space');
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-card') && !document.documentElement.hasAttribute('data-paused'));
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-in-play'), null, { timeout: 5000 }); // straight into a game
   await page.reload();
   await gameReady(page);
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-card')), false, 'only the first time');

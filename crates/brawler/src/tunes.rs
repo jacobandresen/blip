@@ -1448,6 +1448,29 @@ fn parry() -> Vec<i16> {
     s.render(9_000.0)
 }
 
+/// The spirit gauge full: four struck bells running up, the last left ringing.
+fn ready() -> Vec<i16> {
+    let mut s = Foley::new(0.9, 0x5E1F);
+    for (k, f) in [784.0f32, 988.0, 1175.0, 1568.0].into_iter().enumerate() {
+        let (at, tau) = (k as f32 * 0.055, if k == 3 { 0.22 } else { 0.05 });
+        s.knock(at, f, 0.7, tau);
+        s.knock(at, f * 2.0, 0.25, tau * 0.6);
+    }
+    s.render(7_000.0)
+}
+
+/// A super setting off: air sucked in for a third of a second, then a drum the size of the hall.
+fn super_blow() -> Vec<i16> {
+    let mut s = Foley::new(1.3, 0x50BE);
+    s.band(0.0, 900.0, 0.9, 0.9, 0.30, 0.05);
+    s.band(0.05, 2600.0, 1.2, 0.35, 0.26, 0.04);
+    s.knock(0.36, 58.0, 2.2, 0.22);
+    s.knock(0.36, 87.0, 1.1, 0.12);
+    s.band(0.36, 160.0, 0.8, 2.0, 0.001, 0.09);
+    s.band(0.36, 1400.0, 0.7, 0.5, 0.0005, 0.03);
+    s.render(9_500.0)
+}
+
 /// Caught swinging: a dry crack laid over the hit, sharper than any of them.
 fn counter() -> Vec<i16> {
     let mut s = Foley::new(0.22, 0xC0A7);
@@ -1692,6 +1715,8 @@ pub fn sounds() -> Vec<Asset> {
         ("laser", encode_pcm16_half(&laser())),
         ("quake", encode_pcm16_music(&quake())),
         ("parry", encode_pcm16_half(&parry())),
+        ("ready", encode_pcm16_half(&ready())),
+        ("super_blow", encode_pcm16_half(&super_blow())),
         ("counter", encode_pcm16_half(&counter())),
         ("fruit", encode_pcm16_mono(&run_up(&[0, 2, 3, 5], 220.0, 55.0, 420.0, 0xF2))),
         ("tick", encode_pcm16_half(&tick())),

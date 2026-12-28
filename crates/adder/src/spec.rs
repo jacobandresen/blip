@@ -139,6 +139,12 @@ impl blip::spec::Rules for Pit {
             "go through gap" => self.hit_body(0, rival, true),
             "go through gap again" => { self.at_bar(0); self.run(0); }
             "rival goes through gap" => self.hit_body(rival, 0, true),
+            "eat egg" => {
+                self.clear();
+                self.at_bar(0);
+                self.g.world.egg = Some(MID);
+                self.run(0);
+            }
             "hit wall" => self.hit_wall(0),
             "hit own body" => self.hit_own(0),
             "hit rival body" => self.hit_body(0, rival, false),
@@ -198,6 +204,8 @@ impl blip::spec::Rules for Pit {
             "nearest head" => self.nearest(false) as f64,
             "nearest wall" => self.nearest(true) as f64,
             "rival from wall" => ((PIT_X + PIT_W - w.snakes[self.rival].head.x) / PIT_W) as f64,
+            "egg" => yes(w.egg.is_some()),
+            "egg from you" => (w.egg?.dist(w.snakes[0].head) / PIT_W) as f64,
             "round over" => yes(w.round_wait > 0.0),
             "game over" => yes(self.g.state == State::Over),
             _ => return None,

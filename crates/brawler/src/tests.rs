@@ -15,6 +15,8 @@ mod anatomy;
 mod versus;
 mod sound;
 mod tricks;
+mod spirit;
+mod tips;
 
 pub(crate) use ladder::*;
 pub(crate) use anatomy::*;

@@ -96,6 +96,12 @@ fn react(g: &Game, s: &Sight) -> Option<CpuPlan> {
         if dist <= throw_range(&me) && foe.throw_rest <= 0.0 { return Some(CpuPlan::Attack(MoveId::Throw)); }
         if dist < jab_range { return Some(CpuPlan::Attack(MoveId::LowPunch)); }
     }
+    if meets_falling(&me, &foe) && roll() < 0.3 + 0.6 * g.difficulty { return Some(LOW_KICK); }
+    // The gauge full, and the foe open or in the middle of something: the super, if it reaches.
+    if me.spirit_full() && me.free() && !me.airborne() && matches!(foe.act, Act::Attack | Act::Hitstun) && super_reaches(&me, &foe)
+        && roll() < 0.4 + 0.5 * g.difficulty {
+        return Some(SPECIAL);
+    }
     // They committed to something slow and it missed: take the turn.
     if foe.act == Act::Attack && foe.hit_done && dist < kick_range && roll() < 0.5 + 0.4 * g.difficulty {
         return Some(CpuPlan::Attack(MoveId::LowPunch));
@@ -317,6 +323,8 @@ pub(crate) fn cpu_turn(g: &mut Game, side: usize, dt: f32) -> Input {
 
 /// The CPU knows the stick's moves for the tricks from the middle of the ladder up; before that it presses both buttons.
 pub(crate) fn with_the_stick(g: &mut Game) {
+    // (With the gauge full both buttons are the super.)
+    if g.p[1].spirit_full() { return; }
     if g.cpu_plan == CpuPlan::Attack(MoveId::Special) && g.difficulty >= 0.0 {
         g.cpu_plan = CpuPlan::Attack(MoveId::Trick(pick_trick(&g.p[1], &g.p[0])));
     }
@@ -339,9 +347,29 @@ fn carry_on(me: &Fighter, difficulty: f32) -> Option<Input> {
 /// The trick for where the opponent is: any of the three that reaches them (the boss: only his laser).
 pub(crate) fn pick_trick(me: &Fighter, foe: &Fighter) -> u8 {
     if me.arch().boss { return 0; }
+    let open: Vec<u8> = (0..3).filter(|&n| trick_reaches(me, foe, me.arch().trick(n as usize).0)).collect();
+    if open.is_empty() { 0 } else { open[rand_int(0, open.len() as i32 - 1) as usize] }
+}
+
+/// A low kick now would meet the foe on the way down, open to one more blow.
+pub(crate) fn meets_falling(me: &Fighter, foe: &Fighter) -> bool {
+    if foe.act != Act::Knockdown || foe.loft != Loft::Open || !me.free() || me.airborne() { return false; }
+    let kick = me.scaled(move_data(MoveId::LowKick));
+    let t = (kick.startup + 1.0) * F;
+    let (above, away) = (FLOOR_Y - (foe.y + foe.vy * t + GRAVITY * t * t / 2.0), (foe.x + foe.vx * t - me.x).abs());
+    (2.0..kick.height + 4.0).contains(&above) && away < attack_range(me, MoveId::LowKick) - 4.0
+}
+
+/// The super reaches: as the first trick does, and a bolt from near enough that they cannot walk out of its way.
+pub(crate) fn super_reaches(me: &Fighter, foe: &Fighter) -> bool {
+    trick_reaches(me, foe, me.arch().trick(0).0) && (foe.x - me.x).abs() < 260.0
+}
+
+/// Whether a trick of this kind gets to where the foe stands.
+fn trick_reaches(me: &Fighter, foe: &Fighter, kind: Special) -> bool {
     let gap = (foe.x - me.x).abs() - (me.width() + foe.width()) / 2.0;
     let reach = me.arch().reach * me.size();
-    let fits = |n: &u8| gap < match me.arch().trick(*n as usize).0 {
+    gap < match kind {
         Special::ChiBolt | Special::LaserVision | Special::DriveBy | Special::Step => 999.0,
         Special::Call => if me.called { 0.0 } else { 999.0 },
         Special::BullRush => 130.0,
@@ -352,9 +380,7 @@ pub(crate) fn pick_trick(me: &Fighter, foe: &Fighter) -> u8 {
         Special::Grab => 40.0 * reach,
         // (Only worth it with a blow on its way.)
         Special::Counter => if foe.act == Act::Attack { 60.0 } else { 0.0 },
-    };
-    let open: Vec<u8> = (0..3).filter(fits).collect();
-    if open.is_empty() { 0 } else { open[rand_int(0, open.len() as i32 - 1) as usize] }
+    }
 }
 
 /// The plan as the same `Input` a player produces, so the CPU is playing the

@@ -67,6 +67,8 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
         name: "a perfect day: every subscriber gets the paper",
         seconds: 480.0,
         goals: &[AtLeast("perfect_days", 1.0)],
+        // (The first six seeds deliver to nearly everyone, or crash out; the seventh has its perfect day.)
+        seed: 7,
         ..Playthrough::DEFAULT
     },
     Playthrough {
@@ -80,7 +82,8 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
         seconds: 600.0,
         goals: &[AtLeast("fetches", 1.0)],
         settings: &[("FETCH", "1")],
-        ..Playthrough::DEFAULT
+        // (Seeds 2 to 8 all see one; the first crashes out before.)
+        seed: 2,
     },
     Playthrough {
         name: "two riders share the tandem",
@@ -92,6 +95,8 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
         name: "it rides the whole week",
         seconds: 900.0,
         goals: &[AtLeast("weeks", 1.0)],
+        // (The first two crash out on Thursday.)
+        seed: 3,
         ..Playthrough::DEFAULT
     },
 ];

@@ -32,6 +32,7 @@ mod plane;
 mod wingman;
 mod ammo;
 mod rescue;
+mod medals;
 mod breaks;
 mod duel;
 use launch::*;
@@ -41,6 +42,7 @@ use plane::*;
 use wingman::*;
 use ammo::*;
 use rescue::*;
+use medals::*;
 use breaks::*;
 use duel::*;
 use world::*;
@@ -585,6 +587,9 @@ struct Game {
     crate_timer: Timer,
     rafts: [Powerup; MAX_RAFTS],
     raft_timer: Timer,
+    /// A medal coming down, and how many this clean run has won.
+    medal: Option<(f32, f32)>,
+    medals_won: i32,
     rescued: u32, // pilots rescued this level
     lead_break: Break,
     duel: Duel,
@@ -765,6 +770,8 @@ impl Game {
             crate_timer: Timer::default(),
             rafts: [Powerup { x: 0.0, y: 0.0, active: false }; MAX_RAFTS],
             raft_timer: Timer::default(),
+            medal: None,
+            medals_won: 0,
             rescued: 0,
             lead_break: Break::IDLE,
             duel: Duel::Waiting,
@@ -848,6 +855,7 @@ impl Game {
         self.raft_timer.start(12.0);
         self.rescued = 0;
         for r in &mut self.rafts { r.active = false; }
+        self.medal = None;
         for b in &mut self.bullets { b.active = false; }
         for c in &mut self.casings { c.active = false; }
         for b in &mut self.enemy_bullets { b.active = false; }
@@ -1019,6 +1027,7 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
     update_background(g, dt);
     update_crates(g, dt, sfx);
     update_rafts(g, dt, sfx);
+    update_medals(g, dt, sfx);
 
     move_enemies(g, dt, true, sfx);
     update_boss(g, dt, sfx);

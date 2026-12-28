@@ -925,9 +925,11 @@ pub(super) fn draw_scores(blip: &Blip, g: &Game) {
     }
     let round = format!("ROUND {}", g.round + 1);
     soft(blip, &round, (WIN_W as f32 - text_w(&round, sz)) / 2.0, y, sz, PEACH, 1.0);
+    letters::draw_word(blip, g, 190.0, y);
 }
 
 pub(super) fn draw_title(blip: &Blip, art: &art::Art, hi: i32) {
+    blip.on_title();
     let t = now();
     art.title_background(blip);
     draw_bokeh(blip, &PALETTES[0]);
@@ -1047,7 +1049,12 @@ pub(super) fn draw(blip: &Blip, art: &art::Art, g: &Game, hi: i32) {
                 let text = format!("{} CHAIN!", g.chain.0);
                 cosy(blip, &text, 262.0 + DY, 2.6, CREAM, (1.2 - g.chain.1) * 5.0, g.chain.1.min(1.0));
             }
-            if g.state == State::Clear { draw_confetti(g.state_t); }
+            letters::draw(blip, g);
+            if g.letters.treat > 0.0 && g.state == State::Play {
+                let t = letters::TREAT_SECS - g.letters.treat;
+                draw_confetti(t);
+                cosy(blip, "SWEETS FOR ALL!", 196.0 + DY, 2.8, CREAM, t * 5.0, g.letters.treat.min(1.0));
+            } else if g.state == State::Clear { draw_confetti(g.state_t); }
             // bubble wipe: out at the end of a round, back in at the start of the next
             let wipe = match g.state {
                 State::Clear => ((g.state_t - 2.6) / 0.8).clamp(0.0, 1.0),

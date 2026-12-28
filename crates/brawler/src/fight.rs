@@ -56,7 +56,8 @@ fn clash_bolts_swept(g: &mut Game, starts: &[(f32, f32); 4]) -> Option<(f32, f32
     clash_bolts_when(g, |i, j, a, b| blip::sweep_hits(starts[i], (a.x, a.y), starts[j], (b.x, b.y), (-20.0, -16.0, 40.0, 32.0)))
 }
 
-/// Puts out the first pair of opposing shots that `meet`, and says where. Laser vision burns through and stays.
+/// Puts out the first pair of opposing shots that `meet`, and says where. Laser vision burns through and stays, and
+/// so does a super's bolt, unless another super's meets it.
 fn clash_bolts_when(g: &mut Game, meet: impl Fn(usize, usize, &Bolt, &Bolt) -> bool) -> Option<(f32, f32)> {
     for i in 0..g.bolts.len() {
         for j in i + 1..g.bolts.len() {
@@ -67,7 +68,8 @@ fn clash_bolts_when(g: &mut Game, meet: impl Fn(usize, usize, &Bolt, &Bolt) -> b
             { continue; }
             if !meet(i, j, &a, &b) { continue; }
             for k in [i, j] {
-                if g.p[g.bolts[k].owner].arch().special != Special::LaserVision {
+                let other = g.bolts[i + j - k];
+                if g.p[g.bolts[k].owner].arch().special != Special::LaserVision && (!g.bolts[k].superb || other.superb) {
                     g.bolts[k].active = false;
                 }
             }
@@ -147,6 +149,7 @@ pub(crate) fn update_fight(g: &mut Game, dt: f32) {
 /// round does not lose time to the impacts that make it worth watching.
 fn hold_frame(g: &mut Game, dt: f32) {
     g.hitstop -= dt;
+    if g.flash > 0.0 { g.flash -= dt; }
     tick_sparks(g, dt);
 }
 
@@ -178,9 +181,12 @@ pub(crate) fn step_fight(g: &mut Game, dt: f32, p_in: Input, c_in: Input) {
     let close = face_off(&mut g.p);
     apply_input(&mut g.p[0], p_in, close[0], dt);
     apply_input(&mut g.p[1], c_in, close[1], dt);
+    g.call_supers();
     let was_air = [g.p[0].airborne(), g.p[1].airborne()];
+    let was = g.p;
     advance(&mut g.p[0], dt);
     advance(&mut g.p[1], dt);
+    for (i, was) in was.iter().enumerate() { g.spirit_of_miss(i, was); }
     // Boots on boards: the touchdown is how a player hears they are on
     // the ground again.
     for (i, was) in was_air.iter().enumerate() {
@@ -198,6 +204,7 @@ pub(crate) fn step_fight(g: &mut Game, dt: f32, p_in: Input, c_in: Input) {
     for i in 0..2 {
         g.p[i].x = clamp(g.p[i].x, WALL_MARGIN, WIN_W as f32 - WALL_MARGIN);
     }
+    g.crash_walls();
     separate(&mut g.p);
 
     swing_sounds(g, dt);
@@ -329,7 +336,8 @@ fn fire_specials(g: &mut Game, dt: f32) {
             g.pop("TURTLES!", f.x, CALL_Y);
             g.snd(Sfx::Whistle);
         } else {
-            g.pop(if f.tired && f.special_worn { "TIRED..." } else { f.special_name() }, f.x, CALL_Y);
+            // (A super has already said its name.)
+            if !f.superb { g.pop(if f.tired && f.special_worn { "TIRED..." } else { f.special_name() }, f.x, CALL_Y); }
             special_effect(g, i, m.damage);
         }
     }
@@ -472,17 +480,25 @@ fn trade_blows(g: &mut Game, holds: [Input; 2]) {
             g.pop(if caught { g.p[d].special_name() } else { "GUARD IMPACT!" }, x, over);
             if caught && d == 0 { g.sess.add_score(COMBO_BONUS / 2); }
             g.hitstop = g.hitstop.max(8.0 * F);
+            g.spirit_of_turn(d);
             g.snd(Sfx::Parry);
             shove(&mut g.p, 10.0);
         } else if blocked {
             g.snd(Sfx::Block);
             shove(&mut g.p, 6.0);
         } else {
+            if g.p[a].juggled {
+                blip::bot::add("juggles", 1.0);
+                g.pop("AIR HIT!", x, before[d].y - 60.0);
+                g.hitstop = g.hitstop.max(0.12);
+            }
             if g.p[a].finishing {
                 g.pop(g.p[a].arch().combo.1, x, over - 24.0);
                 g.hitstop = g.hitstop.max(0.14);
                 if a == 0 { g.sess.add_score(COMBO_BONUS); }
             }
+            if d == 0 { g.taken[harm_of(&g.p[a]) as usize] += dmg; }
+            g.spirit_of_blow(a, &before[d]);
             blow_landed(g, a, dmg, knock);
         }
     }
@@ -604,6 +620,9 @@ fn bolt_landed(g: &mut Game, i: usize, d: usize) {
     g.snd_at(Sfx::Hurt(throat_of(g.p[d].who), false), 0.8);
     g.rouse(0.08);
     if d == 1 { g.sess.add_score(dmg * 10); }
+    else { g.taken[Harm::Bolt as usize] += dmg; }
+    let foe = g.p[d];
+    g.spirit_of_blow(1 - d, &Fighter { act: Act::Idle, ..foe });
 }
 
 /// The bell: somebody is out, or the clock is, and the round is given.
@@ -617,16 +636,20 @@ fn call_round(g: &mut Game) {
     if ko { ko_sounds(g); }
     g.fruit.ttl = 0.0;
     g.call = round_call(g);
-    g.bonus = [0, 0];
+    g.bonus = [0; 3];
     if g.result == RoundResult::P1 && g.mode == Mode::Solo && !g.demo {
         g.sess.add_score(match g.call { "PERFECT" => 3000, "GREAT" => 1000, _ => 0 });
         // What was left on the clock and on the bar is worth points.
-        g.bonus = round_bonus(g.clock, g.p[0].health, g.p[0].arch().health);
-        g.sess.add_score(g.bonus[0] + g.bonus[1]);
+        let [time, vital] = round_bonus(g.clock, g.p[0].health, g.p[0].arch().health);
+        g.bonus = [time, vital, style_bonus(&g.p[0])];
+        g.sess.add_score(g.bonus.iter().sum());
+        blip::bot::add(&format!("grade_{}", grade(g.bonus)), 1.0);
     }
-    g.banner = if ko { "K.O." } else { "TIME UP" };
+    let super_ko = ko && (0..2).any(|w| g.p[w].superb && g.p[w].health > 0);
+    if super_ko && g.result == RoundResult::P1 { g.sess.add_score(SUPER_KO); }
+    g.banner = if super_ko { "SUPER K.O." } else if ko { "K.O." } else { "TIME UP" };
     g.state = State::RoundEnd;
-    g.phase.start(2.2);
+    g.phase.start(ROUND_END);
     // Surviving a round is worth something, and so is surviving it
     // untouched — a player who wins 100-0 has done more than one who
     // wins 100-99.
@@ -791,7 +814,12 @@ pub(crate) fn update_round_end(g: &mut Game, dt: f32) {
     g.view.follow(&g.p, dt);
     if !g.phase.tick(dt) { return; }
     let (a, b) = (g.p[0].rounds, g.p[1].rounds);
-    if a >= ROUNDS_TO_WIN || b >= ROUNDS_TO_WIN {
+    if g.survival.is_some() {
+        if a > b { return g.next_survivor(); }
+        g.sess.report();
+        g.state = State::Over;
+        g.phase.start(1.2);
+    } else if a >= ROUNDS_TO_WIN || b >= ROUNDS_TO_WIN {
         g.state = State::MatchEnd;
         g.phase.start(MATCH_END);
         g.banner = if g.mode == Mode::Versus {

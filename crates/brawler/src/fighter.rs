@@ -115,6 +115,18 @@ pub(crate) struct Fighter {
     pub(crate) special_worn: bool,
     /// Which of the three tricks this special is.
     pub(crate) trick: u8,
+    /// Whether a body in the air can be struck once more before it lands.
+    pub(crate) loft: Loft,
+    /// The spirit gauge (`spirit.rs`), and whether the blow under way is the super it pays for.
+    pub(crate) spirit: f32,
+    pub(crate) superb: bool,
+    /// The kind of blow that landed last, every kind that has landed this round, and the counters, punishes, turned
+    /// blows and combos of the round: what the gauge and the style bonus read.
+    pub(crate) last_kind: u32,
+    pub(crate) kinds: u32,
+    pub(crate) flair: i32,
+    /// The blow that just landed met a body in the air.
+    pub(crate) juggled: bool,
     /// Seconds left wrapped in a web, the blows taken in it, and the time
     /// after it during which another web will not hold.
     pub(crate) webbed: f32,
@@ -200,7 +212,13 @@ pub(crate) const STICK_RECOVER: f32 = 14.0;
 /// Rising out of the bow into the guard: unhurried.
 pub(crate) const BOW_TO_GUARD: f32 = 0.35;
 /// The round intro: the bow, then the guard coming up as FIGHT shows.
-pub(crate) const ROUND_INTRO: f32 = BOW_TIME + 0.7;
+pub(crate) const ROUND_INTRO: f32 = BOW_TIME + FIGHT_CALL;
+/// How long FIGHT shows before the bell.
+pub(crate) const FIGHT_CALL: f32 = 0.7;
+/// The intro of every round after the first: no bow, only the call (a bow each round was a tenth of a fight).
+pub(crate) const NEXT_INTRO: f32 = 0.5 + FIGHT_CALL;
+/// The end of a round: the knockout, the tally and its letter.
+pub(crate) const ROUND_END: f32 = 2.2;
 /// What a continue takes off the difficulty dial, up to three times over.
 pub(crate) const MERCY: f32 = 0.12;
 /// How long a beaten player has to decide to try that fight again.
@@ -226,6 +244,7 @@ impl Fighter {
             blend_len: POSE_BLEND, land: 0.0, land_force: 0.0, struck_legs: false, struck_body: false, struck_force: 1.0,
             downed_by: MoveId::LowPunch, driven: false, fall: FALL, push: 0.0, bows: false, taunt: 0.0, strikes: 0, shown_facing: facing, turn: 0.0,
             soar: 0.0, stomp: false, parry_t: 0.0, throw_rest: 0.0, special_rest: 0.0, tired: false, special_worn: false, trick: 0,
+            loft: Loft::Closed, spirit: 0.0, superb: false, last_kind: 0, kinds: 0, flair: 0, juggled: false,
             webbed: 0.0, web_hits: 0, web_rest: 0.0, called: false, calling: false, aim: None,
             alt_punch: false, alt_kick: false, stumble_roll: 0, stumble: 0.0, slip: Slip::Wobble, walked: 0.0, stagger: 0.0,
             since_punch: 9.0, far_leads: false, punch_run: 0, kick_run: 0, since_kick: 9.0, down_tap: 9.0, was_down: false,
@@ -410,7 +429,10 @@ impl Fighter {
             }
             s
         } else { m };
-        let m = if self.tired && own { MoveData { damage: m.damage / 2, ..m } } else { m };
+        let m = if self.superb && own {
+            let more = if sticks { SUPER_ROUTINE } else { SUPER_DAMAGE };
+            MoveData { damage: (m.damage as f32 * more).round() as i32, ..m }
+        } else if self.tired && own { MoveData { damage: m.damage / 2, ..m } } else { m };
         let a = self.arch();
         // Reach is the fighter's own; height is where the blow is aimed, and
         // nobody strikes over the head of a smaller opponent.
@@ -523,7 +545,12 @@ impl Fighter {
         let (id, with_stick) = if let MoveId::Trick(n) = id { self.trick = n; (MoveId::Special, true) }
             else { self.trick = 0; (id, false) };
         self.calling = false;
-        if id == MoveId::Special {
+        // (Never the call for help: a super is one blow of the fighter's own.)
+        self.superb = id == MoveId::Special && !with_stick && self.has_spirit() && self.spirit_full();
+        if self.superb {
+            (self.spirit, self.tired, self.special_worn) = (0.0, false, false);
+            self.special_rest = SPECIAL_REST;
+        } else if id == MoveId::Special {
             // GIOTTO's first special of the round calls the others in, if it can; after that it is the star.
             if self.arch().more[0].0 == Special::Call && (self.trick == 1 || !with_stick) { self.trick = !self.called as u8; }
             self.calling = self.special() == Special::Call;
@@ -552,6 +579,7 @@ impl Fighter {
         self.hit_done = matches!(self.special(), Special::DriveBy | Special::Counter) && id == MoveId::Special;
         self.hit_clean = false;
         self.countered = false;
+        self.juggled = false;
         self.strikes = 0;
         self.stomp = id == MoveId::JumpKick && self.arch().build == Build::Giant;
         self.cancel_t = 0.0;
@@ -587,6 +615,10 @@ impl Fighter {
         self.act == Act::Attack && self.cancel_t > 0.0 && self.keys_n < COMBO_LEN
     }
 }
+
+/// A body sent up by an uppercut or a rising fist, or thrown back by the wall, is open to one more blow on its way down.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Loft { Closed, Open, Spent }
 
 /// A way to lose one's footing.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]

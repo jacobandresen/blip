@@ -77,6 +77,7 @@ impl Bout {
             State::Continue => update_continue(g, F, false),
             State::Bonus => { update_bonus(g, F, me); }
             State::Challenger => update_challenger(g, F),
+            State::Won if g.shadow_due() => await_shadow(g, F),
             State::Title | State::Select | State::Over | State::Won => {}
         }
         g.sounds.clear();
@@ -231,6 +232,10 @@ impl blip::spec::Rules for Bout {
             "distance" => self.distance = Some(v as f32),
             "nobody near" => self.alone = true,
             "other against the wall" => self.wall = true,
+            "spirit" => g.p[0].spirit = v as f32,
+            "last blow was a low punch" => g.p[0].last_kind = kind_of(&Fighter { mv: MoveId::LowPunch, ..g.p[0] }),
+            "last blow was a low kick" => g.p[0].last_kind = kind_of(&Fighter { mv: MoveId::LowKick, ..g.p[0] }),
+            "survival" => g.survival = Some(0),
             "other does nothing" | "other does not guard" => {}
             "other guards standing" => self.foe = Foe::GuardHigh,
             "other guards crouching" => self.foe = Foe::GuardLow,
@@ -319,6 +324,15 @@ impl blip::spec::Rules for Bout {
                     stick.watch(inp, 1.0, now);
                 }
                 self.trick = stick.trick(act.ends_with("kick"), now + 0.1).map_or(0, |n| n + 1);
+            }
+            "uppercut and a low kick on the way down" => {
+                self.place(attack_range(&self.g.p[0], MoveId::Uppercut) - 6.0);
+                self.frame(press(MoveId::Uppercut));
+                for _ in 0..90 {
+                    let kick = meets_falling(&self.g.p[0], &self.g.p[1]);
+                    self.frame(if kick { press(MoveId::LowKick) } else { Input::default() });
+                }
+                self.see_out();
             }
             "eat the fruit" => { self.g.p[0].x = self.g.fruit.x; self.idle(1); }
             "win the fight" => self.decide(0),
@@ -410,6 +424,11 @@ impl blip::spec::Rules for Bout {
             "asks to go on" => yes(g.state == State::Continue),
             "game is over" => yes(g.state == State::Over),
             "is champion" => yes(g.state == State::Won),
+            "spirit" => f64::from(me.spirit),
+            "fighting own shadow" => yes(g.shadow == Some(false) && g.p[1].who == g.p[0].who && g.state != State::Won),
+            "has beaten" => f64::from(g.survival?),
+            "fighting next" => yes(matches!(g.state, State::RoundIntro | State::Fight)),
+            "parts of the car" => if g.state == State::Bonus && g.wrecking() { g.bonus_total as f64 } else { 0.0 },
             "barrels" => if g.state == State::Bonus { g.bonus_total as f64 } else { 0.0 },
             "barrels left" => g.barrels.iter().filter(|b| b.hp > 0).count() as f64,
             "barrels broken" => g.barrels.iter().filter(|b| b.broke_t >= 0.0).count() as f64,

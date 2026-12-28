@@ -1,4 +1,4 @@
-// Play with a friend in Blip: real games paired end to end through blip-net (web/blip_net.js, crates/blip/src/net.rs).
+// Play with a friend in Blip: real games paired end to end through blip-net (web/friend.js, crates/blip/src/net.rs).
 // The connection itself (the air, microphones, networks, drops, hostile peers) is blip-net's to test; this file is
 // gameplay and Blip's pages: each player on their own side, both screens the same, cards, coins, the kiosk, the lobby.
 //
@@ -430,13 +430,13 @@ test('the Play with a friend choice by keyboard: defaults to Start a game, Escap
   const page = await r.open('/kubo/index.html', { name: 'kbd', init: kbdInit });
   await gameReady(page);
   const before = await coins(page);
-  await page.locator('.friend-tab').focus();
+  await page.locator('.nco-net').focus();
   await page.keyboard.press('Enter');
   await page.locator('#net-card').waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.className), 'net-code-host');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#net-card').count(), 0);
-  await page.locator('.friend-tab').click();
+  await page.locator('.nco-net').click();
   const reported = await page.evaluate(() => window.__players.join());
   await page.keyboard.down('Space');
   assert.equal(await page.evaluate(() => window.__players.join()), reported, 'the game did not start');
@@ -477,8 +477,8 @@ test('only a two-device game has Play with a friend; it names the game, Back put
   assert.equal(await solo.locator('.friend-tab').count(), 0, 'Bouncer is one player: no Play with a friend');
   const page = await r.open('/rounds/index.html', { name: 'rounds', phone: true });
   await gameReady(page);
-  assert.ok(await page.locator('.friend-tab').isVisible());
-  await page.locator('.friend-tab').tap();
+  assert.ok(await page.locator('.nco-net').isVisible());
+  await page.locator('.nco-net').tap();
   assert.equal(await page.locator('#net-card .net-msg').textContent(), 'Play ROUNDS with a friend');
   await page.locator('#net-card .net-leave').tap();
   assert.equal(await page.locator('#net-card').count(), 0);
@@ -491,8 +491,9 @@ test('Play with a friend moves off the picture while a game is in play, still th
   const r = await room(t);
   const page = await r.open('/kubo/index.html', { name: 'inplay' });
   await gameReady(page);
-  assert.ok(await page.locator('.friend-tab').isVisible(), 'on the title');
+  assert.ok(!await page.locator('.friend-tab').isVisible(), 'on the coin wall Play comes first');
   await insertCoins(page);
+  await page.locator('.friend-tab').waitFor(); // on the title
   await page.locator('#glcanvas').focus();
   await hold(page, ' ', 120);
   await page.waitForFunction(() => document.documentElement.hasAttribute('data-in-play'), null, { timeout: 10000 });
@@ -526,12 +527,12 @@ test('two players pair from their game, a desktop and a phone, start a two-playe
   const guest = await r.open('/kubo/index.html', { name: 'guest', init: beepInit, phone: true });
   await Promise.all([gameReady(host), gameReady(guest)]);
   // The phone catches the beep; the desktop sends it. Each from Play with a friend fallback when WebRTC is unreachable.
-  await guest.locator('.friend-tab').tap();
+  await guest.locator('.nco-net').tap();
   await guest.locator('#net-card .net-act[data-seat="2"]').waitFor({ state: 'visible', timeout: 10000 });
   await guest.locator('#net-card .net-act[data-seat="2"]').tap();
   await guest.waitForURL(/\/kubo\/index\.html\?seat=2$/);
   await pairUp(guest);
-  await host.locator('.friend-tab').click();
+  await host.locator('.nco-net').click();
   await host.locator('#net-card .net-act[data-seat="1"]').waitFor({ state: 'visible', timeout: 10000 });
   await host.locator('#net-card .net-act[data-seat="1"]').click();
   await host.waitForURL(/\/kubo\/index\.html\?seat=1$/);
@@ -711,7 +712,7 @@ test('the lobby (Lobby code mode): host starts a lobby from a game, friend enter
   const relayInit = new Function(`window.blipNetRelays = [{ kind: 'ws', url: ${JSON.stringify(relay.url)} }]; window.blipNetIceServers = [];`);
   const host = await r.open('/warlock/index.html', { name: 'hostWarlock', init: relayInit });
   await gameReady(host);
-  await host.locator('.friend-tab').click();
+  await host.locator('.nco-net').click();
   await host.locator('#net-card .net-code-host').click();
   await host.waitForURL(/\/warlock\/index\.html\?seat=1&mode=code&table=[A-Z]{4}$/);
   await host.waitForFunction(() => document.documentElement.getAttribute('data-net-relay') === 'waiting', null, { timeout: 10000 });
@@ -750,7 +751,7 @@ test('per-game Play with a friend: Start a game, join from a wrong game (auto-re
   // Host opens a lobby from Rally's own Play with a friend card.
   const host = await r.open('/rally/index.html', { name: 'hostCard', init: relayInit });
   await gameReady(host);
-  await host.locator('.friend-tab').click();
+  await host.locator('.nco-net').click();
   await host.locator('#net-card .net-code-host').click();
   await host.waitForURL(/\/rally\/index\.html\?seat=1&mode=code&table=[A-Z]{4}$/);
   await host.waitForFunction(() => document.documentElement.getAttribute('data-net-relay') === 'waiting', null, { timeout: 10000 });
@@ -760,7 +761,7 @@ test('per-game Play with a friend: Start a game, join from a wrong game (auto-re
   // Guest enters the token from Kubo's card (wrong game!) -> automatically redirected to Rally and linked!
   const guest = await r.open('/kubo/index.html', { name: 'guestWrongGame', init: relayInit });
   await gameReady(guest);
-  await guest.locator('.friend-tab').click();
+  await guest.locator('.nco-net').click();
   await guest.locator('#net-card .net-code-input').fill(token);
   await guest.locator('#net-card .net-code-join').click();
   await guest.waitForURL(new RegExp(`/rally/index\\.html\\?table=${token}&seat=2&mode=code$`), { timeout: 15000 });
@@ -846,12 +847,12 @@ test('a guest phone steers its own bat with its dial, on both screens, and its d
   // Rally plays by its dial on a phone too: no touch strip.
   assert.equal(await guest.evaluate(() => document.documentElement.hasAttribute('data-touch')), false);
   assert.ok(await guest.locator('blip-deck [part~="dial"]').isVisible());
-  await guest.locator('.friend-tab').tap();
+  await guest.locator('.nco-net').tap();
   await guest.locator('#net-card .net-act[data-seat="2"]').waitFor({ state: 'visible', timeout: 10000 });
   await guest.locator('#net-card .net-act[data-seat="2"]').tap();
   await guest.waitForURL(/seat=2/);
   await pairUp(guest);
-  await host.locator('.friend-tab').click();
+  await host.locator('.nco-net').click();
   await host.locator('#net-card .net-act[data-seat="1"]').waitFor({ state: 'visible', timeout: 10000 });
   await host.locator('#net-card .net-act[data-seat="1"]').click();
   await host.waitForURL(/seat=1/);

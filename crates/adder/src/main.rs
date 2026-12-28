@@ -29,7 +29,7 @@ const DEMO_SNAKES: usize = 3;
 #[derive(Copy, Clone, PartialEq, Eq)]
 enum State { Title, Play, Over }
 
-blip::sounds!(Sounds { through, kill = "strike", round = "pit", game_over });
+blip::sounds!(Sounds { through, egg, kill = "strike", round = "pit", game_over });
 
 struct Game {
     world: World,
@@ -156,6 +156,8 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
     for e in g.world.events.drain(..) {
         match e {
             Event::Through => play_sfx(&sfx.through),
+            // A rival's bite is heard too, softly: that egg is gone.
+            Event::Egg { human } => blip::play_sfx_volume(&sfx.egg, if human { 1.0 } else { 0.3 }),
             Event::Kill => play_sfx(&sfx.kill),
             Event::RoundWin => play_sfx(&sfx.round),
             Event::Die { human } => {
@@ -282,6 +284,18 @@ fn draw_viper(blip: &Blip, s: &arena::Snake) {
     }
 }
 
+/// A viper's egg: cream with a few speckles, rocking in a warm glow.
+fn draw_egg(blip: &Blip, p: arena::Pt) {
+    let t = blip::now();
+    let (x, y, tilt) = (p.x, p.y, (t * 5.0).sin() * 8.0);
+    blip.fill_glow_circle(x, y, 17.0 + 2.0 * (t * 4.0).sin(), with_alpha(HOLE, 0.35));
+    blip.fill_ellipse(x + 2.0, y + 4.0, 7.5, 8.0, tilt, BLIP_SHADOW);
+    blip.fill_ellipse(x, y, 7.8, 9.8, tilt, BLIP_INK);
+    blip.fill_ellipse(x, y, 6.3, 8.3, tilt, BLIP_CREAM);
+    blip.fill_ellipse(x - 1.6, y - 2.6, 2.4, 3.2, tilt, BLIP_WHITE);
+    for (dx, dy) in [(2.4, -1.5), (-2.6, 3.0), (1.2, 4.2), (0.2, 0.6)] { blip.fill_circle(x + dx, y + dy, 1.0, SAND); }
+}
+
 /// Who else is in the pit: a chip in each snake's colour and its score down the
 /// right-hand side. Player one is on the top bar.
 fn draw_standings(blip: &Blip, w: &World) {
@@ -307,6 +321,7 @@ fn draw_world(blip: &Blip, w: &World, pit: &Texture2D) {
         blip.fill_circle(bx, by, 1.8, BlipColor { r: 0.76, g: 0.62, b: 0.34, a: 1.0 });
         blip.fill_circle(bx - 0.5, by - 0.5, 0.7, BLIP_CREAM);
     }
+    if let Some(p) = w.egg { draw_egg(blip, p); }
     for s in &w.snakes { draw_viper(blip, s); }
     w.fx.draw(blip);
 }
@@ -344,7 +359,7 @@ fn draw_title(blip: &Blip, g: &Game, pit: &Texture2D) {
     blip.draw_panel(36.0, 420.0, WIN_W as f32 - 72.0, 90.0, 1.0);
     blip.draw_centered(by.pick("GREEN VIPER: A/D TURN", "GREEN VIPER: STICK LEFT/RIGHT", "GREEN VIPER: DRAG LEFT/RIGHT"),
         430.0, 2.0, BLIP_CREAM);
-    blip.draw_centered("CONSTANT MOVEMENT", 450.0, 2.0, BLIP_CREAM);
+    blip.draw_centered("RACE THE OTHERS TO THE EGG", 450.0, 2.0, BLIP_CREAM);
     blip.draw_centered("GROWING TRAILS STAY ALL ROUND", 468.0, 2.0, BLIP_CREAM);
     blip.draw_centered("DIM GAPS ARE PASSABLE", 486.0, 2.0, HOLE);
 }

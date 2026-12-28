@@ -295,6 +295,11 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
                     BlipColor { r: 1.0, g: 0.6, b: 0.2, a: 0.5 * flick * speed.abs() * ship_alpha / k as f32 });
             }
         }
+        // A loaded lance glows at the muzzle.
+        if g.lance {
+            let beat = 0.45 + 0.25 * (now * 12.0).sin();
+            blip.fill_glow_circle(g.player_x + ALIEN_W as f32 * 0.5, (GROUND_Y - 30) as f32, 11.0, with_alpha(BLIP_GOLD, beat * ship_alpha));
+        }
         blip.draw_texture_tinted(
             player, g.player_x, (GROUND_Y - 28) as f32, ALIEN_W as f32, 28.0,
             BlipColor { r: 1.0, g: 1.0, b: 1.0, a: ship_alpha },
@@ -302,6 +307,12 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
     }
 
     for b in g.bullets.iter().filter(|b| b.active && b.player) {
+        if g.lancing.is_some() {
+            // A lance: a long bright spear.
+            for (w, a) in [(8.0, 0.3), (4.0, 0.9)] { blip.fill_rect(b.x + 2.0 - w / 2.0, b.y - 6.0, w, 46.0, with_alpha(BLIP_GOLD, a)); }
+            blip.fill_rect(b.x + 1.0, b.y - 10.0, 2.0, 50.0, BLIP_WHITE);
+            continue;
+        }
         // A fading tail under the shot, and a flash at the muzzle as it leaves.
         for k in 1..=3 {
             blip.fill_rect(b.x + 1.0, b.y + 12.0 + (k - 1) as f32 * 6.0, 2.0, 6.0, BlipColor { r: 0.6, g: 0.9, b: 1.0, a: 0.35 / k as f32 });
@@ -336,8 +347,8 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         blip.draw_texture_tinted(bullet, b.x, b.y, 4.0, 12.0, BLIP_ORANGE);
     }
     blip.draw_hud(g.sess.score, g.sess.lives);
-    if g.streak.count > 0 {
-        let label = streak_label(&g.streak);
+    if g.streak.count > 0 || g.lance {
+        let label = if g.lance && blip::blink(2.0) { "LANCE READY: PICK A FULL COLUMN".to_string() } else { streak_label(&g.streak) };
         let x = blip.text_cx(&label, 2) as f32;
         blip.draw_text_outlined(&label, x, (GROUND_Y + 10) as f32, 2.0, BLIP_GOLD, BLIP_INK);
     } else if g.lost_run.1 > 0.0 {
