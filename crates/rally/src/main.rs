@@ -17,6 +17,7 @@ mod bot;
 
 // ---- layout -----------------------------------------------------------
 mod physics;
+use blip::bot::predict::landing;
 use physics::*;
 
 // The blip palette, nothing more: cream bats and ball on the ink court, the net a step lighter than the court.
@@ -38,7 +39,7 @@ struct Game {
     point_t: Timer,
     state: State,
     mode: Mode,
-    ai_err: f32, // where on its face the CPU meets the ball, re-rolled each volley
+    cpu_off: f32, // how far off its middle the CPU takes the ball, chosen each volley
     serve_dir: f32, // +1 serves to the right paddle; the loser of a point receives
     touch: [Option<Vec2>; 2],      // each player's finger this frame (slot 1 = P2)
     touch_prev: [Option<Vec2>; 2], // ... and last frame
@@ -58,7 +59,7 @@ impl Game {
             point_t: Timer::default(),
             state: State::Title,
             mode: Mode::OnePlayer,
-            ai_err: 0.0,
+            cpu_off: 0.0,
             serve_dir: 1.0,
             touch: [None; 2],
             touch_prev: [None; 2],
@@ -170,22 +171,47 @@ fn update_serve(g: &mut Game, dt: f32) {
     }
 }
 
+/// The computer at each level of AI. A bot with a reaction of 0.1 s wins 7-1, 6-4 and 4-5 points of a match, one with
+/// 0.15 s 6-4, 4-7 and 1-7. At 225 a second WICKED was hardly beaten (1-6), at 250 a rally went on for 300 returns.
+fn cpu() -> Cpu {
+    blip::ai_level().pick(
+        Cpu { speed: 145.0, reads: false, off: 0.35, aims: false },
+        Cpu { speed: 165.0, reads: true, off: 0.35, aims: false },
+        Cpu { speed: 205.0, reads: true, off: 0.45, aims: true },
+    )
+}
+
+/// The computer's bat goes for a ball that comes to it, and back to the middle while it goes away.
+fn move_cpu(g: &mut Game, dt: f32) {
+    let cpu = cpu();
+    let r = BALL_SZ * 0.5;
+    let (to, speed) = if g.ball_vx <= 0.0 {
+        (PLAY_T + PLAY_H * 0.5, cpu.speed * 0.5)
+    } else if cpu.reads {
+        (landing(g.ball_y + r, g.ball_vy, g.ball_x + BALL_SZ, g.ball_vx, RPAD_X, (PLAY_T + r, PLAY_B - r)).0 + g.cpu_off, cpu.speed)
+    } else {
+        (g.ball_y + r + g.cpu_off, cpu.speed)
+    };
+    g.rpad_y += (to - PAD_H * 0.5 - g.rpad_y).clamp(-speed * dt, speed * dt);
+}
+
+/// Where on its bat the computer means to take the ball that was just sent to it.
+fn choose_spot(g: &mut Game) {
+    let Cpu { off, aims, .. } = cpu();
+    let by = (rand() % 1000) as f32 / 1000.0;
+    // Who aims never takes it with the middle, which would send it back flat.
+    let aside = blip::lerp(0.15, off, by);
+    // Taken below its middle the ball goes down, so a bat above the ball sends it away from a player who is high up.
+    let high = g.lpad_y + PAD_H * 0.5 < PLAY_T + PLAY_H * 0.5;
+    g.cpu_off = PAD_H * if !aims { off * (by * 2.0 - 1.0) } else if high { -aside } else { aside };
+}
+
 fn update_play(g: &mut Game, dt: f32, sfx: &Beeps) {
     let dt = dt.max(1e-4);
     let (lpy0, rpy0) = (g.lpad_y, g.rpad_y);
 
     move_paddles(g, dt);
-    if g.mode == Mode::OnePlayer {
-        // Tracks the ball only while it is coming; otherwise drifts to centre.
-        let target = if g.ball_vx > 0.0 {
-            g.ball_y + BALL_SZ * 0.5 - PAD_H * 0.5 + g.ai_err
-        } else {
-            PLAY_T + PLAY_H * 0.5 - PAD_H * 0.5
-        };
-        let diff = target - g.rpad_y;
-        let mv = AI_SPD * dt * if g.ball_vx > 0.0 { 1.0 } else { 0.5 };
-        g.rpad_y += if diff > mv { mv } else if diff < -mv { -mv } else { diff };
-    }
+    if g.mode == Mode::OnePlayer { move_cpu(g, dt); }
 
     g.clamp_pads();
 
@@ -224,7 +250,7 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Beeps) {
                 }
             }
             Event::LeftHit => {
-                g.ai_err = (rand() % 1000) as f32 / 1000.0 * PAD_H * 0.7 - PAD_H * 0.35;
+                choose_spot(g);
                 g.hit_l = 1.0;
                 spawn_sparks(&mut g.sparks, LPAD_X + PAD_W, g.ball_y + BALL_SZ * 0.5, 1.0);
                 play_sfx(&sfx.hit_l);
@@ -396,6 +422,7 @@ fn draw_title(blip: &Blip) {
     blip.draw_logo("RALLY", (WIN_W / 2) as f32, cy - 40.0, 5.0, BLIP_GOLD);
     // Moving a paddle (dial or keys) picks the mode; there is no menu.
     blip.draw_centered("MOVE YOUR PADDLE TO PLAY", cy + 14.0, 2.0, BLIP_WHITE);
+    if !blip::net::active() { blip.draw_ai_choice(cy + 48.0); }
 }
 
 fn draw_serve(blip: &Blip, g: &Game) {
@@ -430,6 +457,7 @@ fn draw_over(blip: &Blip, g: &Game) {
     blip.draw_centered(msg, cy - 20.0, 3.0, BLIP_GOLD);
     if !g.point_t.active() {
         blip.draw_centered("MOVE A PADDLE TO PLAY AGAIN", cy + 24.0, 2.0, BLIP_GRAY);
+        if g.mode == Mode::OnePlayer { blip.draw_ai_choice(cy + 58.0); }
     }
 }
 

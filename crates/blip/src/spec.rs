@@ -53,7 +53,7 @@ struct Rule<'a> { line: usize, name: &'a str, steps: Vec<Step<'a>>, map: Vec<&'a
 struct Spec<'a> { rules: Vec<Rule<'a>>, key: Vec<(char, &'a str)>, heads: Vec<(usize, &'a str)> }
 
 /// The release of [blip-spec](https://github.com/jacobandresen/blip-spec) the games keep.
-const VERSION: &str = "v1.2.0";
+const VERSION: &str = "v1.3.0";
 
 /// The text of one of blip-spec's files: from the directory `BLIP_SPEC` names, or else from the release, fetched with git
 /// into `target/` the first time.
@@ -133,6 +133,8 @@ fn play<R: Rules>(rule: &Rule, key: &[(char, &str)], fresh: &impl Fn() -> R) -> 
         for seed in 1..=SEEDS {
             let _random = crate::testing::seeded(seed);
             let _desk = crate::testing::desk();
+            // The level of AI is chosen before the game starts.
+            rule.steps.iter().filter_map(|step| crate::AiLevel::named(of(&step.words, case))).for_each(crate::ai_level::set);
             let mut game = fresh();
             for step in &rule.steps {
                 if step.verb == "map" {
@@ -150,6 +152,7 @@ fn play<R: Rules>(rule: &Rule, key: &[(char, &str)], fresh: &impl Fn() -> R) -> 
 fn take<R: Rules>(game: &mut R, step: &Step, words: &str, value: f64) -> Result<(), String> {
     let unknown = |what: &str| format!("the game has no {what} \"{words}\"");
     match step.verb {
+        "given" if crate::AiLevel::named(words).is_some() => Ok(()),
         "given" => game.given(words, value).then_some(()).ok_or_else(|| unknown("given")),
         "when" => game.when(words, value).then_some(()).ok_or_else(|| unknown("when")),
         "wait" => { game.wait(value); Ok(()) }

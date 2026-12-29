@@ -289,6 +289,22 @@ test('on a PC a click on the coin wall inserts a coin and leaves the game focuse
   assert.equal(await page.evaluate(() => document.activeElement.id), 'glcanvas');
 });
 
+test('the level of AI is chosen on the Play card, or by the stick on the title', async (t) => {
+  const { page, origin } = await openPage(t, { viewport: PHONE, hasTouch: true, isMobile: true });
+  const chosen = () => page.evaluate(() => [window.blipAiLevel, document.querySelector('#need-coin-overlay [aria-pressed="true"]').textContent]);
+  await page.goto(`${origin}/bouncer/index.html`);
+  assert.deepEqual(await chosen(), [1, 'SHARP']);
+  await page.locator('#need-coin-overlay [data-ai="2"]').tap();
+  assert.deepEqual(await chosen(), [2, 'WICKED']);
+  assert.equal(await page.evaluate(() => document.getElementById('need-coin-overlay').classList.contains('visible')), true, 'choosing is not playing');
+  await page.evaluate(() => document.getElementById('insert-coin-btn').click());
+  await gameReady(page);
+  await page.waitForTimeout(500);
+  await page.keyboard.press('ArrowLeft', { delay: 100 });
+  await page.waitForFunction(() => window.blipAiLevel === 1);
+  assert.equal(await page.evaluate(() => getCoins()), 1, 'nor is the stick');
+});
+
 test('someone new on a phone: Play is the one big button, and one tap starts a game for one', async (t) => {
   const { page, origin } = await openPage(t, { viewport: PHONE, hasTouch: true, isMobile: true });
   await page.goto(`${origin}/bubbler/index.html`);
@@ -377,9 +393,15 @@ test("a friend's dare shows the score to beat, stays out of this device's best, 
   await page.waitForFunction(() => window.__copied);
   assert.match(await page.evaluate(() => window.__copied), /^🥈 I scored 2,500 in Serpent, today's game on BLIP, and have won 3 days in a row\. Can you beat it\? http/);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'glcanvas', 'the keys go back to the game');
-  // The next game takes the button away; a match has no medals or dares.
-  await page.evaluate(() => { document.getElementById('insert-coin-btn').click(); window.blipSpendCoin(); });
-  assert.equal(await page.isVisible('.dare-tab'), false);
+  // The next game takes the button away: with a credit left, and out of credits once the coin it waits for is in.
+  for (const credits of [1, 0]) {
+    await page.evaluate((n) => { sessionStorage.setItem('blip-coins', n); window.blipGameOver(120); }, credits);
+    assert.equal(await page.isVisible('.dare-tab'), true);
+    assert.equal(await page.evaluate(() => window.blipSpendCoin()), credits, 'the game starts, or waits for a coin');
+    if (!credits) await page.evaluate(() => document.getElementById('insert-coin-btn').click());
+    assert.equal(await page.isVisible('.dare-tab'), false, `${credits} credits`);
+  }
+  // A match has no medals or dares.
   assert.deepEqual(await page.evaluate(() => {
     window.blipNetMatch = {};
     const goals = [0, 1, 2, 3].map((i) => window.blipGoal(i));

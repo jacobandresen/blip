@@ -675,7 +675,7 @@ fn draw_title(blip: &Blip) {
     let (x, y) = (blip::lerp(ax, bx, hop), blip::lerp(ay, by, hop) - lift);
     draw_ellipse(blip::lerp(ax, bx, hop), blip::lerp(ay, by, hop), 10.0, 4.0, 0.0, alpha(BLIP_INK, 0.35));
     draw_kubo(blip, x, y, HERO[0], (b.0 - a.0, b.1 - a.1), 1.0, 1.0, 1.0);
-    blip.draw_start_prompt(h * 0.70);
+    blip.draw_start_prompt(h * 0.65);
     let by = web::controls();
     blip.draw_centered(by.pick("ARROWS OR WASD TO HOP", "STICK TO HOP", "SWIPE TO HOP"), h * 0.70 + 40.0, 2.0, BLIP_CREAM);
     blip.draw_centered(by.pick("SPACE TO STOMP", "BUTTON TO STOMP", "TAP TO STOMP"), h * 0.70 + 62.0, 2.0, BLIP_CREAM);

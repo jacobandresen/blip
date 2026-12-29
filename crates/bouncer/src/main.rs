@@ -63,8 +63,9 @@ const BALL_W: i32 = 18;
 const BALL_H: i32 = 18;
 const BALL_YAW_N: u32 = 12; // sheet layout: must match gfx.rs
 const BALL_PITCH_N: u32 = 19;
-const BALL_SPEED_0: f32 = 240.0;
 const BALL_SPEED_MAX: f32 = 420.0;
+/// The ball is the only opponent, so its pace is the level of AI: at the serve, and at most.
+fn paces() -> (f32, f32) { blip::ai_level().pick((210.0, 360.0), (240.0, BALL_SPEED_MAX), (270.0, 465.0)) }
 
 // ---- loot drops -------------------------------------------------------
 const MAX_DROPS: usize = 8;
@@ -247,7 +248,7 @@ impl Game {
             pad_kick_v: 0.0,
             ball_rot: MAT3_ID,
             extra: Vec::new(),
-            ball_speed: BALL_SPEED_0,
+            ball_speed: paces().0,
             sess: Session::new(LIVES_START),
             dead_timer: Timer::default(),
             cont: blip::Continue::default(),
@@ -389,7 +390,7 @@ impl Game {
 
     /// The paddle in the middle with a new ball on it, at the starting speed, and nothing falling.
     fn serve(&mut self) {
-        self.ball_speed = BALL_SPEED_0;
+        self.ball_speed = paces().0;
         self.reset_drops();
         self.pad_x = ((WIN_W - PAD_W) / 2) as f32;
         self.new_ball();
@@ -576,7 +577,7 @@ fn update_dead(g: &mut Game, dt: f32) {
     g.shake.tick(dt);
     g.fx.update(dt);
     if g.dead_timer.tick(dt) {
-        g.ball_speed = (g.ball_speed - SPEED_LIFE_RELIEF).max(BALL_SPEED_0);
+        g.ball_speed = (g.ball_speed - SPEED_LIFE_RELIEF).max(paces().0);
         g.pad_x = ((WIN_W - PAD_W) / 2) as f32;
         g.new_ball();
         g.state = State::Launch;

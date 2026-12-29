@@ -253,6 +253,7 @@ impl blip::spec::Rules for Ride {
             "letterboxes" => g.tally.letterbox as f64,
             "run" => g.run.multiple() as f64,
             "speed" => (g.speed / LOT) as f64,
+            "it runs" => (dog_speed().0 / LOT) as f64,
             "speed on the road" => {
                 let mut s = Self { g: Game::new(), street: true, flew: 0.0 };
                 (s.g.state, s.g.bike_d, s.g.speed, s.g.splash) = (State::Play, g.bike_d, g.speed, g.splash);

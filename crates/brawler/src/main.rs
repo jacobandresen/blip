@@ -320,11 +320,12 @@ impl Room {
 
 /// A menu step for one player, debounced by hand: a held direction moves the
 /// cursor once. `who` picks whose keys are read, so two cursors share a
-/// screen.
+/// screen. On the title left and right choose the level of AI instead.
 fn menu_step(g: &mut Game, who: usize, back: bool) -> bool {
     let k = pad(g.mode, who);
-    let held = if back { any_held(k.left) || any_held(k.up) }
-               else { any_held(k.right) || any_held(k.down) };
+    let across = g.state != State::Title;
+    let held = if back { across && any_held(k.left) || any_held(k.up) }
+               else { across && any_held(k.right) || any_held(k.down) };
     let slot = &mut g.sel_held[who][usize::from(!back)];
     let stepped = held && !*slot;
     *slot = held;

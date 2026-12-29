@@ -66,6 +66,7 @@ impl Drop for DeskGuard {
 /// then runs in a test as it does in play. [`frame`] says what is held.
 pub fn desk() -> DeskGuard {
     DESK.with(|d| *d.borrow_mut() = Some(Desk::default()));
+    crate::ai_level::reset();
     DeskGuard(())
 }
 

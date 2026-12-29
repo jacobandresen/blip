@@ -182,6 +182,7 @@ engine! {
         net::active() || bot::active() || testing::clock().is_some()
     }
 
+    mod ai_level;
     pub mod audio;
     mod board;
     pub mod bot;
@@ -206,6 +207,7 @@ engine! {
     pub mod timer;
     pub mod web;
 
+    pub use ai_level::{ai_level, AiLevel};
     pub use audio::{
         play_alert, tune_from, play_ambient, play_sfx, play_sfx_volume, play_streak, stop_alert, stop_ambient,
         BlipSound, Jukebox, LateSound, LoopVoice, Stems,

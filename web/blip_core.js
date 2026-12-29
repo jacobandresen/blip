@@ -154,7 +154,7 @@ var BLIP_GAMES = {
                                   mouseHint: 'Point left/right to steer &middot; click to start' } },
   // A maze shooter in the spirit of Wizard of Wor: 4-way stick, A casts a
   // bolt down the corridor, B casts reveal. Two caps on a snappable stick.
-  warlock:            { name: 'WARLOCK', medals: [500, 2500, 7500], legend: 'MOVE · BOLT · REVEAL', accent: '150, 60, 200', net: true, cabinetTitle: true, touchControls: [['MOVE',['DRAG']],['BOLT',['TOUCH BOLT']],['REVEAL',['TOUCH REVEAL']]], controls: [['MOVE',['←','↑','↓','→'],['W','A','S','D']],['BOLT',['SPACE'],['F']],['REVEAL',['Z'],['G']]],
+  warlock:            { name: 'WARLOCK', medals: [500, 2500, 7500], legend: 'MOVE · BOLT · REVEAL', accent: '150, 60, 200', net: true, touchControls: [['MOVE',['DRAG']],['BOLT',['TOUCH BOLT']],['REVEAL',['TOUCH REVEAL']]], controls: [['MOVE',['←','↑','↓','→'],['W','A','S','D']],['BOLT',['SPACE'],['F']],['REVEAL',['Z'],['G']]],
                          touch: { kind: 'action', hint: 'Drag to move', actions: ['BOLT', 'REVEAL'] },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'BOLT' },
                                    { key: 'g', code: 'KeyG', label: 'REVEAL' }],
@@ -234,7 +234,7 @@ function blipPlayers(slug) { return blipTwoPlayer(slug) ? '1 or 2 players' : '1 
 function blipGameFromPath(pathname) {
   var m = /\/([a-z_]+)\/(?:index\.html)?$/i.exec(pathname || '');
   var g = m && BLIP_GAMES[m[1]];
-  return g ? Object.assign({ slug: m[1], players: 1, touch: null, cabinetTitle: false }, g) : null;
+  return g ? Object.assign({ slug: m[1], players: 1, touch: null }, g) : null;
 }
 
 /** The deck's controller: Rally's dial (<html data-dials>), else the page's stick or pad. */

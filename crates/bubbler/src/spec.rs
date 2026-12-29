@@ -5,6 +5,10 @@ use blip::spec::yes;
 use blip::testing::{Played, DT};
 
 const NEVER: f32 = 9999.0;
+const TRIES: usize = 400;
+
+/// `walk` or `hop`.
+type Moves = fn(&Game, &mut Enemy, f32, f32, Option<(f32, f32)>) -> bool;
 const FLOOR: f32 = HUD + 23.0 * TILE;
 
 /// `crowd`: the round's own monsters stand where its map has them, until play begins; then the room is empty but for
@@ -40,6 +44,19 @@ impl Room {
         self.fastest = 0.0;
         self.g.enemies.push(e);
         self.g.enemies.last_mut().expect("the one just put there")
+    }
+
+    /// How often a monster that goes away from the dragon turns to it when it makes up its mind, in a hundred.
+    fn toward(kind: Kind, moves: Moves) -> f64 {
+        let mut s = Self::new();
+        s.put(kind, 8.0);
+        let turned = (0..TRIES).filter(|_| {
+            let mut e = *s.g.enemies.last().expect("the one just put there");
+            (e.jump_cd, e.dir) = (0.0, 1.0);
+            moves(&s.g, &mut e, DT, 1.0, Some((s.g.p[0].x, s.g.p[0].y)));
+            e.dir < 0.0
+        }).count();
+        100.0 * turned as f64 / TRIES as f64
     }
 
     /// How far off the nearest is, loose or in a bubble; 1 is a room's width and height.
@@ -258,6 +275,8 @@ impl blip::spec::Rules for Room {
             "skull speed" => tiles(g.skull.speed),
             "skull is at the dragon" => yes(g.skull.active && (g.skull.x - p.cx()).hypot(g.skull.y - p.cy()) < TILE),
             "pace" => monster_pace(g.round) as f64,
+            "leaps toward the dragon in a hundred" => Self::toward(Kind::Hopper, hop),
+            "walks turned toward the dragon in a hundred" => Self::toward(Kind::Walker, walk),
             "a catch lasts" => trap_life(g.round) as f64,
             "game over" => yes(g.state == State::Over),
             "won" => yes(g.state == State::Won),

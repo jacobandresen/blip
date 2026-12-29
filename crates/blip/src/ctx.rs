@@ -52,6 +52,8 @@ pub struct Blip {
     pub(crate) past_best: std::cell::Cell<f32>,
     /// The high-score table (`board`).
     pub(crate) board: crate::board::Keeper,
+    /// This frame shows the levels of AI, so the stick chooses among them.
+    pub(crate) choosing: std::cell::Cell<bool>,
     // ---- screenshot capture (native only) ----
     /// This run only takes a picture (`BLIP_SCREENSHOT_OUT`): the game sets up its scene and stands still.
     pub screenshot_mode:   bool,
@@ -101,6 +103,7 @@ impl Blip {
             multiple: std::cell::Cell::new((1, 1, f32::INFINITY)),
             past_best: std::cell::Cell::new(f32::INFINITY),
             board: Default::default(),
+            choosing: Default::default(),
             screenshot_mode,
             screenshot_frame: 0,
             screenshot_frame_target,
@@ -219,6 +222,7 @@ impl Blip {
     /// then yield to macroquad and wait for the next frame.
     /// Call this exactly once at the bottom of your game loop.
     pub async fn next_frame(&mut self) {
+        if self.choosing.take() { crate::ai_level::turn(); }
         self.keep_board().await;
         self.present().await;
     }

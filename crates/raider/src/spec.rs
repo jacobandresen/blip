@@ -447,6 +447,7 @@ impl blip::spec::Rules for Sky {
             "hits the giant takes" => g.boss.max_hp as f64,
             "fighters come with it" => yes(g.boss.escort_timer.active()),
             "rounds in a burst" => boss_burst_len(g.boss.tier) as f64,
+            "a fighter's guns rest" => gun_rest(EnemyKind::Grunt, g.sess.level as f32 - 1.0) as f64,
             "bursts before it reloads" => g.boss.turrets[0].ammo as f64 / boss_burst_len(g.boss.tier) as f64,
             "reloading takes" => RELOAD_SECS as f64,
             "fans" => gunners(BossPattern::Fan),

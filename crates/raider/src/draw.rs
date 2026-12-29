@@ -1105,7 +1105,7 @@ pub(super) fn draw_title(
     if blip::two_players_allowed() && blip::blink(1.5) {
         blip.draw_message("P2: PRESS J TO FLY WING", (WIN_W / 2) as f32, (WIN_H / 2 + 52) as f32, 2.0, WING_TINT, 1.0);
     }
-    blip.draw_start_prompt((WIN_H * 2 / 3) as f32);
+    blip.draw_start_prompt(330.0);
     blip.draw_panel(WIN_W as f32 * 0.17, (WIN_H * 2 / 3 + 30) as f32, WIN_W as f32 * 0.66, 56.0, 1.0);
     blip.draw_centered("UP THROTTLE  DOWN SLOW", (WIN_H * 2 / 3 + 42) as f32, 2.0, BLIP_CREAM);
     blip.draw_centered("TOO SLOW AND YOU STALL", (WIN_H * 2 / 3 + 60) as f32, 2.0, BLIP_CREAM);

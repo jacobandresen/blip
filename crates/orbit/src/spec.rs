@@ -174,6 +174,7 @@ impl blip::spec::Rules for Flight {
             "shield" => g.ships[0].shield = true,
             "ship cannot be hurt" => g.ships[0].safe = NEVER,
             "bolt ahead" => g.bolts.push(Bolt { a, d }),
+            "bolt an hour aside" => g.bolts.push(Bolt { a: a + TAU / 12.0, d }),
             "rock ahead" => g.rocks.push(Rock { a, d, tell: 0.0, spin: 0.0 }),
             "gate ahead" => g.gates.push(Gate { a, d, tell: 0.0, posts: [true; 2] }),
             _ => return false,

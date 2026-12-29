@@ -92,7 +92,7 @@ pub(super) fn break_brick(g: &mut Game, i: usize, speed: f32, sfx: &Sounds, blas
     }
     // Same ramp on every level, so the ball plays identically no
     // matter how far the player has gotten.
-    g.ball_speed = clamp(g.ball_speed + SPEED_INC, 0.0, BALL_SPEED_MAX);
+    g.ball_speed = (g.ball_speed + SPEED_INC).min(paces().1);
 
     maybe_drop(g, bx, by);
     // The blast has one sound of its own: nine bricks at once would clip.

@@ -22,7 +22,18 @@ pub const PAD_SPEED: f32 = 300.0;
 pub const BALL_SPD0: f32 = 275.0;
 pub const BALL_INC: f32 = 15.0;
 pub const BALL_MAX: f32 = 450.0;
-pub const AI_SPD: f32 = 145.0;
+
+/// How the computer plays.
+#[derive(Clone, Copy)]
+pub struct Cpu {
+    /// Pixels a second; half that while the ball goes away.
+    pub speed: f32,
+    /// It works out where the ball will arrive, rails and all; else it only follows the ball.
+    pub reads: bool,
+    /// How far off its middle it takes the ball, at most, in bats: by chance, or away from the player when it aims.
+    pub off: f32,
+    pub aims: bool,
+}
 // A finger drags its bat relatively, geared up so a thumb's sweep of about
 // two thirds of the picture covers the whole field.
 pub const TOUCH_GAIN: f32 = 1.6;

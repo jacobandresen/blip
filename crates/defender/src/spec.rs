@@ -226,6 +226,18 @@ impl blip::spec::Rules for Sky {
                 f.bomb_timer.remaining() as f64
             }
             "bomb speed" => share(g.bomb_speed),
+            "bombs from above you in a hundred" => {
+                let mut s = Self::new();
+                s.g.player_x = g.player_x;
+                let above = (0..TRIES).filter(|_| {
+                    s.g.bullets.iter_mut().for_each(|b| b.active = false);
+                    s.g.bomb_timer.start(DT / 2.0);
+                    drop_bombs(&mut s.g, DT);
+                    let bomb = s.g.bullets.iter().find(|b| b.active && !b.player).expect("a bomb");
+                    (bomb.x + 4.0 - s.g.player_x - ALIEN_W as f32 / 2.0).abs() <= (ALIEN_W + ALIEN_XGAP) as f32 / 2.0
+                }).count();
+                100.0 * above as f64 / TRIES as f64
+            }
             "saucer" => yes(g.ufo_active),
             "saucer bombs" => yes(g.bullets[UFO_BOMB_IDX].active),
             "charging" => yes(g.ufo_mode == UfoMode::Charging),

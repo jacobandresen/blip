@@ -75,7 +75,7 @@ pub fn press(w: usize) -> Press {
     let k = (w as f32 / (WAVES - 1) as f32).min(1.0);
     Press {
         speed: 0.92 + 0.42 * k,
-        dive_every: 2.5 - 1.1 * k,
+        dive_every: (2.5 - 1.1 * k) * blip::ai_level().pick(4.0 / 3.0, 1.0, 0.75),
         divers: 1 + (k * 2.4) as usize,
         shots: 2 + (k * 5.0) as usize,
         // The first wave holds its fire on the way in, to learn the ring by.

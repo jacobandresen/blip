@@ -1133,6 +1133,10 @@ canvas {
 .nco-play:is(:hover,:focus-visible) {background:#fff0c2;outline:none}
 .nco-play:active {translate:0 4px;box-shadow:0 1px 0 #a86f12}
 .nco-how {font-size:10px;line-height:1.6}
+.nco-ai {display:flex;justify-content:center;align-items:center;gap:6px;margin-top:16px;color:#a89c84;font-size:11px}
+.nco-ai button {padding:12px 8px;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;cursor:pointer;touch-action:manipulation}
+.nco-ai button[aria-pressed="true"] {color:var(--blip-gold);text-decoration:underline;text-underline-offset:5px}
+.nco-ai button:is(:hover,:focus-visible) {color:var(--blip-cream);outline:none}
 :root[data-has-touch] .nco-pc, :root:not([data-has-touch]) .nco-touch {display:none}
 #need-coin-overlay.visible {cursor:pointer}
 @keyframes nco-glow {50% {box-shadow:0 5px 0 #a86f12,0 0 40px #ffc85acc}}
@@ -1190,6 +1194,7 @@ canvas {
   .nco-sub {margin-top:9px}
   .nco-play {margin-top:10px;padding:12px 32px;font-size:18px}
   .nco-net {margin-top:4px;font-size:8px}
+  .nco-ai {margin-top:4px}
 }
 :root[data-net-game]:not([data-net]) .nco-net {display:inline-block}
 @media (prefers-reduced-motion:reduce) {.nco-play {animation:none}}

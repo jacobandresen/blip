@@ -187,7 +187,7 @@ impl blip::spec::Rules for Tower {
             return true;
         }
         if let Some(kind) = fact.strip_prefix("roaming ").and_then(kind) {
-            let e = self.put(kind, Cell { c: 4, r: 3 });
+            let e = self.put(kind, Cell { c: 4, r: 1 });
             let step = enemy_step(e);
             e.step_t = step;
             return true;

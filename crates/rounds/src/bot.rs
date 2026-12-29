@@ -292,7 +292,7 @@ fn dog_run(g: &Game, h: &Hazard) -> Mover {
         TELL => (DOG_TELL - h.t).max(0.0),
         _ => 0.0,
     };
-    let vd = if h.phase == GO { ((g.bike_d - h.d) * 3.0).clamp(-DOG_SPEED, DOG_SPEED) } else { 0.0 };
+    let vd = if h.phase == GO { ((g.bike_d - h.d) * 3.0).clamp(-dog_speed().0, dog_speed().0) } else { 0.0 };
     let reach = DOG_REACH[h.side.index()];
     let (lo, hi) = if h.side == Side::Left { (h.x, reach) } else { (reach, h.x) };
     Mover::moving((lo + hi) / 2.0, h.d, 0.0, vd).sized((hi - lo) / 2.0 + 7.0, 14.0).from(wait)

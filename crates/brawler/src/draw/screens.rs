@@ -112,24 +112,25 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
     // The prompt, on the boards: the one line that has to be found. It
     // breathes with the menu line; a sign this size blinking is a strobe.
     let chosen = game_chosen(g);
-    blip.draw_centered_outlined(["PRESS PUNCH TO START", "HOW MANY CAN YOU BEAT?", "PRESS PUNCH TO TRAIN"][chosen], cx, 346.0, 3.0,
+    blip.draw_centered_outlined(["PRESS PUNCH TO START", "HOW MANY CAN YOU BEAT?", "PRESS PUNCH TO TRAIN"][chosen], cx, 326.0, 3.0,
         blip::BLIP_GOLD, INK);
-    // The games side by side, the chosen one lit between two arrows.
+    // The games side by side, the chosen one lit between two arrows, up and down.
     let step = 150.0;
     for (i, name) in GAMES.iter().enumerate() {
         let (x, on) = (cx + (i as f32 - 1.0) * step, i == chosen);
         let half = text_w(name, 2.0) / 2.0;
-        blip.draw_text(name, (x - half).round(), 377.0, 2.0, if on { BLIP_WHITE } else { with_alpha(dim, 0.55) });
+        blip.draw_text(name, (x - half).round(), 356.0, 2.0, if on { BLIP_WHITE } else { with_alpha(dim, 0.55) });
         if !on { continue; }
         for side in [-1.0f32, 1.0] {
-            let tip = x + side * (half + 13.0 + 2.0 * (now * 5.0).sin());
-            blip.fill_triangle((tip, 383.0), (tip - side * 7.0, 377.0), (tip - side * 7.0, 389.0), blip::BLIP_GOLD);
+            let (at, tip) = (x + side * (half + 11.0), 362.0 + side * (4.0 + (now * 5.0).sin()));
+            blip.fill_triangle((at, tip), (at - 6.0, tip - side * 7.0), (at + 6.0, tip - side * 7.0), blip::BLIP_GOLD);
         }
     }
+    if !blip::net::active() { blip.draw_ai_choice(378.0); }
     // The record to beat, when the kiosk knows of one.
     let hi = web::high_score();
     if hi > 0 {
-        blip.draw_centered_outlined(&format!("HI {hi}"), cx, 328.0, 2.0, blip::BLIP_GOLD, INK);
+        blip.draw_centered_outlined(&format!("HI {hi}"), cx, 306.0, 2.0, blip::BLIP_GOLD, INK);
     }
 }
 

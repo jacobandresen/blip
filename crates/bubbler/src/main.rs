@@ -106,7 +106,7 @@ const SKULL_AT: f32 = 95.0;
 // Rounds cap at 5: the autopilot lost all lives on rounds 7 and 8 at higher difficulty.
 const RAMP_TOP: usize = 4;
 fn monster_pace(round: usize) -> f32 {
-    0.8 + 0.04 * round.min(RAMP_TOP) as f32
+    (0.8 + 0.04 * round.min(RAMP_TOP) as f32) * blip::ai_level().pick(0.85, 1.0, 1.2)
 }
 fn trap_life(round: usize) -> f32 {
     (TRAP_LIFE - 0.5 * round.min(RAMP_TOP) as f32).max(7.0)

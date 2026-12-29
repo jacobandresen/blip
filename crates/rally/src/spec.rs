@@ -37,6 +37,14 @@ impl Court {
         panic!("the bat does not return the ball");
     }
 
+    /// The computer returns a flat ball that comes to it from mid-court.
+    fn computer_hits(&mut self) {
+        self.g.rpad_y = MIDDLE - PAD_H * 0.5;
+        self.ball(WIN_W as f32 * 0.5, MIDDLE, BALL_SPD0, 0.0);
+        choose_spot(&mut self.g);
+        while self.g.ball_vx > 0.0 { self.frame(&[]); }
+    }
+
     fn miss(&mut self, left: bool) {
         (self.g.lpad_y, self.g.rpad_y) = (PAD_YMIN, PAD_YMIN);
         let (x, v) = if left { (LPAD_X, -BALL_SPD0) } else { (RPAD_X, BALL_SPD0) };
@@ -65,6 +73,7 @@ impl blip::spec::Rules for Court {
             "players" => self.g.mode = if v == 2.0 { Mode::TwoPlayer } else { Mode::OnePlayer },
             "left score" => self.g.score_l = v as i32,
             "right score" => self.g.score_r = v as i32,
+            "left bat" => self.g.lpad_y = PLAY_T + PLAY_H * f - PAD_H * 0.5,
             "right bat" => self.g.rpad_y = PLAY_T + PLAY_H * f - PAD_H * 0.5,
             "ball at" => self.ball(WIN_W as f32 * 0.5, PLAY_T + PLAY_H * f, 0.0, 0.0),
             "ball across" => self.g.ball_vx = f * WIN_W as f32,
@@ -85,6 +94,7 @@ impl blip::spec::Rules for Court {
             "hit at" => self.hit(v as f32, None),
             "hit going up" => self.hit(0.0, Some(BLIP_KEY_UP)),
             "hit going down" => self.hit(0.0, Some(BLIP_KEY_DOWN)),
+            "computer hits" => self.computer_hits(),
             "left misses" => self.miss(true),
             "right misses" => self.miss(false),
             _ => return false,
@@ -109,7 +119,7 @@ impl blip::spec::Rules for Court {
             "ball drift" => (g.ball_vy / PLAY_H) as f64,
             "ball steepness" => (g.ball_vy.abs() / PLAY_H) as f64,
             "ball goes" => if g.ball_vx > 0.0 { 2.0 } else { 4.0 },
-            "computer aims off" => (g.ai_err.abs() / PAD_H) as f64,
+            "computer aims off" => (g.cpu_off.abs() / PAD_H) as f64,
             _ => return None,
         })
     }
