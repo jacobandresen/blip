@@ -77,6 +77,7 @@ fn hit_boxes(g: &Game) {
     all.extend(g.bolts.iter().map(|b| ball(b.a, b.d, shots::BOLT_R)));
     all.extend(g.rocks.iter().filter(|r| r.tell <= 0.0).map(|r| ball(r.a, r.d, rock_radius(r.d) * 0.85)));
     for q in g.gates.iter().filter(|q| q.tell <= 0.0) { for k in 0..2 { if q.posts[k] { all.push(ball(q.post(k), q.d, 10.0 * size(q.d))); } } }
+    blip::bot::in_play(all.len());
     blip::bot::near(&me, &all);
 }
 

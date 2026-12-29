@@ -140,9 +140,11 @@ pub(crate) const FIGHTERS: [Archetype; 17] = [
         skin: (0.90, 0.74, 0.60), hair: (0.55, 0.42, 0.18), build: Build::Suit, bulk: 0.86, size: 1.0, boss: false,
     },
     // The one turtle to pick or meet (the user's rule, 2026-12-20); `color` is the shell. His brothers are at the end.
+    // Health 88 to 96 and power 1.0 to 1.2 when nobody could be hit lying down any more, which a tenth of his blows
+    // did: he won 38 rounds in 100 before, 20 without them and 36 now.
     Archetype {
-        name: "GIOTTO", health: 88, walk: 220.0, back_walk: 180.0, jump_scale: 1.30,
-        power: 1.00, reach: 1.12, special: Special::ChiBolt, special_name: "SHURIKEN",
+        name: "GIOTTO", health: 96, walk: 220.0, back_walk: 180.0, jump_scale: 1.30,
+        power: 1.20, reach: 1.12, special: Special::ChiBolt, special_name: "SHURIKEN",
         more: [(Special::Call, "TURTLES!"), (Special::Slide, "SHELL SLIDE")],
         combo: ("PKK", "SHELL SPINNER"),
         color: TURTLE_SHELL, trim: (0.25, 0.50, 0.95),

@@ -32,6 +32,12 @@ impl Table {
     }
 
     /// Food out of the way, in a corner the snake does not visit.
+    /// How far something is from the snake's head: 1 is from corner to corner.
+    fn away(&self, from: Cell) -> f64 {
+        let h = self.g.snake_at(0);
+        f64::from((from.c - h.c).abs() + (from.r - h.r).abs()) / f64::from(COLS + ROWS)
+    }
+
     fn clear_way(&mut self) { self.g.food = Cell { c: 0, r: 0 }; }
 
     /// A snake `len` long, its body back and forth over the rows below the head.
@@ -80,8 +86,8 @@ impl blip::spec::Rules for Table {
             "level" => { g.sess.level = v as i32; g.reset_snake(); }
             "lives" => g.sess.lives = v as i32,
             "length" => self.lay(v as i32),
-            "mouse" => { g.bonus_ttl = BONUS_TTL; g.bonus = Cell { c: 0, r: ROWS - 1 }; }
-            "mouse ahead" => { g.bonus_ttl = BONUS_TTL; g.mouse_t = 0.0; let c = self.cell(Dir::Right, v as i32); self.g.bonus = c; }
+            "mouse" => { g.bonus_ttl = g.tune.mouse_secs; g.bonus = Cell { c: 0, r: ROWS - 1 }; }
+            "mouse ahead" => { g.bonus_ttl = g.tune.mouse_secs; g.mouse_t = 0.0; let c = self.cell(Dir::Right, v as i32); self.g.bonus = c; }
             "shears" => { g.shears_ttl = SHEARS_TTL; g.shears = Cell { c: COLS - 1, r: ROWS - 1 }; }
             _ => return false,
         }
@@ -107,7 +113,7 @@ impl blip::spec::Rules for Table {
                 self.step();
             },
             "turn" => self.turn(dir(v)),
-            "catch mouse" => { self.g.bonus_ttl = BONUS_TTL; self.g.bonus = self.cell(self.g.cur_dir, 1); self.step(); }
+            "catch mouse" => { self.g.bonus_ttl = self.g.tune.mouse_secs; self.g.bonus = self.cell(self.g.cur_dir, 1); self.step(); }
             "catch shears" => { self.g.shears_ttl = SHEARS_TTL; self.g.shears = self.cell(self.g.cur_dir, 1); self.step(); }
             "hit wall" => { self.g.snake[self.g.snake_head] = Cell { c: COLS - 1, r: 0 }; self.step(); }
             "hit obstacle" => { self.g.obstacles[0] = self.cell(self.g.cur_dir, 1); self.step(); }
@@ -153,11 +159,19 @@ impl blip::spec::Rules for Table {
             "obstacles just ahead" => obstacles.iter().filter(|&&o| (1..=3).any(|k| self.cell(g.cur_dir, k) == o)).count() as f64,
             "mouse" => yes(g.bonus_active()),
             "mouse hops" => self.hops as f64,
-            "mouse share away" => {
-                let h = g.snake_at(0);
-                f64::from((g.bonus.c - h.c).abs() + (g.bonus.r - h.r).abs()) / f64::from(COLS + ROWS)
-            }
+            "food share away" => self.away(g.food),
+            "mouse share away" => self.away(g.bonus),
             "shears" => yes(g.shears_active()),
+            _ => return None,
+        })
+    }
+
+    fn tuned(&mut self, number: &str) -> Option<&mut f32> {
+        let tune = &mut self.g.tune;
+        Some(match number {
+            "quick steps" => &mut tune.quick_steps,
+            "mouse stays" => &mut tune.mouse_secs,
+            "meals a level" => &mut tune.meals,
             _ => return None,
         })
     }
@@ -171,3 +185,8 @@ impl blip::spec::Rules for Table {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("serpent", Table::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() { blip::play::serve((WIN_W, WIN_H), Table::new, |t| cell_centre(t.g.snake_at(0))); }

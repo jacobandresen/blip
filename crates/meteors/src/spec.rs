@@ -260,3 +260,15 @@ impl blip::spec::Rules for Field {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("meteors", Field::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() {
+    let whole = || {
+        let mut f = Field::new();
+        f.g.start_game();
+        f
+    };
+    blip::play::serve((WIN_W, WIN_H), whole, |f| (f.g.ship.x, f.g.ship.y));
+}

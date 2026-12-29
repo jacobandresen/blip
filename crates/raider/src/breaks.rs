@@ -58,7 +58,7 @@ pub(super) fn update_breaks(g: &mut Game, dt: f32) {
         if g.lead_break.press(dir, g.player_x) { blip::bot::add("breaks", 1.0); }
     }
     if g.wing.flying() && key_pressed(BLIP_KEY_K) {
-        let dir = key_active(BLIP_KEY_RIGHT) as i32 as f32 - key_active(BLIP_KEY_LEFT) as i32 as f32;
+        let dir = key_held(BLIP_KEY_RIGHT) as i32 as f32 - key_held(BLIP_KEY_LEFT) as i32 as f32;
         g.wing.brk.press(dir, g.wing.x);
     }
     g.pair_rest = (g.pair_rest - dt).max(0.0);

@@ -25,6 +25,8 @@ struct Sky {
     chain: u8,
     fallen: f32,
     flak: (f32, f32),
+    /// The sky's own planes, boats and crates come.
+    whole: bool,
 }
 
 impl Sky {
@@ -32,7 +34,7 @@ impl Sky {
         let mut s = Self {
             g: Game::new(), sfx: Sounds { shoot: vec![Default::default(); 5], ..Sounds::default() }, from: 0.0, took: 0.0, hits: 0,
             came: (f64::MAX, 0.0, i32::MAX, 0), share: [0.0; 2], largest: 0, ways: [false; 3], beam_due: false, chain: 0, fallen: 0.1,
-            flak: (0.0, 0.0),
+            flak: (0.0, 0.0), whole: false,
         };
         s.g.start_game();
         s.airborne();
@@ -185,7 +187,7 @@ impl Played for Sky {
     fn frame(&mut self, keys: &[KeyCode]) {
         blip::testing::frame(keys, DT);
         let g = &mut self.g;
-        if g.state == State::Play {
+        if g.state == State::Play && !self.whole {
             for t in [&mut g.spawn_timer, &mut g.boat_timer, &mut g.island_timer, &mut g.crate_timer, &mut g.raft_timer, &mut g.boss.escort_timer] {
                 t.start(NEVER);
             }
@@ -475,3 +477,15 @@ impl blip::spec::Rules for Sky {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("raider", Sky::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() {
+    let whole = || {
+        let mut s = Sky { whole: true, ..Sky::new() };
+        s.g.start_game();
+        s
+    };
+    blip::play::serve((WIN_W, WIN_H), whole, Sky::centre);
+}

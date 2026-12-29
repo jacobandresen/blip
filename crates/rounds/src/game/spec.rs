@@ -41,7 +41,7 @@ impl Ride {
             State::Week => g.update_week(DT, false),
             State::Over => crate::update_over(g, DT),
             State::Card => g.update_card(DT, false),
-            State::Title => {}
+            State::Title => if blip::input::btn1_pressed() { g.start(false); },
         }
     }
 
@@ -130,6 +130,17 @@ impl Ride {
     }
 
     fn other_kerb(&mut self) { self.g.bike_x = RIDE[1]; }
+}
+
+impl blip::testing::Played for Ride {
+    fn frame(&mut self, keys: &[macroquad::input::KeyCode]) {
+        blip::testing::frame(keys, DT);
+        match self.g.state {
+            State::Play | State::Canal => crate::ride(&mut self.g, DT),
+            _ => self.frame(0.0, 0.0),
+        }
+        self.g.cues.clear();
+    }
 }
 
 impl blip::spec::Rules for Ride {
@@ -331,3 +342,15 @@ impl blip::spec::Rules for Ride {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("rounds", Ride::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() {
+    let whole = || {
+        let mut r = Ride::new();
+        r.g.start(false);
+        r
+    };
+    blip::play::serve((WIN_W, WIN_H), whole, |r| (r.g.bike_x, crate::draw::sy(r.g.bike_d)));
+}

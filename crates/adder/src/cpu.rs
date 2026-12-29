@@ -2,21 +2,21 @@
 //! same question and presses the keys a person would, so a playtest steers
 //! through the ordinary input path.
 
-use blip::angle_diff;
+use blip::{ai, angle_diff};
 
-use crate::arena::{Pt, Steer, World, EGG_R, GLIDE, TURN};
+use crate::arena::{Pt, Steer, World, EGG_R, GLIDE};
 
-/// How far a snake looks ahead when it is deciding where to go.
+/// How far the bot's viper and the title's demo look ahead when they decide where to go.
 const LOOK: f32 = 70.0;
-/// Rivals in a person's first rounds look less far, and so crash first more often: over ten bot games round 1 cost a
-/// life in 3 and not 6, and at a person's reaction time (BLIP_BOT_REACT=250) 7 rounds were won and not 3.
-const ROUND_LOOK: [f32; 2] = [28.0, 42.0];
-/// The look-ahead margin is measured in seconds at the shared movement speed.
-const SAFE_SECS: f32 = 0.45;
-/// Straight on, then every 14 degrees out to a hard turn either way.
-const FAN: [f32; 13] = [
-    0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1.0, -1.0, 1.25, -1.25, 1.5, -1.5,
-];
+/// How far the rivals look in a person's first round, the second, and from then on. That is how good they are: six of them alone last
+/// 3.5, 4.1 and 6.2 seconds each. (With 28, 42 and 70 it was 4.0, 6.3 and 7.1, and in a bot's six games 8 of them crashed; now 13.)
+const ROUND_LOOK: [f32; 3] = [24.0, 27.0, 41.0];
+/// The ways a viper weighs: straight on, and as many to each side, this far apart (radians).
+const WAYS: usize = 5;
+const MID: f32 = (WAYS / 2) as f32;
+const APART: f32 = 0.59;
+/// What it takes for clear, in pixels.
+const ENOUGH: f32 = 50.0;
 
 /// Rivals race for the egg from this round on; before it, it is left to the people.
 const EGG_ROUND: i32 = 3;
@@ -25,7 +25,7 @@ const EGG_ROUND: i32 = 3;
 fn egg(w: &World, who: usize) -> Option<Pt> {
     let s = &w.snakes[who];
     if !s.human && w.humans > 0 && w.round < EGG_ROUND { return None; }
-    let r = GLIDE / TURN;
+    let r = GLIDE / w.tune.turn();
     w.egg.filter(|e| [-1.0f32, 1.0].iter().all(|side| {
         let centre = Pt::new(s.head.x - s.heading.sin() * r * side, s.head.y + s.heading.cos() * r * side);
         centre.dist(*e) > r - EGG_R * 0.7
@@ -57,39 +57,15 @@ fn quarry(w: &World, who: usize) -> Option<Pt> {
 /// How far `who` looks: a person's viper (the bot's) and the title's demo, all the way.
 fn look(w: &World, who: usize) -> f32 {
     if w.snakes[who].human || w.humans == 0 { return LOOK; }
-    ROUND_LOOK.get(w.round as usize - 1).copied().unwrap_or(LOOK)
+    ROUND_LOOK[(w.round as usize - 1).min(2)]
 }
 
-/// Safe headings take priority over scoring through a gap.
+/// Turns to the clear way nearest to where it wants to go.
 pub fn steer_cpu(w: &World, who: usize) -> Steer {
     let s = &w.snakes[who];
-    let want = quarry(w, who).map(|q| (q.y - s.head.y).atan2(q.x - s.head.x));
-    let need = GLIDE * SAFE_SECS * 1.3;
     let look = look(w, who);
-    let mut best_safe = (0.0f32, f32::MIN);
-    let mut best_any = (0.0f32, f32::MIN);
-    for off in FAN {
-        let dir = s.heading + off;
-        let clear = w.clearance(who, dir, look).min(look);
-        let mut score = clear;
-        score -= off.abs() * 4.0; // a lazy turn is a cheap turn
-        if let Some(want) = want {
-            score -= angle_diff(dir, want).abs() * 40.0;
-        }
-        if score > best_any.1 {
-            best_any = (off, score);
-        }
-        if clear >= need && score > best_safe.1 {
-            best_safe = (off, score);
-        }
-    }
-    // A clear route takes priority over a scoring gap.
-    let off = if best_safe.1 > f32::MIN {
-        best_safe.0
-    } else {
-        best_any.0
-    };
-    Steer {
-        turn: (off / 0.5).clamp(-1.0, 1.0),
-    }
+    let want = quarry(w, who).map_or(0.0, |q| angle_diff(s.heading, (q.y - s.head.y).atan2(q.x - s.head.x)));
+    let clear = |way| w.clearance(who, s.heading + (way as f32 - MID) * APART, look).min(look) as u8;
+    let way = ai::steer(WAYS, ((want / APART).round().clamp(-MID, MID) + MID) as usize, look.min(ENOUGH) as u8, clear);
+    Steer { turn: (way as f32 - MID).clamp(-1.0, 1.0) }
 }

@@ -458,7 +458,7 @@ fn bot_takes_a_round(g: &mut Game) -> bool {
 }
 
 /// How often the playtest bot takes a round off each rung of the ladder:
-/// `cargo test --release -p brawler bot_round_wins_up_the_ladder -- --ignored --nocapture`.
+/// `cargo test --profile fast -p brawler bot_round_wins_up_the_ladder -- --ignored --nocapture`.
 #[test]
 #[ignore = "a measurement, printed; takes a while"]
 fn bot_round_wins_up_the_ladder() {
@@ -483,7 +483,7 @@ fn bot_round_wins_up_the_ladder() {
 /// For each fighter as the CPU: the difficulty dial at which the bot wins half its rounds, over every pick. A
 /// fighter whose dial is far from the others' is a wall (or a gift) wherever the ladder puts it.
 #[test]
-#[ignore = "a measurement, a few seconds: cargo test --release -p brawler foe_strength -- --ignored --nocapture"]
+#[ignore = "a measurement, a few seconds: cargo test --profile fast -p brawler foe_strength -- --ignored --nocapture"]
 fn foe_strength() {
     let _sim = simulating(7);
     let win_rate = |foe: usize, dial: f32| {
@@ -560,7 +560,7 @@ fn mash(style: Masher, frame: usize, was: &mut Input, me: &Fighter) -> Input {
 }
 
 #[test]
-#[ignore = "a measurement, printed: cargo test --release -p brawler mashing_up_the_ladder -- --ignored --nocapture"]
+#[ignore = "a measurement, printed: cargo test --profile fast -p brawler mashing_up_the_ladder -- --ignored --nocapture"]
 fn mashing_up_the_ladder() {
     let _sim = simulating(7);
     for style in [None, Some(Masher::Frantic), Some(Masher::NoParry), Some(Masher::NoSpecial), Some(Masher::Child), Some(Masher::Special)] {
@@ -589,7 +589,7 @@ fn mashing_up_the_ladder() {
 }
 
 #[test]
-#[ignore = "a measurement, printed: cargo test --release -p brawler mashing_through_survival -- --ignored --nocapture"]
+#[ignore = "a measurement, printed: cargo test --profile fast -p brawler mashing_through_survival -- --ignored --nocapture"]
 fn mashing_through_survival() {
     let _sim = simulating(7);
     const RUNS: usize = 20;

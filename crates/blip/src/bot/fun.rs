@@ -12,6 +12,9 @@
 //! 6. Difficulty: deaths a minute at a person's reaction time; `fun_deaths_l<n>` counts them per level. Scored by
 //!    `tools/fun_report.mjs` from a `BLIP_BOT_REACT` run.
 //!
+//! Beside the fun: `fun_things`, how many things on average the player may have to act on at once ([`super::in_play`]),
+//! and `fun_things_most`. blip-spec's LEARNED.md weighs it against the fun.
+//!
 //! With `BLIP_BOT_NEAR=<dir>`, each pass's closest frame is saved there with the boxes drawn, and each idle
 //! stretch is printed.
 
@@ -72,6 +75,8 @@ pub(crate) struct Meter {
     /// The clock of each life lost, and the quick deaths among them.
     last_death: Option<f32>,
     quick_deaths: u32,
+    /// The frames that said how many things were in play, their sum, and the most.
+    things: (u32, u64, usize),
 }
 
 impl Meter {
@@ -107,6 +112,12 @@ impl Meter {
         self.cells[r][c] += 1;
         let s = self.span.get_or_insert([c, c, r, r]);
         *s = [s[0].min(c), s[1].max(c), s[2].min(r), s[3].max(r)];
+    }
+
+    /// How many things are in play this frame.
+    pub(crate) fn in_play(&mut self, n: usize) {
+        let (frames, sum, most) = self.things;
+        self.things = (frames + 1, sum + n as u64, most.max(n));
     }
 
     /// A life lost at `clock`.
@@ -215,6 +226,11 @@ impl Meter {
         }
         if let Some(v) = self.variety() { out.push(("fun_variety", round(v))); }
         if self.last_death.is_some() { out.push(("fun_quick_deaths", self.quick_deaths as f64)); }
+        let (frames, sum, most) = self.things;
+        if frames > 0 {
+            out.push(("fun_things", round(sum as f64 / frames as f64)));
+            out.push(("fun_things_most", most as f64));
+        }
         out
     }
 }
@@ -280,6 +296,15 @@ mod tests {
         let v = |m: &mut Meter| m.stats(1.0).into_iter().find(|(k, _)| *k == "fun_variety").unwrap().1;
         assert_eq!(v(&mut roam), 1.0, "every cell alike");
         assert_eq!(v(&mut stay), 0.33, "two cells along one axis: ln 2 / ln 8");
+    }
+
+    #[test]
+    fn things_in_play_are_a_mean_and_a_most() {
+        let mut m = Meter::default();
+        assert!(!m.stats(1.0).iter().any(|(k, _)| *k == "fun_things"), "a game that says nothing has no number");
+        for n in [1, 2, 6] { m.in_play(n); }
+        let s: BTreeMap<_, _> = m.stats(1.0).into_iter().collect();
+        assert_eq!((s["fun_things"], s["fun_things_most"]), (3.0, 6.0));
     }
 
     #[test]

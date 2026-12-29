@@ -175,6 +175,16 @@ impl blip::spec::Rules for Pit {
 
     fn wait(&mut self, secs: f64) { self.hold(&[], secs); }
 
+    fn tuned(&mut self, number: &str) -> Option<&mut f32> {
+        let tune = &mut self.g.world.tune;
+        Some(match number {
+            "turns a second" => &mut tune.turns,
+            "seconds between gaps" => &mut tune.hole_wait,
+            "seconds to an egg" => &mut tune.egg_wait,
+            _ => return None,
+        })
+    }
+
     fn fact(&self, fact: &str) -> Option<f64> {
         let w = &self.g.world;
         let heading = |i: usize| ((w.snakes[i].heading + FRAC_PI_2).to_degrees().round().rem_euclid(360.0)) as f64;
@@ -205,7 +215,7 @@ impl blip::spec::Rules for Pit {
             "nearest wall" => self.nearest(true) as f64,
             "rival from wall" => ((PIT_X + PIT_W - w.snakes[self.rival].head.x) / PIT_W) as f64,
             "egg" => yes(w.egg.is_some()),
-            "egg from you" => (w.egg?.dist(w.snakes[0].head) / PIT_W) as f64,
+            "egg from you" => w.egg.map_or(1.0, |e| e.dist(w.snakes[0].head) / PIT_W) as f64,
             "round over" => yes(w.round_wait > 0.0),
             "game over" => yes(self.g.state == State::Over),
             _ => return None,
@@ -215,3 +225,8 @@ impl blip::spec::Rules for Pit {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("adder", Pit::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() { blip::play::serve((WIN_W, WIN_H), Pit::new, |p| { let head = p.g.world.snakes[0].head; (head.x, head.y) }); }

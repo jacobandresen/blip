@@ -276,7 +276,11 @@ fn hit_boxes(g: &Game) {
 }
 
 pub fn drive(g: &Game) {
-    if g.state != State::Title { hit_boxes(g); }
+    if g.state != State::Title {
+        hit_boxes(g);
+        blip::bot::in_play(g.enemies.iter().filter(|e| e.active).count() + g.shots.iter().filter(|s| s.active).count()
+            + g.fruits.iter().filter(|f| f.active).count());
+    }
     remember(|minds: &mut [Mind; 2]| play(g, minds));
 }
 

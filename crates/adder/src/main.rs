@@ -9,7 +9,7 @@ mod bot;
 
 use blip::color::*;
 use blip::input::{
-    coin_start, play_again, key_active, key_pressed, BLIP_KEY_A, BLIP_KEY_D,
+    coin_start, play_again, key_held, key_pressed, BLIP_KEY_A, BLIP_KEY_D,
     BLIP_KEY_J, BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_SPACE,
 };
 use blip::macroquad::input::KeyCode;
@@ -89,8 +89,8 @@ fn steer_person(seat: usize, solo: bool) -> Steer {
     let [left, right, _] = seat_keys(seat);
     // Alone, the arrows turn too; once player two joins they are theirs.
     let arrows = solo && seat == 0;
-    let mut turn = match (key_active(left) || (arrows && key_active(BLIP_KEY_LEFT)),
-                          key_active(right) || (arrows && key_active(BLIP_KEY_RIGHT))) {
+    let mut turn = match (key_held(left) || (arrows && key_held(BLIP_KEY_LEFT)),
+                          key_held(right) || (arrows && key_held(BLIP_KEY_RIGHT))) {
         (true, false) => -1.0,
         (false, true) => 1.0,
         _ => 0.0,

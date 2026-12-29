@@ -2,7 +2,7 @@
 
 use blip::color::*;
 use blip::input::{
-    any_key_pressed, btn1_pressed, key_active, key_pressed, Stick, BLIP_KEY_DOWN, BLIP_KEY_S, BLIP_KEY_UP, BLIP_KEY_W,
+    any_key_pressed, btn1_pressed, key_held, key_pressed, Stick, BLIP_KEY_DOWN, BLIP_KEY_S, BLIP_KEY_UP, BLIP_KEY_W,
 };
 use blip::macroquad::input::KeyCode;
 use blip::macroquad::math::Vec2;
@@ -130,12 +130,12 @@ fn touch_drag(g: &Game, slot: usize) -> f32 {
 
 /// Keys and fingers on the bats, for the serve and the rally.
 fn move_paddles(g: &mut Game, dt: f32) {
-    if Stick::Up.active() { g.lpad_y -= PAD_SPEED * dt; }
-    if Stick::Down.active() { g.lpad_y += PAD_SPEED * dt; }
+    if Stick::Up.held() { g.lpad_y -= PAD_SPEED * dt; }
+    if Stick::Down.held() { g.lpad_y += PAD_SPEED * dt; }
     g.lpad_y += touch_drag(g, 0);
     if g.mode == Mode::TwoPlayer {
-        if key_active(KeyCode::I) { g.rpad_y -= PAD_SPEED * dt; }
-        if key_active(KeyCode::K) { g.rpad_y += PAD_SPEED * dt; }
+        if key_held(KeyCode::I) { g.rpad_y -= PAD_SPEED * dt; }
+        if key_held(KeyCode::K) { g.rpad_y += PAD_SPEED * dt; }
         g.rpad_y += touch_drag(g, 1);
     }
 }

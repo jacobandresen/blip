@@ -2,32 +2,33 @@
 // and sources are in crates/blip/src/bot/FUN.md):
 //
 //   1. skill  (weight 3): the bot's score against random play's (BLIP_BOT_FUZZ); 100 times or more is 1.
-//   2. close  (weight 2): (near misses + 1) / (near misses + hits + 2), from hit boxes; only games whose bot reports them.
+//   2. close  (weight 2): (near misses + 1) / (near misses + hits + 2), from hit boxes, in the run at a person's reaction time (see 6);
+//      only games whose bot reports them.
 //   3. busy   (weight 1): 1 - the share of time with nothing to do (crates/blip/src/bot/fun.rs).
 //
 //   4. variety (weight 1): how evenly the player spreads over the screen (fun_variety; Yannakakis & Hallam 2007).
-//   5. calm (weight 1): 1 - the share of lives lost soon after the last (clustered deaths; Pedersen et al. 2010):
+//   5. calm (weight 1): in that same run, 1 - the share of lives lost soon after the last (clustered deaths; Pedersen et al. 2010):
 //      (deaths - quick deaths + 1) / (deaths + 1).
 //   6. difficulty (weight 1): deaths a minute in a run at a person's reaction time (BLIP_BOT_REACT=250; Isaksen et
-//      al. 2015): 1 up to 3 a minute (three lives a minute), falling to 0 at ten times that. Levels whose death rate
+//      al. 2015): 1 from one to three a minute, 0.5 at none (too easy), 0 at ten times three. Levels whose death rate
 //      at that speed is twice the game's are listed as spikes.
 //   Calm and difficulty count only for games where a life can be lost.
 //
-// fun = 100 x the weighted mean of the measures a game has, per seed; a game's fun is the mean over seeds.
+// fun = the weighted mean of the measures a game has, 0 to 1, per seed; a game's fun is the mean over seeds.
 // Needs cargo; on Linux, xvfb-run or a desktop display. One game runs at a time.
 //
 //   node tools/fun_report.mjs [game ...] [--seeds 1,2,3,4,5,6] [--secs 60] [--root <checkout>] [--json <file>]
-//                             [--near <dir>] [--against <json> [--tolerance 5]]
+//                             [--near <dir>] [--against <json> [--tolerance 0.05]]
 //   node tools/fun_report.mjs --changed <base>
 //   node tools/fun_report.mjs --from <json> [--against <json>]   (score saved runs again, without playing)
 //
 // --changed prints, as JSON, the games whose code differs from the commit <base>: a game's own crate, or every game
-// when shared code (crates/blip, Cargo.*, the toolchain, this tool) changed.
+// when shared code (crates/blip, crates/blip-ai, Cargo.*, the toolchain, this tool) changed.
 // --root measures another checkout (built there). --near saves seed 1's near misses and hits with their hit boxes.
 // --against compares with an earlier --json, seed by seed, and exits 1 when a game is less fun: when its fun score, or
 // the raw signal under one of its measures, gets worse by more than a set amount and by more than twice the change's
 // standard error (so chance alone rarely fails a run). The raw signals are checked as well as the score because a
-// weighted score dilutes them: a bug that tripled a game's hits once cost its score only 3.6 points.
+// weighted score dilutes them: a bug that tripled a game's hits once cost its score only 0.04.
 // CI runs it on each pull request's base and head (.github/workflows/fun.yml).
 
 import { spawnSync } from 'node:child_process';
@@ -37,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { GAME_SLUGS } from '../test/lib/games.mjs';
 import { buildGames, launch, resultOf } from '../test/lib/native-bot.mjs';
 import { takeOption } from './lib/args.mjs';
+import { testOnly } from './lib/changes.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (name, fallback) => takeOption(argv, name, fallback);
@@ -46,13 +48,13 @@ const secs = opt('--secs', '60');
 const json = opt('--json', null);
 const near = opt('--near', null);
 const against = opt('--against', null);
-const tolerance = Number(opt('--tolerance', '5'));
+const tolerance = Number(opt('--tolerance', '0.05'));
 const changedSince = opt('--changed', null);
 if (changedSince) {
-  // Docs and pictures change no play.
+  // Docs, pictures and tests change no play.
   const files = spawnSync('git', ['diff', '--name-only', `${changedSince}...HEAD`], { encoding: 'utf8' }).stdout.split('\n')
-    .filter((f) => f && !/\.(md|png|webp|svg)$/.test(f));
-  const shared = files.some((f) => /^(crates\/blip\/|Cargo\.|rust-toolchain|tools\/fun_report\.mjs|tools\/lib\/process\.mjs|test\/lib\/native-bot\.mjs|test\/lib\/games\.mjs)/.test(f));
+    .filter((f) => f && !/\.(md|png|webp|svg)$/.test(f) && !testOnly(f));
+  const shared = files.some((f) => /^(crates\/blip(-ai)?\/|Cargo\.|rust-toolchain|tools\/fun_report\.mjs|tools\/lib\/process\.mjs|test\/lib\/native-bot\.mjs|test\/lib\/games\.mjs)/.test(f));
   console.log(JSON.stringify(shared ? GAME_SLUGS : GAME_SLUGS.filter((g) => files.some((f) => f.startsWith(`crates/${g}/`)))));
   process.exit(0);
 }
@@ -65,6 +67,11 @@ const WEIGHTS = { skill: 3, close: 2, busy: 1, variety: 1, calm: 1, difficulty: 
 /** A person's reaction time for the difficulty run (ms), and the deaths a minute that are still fair at it. */
 const REACT_MS = '250';
 const FAIR_DEATHS_PM = 3;
+/** Fewer than this is too easy: never dying is worth half. */
+const EASY_DEATHS_PM = 1;
+/** What a person's deaths a minute say of a game: 1 when it is neither too easy nor too hard (blip-spec's lib/measure.mjs has the same). */
+const asks = (rate) => (rate < EASY_DEATHS_PM ? 0.5 + 0.5 * rate / EASY_DEATHS_PM
+  : rate <= FAIR_DEATHS_PM ? 1 : clamp01(1 - Math.log10(rate / FAIR_DEATHS_PM)));
 
 if (!saved && games.length && !buildGames(games, root)) process.exit(1);
 
@@ -79,32 +86,34 @@ function run(game, env) {
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 const sd = (xs) => xs.length < 2 ? 0 : Math.sqrt(xs.reduce((a, b) => a + (b - mean(xs)) ** 2, 0) / (xs.length - 1));
-const round = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
+const round = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 
 /** One seed's measures: its bot run against random play over all seeds (random play is a baseline, not a pair).
  * `randomScore` is undefined when random play never got into the bot's game: no skill measure then. */
 function measures(bot, randomScore, react, lives) {
   const m = {};
   if (randomScore !== undefined) m.skill = clamp01(Math.log10(((bot.score ?? 0) + 1) / (randomScore + 1)) / 2);
+  // As a person meets them: the bot shoots or leaves most dangers before they come near (fourteen games, three seeds: 72
+  // passes for the bot, 154 for the late player, and none at all for the bot in Meteors).
+  const met = react && !react.error ? react : bot;
   // Counted passes, with one near miss and one hit added (Laplace's rule): a run has only a few passes, and one hit in
-  // a run with none else scored close calls 0 and moved a seed's fun by 33 points.
-  const [near, hits] = [bot.fun_near_pm ?? 0, bot.fun_hits_pm ?? 0].map((pm) => pm * (bot.t ?? Number(secs)) / 60);
-  if (bot.fun_near_pm !== undefined && near + hits > 0) m.close = (near + 1) / (near + hits + 2);
+  // a run with none else scored close calls 0 and moved a seed's fun by 0.33. A run with no passes at all is 0.5: left
+  // out, as it was, it made a Warlock run where nothing came near the most fun of all (0.99 for 0.90).
+  const [near, hits] = [met.fun_near_pm ?? 0, met.fun_hits_pm ?? 0].map((pm) => pm * (met.t ?? Number(secs)) / 60);
+  if (met.fun_near_pm !== undefined) m.close = (near + 1) / (near + hits + 2);
   m.busy = 1 - (bot.fun_dead ?? 0);
   if (bot.fun_variety !== undefined) m.variety = bot.fun_variety;
   if (lives) {
-    const deaths = bot.deaths ?? 0;
+    // A person's too: the bot dies so seldom that this was 1 for every game.
+    const deaths = met.deaths ?? 0;
     // An older build counts no quick deaths: no calm measure then, rather than a perfect one.
-    if (deaths === 0 || bot.fun_quick_deaths !== undefined) m.calm = (deaths - (bot.fun_quick_deaths ?? 0) + 1) / (deaths + 1);
-    if (react && !react.error) {
-      const rate = (react.deaths ?? 0) / Math.max(1, react.t ?? Number(secs)) * 60;
-      m.difficulty = rate <= FAIR_DEATHS_PM ? 1 : clamp01(1 - Math.log10(rate / FAIR_DEATHS_PM));
-    }
+    if (deaths === 0 || met.fun_quick_deaths !== undefined) m.calm = (deaths - (met.fun_quick_deaths ?? 0) + 1) / (deaths + 1);
+    if (met === react) m.difficulty = asks(deaths / Math.max(1, react.t ?? Number(secs)) * 60);
   }
   return m;
 }
 
-const fun = (m) => 100 * Object.entries(m).reduce((a, [k, v]) => a + WEIGHTS[k] * v, 0)
+const fun = (m) => Object.entries(m).reduce((a, [k, v]) => a + WEIGHTS[k] * v, 0)
   / Object.keys(m).reduce((a, k) => a + WEIGHTS[k], 0);
 
 const report = {};
@@ -203,7 +212,8 @@ for (const [game, r] of Object.entries(report)) {
     }
   }
   const shown = c ? ` ${before[game].fun} | ${c.mean >= 0 ? '+' : ''}${round(c.mean)} ± ${round(c.se)} |` : before ? ' | |' : '';
-  lines.push(`| ${game} | ${r.fun} ± ${r.sd} |${shown} ${r.skill ?? ''} | ${r.close ?? ''} | ${r.busy ?? ''} | ${r.variety ?? ''} | ${r.calm ?? ''} | ${r.difficulty ?? ''} | ${(r.spikes ?? []).join(', ')} |`);
+  const [skill, close, busy, variety, calm, difficulty] = Object.keys(WEIGHTS).map((k) => r[k]?.toFixed(2) ?? '');
+  lines.push(`| ${game} | ${r.fun.toFixed(2)} ± ${r.sd.toFixed(2)} |${shown} ${skill} | ${close} | ${busy} | ${variety} | ${calm} | ${difficulty} | ${(r.spikes ?? []).join(', ')} |`);
 }
 const table = lines.join('\n');
 console.log(table);

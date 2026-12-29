@@ -49,7 +49,7 @@ node tools/serve_web.mjs                  # serve web/ locally
 ## Test
 
 ```sh
-cargo test --release   # Rust rules and engine
+cargo test --profile fast   # Rust rules and engine
 npm test               # fast unit tests
 ```
 

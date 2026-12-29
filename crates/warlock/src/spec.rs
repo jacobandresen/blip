@@ -7,9 +7,11 @@ use macroquad::prelude::KeyCode;
 
 const NEVER: f32 = 9999.0;
 
-/// `crowd`: the chamber's own monsters stand where its map has them, until play begins; then nobody is home.
+/// `crowd`: the chamber's own monsters stand where its map has them, until play begins; then nobody is home, unless it is left
+/// `whole`.
 struct Tower {
     g: Game,
+    whole: bool,
     crowd: bool,
     from: Cell,
     monster_from: Cell,
@@ -26,7 +28,7 @@ impl Tower {
     fn new() -> Self {
         let here = Cell { c: 1, r: 1 };
         let mut s = Self {
-            g: Game::new(), crowd: true, from: here, monster_from: here, light: here, bolts_cast: 0, reveals: 0, fires_cast: 0, whelp_steps: 0,
+            g: Game::new(), whole: false, crowd: true, from: here, monster_from: here, light: here, bolts_cast: 0, reveals: 0, fires_cast: 0, whelp_steps: 0,
             pockets: [0; 4],
         };
         s.g.start_game();
@@ -41,13 +43,23 @@ impl Tower {
     }
 
     fn empty(&mut self) {
-        if std::mem::take(&mut self.crowd) { self.g.enemies.clear(); }
+        if !self.whole && std::mem::take(&mut self.crowd) { self.g.enemies.clear(); }
     }
 
     /// One step, and no further: whatever it leads to has happened.
     fn step(&mut self, key: KeyCode) {
         self.frame(&[key]);
         while self.g.wizards[0].moving { self.frame(&[]); }
+    }
+
+    /// How far she has to walk to the nearest monster or stone, or to the way down once it is open: a share of all the squares.
+    fn left_to_do(&self) -> f64 {
+        let (g, me) = (&self.g, self.g.wizards[0].tile);
+        let walk = blip::grid::Map::new(FIELD, &[(me.c, me.r)], |(c, r)| g.walls.floor(c, r));
+        let foes = g.enemies.iter().filter(|e| !e.gone).map(|e| e.tile);
+        let stones = g.runes.iter().filter(|r| !r.cleansed).map(|r| r.tile);
+        let steps = foes.chain(stones).chain(g.exit_open.then_some(g.exit)).filter_map(|t| walk.steps((t.c, t.r))).min();
+        steps.unwrap_or(COLS * ROWS) as f64 / (COLS * ROWS) as f64
     }
 
     fn stand(&mut self, c: i32, r: i32, facing: Dir) {
@@ -281,6 +293,7 @@ impl blip::spec::Rules for Tower {
             "second lives" => g.lives[1] as f64,
             "wizards" => g.active.iter().filter(|a| **a).count() as f64,
             "score" => g.sess.score as f64,
+            "what is left to do, share away" => self.left_to_do(),
             "went" => steps(here, self.from),
             "wizard is down" => yes(g.state == State::Dead),
             "bolts" => g.bolts.len() as f64,
@@ -344,3 +357,13 @@ impl blip::spec::Rules for Tower {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("warlock", Tower::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() {
+    let whole = || {
+        Tower { whole: true, ..Tower::new() }
+    };
+    blip::play::serve((WIN_W, WIN_H), whole, |t| t.g.wizard_px(0));
+}

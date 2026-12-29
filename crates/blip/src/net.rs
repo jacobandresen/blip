@@ -158,8 +158,8 @@ pub(crate) fn touch(slot: usize) -> Option<(f32, f32, bool)> {
     Some((f(t.x), f(t.y), t.down))
 }
 
-/// Called every displayed frame: keys that went down, so a tap during a wait still counts.
-fn note_taps() {
+/// Called once every displayed frame: keys that went down, so a tap during a wait still counts, and in one of the ticks that catch up, not in each.
+pub(crate) fn note_taps() {
     let mut taps = 0;
     for k in KEYS { if macroquad::input::is_key_pressed(k) || crate::bot::pressed(k) { taps |= bit(k); } }
     with(|n| n.pending |= taps);
@@ -196,7 +196,6 @@ pub(crate) enum Step { Played, Wait }
 /// Try to start the next tick: sample and send this device's input, and move on once the peer's has come. `raw` is
 /// the wall-clock seconds since the last displayed frame; `touch` this device's finger.
 pub(crate) fn step(raw: f32, touch: Option<(f32, f32, bool)>) -> Step {
-    note_taps();
     let out = with(|n| {
         let mut out: Vec<Vec<u8>> = Vec::new();
         for p in transport::recv() { let _ = n.ls.receive(&p); }

@@ -99,6 +99,14 @@ const GAS: Controls = Controls { steer: 0.0, gas: true, brake: false };
 fn pace(kmh: f64) -> f32 { kmh as f32 / TOP_KMH * MAX_SPEED }
 fn kmh(pace: f32) -> f64 { f64::from(pace / MAX_SPEED * TOP_KMH) }
 
+impl blip::testing::Played for Trip {
+    fn frame(&mut self, keys: &[macroquad::input::KeyCode]) {
+        blip::testing::frame(keys, blip::testing::DT);
+        self.g.update(read(), blip::testing::DT);
+        self.g.cues.clear();
+    }
+}
+
 impl blip::spec::Rules for Trip {
     fn given(&mut self, fact: &str, v: f64) -> bool {
         let g = &mut self.g;
@@ -271,3 +279,15 @@ impl blip::spec::Rules for Trip {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("coast", Trip::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() {
+    let whole = || {
+        let mut t = Trip { plain: false, ..Trip::new() };
+        t.g.start_trip(0);
+        t
+    };
+    blip::play::serve((WIN_W, WIN_H), whole, |t| (WIN_W as f32 / 2.0 + t.g.car.x * 150.0, 0.0));
+}

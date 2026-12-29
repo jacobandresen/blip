@@ -8,7 +8,7 @@ measures, `tools/fun_report.mjs` scores them, and CI fails a pull request that m
 | Measure | Weight | Asks | Taken from | Source |
 |---|---|---|---|---|
 | Skill | 3 | does playing well beat playing randomly? | `log10(bot score / random score) / 2`, 0..1; random is `BLIP_BOT_FUZZ`, averaged over all seeds | Nielsen et al. 2015; Liu et al. 2017 |
-| Close calls | 2 | do dangers come close, and can they be dodged? | `(near misses + 1) / (near misses + hits + 2)`, from hit boxes within 16 px (`blip::bot::near`) | Isaksen et al. 2015; Clark et al. 2009 |
+| Close calls | 2 | do dangers come close, and can they be dodged? | `(near misses + 1) / (near misses + hits + 2)`, from hit boxes within 16 px (`blip::bot::near`), at a person's reaction time: the bot lets little come near | Isaksen et al. 2015; Clark et al. 2009 |
 | Busy | 1 | is there something to do? | 1 - the share of time in stretches over 2 s with the controls untouched | IJsselsteijn et al.; Roohi et al. 2021 |
 | Variety | 1 | does the game send the player around? | entropy of the player's position over an 8 x 8 grid | Yannakakis & Hallam 2007 |
 | Calm | 1 | are lives lost one at a time? | `(deaths - quick deaths + 1) / (deaths + 1)`; quick is within 10 s of the last | Pedersen et al. 2010 |
@@ -19,7 +19,7 @@ title. Close calls need a bot that reports hit boxes, from the same named source
 difficulty count only where a life can be lost. Levels with twice a game's death rate, and 3 or more deaths, are listed
 as spikes.
 
-`fun = 100 x the weighted mean of the measures a game has`, per seed; a game's fun is the mean over its seeds. It
+`fun = the weighted mean of the measures a game has`, 0.00 to 1.00, per seed; a game's fun is the mean over its seeds. It
 compares a game with itself over time, never with another game: simplicity and nostalgia are fun no bot can see, and
 Rally scores lowest.
 
@@ -27,18 +27,18 @@ Rally scores lowest.
 
 `fun_report.mjs --against base.json` plays base and head on the same seeds and fails a game when any of these gets worse
 by more than its limit and by more than twice the change's standard error. The raw signals are checked too because the
-weighted score dilutes them: a bug that tripled Raider's hits cost it 3.6 points.
+weighted score dilutes them: a bug that tripled Raider's hits cost it 0.04.
 
 | Check | Fails when |
 |---|---|
-| the fun score | it falls by more than 5 points |
+| the fun score | it falls by more than 0.05 |
 | the bot's score | it falls by more than 10 % |
 | hits a minute | it rises by more than 1 |
 | dead time | it rises by more than 5 % of the run |
 | variety | it falls by more than 0.05 |
 | deaths a minute at a person's reaction time | it rises by more than 0.5 |
 
-`.github/workflows/fun.yml` runs it for the games a pull request changes. A change meant to lose points says why in its
+`.github/workflows/fun.yml` runs it for the games a pull request changes. A change meant to lose some says why in its
 description and is merged by an admin past the check.
 
 ## What works

@@ -1,7 +1,7 @@
 //! Bubble Bobble-inspired platform game with one- or two-player co-op.
 
 use blip::input::{
-    any_pressed, key_held, key_pressed, BLIP_KEY_A, BLIP_KEY_BUTTON2, BLIP_KEY_D, BLIP_KEY_F, BLIP_KEY_G, BLIP_KEY_J,
+    any_held, any_pressed, key_pressed, BLIP_KEY_A, BLIP_KEY_BUTTON2, BLIP_KEY_D, BLIP_KEY_F, BLIP_KEY_G, BLIP_KEY_J,
     BLIP_KEY_K, BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_SPACE, BLIP_KEY_UP, BLIP_KEY_W,
 };
 use blip::macroquad::input::KeyCode;
@@ -253,7 +253,6 @@ const P1_KEYS: KeySet = KeySet {
 const P2_KEYS: KeySet =
     KeySet { left: &[BLIP_KEY_LEFT], right: &[BLIP_KEY_RIGHT], jump: &[BLIP_KEY_UP, BLIP_KEY_K], blow: &[BLIP_KEY_J] };
 fn read(k: &KeySet) -> Input {
-    let any_held = |ks: &[KeyCode]| ks.iter().any(|c| key_held(*c) || key_pressed(*c));
     Input {
         left: any_held(k.left),
         right: any_held(k.right),

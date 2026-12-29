@@ -269,5 +269,6 @@ fn report(g: &Game) {
     // within 10 px (a close call) and never touch.
     let boxed = |c: Cell| { let (x, y) = g.board.xy(c); Mover::still(x, y - 9.0).sized(HALF_W / 2.0, 16.0) };
     let hazards: Vec<Mover> = g.enemies.iter().filter_map(Enemy::occupies).map(boxed).collect();
+    blip::bot::in_play(hazards.len() + usize::from(g.star.is_some()));
     blip::bot::near(&[boxed(at)], &hazards);
 }

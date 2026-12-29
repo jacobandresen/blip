@@ -8,12 +8,13 @@ const NEVER: f32 = 9999.0;
 const FLOOR: f32 = HUD + 23.0 * TILE;
 
 /// `crowd`: the round's own monsters stand where its map has them, until play begins; then the room is empty but for
-/// one that takes no part, so it does not end.
-struct Room { g: Game, sfx: Sounds, crowd: bool, from: (f32, f32), bubble: (f32, f32), jumped: f32, fastest: f32 }
+/// one that takes no part, so it does not end; unless it is left `whole`.
+const ROOM: f32 = (COLS + ROWS) as f32 * TILE;
+struct Room { g: Game, sfx: Sounds, whole: bool, crowd: bool, from: (f32, f32), bubble: (f32, f32), jumped: f32, fastest: f32 }
 
 impl Room {
     fn new() -> Self {
-        let mut s = Self { g: Game::new(), sfx: Sounds::default(), crowd: true, from: (0.0, 0.0), bubble: (0.0, 0.0), jumped: 0.0, fastest: 0.0 };
+        let mut s = Self { g: Game::new(), sfx: Sounds::default(), whole: false, crowd: true, from: (0.0, 0.0), bubble: (0.0, 0.0), jumped: 0.0, fastest: 0.0 };
         s.g.start_game(false);
         s.begin();
         s
@@ -27,7 +28,7 @@ impl Room {
     }
 
     fn empty(&mut self) {
-        if !std::mem::take(&mut self.crowd) { return; }
+        if self.whole || !std::mem::take(&mut self.crowd) { return; }
         self.g.enemies = vec![Enemy::spawn(Kind::Ghost, 23.0 * TILE, HUD + TILE, false, 0.0)];
     }
 
@@ -39,6 +40,14 @@ impl Room {
         self.fastest = 0.0;
         self.g.enemies.push(e);
         self.g.enemies.last_mut().expect("the one just put there")
+    }
+
+    /// How far off the nearest is, loose or in a bubble; 1 is a room's width and height.
+    fn nearest_monster(&self) -> f64 {
+        let (g, p) = (&self.g, &self.g.p[0]);
+        let caught = g.bubbles.iter().filter(|b| b.trapped.is_some()).map(|b| (b.x, b.y));
+        let away = |(x, y): (f32, f32)| (x - p.x).abs() + (y - p.y).abs();
+        g.enemies.iter().map(|e| (e.x, e.y)).chain(caught).map(away).fold(ROOM, f32::min) as f64 / ROOM as f64
     }
 
     fn float(&mut self, x: f32, y: f32, trapped: Option<(Kind, bool)>) {
@@ -82,7 +91,7 @@ impl Played for Room {
         self.empty();
         blip::testing::frame(keys, DT);
         let g = &mut self.g;
-        for e in &mut g.enemies {
+        for e in g.enemies.iter_mut().filter(|_| !self.whole) {
             if idles(e) { (e.x, e.y, e.pop_in) = (23.0 * TILE, HUD + TILE, 0.0); }
             else if e.social == Social::None && e.social_cd > 0.0 { e.social_cd = NEVER; }
         }
@@ -212,6 +221,7 @@ impl blip::spec::Rules for Room {
             "dragons" => g.p.iter().filter(|p| p.joined).count() as f64,
             "hat" => yes(p.hat),
             "score" => p.score as f64,
+            "nearest monster, share away" => self.nearest_monster(),
             "round" => g.round as f64 + 1.0,
             "tile" => tiles(p.x - 2.0),
             "went" => tiles(p.x - self.from.0),
@@ -283,3 +293,13 @@ impl blip::spec::Rules for Room {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("bubbler", Room::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() {
+    let whole = || {
+        Room { whole: true, ..Room::new() }
+    };
+    blip::play::serve((WIN_W, WIN_H), whole, |r| (r.g.p[0].cx(), r.g.p[0].cy()));
+}

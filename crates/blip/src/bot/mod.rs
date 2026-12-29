@@ -204,7 +204,7 @@ pub fn stat(key: &str) -> f64 {
 }
 
 /// The reaction delay every control has in this run (BLIP_BOT_REACT), in seconds; 0 normally.
-pub(crate) fn react_secs() -> f32 {
+pub fn react_secs() -> f32 {
     with(|r| r.react as f32 / 60.0)
 }
 
@@ -321,6 +321,12 @@ pub fn at(x: f32, y: f32) {
     with(|r| if r.on { r.fun.at(x, y); });
 }
 
+/// How many things are in play this frame that the player may have to act on: opponents, dangers, prizes, targets. Not the
+/// player, their shots or the scenery; a formation that moves as one is one.
+pub fn in_play(n: usize) {
+    with(|r| if r.on { r.fun.in_play(n); });
+}
+
 /// The canvas size, which the variety grid divides; `Blip::new` sets it.
 pub(crate) fn canvas(w: f32, h: f32) {
     with(|r| r.fun.canvas(w, h));
@@ -334,7 +340,7 @@ pub fn arena(x: f32, y: f32, w: f32, h: f32) {
 
 /// Is this frame one nobody will see? A bot run draws one frame in `BLIP_BOT_DRAW` (30 by default; 1 draws every
 /// frame), unless it saves frames. The game still runs its drawing code (so its random numbers are drawn the same
-/// way), but onto a one-pixel viewport, and the frame is not shown: software rendering is most of a run's time. A game
+/// way), but onto a one-pixel viewport, and `Blip::present` skips the display: rendering is most of a run's time. A game
 /// whose drawing draws no random numbers can skip it.
 pub fn unseen() -> bool {
     with(|r| r.on && r.every > 1 && r.shots.is_none() && !r.fun.saving() && !((r.clock * 60.0).round() as u64).is_multiple_of(r.every))

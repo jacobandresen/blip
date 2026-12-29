@@ -1,7 +1,7 @@
 //! Raider — a 1942-style vertical dogfighting shoot-'em-up.
 
 use blip::color::*;
-use blip::input::{coin_start, key_active, play_again, Stick, BLIP_KEY_SPACE};
+use blip::input::{coin_start, key_held, play_again, Stick, BLIP_KEY_SPACE};
 use blip::audio::{play_sound, set_sound_volume, stop_sound, PlaySoundParams};
 use blip::macroquad::math::vec2;
 use blip::macroquad::rand::rand;

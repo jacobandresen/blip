@@ -219,6 +219,20 @@ impl Bout {
     }
 }
 
+/// The game by its keys, against whoever the ladder sends.
+impl blip::testing::Played for Bout {
+    fn frame(&mut self, keys: &[KeyCode]) {
+        blip::testing::frame(keys, F);
+        match self.g.state {
+            State::Fight => update_fight(&mut self.g, F),
+            State::Bonus => update_bonus_stage(&mut self.g, F),
+            State::Continue => continue_screen(&mut self.g, F),
+            _ => self.frame(Input::default()),
+        }
+        self.g.sounds.clear();
+    }
+}
+
 impl blip::spec::Rules for Bout {
     fn given(&mut self, fact: &str, v: f64) -> bool {
         let g = &mut self.g;
@@ -449,3 +463,17 @@ impl blip::spec::Rules for Bout {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("brawler", Bout::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() {
+    let whole = || {
+        let mut b = Bout::new();
+        b.g = Game::new();
+        b.g.sess.reset(1);
+        b.g.start_match(0);
+        b
+    };
+    blip::play::serve((WIN_W, WIN_H), whole, |b| (b.g.p[0].x, b.g.p[0].y - 40.0));
+}

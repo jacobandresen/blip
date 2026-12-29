@@ -3,7 +3,7 @@
 //! turn into a pocket smaller than the snake. One tap per turn, like a player.
 
 use super::*;
-use blip::grid::{self, Step};
+use blip::grid::{self, Map, Step};
 use blip::bot::{Goal::*, Pad, Playthrough};
 
 /// What the bot must show it can do in Serpent.
@@ -48,8 +48,9 @@ pub fn drive(g: &Game) {
         State::Play if g.turns_len == 0 => {
             let (x, y) = cell_centre(g.snake_at(0));
             blip::bot::at(x, y);
+            blip::bot::in_play(1 + usize::from(g.bonus_active()) + usize::from(g.shears_active()));
             if let Some(turn) = choose_way(g) {
-                if turn != step(g.cur_dir) { pad.hold(turn.key()); }
+                if turn != step(g.cur_dir) { pad.hold(grid::key(turn)); }
             }
         }
         _ => {}
@@ -62,24 +63,24 @@ pub fn drive(g: &Game) {
 fn choose_way(g: &Game) -> Option<Step> {
     let head = cell(g.snake_at(0));
     let back = step(g.cur_dir).back();
-    let open = |c: i32, r: i32| is_open(g, c, r);
-    // Never into a pocket the snake will not fit in.
-    let roomy = |s: Step| s != back && grid::room(s.from(head), open, g.snake_len + 1) > g.snake_len;
-    let secs_per_step = g.move_interval() / 1000.0;
-    let in_time = |to: Cell, ttl: f32| {
-        grid::path(head, cell(to), open, roomy).filter(|(_, n)| *n as f32 * secs_per_step < ttl).map(|(s, _)| s)
+    let reach = |to: grid::Cell| Map::new((COLS, ROWS), &[to], |at| is_open(g, at));
+    let room = |s: Step| { let at = s.from(head); if is_open(g, at) { reach(at).reached() } else { 0 } };
+    let ways = || Step::ALL.into_iter().filter(|s| *s != back);
+    // The way to a cell and its steps, never into a pocket the snake will not fit in.
+    let way = |to: Cell| {
+        let map = reach(cell(to));
+        ways().filter_map(|s| Some((s, map.steps(s.from(head))? + 1))).filter(|(s, _)| room(*s) > g.snake_len).min_by_key(|(_, n)| *n)
     };
+    let secs_per_step = g.move_interval() / 1000.0;
+    let in_time = |to: Cell, ttl: f32| way(to).filter(|(_, n)| *n as f32 * secs_per_step < ttl);
     let bonus = g.bonus_active().then(|| in_time(g.bonus, g.bonus_ttl)).flatten();
     let shears = g.shears_active().then(|| in_time(g.shears, g.shears_ttl)).flatten();
-    let food = || grid::path(head, cell(g.food), open, roomy).map(|(s, _)| s);
-    let roomiest = || Step::ALL.into_iter().filter(|s| *s != back)
-        .max_by_key(|s| grid::room(s.from(head), open, COLS as usize * ROWS as usize));
-    bonus.or(shears).or_else(food).or_else(roomiest)
+    bonus.or(shears).or_else(|| way(g.food)).map(|(s, _)| s).or_else(|| ways().max_by_key(|s| room(*s)))
 }
 
 /// Inside the field and free of body and obstacles. The tail cell frees up
 /// as the head moves, so it counts as open.
-fn is_open(g: &Game, c: i32, r: i32) -> bool {
+fn is_open(g: &Game, (c, r): grid::Cell) -> bool {
     let at = Cell { c, r };
     (0..COLS).contains(&c) && (0..ROWS).contains(&r)
         && !(0..g.snake_len.saturating_sub(1)).any(|i| g.snake_at(i) == at)

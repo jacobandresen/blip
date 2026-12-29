@@ -7,6 +7,8 @@ use crate::Walls;
 // ---- board ----------------------------------------------------------------
 pub const COLS: usize = 15;
 pub const ROWS: usize = 13;
+/// Columns and rows, for `blip::grid`.
+pub const FIELD: blip::grid::Cell = (COLS as i32, ROWS as i32);
 
 // ---- movement and timing (seconds) ----------------------------------------
 pub const MOVE_SECS: f32 = 0.09; // a wizard takes 90ms to step one tile
@@ -325,11 +327,11 @@ pub mod tests {
             }
 
             let w = walls_for(room);
-            let reachable = blip::grid::reachable(room.player, |c, r| floor(&w, c, r), usize::MAX);
+            let walk = blip::grid::Map::new(FIELD, &[room.player], |(c, r)| floor(&w, c, r));
             let on_floor = |p: (i32, i32)| floor(&w, p.0, p.1);
             let must = |p: (i32, i32), what: &str| {
                 assert!(on_floor(p), "{tag}: {what} at {p:?} not on floor");
-                assert!(reachable.contains(&p), "{tag}: {what} at {p:?} unreachable");
+                assert!(walk.steps(p).is_some(), "{tag}: {what} at {p:?} unreachable");
             };
             must(room.player, "player start");
             for p in room.runes { must(*p, "rune"); }

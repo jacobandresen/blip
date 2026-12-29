@@ -37,7 +37,7 @@ Every game here is a tribute to a classic, never a reproduction:
 ## What a pull request needs
 
 - The narrowest tests while you work, then the wider ones for shared code
-  ([Tests](AGENTS.md#tests)): `cargo test --release -p <game>`, `npm test`, and `npm run test:web` for web changes.
+  ([Tests](AGENTS.md#tests)): `cargo test --profile fast -p <game>`, `npm test`, and `npm run test:web` for web changes.
 - A game's bot playthroughs pass (`npm run test:playthrough`). CI also plays every changed game before and after
   the change and fails a pull request that makes a game measurably less fun (`node tools/fun_report.mjs`,
   [how fun is measured](crates/blip/src/bot/FUN.md)).

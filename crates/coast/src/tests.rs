@@ -277,7 +277,7 @@ fn the_car_points_where_it_steers_and_its_body_rolls_away() {
     assert!(p.yaw() < most * 0.5, "the chase camera comes round after it: {} of {}", p.yaw(), most);
 }
 
-/// The car's heading as seen, in a lane change and through a bend: `cargo test --release -p coast yaw_trace -- --ignored
+/// The car's heading as seen, in a lane change and through a bend: `cargo test --profile fast -p coast yaw_trace -- --ignored
 /// --nocapture`.
 #[test]
 #[ignore]
@@ -295,7 +295,7 @@ fn yaw_trace() {
 }
 
 /// The start lights, a run up through the gears and a lift and brake, heard as the game mixes the engine (mix.rs):
-/// `cargo test --release -p coast engine_drive -- --ignored` writes it to COAST_WAV (default engine_drive.wav).
+/// `cargo test --profile fast -p coast engine_drive -- --ignored` writes it to COAST_WAV (default engine_drive.wav).
 #[test]
 #[ignore]
 fn engine_drive() {

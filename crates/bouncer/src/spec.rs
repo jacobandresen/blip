@@ -121,6 +121,7 @@ impl blip::spec::Rules for Wall {
         match fact {
             "level" => { self.g.sess.level = v as i32; self.g.build_bricks(); self.g.serve(); }
             "lives" => self.g.sess.lives = v as i32,
+            "score" => self.g.sess.score = v as i32,
             "full wall" => for i in 0..BRICK_TOTAL { self.set(i, i / BRICK_COLS as usize, 1); },
             "bricks" => {
                 for b in &mut self.g.bricks { b.alive = false; }
@@ -249,3 +250,8 @@ impl blip::spec::Rules for Wall {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("bouncer", Wall::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() { blip::play::serve((WIN_W, WIN_H), Wall::new, |w| (w.g.pad_x + w.g.pad_w / 2.0, PAD_Y as f32)); }

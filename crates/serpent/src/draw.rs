@@ -298,7 +298,7 @@ pub(super) fn draw_bonus(blip: &Blip, g: &Game) {
     if expiring && (g.bonus_ttl * 6.0) as i32 % 3 == 0 { return; }
 
     let (cx, cy) = cell_centre(g.bonus);
-    let life = g.bonus_ttl / BONUS_TTL;
+    let life = g.bonus_ttl / g.tune.mouse_secs;
     let r = CELL as f32 * (0.26 + 0.20 * life);
     let gold = GOLD;
     let hot = BlipColor { r: 1.0, g: 0.98, b: 0.72, a: 1.0 };

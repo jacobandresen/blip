@@ -117,3 +117,8 @@ impl blip::spec::Rules for Court {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("rally", Court::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() { blip::play::serve((WIN_W, WIN_H), Court::new, |c| (LPAD_X, c.g.lpad_y + PAD_H / 2.0)); }
