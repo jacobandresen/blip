@@ -3,7 +3,7 @@ name: Fun estimate
 # The games whose code the pull request changes (all of them when shared code changes) are played by their bots on
 # the pull request's base and its head with the same seeds, and the fun score
 # (tools/fun_report.mjs; crates/blip/src/bot/FUN.md) of every game is compared seed by seed. A game whose score
-# drops by more than TOLERANCE points and more than twice the drop's standard error fails the `fun` check.
+# drops by more than TOLERANCE and more than twice the drop's standard error fails the `fun` check.
 on:
   pull_request:
     paths: ['crates/**', 'Cargo.*', 'rust-toolchain.toml', 'tools/fun_report.mjs', 'test/lib/games.mjs', 'web/blip_core.js', '.github/workflows/fun.yml']
@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TOLERANCE: 5
+  TOLERANCE: 0.05
   SEEDS: 1,2,3,4,5,6
   SECS: 60
 

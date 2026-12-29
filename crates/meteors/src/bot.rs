@@ -54,7 +54,12 @@ pub fn drive(g: &Game) {
     let mut pad = Pad::new();
     match g.state {
         State::Title => { pad.press_start(); }
-        State::Play if g.ship_alive => { hit_boxes(g); fly(g, &mut pad); }
+        State::Play if g.ship_alive => {
+            hit_boxes(g);
+            blip::bot::in_play(pool_iter(&g.asteroids).count() + usize::from(g.saucer.active) + g.crystals.len()
+                + g.bullets.iter().filter(|b| b.active && !b.from_player).count());
+            fly(g, &mut pad);
+        }
         _ => {}
     }
     pad.send();

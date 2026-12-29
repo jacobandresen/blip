@@ -120,19 +120,11 @@ async fn run_game(mut blip: Blip) {
                     web::set_mode(true);
                     g.join();
                 }
-                let (steer, pedal, throws) = hands(g.two_player);
-                g.ride(steer, pedal, dt);
-                for (side, by) in throws { g.throw(side, by); }
-                g.update_play(dt);
+                ride(&mut g, dt);
             }
             State::Crash => g.update_crash(dt),
             State::Tally => g.update_tally(dt, skip()),
-            State::Canal => {
-                let (steer, pedal, throws) = hands(g.two_player);
-                g.ride(steer, pedal, dt);
-                for (side, by) in throws { g.canal_throw(side, by); }
-                g.update_canal(dt);
-            }
+            State::Canal => ride(&mut g, dt),
             State::Week => g.update_week(dt, skip()),
             State::Over => update_over(&mut g, dt),
         }
@@ -151,6 +143,15 @@ async fn run_game(mut blip: Blip) {
         draw(&blip, &g, t);
         blip.next_frame().await;
     }
+}
+
+/// A frame of a ride, down the street or along the canal, as the riders' keys have it.
+fn ride(g: &mut Game, dt: f32) {
+    let canal = g.state == State::Canal;
+    let (steer, pedal, throws) = hands(g.two_player);
+    g.ride(steer, pedal, dt);
+    for (side, by) in throws { if canal { g.canal_throw(side, by); } else { g.throw(side, by); } }
+    if canal { g.update_canal(dt); } else { g.update_play(dt); }
 }
 
 /// A screenshot (BLIP_SCREENSHOT_OUT) of a ride: ROUNDS_ROW puts the bike on that row, ROUNDS_DAY on that day,

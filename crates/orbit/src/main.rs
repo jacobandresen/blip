@@ -232,7 +232,7 @@ const P1_KEYS: Keys = [&[BLIP_KEY_W], &[BLIP_KEY_S], &[BLIP_KEY_A], &[BLIP_KEY_D
 const P2_KEYS: Keys = [&[BLIP_KEY_UP], &[BLIP_KEY_DOWN], &[BLIP_KEY_LEFT], &[BLIP_KEY_RIGHT], &[BLIP_KEY_J], &[BLIP_KEY_K]];
 
 fn read(k: &Keys) -> Input {
-    let on = |i: usize| (any_held(k[i]) || any_pressed(k[i])) as i32;
+    let on = |i: usize| any_held(k[i]) as i32;
     Input { stick: (on(3) - on(2), on(1) - on(0)), fire: on(4) == 1, tap: any_pressed(k[4]), cannon: any_pressed(k[5]) }
 }
 

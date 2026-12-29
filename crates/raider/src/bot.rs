@@ -155,6 +155,7 @@ fn hit_boxes(g: &Game) {
         let (bw, bh) = boss_size(g.boss.tier);
         hazards.push(Mover::still(g.boss.x + bw / 2.0, g.boss.y + bh / 2.0).sized(bw * 0.3, bh * 0.35));
     }
+    blip::bot::in_play(hazards.len() + g.powerups.iter().filter(|p| p.active).count() + g.health_pickups.iter().filter(|p| p.active).count());
     blip::bot::near(&[me], &hazards);
 }
 

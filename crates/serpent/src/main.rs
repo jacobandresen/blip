@@ -37,8 +37,7 @@ const BANNER_SECS: f32 = 1.4;
 const SHEARS_BLUE: BlipColor = BlipColor { r: 0.45, g: 0.85, b: 1.0, a: 1.0 };
 
 // ---- streaks ---------------------------------------------------------------
-// Food within 22 steps adds a multiplier up to `STREAK_MAX`; 22 is one board width and a turn.
-const STREAK_STEPS: i32 = 22;
+// Food within `TUNE.quick_steps` adds a multiplier up to `STREAK_MAX`; 22 is one board width and a turn.
 const STREAK_MAX: i32 = 5;
 
 const GOLD: BlipColor = BlipColor { r: 1.0, g: 0.84, b: 0.20, a: 1.0 };
@@ -84,6 +83,7 @@ struct Cell { c: i32, r: i32 }
 enum State { Title, Play, Dead, Over }
 
 struct Game {
+    tune: Tune,
     snake: [Cell; MAX_LEN],
     snake_head: usize,
     snake_len: usize,
@@ -105,7 +105,7 @@ struct Game {
     shears_ttl: f32,
     sess: Session,
     foods_eaten: i32,
-    /// Quick meals in a row (see STREAK_STEPS): one more multiple each, up to STREAK_MAX.
+    /// Quick meals in a row (see levels::TUNE): one more multiple each, up to STREAK_MAX.
     streak: blip::Streak,
     steps_since_food: i32,
     move_timer: f32,
@@ -129,6 +129,7 @@ struct Game {
 impl Game {
     fn new() -> Self {
         Self {
+            tune: TUNE,
             snake: [Cell { c: 0, r: 0 }; MAX_LEN],
             snake_head: 0,
             snake_len: 0,
@@ -235,7 +236,7 @@ impl Game {
             .collect();
         let Some(bonus) = blip::rand_item(if distant.is_empty() { &free } else { &distant }) else { return };
         self.bonus = bonus;
-        self.bonus_ttl = BONUS_TTL;
+        self.bonus_ttl = self.tune.mouse_secs;
     }
 
     /// Set the obstacle field from a list of (dc, dr) offsets from the board centre.
@@ -435,7 +436,7 @@ fn step_snake(g: &mut Game, sfx: &Sounds) {
     let offers = if ate { eat_food(g, h, sfx) } else { (false, false) };
     g.steps_since_food += 1;
     // The run breaks the step the window closes (not at the next meal), so the HUD's multiple is never one already lost.
-    if g.steps_since_food > STREAK_STEPS { g.streak.miss(); }
+    if g.steps_since_food as f32 > g.tune.quick_steps { g.streak.miss(); }
     for k in &mut g.gulps { *k += 1.0; }
     let len = g.snake_len as f32;
     g.gulps.retain(|&k| k < len);
@@ -524,7 +525,7 @@ fn eat_food(g: &mut Game, h: Cell, sfx: &Sounds) -> (bool, bool) {
     // One shears per level, mid-level, away from the level change.
     let shears = g.foods_eaten == 1 && g.sess.level % 2 == 0 && g.snake_len >= SHEARS_FROM && !g.shears_active();
     let bonus = g.foods_eaten % BONUS_EVERY == 0 && !g.bonus_active();
-    if g.foods_eaten >= FOODS_PER_LVL { next_level(g, sfx); }
+    if g.foods_eaten as f32 >= g.tune.meals { next_level(g, sfx); }
     (shears, bonus)
 }
 

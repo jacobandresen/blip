@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/blip",
+    "crates/blip-ai",
     "crates/serpent",
     "crates/bouncer",
     "crates/brawler",
@@ -28,6 +29,7 @@ publish = false
 macroquad = { version = "0.4", features = ["audio"] }
 png = "0.17"
 blip = { path = "crates/blip" }
+blip-ai = { path = "crates/blip-ai" }
 blip-net = { git = "https://github.com/jacobandresen/blip-net", tag = "v1.4.0" }
 
 [workspace.lints.rust]
@@ -54,6 +56,19 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# The build scripts synthesise the sound: most of a build, unless they are fast.
+[profile.release.build-override]
+opt-level = 3
+[profile.dev.build-override]
+opt-level = 3
+
+# For tests and for blip-spec's players: a big program that is soon built and runs twice as fast.
+[profile.fast]
+inherits = "release"
+opt-level = 3
+lto = false
+codegen-units = 16
 
 # blip synthesises the games' music on the device at load: speed there
 # is worth more than the bytes "z" saves.

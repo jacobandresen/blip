@@ -40,7 +40,7 @@ function run(command, commandArgs) {
 await checkAccess();
 if (!args.includes('--check-access')) {
   const failures = [];
-  if (await run('cargo', ['test', '--release'])) failures.push('Rust');
+  if (await run('cargo', ['test', '--profile', 'fast'])) failures.push('Rust');
   if (await run('npm', ['run', 'build:web'])) throw new Error('Web build failed');
   const files = (await readdir(new URL('./', import.meta.url)))
     .filter((name) => name.endsWith('.mjs') && !name.startsWith('run-')

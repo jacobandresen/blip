@@ -235,6 +235,16 @@ impl Blip {
                 return;
             }
         }
+        // A playtest's unseen frame skips the display: that trip, even with an empty picture, was most of a run's time.
+        // Clearing drops what the frame drew.
+        if crate::bot::unseen() && !crate::net::active() && !self.screenshot_mode {
+            clear_background(macroquad::color::BLACK);
+            crate::bot::before_present();
+            self.apply_camera();
+            self.delta_time = crate::bot::after_present().unwrap_or(1.0 / 60.0);
+            self.glass.tick(self.delta_time, self.delta_time);
+            return;
+        }
         // A playtest's hit boxes go on the canvas, under the glass like the game.
         self.apply_camera();
         crate::bot::overlay();
@@ -292,6 +302,7 @@ impl Blip {
     /// stays up.
     async fn lockstep(&mut self) {
         loop {
+            crate::net::note_taps();
             let touch = self.local_finger();
             if let crate::net::Step::Played = crate::net::step(get_frame_time(), touch) { return; }
             self.show();

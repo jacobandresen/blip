@@ -49,10 +49,10 @@ fn growth_keeps_gaps_at_their_original_position() {
 fn growth_opens_multiple_gaps_without_closing_old_ones() {
     let mut w = bare();
     w.snakes.push(wall());
-    w.tick_hole(0, HOLE_WAIT);
+    w.tick_hole(0, TUNE.hole_wait);
     w.snakes[0].grow(Pt::new(100.0, 270.0), Pt::new(150.0, 270.0));
     let centre = w.snakes[0].hole_centre();
-    w.tick_hole(0, HOLE_WAIT);
+    w.tick_hole(0, TUNE.hole_wait);
     w.snakes[0].grow(Pt::new(150.0, 270.0), Pt::new(200.0, 270.0));
     assert_eq!(w.snakes[0].holes.len(), 2);
     assert_eq!(w.snakes[0].hole_centre(), centre);
@@ -63,7 +63,7 @@ fn gaps_are_laid_down_gradually_without_changing_existing_trail() {
     let mut w = bare();
     w.snakes.push(wall());
     let old_path = w.snakes[0].path.clone();
-    w.tick_hole(0, HOLE_WAIT);
+    w.tick_hole(0, TUNE.hole_wait);
     assert!(w.snakes[0].holes.is_empty());
     assert_eq!(w.snakes[0].path, old_path);
 

@@ -47,6 +47,8 @@ pub fn drive(g: &Game) {
         State::Title => { pad.press_start(); }
         State::Play => {
             hit_boxes(g);
+            blip::bot::in_play(usize::from(g.aliens_alive() > 0) + usize::from(g.ufo_active) + usize::from(g.boss_active)
+                + usize::from(g.diver.is_some()) + g.bullets[MAX_PLAYER_BULLETS..].iter().filter(|b| b.active).count());
             let me = g.player_x + ALIEN_W as f32 / 2.0;
             let want = if in_danger(g, me) { nearest_safe_spot(g, me) } else { aim_point(g, me) };
             // (A lance waits for its column.)

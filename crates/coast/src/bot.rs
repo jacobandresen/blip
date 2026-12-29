@@ -219,5 +219,6 @@ fn report(g: &Game) {
     let boxed = |x: f32, z: f32, w: f32| Mover::still(320.0 + x * 150.0, 400.0 - (z - p.z) * 0.15).sized(w / 2.0 * 150.0, CAR_LEN * 0.45 * 0.15);
     let hazards: Vec<Mover> = g.cars.iter().filter(|c| (c.z - p.z).abs() < SEG * 30.0)
         .map(|c| boxed(c.frame_x(&g.road), c.z, c.width())).collect();
+    blip::bot::in_play(hazards.len());
     blip::bot::near(&[boxed(p.x, p.z, CAR_W)], &hazards);
 }

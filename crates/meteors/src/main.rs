@@ -3,7 +3,7 @@
 use std::f32::consts::PI;
 
 use blip::color::*;
-use blip::input::{coin_start, key_active, key_pressed, play_again, Stick, BLIP_KEY_BUTTON2, BLIP_KEY_SPACE};
+use blip::input::{coin_start, key_held, key_pressed, play_again, Stick, BLIP_KEY_BUTTON2, BLIP_KEY_SPACE};
 use blip::macroquad::texture::Texture2D;
 use blip::{Shake,
     hsv,
@@ -428,10 +428,10 @@ fn update_title(g: &mut Game) {
 /// how far the ship moved, across the seam if it wrapped.
 fn fly_ship(g: &mut Game, dt: f32, sfx: &Sounds, thrust_snd_t: &mut f32) -> (f32, f32) {
     let before = (g.ship.x, g.ship.y);
-    if Stick::Left.active() { g.ship.angle -= SHIP_TURN_RATE * dt; }
-    if Stick::Right.active() { g.ship.angle += SHIP_TURN_RATE * dt; }
+    if Stick::Left.held() { g.ship.angle -= SHIP_TURN_RATE * dt; }
+    if Stick::Right.held() { g.ship.angle += SHIP_TURN_RATE * dt; }
 
-    g.ship.thrusting = Stick::Up.active();
+    g.ship.thrusting = Stick::Up.held();
     if g.ship.thrusting {
         g.ship.vx += g.ship.angle.sin() * SHIP_ACCEL * dt;
         g.ship.vy -= g.ship.angle.cos() * SHIP_ACCEL * dt;
@@ -461,7 +461,7 @@ fn fly_ship(g: &mut Game, dt: f32, sfx: &Sounds, thrust_snd_t: &mut f32) -> (f32
 
 fn fire_shot(g: &mut Game, dt: f32, sfx: &Sounds) {
     g.fire_cd -= dt;
-    if key_active(BLIP_KEY_SPACE) && g.fire_cd <= 0.0 {
+    if key_held(BLIP_KEY_SPACE) && g.fire_cd <= 0.0 {
         let vx = g.ship.angle.sin() * BULLET_SPEED + g.ship.vx * 0.3;
         let vy = -g.ship.angle.cos() * BULLET_SPEED + g.ship.vy * 0.3;
         spawn_bullet(&mut g.bullets, g.ship.x, g.ship.y, vx, vy, true);

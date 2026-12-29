@@ -196,3 +196,8 @@ impl blip::spec::Rules for Stair {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("kubo", Stair::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() { blip::play::serve((WIN_W, WIN_H), Stair::new, |s| s.g.board.xy(s.g.p[0].cell)); }

@@ -53,14 +53,14 @@ impl Wingman {
 /// Player one's stick and fire: with a wingman in, WASD and Space/F only (the arrows and J are player two's).
 pub(super) fn lead_keys(g: &Game) -> (bool, bool, bool, bool) {
     if g.wing.on {
-        (key_active(BLIP_KEY_A), key_active(BLIP_KEY_D), key_active(BLIP_KEY_W), key_active(BLIP_KEY_S))
+        (key_held(BLIP_KEY_A), key_held(BLIP_KEY_D), key_held(BLIP_KEY_W), key_held(BLIP_KEY_S))
     } else {
-        (Stick::Left.active(), Stick::Right.active(), Stick::Up.active(), Stick::Down.active())
+        (Stick::Left.held(), Stick::Right.held(), Stick::Up.held(), Stick::Down.held())
     }
 }
 
 pub(super) fn lead_fire(g: &Game) -> bool {
-    key_active(BLIP_KEY_SPACE) || (g.wing.on && key_active(BLIP_KEY_F))
+    key_held(BLIP_KEY_SPACE) || (g.wing.on && key_held(BLIP_KEY_F))
 }
 
 /// Player two's J joins a wingman (in a match, for a coin): on the title a two-plane start, in flight off the lead's
@@ -134,8 +134,8 @@ pub(super) fn fly_wingman(g: &mut Game, dt: f32, sfx: &Sounds) {
         return;
     }
     w.grace = (w.grace - dt).max(0.0);
-    let dx = key_active(BLIP_KEY_RIGHT) as i32 as f32 - key_active(BLIP_KEY_LEFT) as i32 as f32;
-    let dy = key_active(BLIP_KEY_DOWN) as i32 as f32 - key_active(BLIP_KEY_UP) as i32 as f32;
+    let dx = key_held(BLIP_KEY_RIGHT) as i32 as f32 - key_held(BLIP_KEY_LEFT) as i32 as f32;
+    let dy = key_held(BLIP_KEY_DOWN) as i32 as f32 - key_held(BLIP_KEY_UP) as i32 as f32;
     // The same airframe as the lead's, minus its throttle and stall: up and down move it straight.
     w.vx = blip::spool(w.vx, dx * PLAYER_SPEED, PLAYER_ACCEL, PLAYER_BRAKE, dt);
     w.vy = blip::spool(w.vy, dy * PLAYER_SPEED * 0.8, PLAYER_ACCEL, PLAYER_BRAKE, dt);
@@ -150,7 +150,7 @@ pub(super) fn fly_wingman(g: &mut Game, dt: f32, sfx: &Sounds) {
     // The guns: the lead's volley, from the wingman's tier.
     w.fire_cd -= dt;
     w.muzzle_t = (w.muzzle_t - dt).max(0.0);
-    if key_active(BLIP_KEY_J) && w.fire_cd <= 0.0 && w.grace <= 0.0 && spend(&mut w.ammo) {
+    if key_held(BLIP_KEY_J) && w.fire_cd <= 0.0 && w.grace <= 0.0 && spend(&mut w.ammo) {
         w.fire_cd = weapon_cooldown(w.weapon);
         w.muzzle_t = 0.05;
         let (n, fan, r) = weapon_guns(w.weapon);

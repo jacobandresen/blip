@@ -281,7 +281,7 @@ fn update_round_intro(g: &mut Game, dt: f32) {
 
 /// The board-breaking bonus stage between fights.
 fn update_bonus_stage(g: &mut Game, dt: f32) {
-    let inp = if blip::bot::active() && !blip::net::active() { bot::fight(g, dt) } else { human_input(g, 0) };
+    let inp = if blip::bot::active() && !blip::net::active() { bot::turn(g, dt) } else { human_input(g, 0) };
     let was_done = g.bonus_done > 0.0;
     match update_bonus(g, dt, inp) {
         // (DRAKE's boards crack as well as smash.)

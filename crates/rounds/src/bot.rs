@@ -320,6 +320,10 @@ fn hit_boxes(g: &Game) {
     let me = Mover::still(g.bike_x, draw::sy(g.bike_d)).sized(BIKE_HW - ix, BIKE_HL - iy);
     let hazards: Vec<Mover> = g.hazards.iter().filter(|h| !h.gone && h.seg == seg && h.solid())
         .map(|h| { let (hw, hl) = h.size(); Mover::still(h.x, draw::sy(h.d)).sized(hw - ix, hl - iy) }).collect();
+    let seen = 0.0..WIN_H as f32;
+    let waits = |h: &House, row: usize| h.sub && !h.done && seen.contains(&draw::sy(door_d(row)));
+    let doors: usize = g.houses.iter().map(|side| side.iter().enumerate().filter(|&(row, h)| waits(h, row)).count()).sum();
+    blip::bot::in_play(doors + hazards.iter().filter(|h| seen.contains(&h.y)).count());
     blip::bot::near(&[me], &hazards);
 }
 

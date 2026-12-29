@@ -1,7 +1,7 @@
 //! Space Invaders-inspired shooter.
 
 use blip::color::*;
-use blip::input::{coin_start, key_active, play_again, Stick, BLIP_KEY_SPACE};
+use blip::input::{coin_start, key_held, play_again, Stick, BLIP_KEY_SPACE};
 use blip::macroquad::rand::rand;
 use blip::macroquad::texture::Texture2D;
 use blip::{
@@ -625,8 +625,8 @@ fn update_explosions(g: &mut Game, dt: f32) {
 
 /// The cannon has mass: it spools up to full speed and brakes over ~0.08 s.
 fn move_ship(g: &mut Game, dt: f32) {
-    let mut moving_left = Stick::Left.active();
-    let mut moving_right = Stick::Right.active();
+    let mut moving_left = Stick::Left.held();
+    let mut moving_right = Stick::Right.held();
     let dir = moving_right as i32 - moving_left as i32;
     let mut target = dir as f32 * PLAYER_SPEED;
     // A finger asks for the speed that closes the gap in TOUCH_CLOSE_SECS,
@@ -653,8 +653,8 @@ fn move_ship(g: &mut Game, dt: f32) {
 /// MAX_PLAYER_BULLETS = 1 is the rate limit.
 fn fire(g: &mut Game, sfx: &Sounds) {
     let shoot = !g.respawn_grace.active()
-        && (key_active(BLIP_KEY_SPACE)
-            || Stick::Up.active());
+        && (key_held(BLIP_KEY_SPACE)
+            || Stick::Up.held());
     if shoot {
         if let Some(i) = g.free_bullet(true) {
             g.lancing = std::mem::take(&mut g.lance).then_some(0);

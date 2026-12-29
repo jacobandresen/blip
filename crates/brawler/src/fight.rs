@@ -134,7 +134,7 @@ pub(crate) fn update_fight(g: &mut Game, dt: f32) {
     #[cfg(not(target_arch = "wasm32"))]
     let p_in = if g.demo { cpu_turn(g, 0, dt) }
         // A match (and its record/replay check) reads the keys, as two devices do.
-        else if blip::bot::active() && !blip::net::active() { bot::fight(g, dt) }
+        else if blip::bot::active() && !blip::net::active() { bot::turn(g, dt) }
         else { human_input(g, 0) };
     #[cfg(target_arch = "wasm32")]
     let p_in = if g.demo { cpu_turn(g, 0, dt) } else { human_input(g, 0) };

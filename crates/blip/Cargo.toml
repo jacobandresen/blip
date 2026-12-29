@@ -9,11 +9,12 @@ publish.workspace = true
 # The game engine. A build script that only generates pictures and sounds
 # turns it off and builds without macroquad.
 default = ["engine"]
-engine = ["dep:macroquad"]
+engine = ["dep:macroquad", "dep:blip-ai"]
 
 [dependencies]
 macroquad = { workspace = true, optional = true }
 png = { workspace = true }
+blip-ai = { workspace = true, optional = true }
 blip-net = { workspace = true }
 
 [lints]

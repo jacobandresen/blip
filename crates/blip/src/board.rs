@@ -177,8 +177,8 @@ fn read() -> Press {
     let some = |sticks: [Stick; 2], f: fn(Stick) -> bool| sticks.into_iter().any(f);
     let buttons = [BLIP_KEY_SPACE, BLIP_KEY_F];
     // Across first: a swipe on a diagonal pushes two ways at once.
-    let across = Stick::Right.active() as i32 - Stick::Left.active() as i32;
-    let turn = if across != 0 { across } else { some(on, Stick::active) as i32 - some(off, Stick::active) as i32 };
+    let across = Stick::Right.held() as i32 - Stick::Left.held() as i32;
+    let turn = if across != 0 { across } else { some(on, Stick::held) as i32 - some(off, Stick::held) as i32 };
     let point = crate::web::touch_fraction(0).filter(|t| t.2 && crate::web::controls() == crate::web::Controls::Touch)
         .map(|(x, ..)| (((x - 0.08) / 0.84).clamp(0.0, 0.999) * LETTERS.len() as f32) as usize);
     Press {

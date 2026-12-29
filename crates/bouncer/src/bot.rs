@@ -40,6 +40,7 @@ pub fn drive(g: &Game) {
         State::Title | State::Launch => { pad.press_start(); }
         State::Play => {
             blip::bot::at(g.pad_x + g.pad_w / 2.0, PAD_Y as f32);
+            blip::bot::in_play(1 + g.extra.len() + g.drops.iter().filter(|d| d.active).count());
             pad.steer(g.pad_x + g.pad_w / 2.0, paddle_target(g), 5.0);
         }
         _ => {}

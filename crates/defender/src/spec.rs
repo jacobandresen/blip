@@ -288,3 +288,15 @@ impl blip::spec::Rules for Sky {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("defender", Sky::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() {
+    let whole = || {
+        let mut s = Sky { held: false, ..Sky::new() };
+        s.g.start_game();
+        s
+    };
+    blip::play::serve((WIN_W, WIN_H), whole, |s| (s.g.player_x + ALIEN_W as f32 / 2.0, WIN_H as f32));
+}

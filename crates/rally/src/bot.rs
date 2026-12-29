@@ -47,6 +47,8 @@ fn play(g: &Game, b: &mut Bot) {
         State::Over => blip::bot::finish(if g.score_l > g.score_r { "won" } else { "lost" }),
         State::Play => {
             count_returns(g, b);
+            // The ball and the other bat.
+            blip::bot::in_play(2);
             blip::bot::at(LPAD_X + PAD_W * 0.5, g.lpad_y + PAD_H * 0.5);
             pad.climb(g.lpad_y + PAD_H * 0.5, arrival_y(g) + b.aim_error, 4.0);
         }

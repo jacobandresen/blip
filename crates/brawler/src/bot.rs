@@ -147,10 +147,34 @@ fn block_odds() -> f32 {
     blip::bot::num("BLOCK").map_or(0.55, |b| b as f32)
 }
 
+/// The foe as it was, a frame each, on its way to the eyes of a player with `BLIP_BOT_REACT`.
+#[derive(Default)]
+struct Late(std::collections::VecDeque<Fighter>);
+
+/// Player one's turn in a bot run: the bot's, or whatever the random keys press with `BLIP_BOT_FUZZ`. (Those once changed only
+/// the keys, which the bot's fight does not read: the fun report's random player was the bot itself.) With `BLIP_BOT_REACT`
+/// it sees the foe a person's reaction time late, as the players of the FightingICE competition do, but knows its own
+/// fighter now. (Sending its blows late instead lost most of them, as the fighter was no longer free: it stood still for two
+/// thirds of a fight.)
+pub fn turn(g: &mut Game, dt: f32) -> Input {
+    let frames = (blip::bot::react_secs() / dt).round() as usize;
+    let now = g.p[1];
+    g.p[1] = remember(|late: &mut Late| {
+        late.0.push_back(now);
+        while late.0.len() > frames + 1 { late.0.pop_front(); }
+        late.0[0]
+    });
+    let meant = fight(g, dt);
+    g.p[1] = now;
+    if blip::bot::flag("FUZZ") { human_input(g, 0) } else { meant }
+}
+
 /// One frame of the fight for player one, through the game's own `Input`.
 pub fn fight(g: &Game, dt: f32) -> Input {
     let inp = remember(|b: &mut Bot| think(b, g, dt));
     blip::bot::at(g.p[0].x, g.p[0].y - 40.0);
+    blip::bot::in_play(1 + g.bolts.iter().filter(|b| b.active && b.owner == 1).count() + g.drivebys.iter().filter(|d| d.active).count()
+        + g.helpers.iter().flatten().filter(|h| h.side == 1).count() + usize::from(g.fruit.ttl > 0.0));
     // The fight reads `inp`, not the keys; holding the keys it stands for lets the fun meter see the play.
     let mut pad = Pad::new();
     for (on, key) in [(inp.left, BLIP_KEY_LEFT), (inp.right, BLIP_KEY_RIGHT), (inp.up, BLIP_KEY_UP), (inp.down, BLIP_KEY_DOWN),

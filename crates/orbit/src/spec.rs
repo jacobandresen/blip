@@ -346,3 +346,8 @@ impl blip::spec::Rules for Flight {
 
 #[test]
 fn keeps_the_rules() { blip::spec::check("orbit", Flight::new); }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "blip-spec's players play it: tools/players.mjs"]
+fn plays() { blip::play::serve((WIN_W, WIN_H), || Flight { held: false, ..Flight::new() }, |f| ring::xy(f.g.ships[0].a, f.g.narrow)); }

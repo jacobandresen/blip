@@ -270,10 +270,11 @@ pub(super) fn is_taken(blocked: &[Cell], c: Cell) -> bool {
 /// The first step (the cell and the way) of a shortest walk from `from` to `to` over the floor, around `blocked`;
 /// none when `to` itself is a wall or taken.
 pub(super) fn bfs_next(walls: &Walls, blocked: &[Cell], from: Cell, to: Cell) -> Option<(Cell, Dir)> {
-    let open = |c: i32, r: i32| walls.floor(c, r) && !is_taken(blocked, Cell { c, r });
-    if !open(to.c, to.r) { return None; }
-    use blip::grid::Step;
-    let (step, _) = blip::grid::path((from.c, from.r), (to.c, to.r), open, |_| true)?;
+    let open = |(c, r)| walls.floor(c, r) && !is_taken(blocked, Cell { c, r });
+    if !open((to.c, to.r)) { return None; }
+    use blip::grid::{Map, Step};
+    // (from itself is blocked by whoever stands there: it is the hunter's own cell)
+    let step = Map::new(FIELD, &[(to.c, to.r)], |at| at == (from.c, from.r) || open(at)).to((from.c, from.r))?;
     let d = match step { Step::Up => Dir::Up, Step::Down => Dir::Down, Step::Left => Dir::Left, Step::Right => Dir::Right };
     let (dc, dr) = d.delta();
     Some((Cell { c: from.c + dc, r: from.r + dr }, d))

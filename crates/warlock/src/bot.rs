@@ -96,6 +96,7 @@ fn hit_boxes(g: &Game) {
     let (wx, wy) = g.wizard_px(0);
     let mut hazards: Vec<Mover> = g.enemies.iter().filter(|e| !e.gone).map(|e| { let (x, y) = enemy_px(e); Mover::still(x, y).sized(half, half) }).collect();
     hazards.extend(g.fires.iter().filter(|f| !f.gone).map(|f| { let (x, y) = art::proj_px(f); Mover::still(x, y).sized(half, half) }));
+    blip::bot::in_play(hazards.len() + g.potions.len() + usize::from(g.whelp.is_some()) + g.runes.iter().filter(|r| !r.cleansed).count());
     blip::bot::near(&[Mover::still(wx, wy).sized(half, half)], &hazards);
 }
 
@@ -139,7 +140,7 @@ const LUNGER: f32 = 2.0;
 /// lowers it (cornered: better to fight).
 fn flee(g: &Game) -> Option<Dir> {
     let me = g.wizards[0].tile;
-    let open = |c: i32, r: i32| Walls::in_bounds(c, r) && !g.walls.get(c, r);
+    let open = |(c, r): grid::Cell| Walls::in_bounds(c, r) && !g.walls.get(c, r);
     let monsters: Vec<(grid::Cell, f32)> = g.enemies.iter()
         .filter(|e| !e.gone && e.kind != EnemyKind::Gargoyle)
         .map(|e| ((e.tile.c, e.tile.r), match e.kind {
@@ -154,14 +155,14 @@ fn flee(g: &Game) -> Option<Dir> {
             [((p.tile.c, p.tile.r), 1.0), ((p.tile.c + dc, p.tile.r + dr), 1.0)]
         }))
         .collect();
-    let field = grid::influence(&monsters, open, 0.5, 3);
+    let field = grid::influence(FIELD, &monsters, open, 0.5, 3);
     let danger = |c: Cell| field.get(&(c.c, c.r)).copied().unwrap_or(0.0);
     let here = danger(me);
     if here < FLEE_AT { return None; }
     let blocked = blocked_cells(g);
     DIRS.into_iter()
         .map(|d| { let (dc, dr) = d.delta(); (d, Cell { c: me.c + dc, r: me.r + dr }) })
-        .filter(|&(_, n)| open(n.c, n.r) && !blocked.contains(&n))
+        .filter(|&(_, n)| open((n.c, n.r)) && !blocked.contains(&n))
         .map(|(d, n)| (d, danger(n)))
         .filter(|&(_, x)| x < here)
         .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -291,9 +292,8 @@ fn escape_gate(g: &Game, me: Cell) -> Option<Cell> {
 
 /// Steps from `a` to `b` through the corridors, monsters ignored.
 fn steps(g: &Game, a: Cell, b: Cell) -> Option<usize> {
-    if a == b { return Some(0); }
-    let open = |c: i32, r: i32| Walls::in_bounds(c, r) && !g.walls.get(c, r);
-    grid::path((a.c, a.r), (b.c, b.r), open, |_| true).map(|(_, n)| n)
+    let open = |(c, r): grid::Cell| Walls::in_bounds(c, r) && !g.walls.get(c, r);
+    grid::Map::new(FIELD, &[(b.c, b.r)], open).steps((a.c, a.r))
 }
 
 fn manhattan(a: Cell, b: Cell) -> i32 {

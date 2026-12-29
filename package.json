@@ -4,8 +4,9 @@
   "scripts": {
     "build:web": "node tools/build_web.mjs",
     "test:all": "node test/run-all.mjs",
-    "test": "node --test test/aisle.test.mjs test/room.test.mjs test/page-info.test.mjs test/net.test.mjs test/lobby.test.mjs test/beep.test.mjs",
+    "test": "node --test test/aisle.test.mjs test/room.test.mjs test/page-info.test.mjs test/net.test.mjs test/lobby.test.mjs test/beep.test.mjs test/test-changed.test.mjs",
     "test:net": "node --test --test-timeout=90000 test/net-match.mjs",
+    "test:changed": "node tools/test_changed.mjs",
     "test:web": "node test/run-web.mjs",
     "test:visual": "node test/run-visual.mjs",
     "test:layout": "node test/shard.mjs 4 test/layout.mjs",

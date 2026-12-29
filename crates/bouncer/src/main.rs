@@ -456,8 +456,8 @@ fn move_paddle(g: &mut Game, dt: f32) {
     }
     g.dash_t = (g.dash_t - dt).max(0.0);
     let dash = 1.0 + DASH_BOOST * g.dash_t / DASH_SECS;
-    let left = Stick::Left.active();
-    let right = Stick::Right.active();
+    let left = Stick::Left.held();
+    let right = Stick::Right.held();
     if let Some(tx) = g.touch_x {
         let step = PAD_SPEED_TOUCH * dt;
         g.pad_x += clamp(tx - g.pad_w / 2.0 - g.pad_x, -step, step);

@@ -12,7 +12,6 @@ pub const BODY_R: f32 = 2.0;
 pub const SAMPLE: f32 = 2.0;
 pub const START_S: usize = 17;
 pub const GLIDE: f32 = 85.0;
-pub const TURN: f32 = 3.2;
 pub const LIVES: i32 = 3;
 pub const MAX_SNAKES: usize = 6;
 pub const SEATS: usize = 6;
@@ -20,11 +19,17 @@ pub const HOLE_POINTS: i32 = 50;
 pub const KILL_POINTS: i32 = 100;
 pub const ROUND_POINTS: i32 = 250;
 pub const HOLE_S: usize = 10;
-pub const HOLE_WAIT: f32 = 2.5;
 pub const ROUND_WAIT: f32 = 2.0;
-/// An egg lies out in the open this long into a round, and again this long after one is eaten. Without it the bot left
-/// the stick alone 44 % of the time (fun report busy 0.55): nothing in the pit was worth turning for.
-pub const EGG_WAIT: f32 = 2.4;
+/// The numbers the spec tunes: how many turns a second a viper can make, seconds from one gap in a body to the next, and
+/// seconds until an egg lies out in the open, from the round's start or the last egg. (Without eggs the bot left the
+/// stick alone 44 % of the time, fun report busy 0.55: nothing in the pit was worth turning for.)
+#[derive(Clone, Copy)]
+pub struct Tune { pub turns: f32, pub hole_wait: f32, pub egg_wait: f32 }
+pub const TUNE: Tune = Tune { turns: 0.51, hole_wait: 2.5, egg_wait: 2.4 };
+impl Tune {
+    /// Radians a second.
+    pub fn turn(&self) -> f32 { self.turns * std::f32::consts::TAU }
+}
 pub const EGG_POINTS: i32 = 100;
 pub const EGG_R: f32 = 10.0;
 /// Room an egg wants round it, and how far from every head it lies: a race, not a gift.
@@ -112,7 +117,7 @@ impl Snake {
             alive: true,
             holes: Vec::new(),
             eggs: 0,
-            hole_wait: HOLE_WAIT,
+            hole_wait: TUNE.hole_wait,
             gap_left: 0,
             travelling: 0.0,
         };
@@ -199,6 +204,7 @@ pub fn seat_name(seat: usize) -> &'static str {
 }
 
 pub struct World {
+    pub tune: Tune,
     pub snakes: Vec<Snake>,
     pub round: i32,
     pub over: bool,
@@ -262,7 +268,8 @@ impl World {
             events: Vec::new(),
             round_wait: 0.0,
             egg: None,
-            egg_wait: EGG_WAIT,
+            egg_wait: TUNE.egg_wait,
+            tune: TUNE,
         }
     }
 
@@ -362,11 +369,11 @@ impl World {
     }
 
     fn tick_hole(&mut self, i: usize, dt: f32) {
-        let s = &mut self.snakes[i];
+        let (s, wait) = (&mut self.snakes[i], self.tune.hole_wait);
         s.hole_wait -= dt;
         if s.hole_wait <= 0.0 && s.gap_left == 0 {
             s.gap_left = HOLE_S;
-            s.hole_wait += HOLE_WAIT;
+            s.hole_wait += wait;
         }
     }
 
@@ -378,10 +385,7 @@ impl World {
         for (j, s) in self.snakes.iter().enumerate() {
             let skip = if j == who { SELF_SKIP } else { 0 };
             for (i, q) in s.path.iter().enumerate().skip(skip) {
-                if s.in_hole(i) {
-                    continue;
-                }
-                if segment_circle_overlap(from.x, from.y, to.x, to.y, q.x, q.y, BODY_R) {
+                if segment_circle_overlap(from.x, from.y, to.x, to.y, q.x, q.y, BODY_R) && !s.in_hole(i) {
                     hit = hit.min(from.dist(*q) - BODY_R);
                 }
             }
@@ -482,7 +486,7 @@ impl World {
             let seat = self.snakes[i].seat.min(SEATS - 1);
             let from = self.snakes[i].head;
             let s = &mut self.snakes[i];
-            s.heading += steers[seat].turn.clamp(-1.0, 1.0) * TURN * dt;
+            s.heading += steers[seat].turn.clamp(-1.0, 1.0) * self.tune.turn() * dt;
             let to = Pt::new(from.x + s.heading.cos() * speed * dt, from.y + s.heading.sin() * speed * dt);
             let hit = self.first_hit_with_heads(i, from, to, Some(&moving_heads));
             moves[i] = Some((from, to, hit));
@@ -510,7 +514,7 @@ impl World {
         let Some(p) = self.egg else { return };
         if !segment_circle_overlap(from.x, from.y, to.x, to.y, p.x, p.y, EGG_R + BODY_R) { return; }
         self.egg = None;
-        self.egg_wait = EGG_WAIT;
+        self.egg_wait = self.tune.egg_wait;
         let s = &mut self.snakes[i];
         s.eggs += 1;
         let pts = EGG_POINTS * self.round * s.eggs;
@@ -573,7 +577,7 @@ impl World {
     fn next_round(&mut self) {
         self.round += 1;
         self.banner_t = 0.0;
-        (self.egg, self.egg_wait) = (None, EGG_WAIT);
+        (self.egg, self.egg_wait) = (None, self.tune.egg_wait);
         let old = std::mem::take(&mut self.snakes);
         for s in old {
             let (head, heading) = self.find_spawn();

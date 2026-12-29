@@ -145,11 +145,17 @@ pub fn build_assets(pictures: Vec<Asset>, sounds: Vec<Asset>, music: Vec<Asset>)
     // Writes each file as `folder/NAME.ext` and says where they went.
     let write_all = |folder: PathBuf, ext: &str, files: Vec<Asset>| -> Vec<PathBuf> {
         fs::create_dir_all(&folder).expect("make the folder");
-        files.into_iter().map(|(name, bytes)| {
-            let path = folder.join(name).with_extension(ext);
-            fs::write(&path, if ext == "blp" { pack::pack(&bytes) } else { bytes }).expect("write the file");
-            path
-        }).collect()
+        // Each file on a thread of its own: packing is the slow part.
+        std::thread::scope(|s| {
+            let writers: Vec<_> = files.into_iter().map(|(name, bytes)| {
+                let path = folder.join(name).with_extension(ext);
+                s.spawn(move || {
+                    fs::write(&path, if ext == "blp" { pack::pack(&bytes) } else { bytes }).expect("write the file");
+                    path
+                })
+            }).collect();
+            writers.into_iter().map(|w| w.join().expect("write the file")).collect()
+        })
     };
     write_all(out.join("images"), "png", pictures);
     write_all(out.join("sounds"), "blp", sounds);
@@ -193,6 +199,8 @@ engine! {
     pub mod net;
     pub mod pool;
     pub mod session;
+    #[cfg(target_os = "linux")]
+    pub mod play;
     pub mod spec;
     pub mod testing;
     pub mod timer;
@@ -219,6 +227,8 @@ engine! {
     pub use session::{Continue, LifeResult, Session, Streak, GAME_OVER_MIN_WAIT};
     pub use timer::{blink, blink_at, now, Timer};
 
+    /// Thinking for opponents and bots (the blip-ai library).
+    pub use blip_ai as ai;
     /// macroquad's colour, as the games name it.
     pub use macroquad::color::Color as BlipColor;
     /// macroquad re-export for the few items games call directly.

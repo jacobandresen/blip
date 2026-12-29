@@ -967,11 +967,14 @@ for (const game of ['adder', 'brawler', 'bubbler', 'warlock', 'rounds', 'kubo', 
   });
 }
 
-test('brawler: in a friend\'s match the host\'s start goes straight to both players choosing fighters', async (t) => {
-  const { host, guest } = await table(t, { game: 'brawler', hostInit: playersInit, guestInit: playersInit });
+test('brawler: in a friend\'s match the host\'s start goes straight to both players choosing fighters, however slow the device', async (t) => {
+  // Four pictures a second: the tap is over before the next one.
+  const slow = new Function(`(${playersInit})(); const raf = requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 250);`);
+  const { host, guest } = await table(t, { game: 'brawler', hostInit: slow, guestInit: playersInit });
   await Promise.all([statusIs(host, 'playing', PAIRED), statusIs(guest, 'playing', PAIRED)]);
+  await Promise.all([host, guest].map((p) => p.waitForFunction(() => blipNetMatch.tick > 0, null, { timeout: PAIRED }))); // the game is loaded
   await host.locator('#glcanvas').focus();
-  await hold(host, ' ', 120);                         // no 1 or 2 PLAYERS to choose, and no join from the guest
+  await host.keyboard.press(' ');                     // no 1 or 2 PLAYERS to choose, and no join from the guest
   for (const p of [host, guest]) await p.waitForFunction(() => window.__players.at(-1) === 1, null, { timeout: 15000 });
 });
 

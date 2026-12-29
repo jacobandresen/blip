@@ -10,6 +10,7 @@ wrappers. Do not publish or push unless asked.
 |---|---|
 | A game: rules, drawing, sound, bot | `crates/<game>/src/`: `main.rs` (state and loop), `draw.rs`, `gfx.rs` pictures, `tunes.rs` sound, `bot.rs` playtest bot, `tests.rs`, and a module per part of the game (`use super::*`) |
 | Shared engine | `crates/blip/src/` — put anything two games need here; every public item has a doc comment (`missing_docs` warns) |
+| Thinking for bots and opponents: ways, steering, choosing | `crates/blip-ai`: safe Rust over the C of the separate blip-ai repository, which knows nothing of Blip. `build.rs` names the release and fetches it; to change the C, build with `BLIP_AI` set to the absolute path of your checkout until it is released, then name the new release |
 | Game list, controls, front ends, fullscreen, coins | `web/blip_core.js` (`BLIP_GAMES`) |
 | Game page | `web/game.html` (copied to each `web/<game>/index.html`), `web/game.js` |
 | Styles shared by the arcade, game pages and decks | `web/blip.css` |
@@ -81,18 +82,20 @@ Copy the smallest similar game (Serpent is compact).
 ## Tests
 
 ```sh
-cargo test --release -p <game>   # rules
+cargo test --profile fast -p <game>   # rules
 npm test                         # unit tests, seconds
-npm run test:web                 # browser suites, two lanes
+npm run test:changed             # only what the changes since origin/main can break (-- --list shows the plan)
+npm run test:web                 # browser suites, two lanes; node test/run-web.mjs home touch runs those named
 npm run test:visual              # every game starts and responds (BLIP_VISUAL_GAME=BRAWLER for one)
 npm run test:playthrough         # every bot playthrough (BLIP_PLAYTHROUGH_GAME=serpent for one)
 node tools/fun_report.mjs [game] # fun score per game; CI fails a PR that lowers one (crates/blip/src/bot/FUN.md)
 node tools/bot_bench.mjs <game>  # mean RESULT stats over seeds, to measure a bot change
+node <blip-spec>/tools/spec.mjs fun --games tools/players.mjs [game] # fun and simple, by the players that weigh breadbin's versions too
 npm run test:net                 # Play with a friend: real games paired end to end (also in test:web)
 node tools/net_replay.mjs [game] # a match recorded and replayed natively plays the same
 ```
 
-Run the narrowest check while working, then the wider ones for shared code. `blip::testing` holds what the Rust tests
+Run the narrowest check while working (`npm run test:changed`), then the whole set before a push. `blip::testing` holds what the Rust tests
 share: `seeded(n)`, taken first by a test that depends on the random numbers (they are global; tests run in parallel),
 `climbs`, `never_falls` and `never_rises` for difficulty ramps, and `assert_grid` for authored maps. Browser tests are headless and
 muted; native playtests set `BLIP_SILENT=1` and on Linux use `xvfb-run` when there is no display.
@@ -104,7 +107,15 @@ What a game does is written in `<game>.spec` in the [blip-spec](https://github.c
 which breadbin's C64 versions are held to as well. `crates/<game>/src/spec.rs` connects a spec's words to the game, and its
 `keeps_the_rules` test plays every rule. The tests fetch the release named by `VERSION` in `crates/blip/src/spec.rs`. A
 change to a game's rules starts in its spec: run the tests with `BLIP_SPEC` set to the absolute path of your checkout
-until it is released, then name the new release. Do not repeat a spec's rule in another test.
+until it is released, then name the new release. Do not repeat a spec's rule in another test. What several games do alike
+is one file in blip-spec's `shared/`; a game's spec says what its words are there (`shares second chance`).
+
+A new mechanic starts as a rule in the game's spec, and is weighed there: the fun it brings against what there is to learn (blip-spec's FUN.md).
+Players from blip-spec and blip-ai play the real game for that, through its ignored test `plays` (`crates/blip/src/play.rs`; Linux): the scene of
+`spec.rs` with nothing held back, and where the player is.
+
+`npm run test:changed` knows that `spec.rs` and `tests.rs` change no play, and that another blip-spec release asks only for the
+rules of the games whose spec changed.
 
 ## Two devices
 

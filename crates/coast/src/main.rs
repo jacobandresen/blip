@@ -5,7 +5,7 @@
 //! stops the trip dead. Score is distance, stages, close passes and postcards picked up on
 //! the way, and the time left at the destination. Inspired by a 1986 driving game, its own design (issue #79).
 
-use blip::input::{key_held, key_pressed, BLIP_KEY_A, BLIP_KEY_BUTTON2, BLIP_KEY_D, BLIP_KEY_DOWN, BLIP_KEY_F, BLIP_KEY_G,
+use blip::input::{any_held, any_pressed, BLIP_KEY_A, BLIP_KEY_BUTTON2, BLIP_KEY_D, BLIP_KEY_DOWN, BLIP_KEY_F, BLIP_KEY_G,
     BLIP_KEY_LEFT, BLIP_KEY_RIGHT, BLIP_KEY_S, BLIP_KEY_SPACE, BLIP_KEY_UP, BLIP_KEY_W};
 use blip::{play_sfx_volume, sound, web, Blip, Fx, Jukebox, LateSound, Session, Shake, Streak, Timer, BLIP_BLACK,
     BLIP_CREAM, BLIP_GOLD, BLIP_WHITE, GAME_OVER_MIN_WAIT};
@@ -574,15 +574,13 @@ const BRAKE: [macroquad::input::KeyCode; 4] = [BLIP_KEY_BUTTON2, BLIP_KEY_G, BLI
 const FIRE: [macroquad::input::KeyCode; 2] = [BLIP_KEY_SPACE, BLIP_KEY_F];
 
 fn read() -> Input {
-    let held = |keys: &[macroquad::input::KeyCode]| keys.iter().any(|&k| key_held(k));
-    let pressed = |keys: &[macroquad::input::KeyCode]| keys.iter().any(|&k| key_pressed(k));
-    let (l, r) = (held(&[BLIP_KEY_LEFT, BLIP_KEY_A]), held(&[BLIP_KEY_RIGHT, BLIP_KEY_D]));
+    let (l, r) = (any_held(&[BLIP_KEY_LEFT, BLIP_KEY_A]), any_held(&[BLIP_KEY_RIGHT, BLIP_KEY_D]));
     Input {
-        ctl: Controls { steer: r as i32 as f32 - l as i32 as f32, gas: held(&GAS) || web::controls() == web::Controls::Touch, brake: held(&BRAKE) },
-        left: pressed(&[BLIP_KEY_LEFT, BLIP_KEY_A]),
-        right: pressed(&[BLIP_KEY_RIGHT, BLIP_KEY_D]),
-        start: pressed(&[BLIP_KEY_SPACE, BLIP_KEY_F]),
-        nitro: pressed(&FIRE),
+        ctl: Controls { steer: r as i32 as f32 - l as i32 as f32, gas: any_held(&GAS) || web::controls() == web::Controls::Touch, brake: any_held(&BRAKE) },
+        left: any_pressed(&[BLIP_KEY_LEFT, BLIP_KEY_A]),
+        right: any_pressed(&[BLIP_KEY_RIGHT, BLIP_KEY_D]),
+        start: any_pressed(&[BLIP_KEY_SPACE, BLIP_KEY_F]),
+        nitro: any_pressed(&FIRE),
     }
 }
 

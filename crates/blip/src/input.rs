@@ -1,5 +1,5 @@
 //! The keys a game reads. Keyboard, gamepad, the deck's stick and buttons, touch and a bot all arrive as the same
-//! `BLIP_KEY_*` keys (the page's `web/controller.js` feeds them), so a game asks only `key_active` or `key_pressed`.
+//! `BLIP_KEY_*` keys (the page's `web/controller.js` feeds them), so a game asks only `key_held` or `key_pressed`.
 
 use macroquad::input::{is_key_down, is_key_pressed, KeyCode};
 
@@ -49,13 +49,11 @@ impl Stick {
     }
     /// Either key held ([`key_held`]).
     pub fn held(self) -> bool { any_held(&self.keys()) }
-    /// Either key held or tapped this frame ([`key_active`]).
-    pub fn active(self) -> bool { self.keys().into_iter().any(key_active) }
     /// Either key gone down this frame ([`key_pressed`]).
     pub fn pressed(self) -> bool { any_pressed(&self.keys()) }
 }
 
-/// Is any of these keys held?
+/// Is any of these keys held ([`key_held`])?
 pub fn any_held(keys: &[KeyCode]) -> bool { keys.iter().any(|&k| key_held(k)) }
 
 /// Did any of these keys go down this frame?
@@ -78,20 +76,12 @@ pub fn play_again(wait: &mut crate::Timer, dt: f32) -> bool {
     !wait.active() && coin_start()
 }
 
-/// True every frame the key is held down — good for movement.
+/// Held, or pressed since the last frame: on a slow device a quick tap is down and up between two frames, and would otherwise be lost.
 #[inline]
 pub fn key_held(key: KeyCode) -> bool {
     if let Some(held) = crate::testing::held(key) { return held; }
-    if crate::net::active() { return crate::net::held(key); }
-    is_key_down(key) || crate::bot::held(key)
-}
-
-/// Held, or pressed this frame: a touch tap shorter than a frame (down and
-/// up between two frames) is never "held", and would otherwise be lost.
-#[inline]
-pub fn key_active(key: KeyCode) -> bool {
     if crate::net::active() { return crate::net::held(key) || crate::net::tapped(key); }
-    key_held(key) || key_pressed(key)
+    is_key_down(key) || is_key_pressed(key) || crate::bot::held(key)
 }
 
 /// True only on the single frame the key first goes down — good for jumping or firing.
