@@ -958,6 +958,7 @@ pub(super) fn draw_title(blip: &Blip, art: &art::Art, hi: i32) {
     }
     let glow = 0.65 + 0.35 * (t * 2.5).sin().abs();
     art.title_panels(blip, web::controls(), glow);
+    blip.draw_ai_choice(405.0);
     if hi > 0 {
         let h = format!("HI {hi}");
         soft(blip, &h, (WIN_W as f32 - text_w(&h, 2.0)) / 2.0, 428.0 + DY, 2.0, PEACH, 1.0);

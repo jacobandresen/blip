@@ -202,7 +202,6 @@ function attemptStart(card) {
 async function openMachine(card,machineSlug) {
   try {
     sessionStorage.setItem('blip-last-game',machineSlug);
-    sessionStorage.setItem('blip-cabinet-start',machineSlug);
   } catch(e) {}
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) { window.location.href=gameCardUrl(card); return; }
   // Freeze the frame actually on the CRT, rather than jumping back to a different still.

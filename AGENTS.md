@@ -70,7 +70,9 @@ Copy the smallest similar game (Serpent is compact).
    starts with `blip::game!("<SLUG>", WIN_W, WIN_H, run_game);`, and `run_game(blip)` loads and loops. `tunes.rs` makes its
    sounds from `blip::cosy` and `blip::wav` (`lay`, `samples`, `sweep`). Draw it in the blip look (Conventions). Keep score, lives and
    level in `blip::Session` (`lose_life_after` starts the respawn or game-over wait and reports the score); name the
-   effects once with `blip::sounds!`.
+   effects once with `blip::sounds!`. Every game has three levels of AI, CHILL, SHARP and WICKED: `blip::ai_level().pick(a, b, c)`
+   makes its opponents and dangers think better or worse (the title and the page have the choice already). SHARP is the game its other
+   rules describe; WICKED must stay winnable, and no level shortens a danger's warning.
 3. Add it to `BLIP_GAMES` in `web/blip_core.js`; the build, the tests and the arcade read the list from there.
    Add its marquee colours to `web/blip.css` and its description to `tools/lib/page_info.mjs`.
    Write its spec ("The games' rules").
@@ -154,7 +156,7 @@ settings and goals on the bot's stats; a run ends when its goals are met. Runs a
 `Session` records `score`, `deaths` and `level`, and `web::report_score` ends a run (call
 `blip::bot::finish("won")` first on a win).
 
-Natively, `BLIP_BOT=1` plays and prints a `RESULT` line; the other `BLIP_BOT_*` switches (start level, frames, random
+Natively, `BLIP_BOT=1` plays and prints a `RESULT` line (`BLIP_AI_LEVEL=wicked` at that level of AI); the other `BLIP_BOT_*` switches (start level, frames, random
 input, reaction time, near-miss frames, …) are listed atop `crates/blip/src/bot/mod.rs`. A refactor that must not change play: the same `BLIP_BOT=1 BLIP_BOT_SEED=n` run prints the same `RESULT` line
 before and after, and one that must not change the picture saves the same `BLIP_BOT_SHOTS` frames (a bot run
 animates by its own clock). `node tools/playtest_levels.mjs [game ...]` plays every level and fails on a panic

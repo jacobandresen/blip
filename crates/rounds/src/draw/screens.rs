@@ -205,7 +205,7 @@ pub fn draw_title(blip: &Blip, g: &Game, hi: i32, t: f32) {
     blip.draw_logo("ROUNDS", cx, cy, 7.0, rgb([240, 120, 150]));
     label(blip, "A MORNING ROUND IN COPENHAGEN", cx, cy + 60.0, 2.0, rgb([255, 236, 210]));
     if hi > 0 { blip.draw_message(&format!("HI {hi}"), cx, cy + 96.0, 2.0, BLIP_GOLD, 1.0); }
-    blip.draw_start_prompt(WIN_H as f32 * 0.52);
+    blip.draw_start_prompt(262.0);
     let by = blip::web::controls();
     blip.draw_panel(48.0, 318.0, WIN_W as f32 - 96.0, 60.0, 1.0);
     label(blip, by.pick("A D STEER  W S SPEED", "STICK STEERS AND PEDALS", "DRAG TO STEER AND PEDAL"), cx, 330.0, 2.0, BLIP_WHITE);

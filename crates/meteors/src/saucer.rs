@@ -6,12 +6,15 @@ use super::*;
 /// "small" variant as the level climbs, so late levels keep escalating even
 /// after the asteroid count itself caps out.
 pub(super) fn saucer_spawn_range(level: i32) -> (f32, f32) {
-    let lv = (level - 1).min(6) as f32;
+    let lv = nerve(level);
     ((SAUCER_SPAWN_MIN - lv * 0.6).max(4.0), (SAUCER_SPAWN_MAX - lv * 1.2).max(8.0))
 }
 
+/// How keen a wave's saucers are, 0 to 6: the CHILL ones are as two waves before, the WICKED ones as three on.
+fn nerve(level: i32) -> f32 { (level - 1 + blip::ai_level().pick(-2, 0, 3)).clamp(0, 6) as f32 }
+
 pub(super) fn saucer_fire_cooldown(level: i32) -> f32 {
-    let lv = (level - 1).min(6) as f32;
+    let lv = nerve(level);
     (SAUCER_FIRE_CD - lv * 0.12).max(0.7)
 }
 
@@ -37,7 +40,7 @@ pub(super) fn fly_saucer(g: &mut Game, dt: f32) {
         if g.saucer.fire_t <= 0.0 && g.ship_alive {
             let dx = g.ship.x - g.saucer.x;
             let dy = g.ship.y - g.saucer.y;
-            let spread = if g.saucer.big { 0.35 } else { 0.04 };
+            let spread = if g.saucer.big { blip::ai_level().pick(0.6, 0.35, 0.16) } else { 0.04 };
             let jitter = rand_range_f32(-spread, spread);
             let base = dy.atan2(dx) + jitter;
             let speed = 260.0;

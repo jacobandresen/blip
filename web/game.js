@@ -57,6 +57,8 @@ register_plugin = function (importObject) {
         if (root.hasAttribute('data-touch')) return 2;
         return root.hasAttribute('data-has-touch') ? 1 : 0;
     };
+    importObject.env.blip_ai_level = function () { return window.blipAiLevel; };
+    importObject.env.blip_keep_ai_level = function (level) { window.blipKeepAiLevel(level); };
     importObject.env.blip_haptic = function () {
         if (typeof window.blipHaptic === 'function') window.blipHaptic();
     };
@@ -471,11 +473,13 @@ window.blipSetMode = function () {};
 // once nothing is.
 function coinIn() {
   var n = getCoins() + 1;
-  if (coinsOwed > 0) { coinsOwed--; n--; }
+  var waiting = coinsOwed > 0;
+  if (waiting) { coinsOwed--; n--; }
   saveCoins(n);
   updateCoinsHud();
   playCoinInsert();
   if (coinsOwed <= 0) overlay.classList.remove('visible');
+  if (waiting && !coinsOwed) inPlay(true); // the game that waited goes on: the last one's dare is over
 }
 
 document.getElementById('insert-coin-btn').addEventListener('click', function () {
@@ -483,6 +487,22 @@ document.getElementById('insert-coin-btn').addEventListener('click', function ()
   if (getCoins() >= MAX_COINS) playNoRoom();
   else coinIn();
 });
+
+// The level of AI, 0 to 2 (blip::AiLevel): the Play card's row, the How to play card's and the game's own are one choice.
+window.blipAiLevel = 1;
+function aiRow(look) {
+  return '<div class="' + look + '" role="group" aria-label="Level of AI">AI' + ['CHILL', 'SHARP', 'WICKED'].map(function (name, i) {
+    return '<button type="button" data-ai="' + i + '" aria-pressed="' + (i === window.blipAiLevel) + '">' + name + '</button>';
+  }).join('') + '</div>';
+}
+window.blipKeepAiLevel = function (level) {
+  window.blipAiLevel = level;
+  document.querySelectorAll('[data-ai]').forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.ai === level); });
+};
+document.addEventListener('click', function (e) {
+  if (e.target.closest && e.target.closest('[data-ai]')) window.blipKeepAiLevel(+e.target.closest('[data-ai]').dataset.ai);
+}, true);
+overlay.querySelector('.nco-play').insertAdjacentHTML('afterend', aiRow('nco-ai'));
 
 // One press on the wall, on Play or anywhere, puts the coin in and starts a game for one. A game waiting for its coin
 // goes on by itself; one still loading starts when it is ready.
@@ -492,7 +512,7 @@ overlay.addEventListener('click', function (e) {
     if (window.BlipNet && GAME) { e.preventDefault(); BlipNet.playWithFriend(GAME.slug); }
     return;
   }
-  if (!e.isTrusted || returningToCabinet || !overlay.classList.contains('visible')) return;
+  if (!e.isTrusted || returningToCabinet || !overlay.classList.contains('visible') || e.target.closest('.nco-ai')) return;
   var waiting = coinsOwed > 0;
   if (getCoins() < MAX_COINS) coinIn();
   try { canvas.focus(); } catch (err) {}
@@ -540,7 +560,7 @@ var cardApi = (function () {
   // Play with a friend where the card covers the pill (blip.css).
   var friend = GAME.net ? '<button type="button" id="cc-friend">Play with a friend</button>' : '';
   install = install || friend ? '<p class="cc-install">' + friend + install + '</p>' : '';
-  if (appStyle) install = '<button type="button" class="cc-play">Play</button>' + install;
+  if (appStyle) install = '<button type="button" class="cc-play">Play</button>' + aiRow('cc-control-options') + install;
   var api = blipControlsCard({
     label: 'HOW TO PLAY', name: GAME.name, html: choices + '<div class="pc-legend">' + cardLegend() + '</div>' + install,
     after: function (open) {
@@ -930,9 +950,6 @@ var launchFrame = (function () {
   if(launch.native)document.documentElement.setAttribute('data-machine-handoff','');
   var frame = document.createElement('div');
   frame.id = 'launch-frame';
-  // Started with a coin in: the picture stays until the game is playing, so its title screen never shows
-  // (unless the game shows its title at the cabinet: BLIP_GAMES cabinetTitle).
-  try { if (sessionStorage.getItem('blip-cabinet-start') === GAME.slug && getCoins() > 0 && !GAME.cabinetTitle) frame.dataset.hold = ''; } catch (e) {}
   frame.setAttribute('aria-hidden', 'true');
   frame.style.backgroundImage = 'url(' + JSON.stringify(art) + ')';
   document.body.appendChild(frame);
@@ -1012,7 +1029,7 @@ function hideLoader() {
     }
     loader.style.display = 'none';
     fillCanvas();
-    if (!launchFrame || !launchFrame.hasAttribute('data-hold')) dropLaunchFrame();
+    dropLaunchFrame();
     introduceControls();
     canvas.focus();
   }
@@ -1039,24 +1056,12 @@ window.blipCanvasReady=function(){
   fillCanvas();
   requestAnimationFrame(function(){requestAnimationFrame(function(){
     document.documentElement.setAttribute('data-game-ready','');hideLoader();
-    if(blipAppMode()) return;
-    var slug=blipGameFromPath(location.pathname)?.slug, cabinetStart=false;
-    try {
-      cabinetStart=sessionStorage.getItem('blip-cabinet-start')===slug;
-      sessionStorage.removeItem('blip-cabinet-start');
-    } catch(e) {}
-    // A game that shows its title at the cabinet waits there for the player's own Fire.
-    if(!playWanted && (!cabinetStart || (GAME && GAME.cabinetTitle)) || getCoins()<=0) { dropLaunchFrame(); return; }
-    function beginCabinetPlay() {
-      if(document.hidden) {
-        document.addEventListener('visibilitychange',beginCabinetPlay,{once:true});
-        return;
-      }
-      if(getCoins()<=0){dropLaunchFrame();return;}
-      pressStart();
-      setTimeout(dropLaunchFrame,400);
+    // A machine started in the arcade waits on its title for the player's own Fire; Play on this page is that Fire.
+    function play() {
+      if(document.hidden) document.addEventListener('visibilitychange',play,{once:true});
+      else if(getCoins()>0) pressStart();
     }
-    setTimeout(beginCabinetPlay,180);
+    if(playWanted&&!blipAppMode()) setTimeout(play,180);
   });});
 };
 

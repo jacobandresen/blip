@@ -318,9 +318,9 @@ pub(super) fn fly_wing(e: &mut Enemy, f: &Flight, dt: f32) -> (f32, f32) {
 /// How an ace sees fire coming: rounds that will pass within ACE_SEE px of it in the next ACE_LOOK seconds.
 const ACE_LOOK: f32 = 0.35;
 const ACE_SEE: f32 = 26.0;
-/// The share of the bursts an ace reads in time, how long a snap roll lasts, how fast it slides, and the rest
+/// The share of the bursts an ace reads in time (at each level of AI), how long a snap roll lasts, how fast it slides, and the rest
 /// before the next. A fan of rounds wider than the slide still catches it, and so does fire while it recovers.
-const ACE_DODGE_CHANCE: f32 = 0.55;
+fn ace_dodge_chance() -> f32 { blip::ai_level().pick(0.3, 0.55, 0.8) }
 const ACE_JINK: f32 = 0.42;
 const ACE_JINK_SPEED: f32 = 230.0;
 const ACE_JINK_REST: f32 = 1.5;
@@ -352,7 +352,7 @@ fn ace_dodge(g: &mut Game, dt: f32) {
         });
         let Some(x) = threat else { continue };
         g.enemies[i].jink_cd = ACE_JINK_REST;
-        if rand_range_f32(0.0, 1.0) >= ACE_DODGE_CHANCE { continue; }
+        if rand_range_f32(0.0, 1.0) >= ace_dodge_chance() { continue; }
         let mut dir = if x > cx { -1.0 } else { 1.0 };
         if (cx < 70.0 && dir < 0.0) || (cx > WIN_W as f32 - 70.0 && dir > 0.0) { dir = -dir; }
         g.enemies[i].jink = dir * ACE_JINK;
@@ -398,6 +398,12 @@ pub(super) fn move_enemies(g: &mut Game, dt: f32, allow_fire: bool, sfx: &Sounds
     }
 }
 
+/// Seconds until a plane's guns may fire again.
+pub(super) fn gun_rest(kind: EnemyKind, lvl: f32) -> f32 {
+    let (mn, mx) = if kind == EnemyKind::Ace { (0.8, 1.5) } else { (1.2, 2.4) };
+    (mn + rand_range_f32(0.0, 1.0) * (mx - mn)) / (1.0 + 0.12 * lvl) * blip::ai_level().pick(1.35, 1.0, 0.75)
+}
+
 /// Plane `i`'s guns fire along the nose: only when it points down the screen and the player is near the line of fire,
 /// in short bursts from both wings. Every level fires longer bursts, more often.
 fn fire_guns(g: &mut Game, i: usize, (cx, cy): (f32, f32), player: (f32, f32), dt: f32, sfx: &Sounds) {
@@ -416,8 +422,7 @@ fn fire_guns(g: &mut Game, i: usize, (cx, cy): (f32, f32), player: (f32, f32), d
                 g.gun_cd = 0.18;
             }
         }
-        let (mn, mx) = if e.kind == EnemyKind::Ace { (0.8, 1.5) } else { (1.2, 2.4) };
-        e.fire_timer.start((mn + rand_range_f32(0.0, 1.0) * (mx - mn)) / (1.0 + 0.12 * lvl));
+        e.fire_timer.start(gun_rest(e.kind, lvl));
     }
     if e.burst == 0 { return; }
     e.burst_t -= dt;

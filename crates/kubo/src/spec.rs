@@ -51,8 +51,7 @@ impl Stair {
         self.g.enemies.push(Enemy { kind, cell, from: cell, t: 0.0, hop: 0.0, next: None, pips: DICE_PIPS, arrive, life: GLITCH_LIFE, stun: 0.0,
             confused: 0.0, target: 0, path: Vec::new(), falling: None, gone: false });
         if kind == Kind::Dice && arrive == 0.0 {
-            let below: Vec<Cell> = [(1, -1), (1, 1)].iter().map(|&d| step(cell, d, 1)).filter(|&c| self.g.board.solid(c)).collect();
-            if let Some(e) = self.g.enemies.last_mut() { e.next = below.first().copied(); }
+            if let Some(e) = self.g.enemies.last_mut() { plan_dice(&self.g.board, &self.g.p, e); }
         }
         true
     }

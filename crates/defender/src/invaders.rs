@@ -96,12 +96,13 @@ pub(super) fn march(g: &mut Game, dt: f32, sfx: &Sounds) {
     }
 }
 
-/// Every so often the lowest alien of a random column lets a bomb go.
+/// Every so often the lowest alien of a random column lets a bomb go. A CHILL crew takes a third longer about it, and a
+/// WICKED one lets every other bomb go from the column nearest above the cannon.
 pub(super) fn drop_bombs(g: &mut Game, dt: f32) {
     if g.bomb_timer.tick(dt) {
         let r01 = (rand() as f32) / (u32::MAX as f32);
         let (lo, hi) = g.bomb_interval_range;
-        g.bomb_timer.start(lerp(lo, hi, r01));
+        g.bomb_timer.start(lerp(lo, hi, r01) * blip::ai_level().pick(4.0 / 3.0, 1.0, 1.0));
         let mut candidates = [0usize; ALIEN_COLS as usize];
         let mut nc = 0usize;
         for c in 0..g.active_cols {
@@ -116,7 +117,10 @@ pub(super) fn drop_bombs(g: &mut Game, dt: f32) {
         }
         if nc > 0 {
             if let Some(bi) = g.free_bullet(false) {
-                let idx = candidates[rand_int(0, nc as i32 - 1) as usize];
+                let aimed = blip::ai_level() == blip::AiLevel::Wicked && rand_int(0, 1) == 0;
+                let off = |&idx: &usize| (g.aliens[idx].x - g.player_x).abs();
+                let above = || candidates[..nc].iter().copied().min_by(|a, b| off(a).total_cmp(&off(b)));
+                let idx = if aimed { above() } else { None }.unwrap_or_else(|| candidates[rand_int(0, nc as i32 - 1) as usize]);
                 let a = g.aliens[idx];
                 g.bullets[bi] = Bullet {
                     x: a.x + (ALIEN_W / 2 - 4) as f32,

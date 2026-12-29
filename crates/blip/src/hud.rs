@@ -166,9 +166,10 @@ impl Blip {
 
     /// The title screen's start prompt, the same in every game: PRESS START (a keyboard's Space and the deck's red
     /// button are labelled START; "PRESS START TO START" said it twice) or TAP TO START, white at size 3, outlined so
-    /// it reads over artwork too.
+    /// it reads over artwork too. Under it, the level of AI.
     pub fn draw_start_prompt(&self, y: f32) {
         self.on_title();
+        self.draw_ai_choice(y + 34.0);
         // It blinks, as a cabinet waiting for a coin does: lit two thirds of each 1.2 s, so it is read at a glance.
         if crate::now() % 1.2 > 0.8 { return; }
         let prompt = crate::web::controls().pick("PRESS START", "PRESS START", "TAP TO START");
@@ -210,6 +211,7 @@ impl Blip {
         if ready {
             let again = crate::web::controls().pick("PRESS START", "PRESS START", "TAP TO PLAY");
             self.draw_centered(again, Self::game_over_prompt_y(h), 3.0, prompt);
+            self.draw_ai_choice(Self::game_over_prompt_y(h) + 57.0); // under the panel
         }
     }
 

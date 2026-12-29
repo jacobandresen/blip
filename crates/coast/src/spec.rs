@@ -248,6 +248,7 @@ impl blip::spec::Rules for Trip {
             "it signals" => yes(g.cars.first()?.signalling().is_some()),
             "it moves over" => yes(g.cars.first()?.shift > 0.0),
             "its speed" => kmh(g.cars.first()?.speed),
+            "it keeps to its lane for" => f64::from(g.cars.first()?.think),
             "its lane" => g.cars.first()?.lane as f64 + 1.0,
             "quarter mile took" => f64::from(g.quarter?),
             "trip is over" => yes(g.state == State::TimeUp),

@@ -198,7 +198,7 @@ pub(super) fn walk(g: &Game, e: &mut Enemy, dt: f32, fast: f32, target: Option<(
                     e.crouch = JUMP_TELL;
                     hopped = true;
                     e.leap = (e.dir * 58.0 * fast, -JUMP_V);
-                } else if blip::rand_range_f32(0.0, 1.0) < 0.15 {
+                } else if blip::rand_range_f32(0.0, 1.0) < blip::ai_level().pick(0.05, 0.15, 0.6) {
                     e.dir = if px > e.x { 1.0 } else { -1.0 };
                 }
             }
@@ -221,7 +221,7 @@ pub(super) fn hop(g: &Game, e: &mut Enemy, dt: f32, fast: f32, target: Option<(f
         if e.jump_cd <= 0.0 {
             e.jump_cd = blip::rand_range_f32(0.6, 1.3) / fast;
             let toward = target.map_or(e.dir, |(px, _)| if px > e.x { 1.0 } else { -1.0 });
-            e.dir = if blip::rand_range_f32(0.0, 1.0) < 0.75 { toward } else { -toward };
+            e.dir = if blip::rand_range_f32(0.0, 1.0) < blip::ai_level().pick(0.5, 0.75, 0.95) { toward } else { -toward };
             let high = target.is_some_and(|(_, py)| py < e.y - 20.0) || blip::rand_range_f32(0.0, 1.0) < 0.3;
             e.crouch = JUMP_TELL;
             hopped = true;

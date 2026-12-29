@@ -47,18 +47,19 @@ impl Game {
             if e.gone || e.kind == EnemyKind::Gargoyle || e.kind == EnemyKind::Wraith && e.charge > 0.0 { continue; }
             self.enemies[i].step_t -= dt;
             if self.enemies[i].step_t > 0.0 { continue; }
-            let interval = enemy_step(&e) * pace;
+            let interval = enemy_step(&e) * pace * blip::ai_level().pick(1.25, 1.0, 1.0);
             let decision = if e.lunging {
                 let target = (0..2)
                     .filter(|&k| self.active[k])
                     .map(|k| self.wizards[k].tile)
-                    .min_by_key(|t| (t.c - e.tile.c).abs() + (t.r - e.tile.r).abs())
+                    .min_by_key(|t| steps_apart(*t, e.tile))
                     .unwrap_or(e.tile);
                 bfs_next(&self.walls, &occupied, e.tile, target)
             } else if e.hunting {
                 bfs_next(&self.walls, &occupied, e.tile, e.target)
             } else {
-                decide_patrol(&self.walls, &occupied, &e)
+                let prey = (0..2).filter(|&k| self.active[k]).map(|k| self.wizards[k].tile).min_by_key(|t| steps_apart(*t, e.tile));
+                decide_patrol(&self.walls, &occupied, &e, prey)
             };
             let m = &mut self.enemies[i];
             m.step_t = interval;
@@ -280,9 +281,11 @@ pub(super) fn bfs_next(walls: &Walls, blocked: &[Cell], from: Cell, to: Cell) ->
     Some((Cell { c: from.c + dc, r: from.r + dr }, d))
 }
 
-/// Pick the next step for a patrolling enemy: prefer straight, else a random
-/// open corridor not already occupied.
-pub(super) fn decide_patrol(walls: &Walls, blocked: &[Cell], e: &Enemy) -> Option<(Cell, Dir)> {
+fn steps_apart(a: Cell, b: Cell) -> i32 { (a.c - b.c).abs() + (a.r - b.r).abs() }
+
+/// Pick the next step for a patrolling enemy: prefer straight, else a random open corridor not already occupied. A
+/// WICKED one turns to the corridor nearest its `prey` instead.
+pub(super) fn decide_patrol(walls: &Walls, blocked: &[Cell], e: &Enemy, prey: Option<Cell>) -> Option<(Cell, Dir)> {
     let mut candidates: Vec<(Cell, Dir)> = Vec::new();
     for d in DIRS {
         let (dc, dr) = d.delta();
@@ -294,5 +297,8 @@ pub(super) fn decide_patrol(walls: &Walls, blocked: &[Cell], e: &Enemy) -> Optio
     if let Some(s) = candidates.iter().find(|(.., d)| *d == e.dir) {
         return Some(*s);
     }
-    blip::rand_item(&candidates)
+    match prey {
+        Some(at) if blip::ai_level() == blip::AiLevel::Wicked => candidates.into_iter().min_by_key(|(c, _)| steps_apart(*c, at)),
+        _ => blip::rand_item(&candidates),
+    }
 }

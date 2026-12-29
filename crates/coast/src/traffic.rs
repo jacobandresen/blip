@@ -145,7 +145,7 @@ pub fn spawn(cars: &mut Vec<Car>, road: &Road, leg: usize, player_z: f32, next_i
         if cars.iter().any(|c| c.lane == lane && (c.z - z).abs() < SEG * 6.0) { continue; }
         let (model, cruise) = pick(st, &r);
         *next_id += 1;
-        cars.push(Car { think: 2.0 + r(6) * 6.0, ..Car::new(z, lane, cruise, model, paint(model, &r), *next_id) });
+        cars.push(Car { think: rest(2.0 + r(6) * 6.0), ..Car::new(z, lane, cruise, model, paint(model, &r), *next_id) });
     }
 }
 
@@ -251,6 +251,9 @@ fn clear(cars: &[Car], me: usize, lane: usize, road: &Road, p: &Player) -> bool 
     car_free && player_free
 }
 
+/// How long a driver keeps to a lane before the next: the better their AI, the sooner they weave.
+fn rest(secs: f32) -> f32 { secs * blip::ai_level().pick(1.5, 1.0, 0.5) }
+
 /// Lets a car change lane now and then: it signals first, and moves once the lane is clear.
 fn lane_changes(cars: &mut [Car], road: &Road, p: &Player, fast: Option<f32>, dt: f32) {
     for k in 0..cars.len() {
@@ -266,14 +269,14 @@ fn lane_changes(cars: &mut [Car], road: &Road, p: &Player, fast: Option<f32>, dt
             if cars[k].shift == 0.0 && (passing || !clear(cars, k, cars[k].to, road, p)) { continue; }
             let c = &mut cars[k];
             c.shift += dt / MOVE_SECS;
-            if c.shift >= 1.0 { c.lane = c.to; c.shift = 0.0; c.signal = 0.0; c.think = 3.0 + (c.id % 5) as f32; }
+            if c.shift >= 1.0 { c.lane = c.to; c.shift = 0.0; c.signal = 0.0; c.think = rest(3.0 + (c.id % 5) as f32); }
             continue;
         }
         if cars[k].think > 0.0 || s.width > 1.0 || s.fork.is_some() || road.seg(cars[k].seg() + 40).width > 1.0 { continue; }
         let lane = cars[k].lane;
         // Between its two lanes, now and then.
         let pick = if lane == 2 { 1 } else { 2 };
-        cars[k].think = 2.5;
+        cars[k].think = rest(2.5);
         if clear(cars, k, pick, road, p) { cars[k].to = pick; cars[k].signal = 0.0; }
     }
 }

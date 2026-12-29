@@ -20,6 +20,18 @@ const DESK = { width: 1280, height: 844 };
 // [slug, NAME] in the aisle's order: the tests walk to each machine with the arrow keys.
 const GAMES = AISLE.map((slug) => [slug, GAMES_BY_SLUG[slug].name]);
 
+/** The game waits on its title, the coin still in, for the player's own Fire (or a fighter select's pick). */
+async function fireStarts(page, title) {
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => getCoins()), 1, `${title} waits on its title with the credit in`);
+  await page.locator('#glcanvas').focus();
+  for (let k = 0; k < 10 && await page.evaluate(() => getCoins()) > 0; k++) {
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(500);
+  }
+  await page.waitForFunction(() => getCoins() === 0, null, { timeout: 5000 });
+}
+
 const selectedSlug = (page) => page.locator('.card-focused').getAttribute('data-game-url');
 
 test('the aisle shows one complete, selectable cabinet for every game', async (t) => {
@@ -109,16 +121,16 @@ test('returning from a game restores its machine without loading a hidden second
   await page.waitForFunction(() => document.querySelector('.card-focused')?.dataset.gameUrl === 'bouncer/index.html');
 });
 
-test('a tap on the chosen machine’s screen starts it, paying its own coin', async (t) => {
+test('a tap on the chosen machine’s screen opens its title, paying its own coin', async (t) => {
   const { page, origin } = await openArcade(t, PHONE);
   assert.equal(await page.locator('.card-focused .machine-attract b').textContent(), 'PRESS START');
   await page.locator('.card-focused .card-shot-wrap').tap({ force: true });
   await arrivedAt(page, `${origin}/rally/index.html`);
   await gameReady(page);
-  await page.waitForFunction(() => getCoins() === 0);
+  await fireStarts(page, 'Rally');
 });
 
-test('desktop keyboard walking and physical Start begin play at the chosen machine', async (t) => {
+test('desktop keyboard walking and physical Start open the chosen machine on its title', async (t) => {
   const { page, origin } = await openArcade(t, DESK);
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => document.querySelector('.card-focused')?.dataset.gameUrl === 'bouncer/index.html');
@@ -126,8 +138,8 @@ test('desktop keyboard walking and physical Start begin play at the chosen machi
   await page.locator('.card-focused .machine-start').click();
   await arrivedAt(page, `${origin}/bouncer/index.html`);
   await gameReady(page);
-  await page.waitForFunction(() => getCoins() === 0);
   assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'CANVAS');
+  await fireStarts(page, 'Bouncer');
   await page.evaluate(() => {
     window.__cabinetKeys = [];
     document.querySelector('canvas').addEventListener('keydown', (event) => window.__cabinetKeys.push(event.code));
@@ -175,7 +187,7 @@ test('gamepad Select inserts a coin at the machine, then Start launches it', asy
   await page.evaluate(() => { window.__cabinetPadButtons[9].pressed = true; });
   await arrivedAt(page, `${origin}/rally/index.html`);
   await gameReady(page);
-  await page.waitForFunction(() => getCoins() === 0);
+  await fireStarts(page, 'Rally');
 });
 
 for (const width of [1280, 390, 320]) {
@@ -236,25 +248,11 @@ for (const [index, [slug, title]] of GAMES.entries()) {
       };
     });
     assert.equal(game.slug, slug);
-    assert.ok(game.credit === 0 || game.credit === 1, `${title} kept or spent the inserted credit`);
     assert.equal(game.returnTo, '../index.html', `${title} returns to the arcade`);
     assert.ok(game.controls > 0, `${title} has a touch control guide`);
     assert.deepEqual([game.screen, game.deck, game.move, game.action], [true, true, true, true],
       `${title} started with a screen and usable controls: ${JSON.stringify(game)}`);
-    // a game that shows its title at the cabinet waits for the player's own Fire, which spends the credit
-    if (await page.evaluate(() => !!BLIP_GAMES[blipGameFromPath(location.pathname)?.slug]?.cabinetTitle)) {
-      assert.equal(await page.evaluate(() => getCoins()), 1, `${title} waits on its title with the credit in`);
-    }
-    // the title's Fire, or a fighter select's pick, spends the credit
-    await page.waitForTimeout(500);
-    await page.locator('#glcanvas').focus();
-    for (let k = 0; k < 10 && await page.evaluate(() => getCoins()) > 0; k++) {
-      await page.keyboard.press('Space');
-      await page.waitForTimeout(500);
-    }
-    await page.waitForFunction(() => getCoins() === 0, null, { timeout: 5000 });
-    assert.equal(await page.evaluate(() => sessionStorage.getItem('blip-cabinet-start')), null,
-      `${title} consumed the cabinet Start action`);
+    await fireStarts(page, title);
     // Use the controls offered on this device: a gesture strip, touch buttons, or Rally's dial. A tap can wait seconds
     // while a heavy game boots beside the other test lane.
     await page.evaluate(() => {

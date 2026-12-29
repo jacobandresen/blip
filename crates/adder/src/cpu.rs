@@ -2,7 +2,7 @@
 //! same question and presses the keys a person would, so a playtest steers
 //! through the ordinary input path.
 
-use blip::{ai, angle_diff};
+use blip::{ai, ai_level, angle_diff};
 
 use crate::arena::{Pt, Steer, World, EGG_R, GLIDE};
 
@@ -21,10 +21,13 @@ const ENOUGH: f32 = 50.0;
 /// Rivals race for the egg from this round on; before it, it is left to the people.
 const EGG_ROUND: i32 = 3;
 
+/// The round whose rivals a person meets: the CHILL ones are a round behind, the WICKED ones two ahead.
+fn wits(w: &World) -> i32 { (w.round + ai_level().pick(-1, 0, 2)).max(1) }
+
 /// The egg, if `who` goes for eggs and can reach it: one inside its own turning circle would only be circled.
 fn egg(w: &World, who: usize) -> Option<Pt> {
     let s = &w.snakes[who];
-    if !s.human && w.humans > 0 && w.round < EGG_ROUND { return None; }
+    if !s.human && w.humans > 0 && wits(w) < EGG_ROUND { return None; }
     let r = GLIDE / w.tune.turn();
     w.egg.filter(|e| [-1.0f32, 1.0].iter().all(|side| {
         let centre = Pt::new(s.head.x - s.heading.sin() * r * side, s.head.y + s.heading.cos() * r * side);
@@ -57,7 +60,7 @@ fn quarry(w: &World, who: usize) -> Option<Pt> {
 /// How far `who` looks: a person's viper (the bot's) and the title's demo, all the way.
 fn look(w: &World, who: usize) -> f32 {
     if w.snakes[who].human || w.humans == 0 { return LOOK; }
-    ROUND_LOOK[(w.round as usize - 1).min(2)]
+    ROUND_LOOK[(wits(w) as usize - 1).min(2)]
 }
 
 /// Turns to the clear way nearest to where it wants to go.

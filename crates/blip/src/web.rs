@@ -14,6 +14,8 @@ extern "C" {
     fn blip_touch_down(slot: i32) -> i32;
     fn blip_touch_pos(slot: i32, axis: i32) -> f32;
     fn blip_haptic();
+    fn blip_ai_level() -> i32;
+    fn blip_keep_ai_level(level: i32);
     fn blip_controls() -> i32;
     fn blip_picture(width: i32, height: i32);
     fn blip_crt() -> i32;
@@ -129,6 +131,18 @@ pub fn controls() -> Controls {
     #[cfg(not(target_arch = "wasm32"))]
     let code = match std::env::var("BLIP_CONTROLS").as_deref() { Ok("pad") => 1, Ok("touch") => 2, _ => 0 };
     match code { 1 => Controls::Pad, 2 => Controls::Touch, _ => Controls::Keys }
+}
+
+/// The level of AI the page keeps, 0 to 2 (`crate::AiLevel`).
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn ai_level() -> usize { unsafe { blip_ai_level() as usize } }
+
+/// The level of AI chosen in the game, for the page's Play card.
+pub(crate) fn keep_ai_level(level: usize) {
+    #[cfg(target_arch = "wasm32")]
+    unsafe { blip_keep_ai_level(level as i32); }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = level;
 }
 
 /// Tell the shell the game's virtual canvas size, so it can size things to

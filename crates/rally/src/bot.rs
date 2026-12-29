@@ -3,7 +3,7 @@
 //! (a human-sized aiming error) so the returns vary.
 
 use super::*;
-use blip::bot::{predict, remember, Goal::*, Pad, Playthrough};
+use blip::bot::{remember, Goal::*, Pad, Playthrough};
 
 /// What the bot must show it can do in Rally.
 pub const PLAYTHROUGHS: &[Playthrough] = &[
@@ -75,5 +75,5 @@ fn count_returns(g: &Game, b: &mut Bot) {
 fn arrival_y(g: &Game) -> f32 {
     if g.ball_vx >= 0.0 { return PLAY_T + PLAY_H * 0.5; }
     let r = BALL_SZ * 0.5;
-    predict::landing(g.ball_y + r, g.ball_vy, g.ball_x, g.ball_vx, LPAD_X + PAD_W, (PLAY_T + r, PLAY_B - r)).0
+    landing(g.ball_y + r, g.ball_vy, g.ball_x, g.ball_vx, LPAD_X + PAD_W, (PLAY_T + r, PLAY_B - r)).0
 }

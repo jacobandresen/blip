@@ -231,8 +231,17 @@ fn fire(g: &mut Game, p: &levels::Press) {
 pub struct Bolt { pub a: f32, pub d: f32 }
 pub const BOLT_V: f32 = 0.62;
 
+/// How fast a WICKED bolt bends toward the nearest ship, rad/s; the ship flies at 3.2. A bot of 150 ms reaction gets to
+/// wave 12 of 24 against it, and one of 250 ms to the fifth (24 and 20 on SHARP); quicker dives alone changed little.
+const BEND: f32 = 1.0;
+
 pub fn update_bolts(g: &mut Game, dt: f32) {
     let v = BOLT_V * press(g.wave).speed.min(1.15) * g.calm();
-    for b in &mut g.bolts { b.d += rush(v, b.d) * dt; }
+    let bend = blip::ai_level().pick(0.0, 0.0, BEND) * dt;
+    for b in &mut g.bolts {
+        b.d += rush(v, b.d) * dt;
+        let off = g.ships.iter().filter(|s| s.alive).map(|s| angle_diff(b.a, s.a)).min_by(|a, b| a.abs().total_cmp(&b.abs()));
+        b.a += off.unwrap_or(0.0).clamp(-bend, bend);
+    }
     g.bolts.retain(|b| b.d < 1.4);
 }

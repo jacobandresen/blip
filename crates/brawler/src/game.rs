@@ -361,6 +361,8 @@ pub(crate) const RUNGS: usize = ROSTER - 1;
 /// The difficulty dial for the first and the last opponent on the ladder.
 pub(crate) const FIRST_RUNG: f32 = -0.45;
 pub(crate) const LAST_RUNG: f32 = 0.8;
+/// The level of AI changes the climb, not the first fight: that one stays easy.
+fn last_rung() -> f32 { blip::ai_level().pick(0.45, LAST_RUNG, 1.1) }
 
 /// What the CPU has decided to do until it next thinks.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -605,7 +607,7 @@ impl Game {
         // are ones a newcomer can win. The dial climbs evenly to the last,
         // less a little for each continue.
         self.difficulty =
-            FIRST_RUNG + (LAST_RUNG - FIRST_RUNG) * opponent_index.min(RUNGS - 1) as f32 / (RUNGS - 1) as f32 - self.mercy;
+            FIRST_RUNG + (last_rung() - FIRST_RUNG) * opponent_index.min(RUNGS - 1) as f32 / (RUNGS - 1) as f32 - self.mercy;
         // The player's spirit goes with them up the ladder.
         self.p[0] = Fighter { spirit: self.p[0].spirit, ..Fighter::new(self.pick, 200.0, 1.0) };
         self.p[1] = Fighter::new(foe, 440.0, -1.0);

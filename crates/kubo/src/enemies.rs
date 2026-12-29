@@ -143,10 +143,13 @@ pub fn spawn(g: &mut Game, kind: Kind) -> bool {
 }
 
 /// A die picks its next cube as it lands (and leans toward it before it goes): one of the two below, or over the
-/// edge when there is none.
-fn plan_dice(b: &Board, e: &mut Enemy) {
+/// edge when there is none. A WICKED one picks the nearest hero's side, a CHILL one the other.
+pub fn plan_dice(b: &Board, heroes: &[Hero], e: &mut Enemy) {
     let below: Vec<Cell> = [(1, -1), (1, 1)].iter().map(|&d| step(e.cell, d, 1)).filter(|&c| b.solid(c)).collect();
-    e.next = blip::rand_item(&below).or_else(|| Some(step(e.cell, (1, if blip::rand_int(0, 1) == 0 { -1 } else { 1 }), 1)));
+    let hero = heroes.iter().filter(|h| h.playing()).min_by_key(|h| hops_apart(h.cell, e.cell));
+    let side = hero.map_or(0, |h| h.cell.1 - e.cell.1) * blip::ai_level().pick(-1, 0, 1);
+    let wanted = below.iter().copied().find(|c| (c.1 - e.cell.1) * side > 0);
+    e.next = wanted.or_else(|| blip::rand_item(&below)).or_else(|| Some(step(e.cell, (1, if blip::rand_int(0, 1) == 0 { -1 } else { 1 }), 1)));
 }
 
 /// One frame of every danger. Returns the cells a Dimmer turned off.
@@ -165,7 +168,7 @@ pub fn update_enemies(g: &mut Game, dt: f32, sfx: &Sounds) {
             if e.arrive <= 0.0 {
                 e.t = 0.0;
                 match e.kind {
-                    Kind::Dice => { play_sfx_volume(&sfx.dice, 0.7); plan_dice(&g.board, e); e.t = 0.0; e.hop = 0.0; }
+                    Kind::Dice => { play_sfx_volume(&sfx.dice, 0.7); plan_dice(&g.board, &g.p, e); e.t = 0.0; e.hop = 0.0; }
                     // Biting under a hero who walked onto its flicker would be a hit without a tell: it fizzles instead.
                     Kind::Glitch if g.p.iter().any(|h| h.playing() && h.cell == e.cell) => e.gone = true,
                     Kind::Comet => play_sfx_volume(&sfx.fall, 0.4),
@@ -186,7 +189,7 @@ pub fn update_enemies(g: &mut Game, dt: f32, sfx: &Sounds) {
                 if landed {
                     e.pips -= 1;
                     play_sfx_volume(&sfx.dice, 0.5);
-                    if g.board.solid(e.cell) { plan_dice(&g.board, e); }
+                    if g.board.solid(e.cell) { plan_dice(&g.board, &g.p, e); }
                 }
                 if e.t >= DICE_BEAT / speed {
                     if e.pips <= 0 { e.gone = true; continue; }

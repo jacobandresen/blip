@@ -52,7 +52,8 @@ pub const SPRAY_OFF: f32 = 1.6;
 pub const CAR_WAKE: f32 = 330.0;
 pub const DOG_WAKE: f32 = 270.0;
 pub const DOG_CHASE: f32 = 2.6;
-pub const DOG_SPEED: f32 = 135.0;
+/// How fast a dog runs along the street and across it, px/s: the better its AI, the harder it is to shake off.
+pub fn dog_speed() -> (f32, f32) { blip::ai_level().pick((110.0, 95.0), (135.0, 120.0), (155.0, 140.0)) }
 /// How far into the street a dog goes after the bike: the middle of the road stays clear.
 pub const DOG_REACH: [f32; 2] = [214.0, 266.0];
 pub const SPRAY_REACH: f32 = 46.0;
@@ -143,8 +144,8 @@ impl Hazard {
                 (0.0, if alongside { 0.0 } else { s * if self.side == Side::Right { 160.0 } else { 120.0 } })
             }
             (Hz::Dog, GO) => {
-                let tx = self.chase_x(bike_x);
-                ((tx - self.x).clamp(-1.0, 1.0) * 120.0, ((bike_d - self.d) * 3.0).clamp(-DOG_SPEED, DOG_SPEED))
+                let (tx, (along, across)) = (self.chase_x(bike_x), dog_speed());
+                ((tx - self.x).clamp(-1.0, 1.0) * across, ((bike_d - self.d) * 3.0).clamp(-along, along))
             }
             (Hz::Blader, GO) => (0.0, -70.0),
             (Hz::Cyclist, GO) => (0.0, if self.side == Side::Right { 58.0 } else { -85.0 }),

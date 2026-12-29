@@ -173,7 +173,8 @@ impl Game {
     }
 
     fn move_interval(&self) -> f32 {
-        let ms = SPEED_START - (self.sess.level - 1) as f32 * SPEED_STEP;
+        // WICKED steps as two levels on, CHILL as two levels before.
+        let ms = SPEED_START - (self.sess.level - 1 + blip::ai_level().pick(-2, 0, 2)) as f32 * SPEED_STEP;
         if ms < SPEED_MIN { SPEED_MIN } else { ms }
     }
 
@@ -389,11 +390,11 @@ fn update_play(g: &mut Game, dt: f32, sfx: &Sounds) {
     step_snake(g, sfx);
 }
 
-// The golden mouse runs from a head within MOUSE_SEES cells, a cell every MOUSE_HOP seconds (the snake steps every
-// 70-180 ms, so it is always caught in the end): the last few cells become a chase with turns in it. Serpent's busy
+// The golden mouse runs from a head within `mouse_sees` cells, a cell every `mouse_hop` seconds (the snake steps every
+// 70-200 ms, so it is always caught in the end): the last few cells become a chase with turns in it. Serpent's busy
 // measure was 0.71, long straight runs with the controls untouched.
-const MOUSE_SEES: i32 = 5;
-const MOUSE_HOP: f32 = 0.55;
+fn mouse_sees() -> i32 { blip::ai_level().pick(3, 5, 7) }
+fn mouse_hop() -> f32 { blip::ai_level().pick(0.7, 0.55, 0.42) }
 
 /// The mouse hops to the free neighbouring cell farthest from the head, when that is farther than where it is; true
 /// when it hopped.
@@ -401,7 +402,7 @@ fn scurry(g: &mut Game, dt: f32) -> bool {
     g.mouse_t += dt;
     let head = g.snake_at(0);
     let dist = |c: Cell| (c.c - head.c).abs() + (c.r - head.r).abs();
-    if g.mouse_t < MOUSE_HOP || dist(g.bonus) > MOUSE_SEES { return false; }
+    if g.mouse_t < mouse_hop() || dist(g.bonus) > mouse_sees() { return false; }
     g.mouse_t = 0.0;
     let mut best = (g.bonus, dist(g.bonus), (0, 0));
     for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {

@@ -163,7 +163,7 @@ impl Game {
     pub fn load_stage(&mut self) {
         let (i, lap) = stage_at(self.level);
         self.stage = i;
-        self.speed = 1.0 + lap as f32 * LAP_SPEEDUP;
+        self.speed = 1.0 + (lap as f32 + blip::ai_level().pick(-1.0, 0.0, 1.0)) * LAP_SPEEDUP;
         self.board = Board::parse(STAGES[i].map);
         self.enemies.clear();
         self.chain.clear();

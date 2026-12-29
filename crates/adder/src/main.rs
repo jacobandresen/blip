@@ -355,7 +355,7 @@ fn draw_title(blip: &Blip, g: &Game, pit: &Texture2D) {
     blip.draw_logo("ADDER", WIN_W as f32 / 2.0, 62.0, 6.0, arena::seat_colour(0));
     blip.draw_attract_bar();
     let by = web::controls();
-    blip.draw_start_prompt(392.0);
+    blip.draw_start_prompt(360.0);
     blip.draw_panel(36.0, 420.0, WIN_W as f32 - 72.0, 90.0, 1.0);
     blip.draw_centered(by.pick("GREEN VIPER: A/D TURN", "GREEN VIPER: STICK LEFT/RIGHT", "GREEN VIPER: DRAG LEFT/RIGHT"),
         430.0, 2.0, BLIP_CREAM);
