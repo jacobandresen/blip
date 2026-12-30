@@ -180,6 +180,9 @@ pub(crate) struct Fighter {
     /// The opponent's size, kept up to date by `face_off`: blows are aimed
     /// at the body in front of them.
     pub(crate) foe_size: f32,
+    /// How far ahead the opponent's body is at the height of the blow, in the pose's own pixels: a drawn fist or foot
+    /// stops there. (The picture's alone: the rules go by the boxes.)
+    pub(crate) meets: f32,
     /// Who the opponent is (kept with `foe_size`): DRAKE wins against LANCER as in Way of the Dragon.
     pub(crate) foe: usize,
 }
@@ -250,6 +253,7 @@ impl Fighter {
             since_punch: 9.0, far_leads: false, punch_run: 0, kick_run: 0, since_kick: 9.0, down_tap: 9.0, was_down: false,
             daze: 0.0, dizzy: 0.0, dazed: false, was_toward: false, countered: false, turned: false,
             foe_size: FIGHTERS[who].size,
+            meets: f32::MAX,
             foe: who,
         }
     }

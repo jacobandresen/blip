@@ -7,12 +7,6 @@ use blip::image::Image;
 use blip::math::{fbm, lerp};
 use blip::Asset;
 
-// Must match crates/raider/src/main.rs's PLAYER_W / PLAYER_H.
-const PLAYER_W: i32 = 66;
-const PLAYER_H: i32 = 58;
-// Must match crates/raider/src/main.rs's ENEMY_W / ENEMY_H.
-const ENEMY_W: i32 = 62;
-const ENEMY_H: i32 = 52;
 include!("boss_shape.rs");
 // Must match crates/raider/src/main.rs's POW_W / POW_H.
 const POW_W: i32 = 14;
@@ -143,31 +137,13 @@ fn rgb(c: (u8, u8, u8)) -> [f32; 4] {
     [c.0 as f32 / 255.0, c.1 as f32 / 255.0, c.2 as f32 / 255.0, 1.0]
 }
 
-/// A lifting surface either side of the centreline `cx`: leading / trailing
-/// edge at the root and at the tip, and how much of the outer span is
-/// rounded off (0 = square tip, ~0.35 = the Japanese elliptical tips).
-#[derive(Clone, Copy)]
-struct Surface {
-    half_span: f32,
-    root: (f32, f32),
-    tip: (f32, f32),
-    round: f32,
-}
+include!("airframe_shape.rs");
 
 impl Surface {
     fn contains(&self, cx: f32, x: f32, y: f32) -> bool {
         let t = (x - cx).abs() / self.half_span;
-        if t > 1.0 {
-            return false;
-        }
-        let (mut le, mut te) = (lerp(self.root.0, self.tip.0, t), lerp(self.root.1, self.tip.1, t));
-        if self.round > 0.0 && t > 1.0 - self.round {
-            let u = (t - (1.0 - self.round)) / self.round;
-            let (mid, half) = ((le + te) / 2.0, (te - le) / 2.0 * (1.0 - u * u).max(0.0).sqrt());
-            le = mid - half;
-            te = mid + half;
-        }
-        y >= le && y <= te
+        let (le, te) = self.edges(t.min(1.0));
+        t <= 1.0 && y >= le && y <= te
     }
     /// Lit leading edge, darker toward the trailing edge and the tip.
     fn shade(&self, cx: f32, x: f32, y: f32) -> f32 {
@@ -178,58 +154,24 @@ impl Surface {
     }
 }
 
-/// One fighter seen from above, nose up.
-struct Fighter {
-    w: i32,
-    /// fuselage: half width at its widest, where that is, and the tail's
-    body_half: f32,
-    widest: f32,
-    tail_half: f32,
-    tail_y: f32,
-    /// radial cowl (round, blunt) or inline nose (pointed), half width, length
-    radial: bool,
-    nose_half: f32,
-    nose_len: f32,
-    wing: Surface,
-    tailplane: Surface,
-    /// canopy centre y, half length, half width
-    canopy: (f32, f32, f32),
-    body: (u8, u8, u8),
-    wing_col: (u8, u8, u8),
-    nose_col: (u8, u8, u8),
-    spinner: (u8, u8, u8),
-    /// gun ports along the leading edge, as fractions of the half span
-    guns: &'static [f32],
-}
-
 impl Fighter {
-    fn fuselage_half(&self, y: f32) -> f32 {
-        if y < 0.0 || y > self.tail_y {
-            return -1.0;
-        }
-        if y < self.widest {
-            let s = y / self.widest;
-            if self.radial {
-                // a blunt round cowl that is nearly full width at once
-                lerp(self.nose_half, self.body_half, s) * (1.0 - (1.0 - (s * 4.0).min(1.0)).powi(2) * 0.55)
-            } else {
-                lerp(0.9, self.body_half, s.sqrt())
-            }
-        } else {
-            lerp(self.body_half, self.tail_half, (y - self.widest) / (self.tail_y - self.widest))
-        }
+    /// Its skin as laid over the solid from above: flat colours and markings, the light being the game's to add. The
+    /// wings' colour covers all that is not the body, so no edge shows through, and the corner at the tail is white.
+    fn skin(&self, body: (u8, u8, u8), wing: (u8, u8, u8), markings: impl Fn(&Self, &mut Canvas)) -> Vec<u8> {
+        let k = 4.0;
+        let mut c = Canvas::scaled((self.size.0 * k) as i32, (self.size.1 * k) as i32, k);
+        self.paint(&mut c, body, wing);
+        markings(self, &mut c);
+        c.solid(|x, y| x < 2.0 && y > self.size.1 - 2.0, [1.0; 4]);
+        painted(c.finish(false))
     }
 
-    fn paint(&self, c: &mut Canvas) {
-        let cx = self.w as f32 / 2.0;
-        // propeller disc: a faint blur ahead of the nose
-        c.solid(
-            |x, y| ((x - cx) / (self.wing.half_span * 0.36)).powi(2) + ((y - 1.0) / 0.9).powi(2) <= 1.0,
-            [0.75, 0.75, 0.72, 0.28],
-        );
-        let (wing, tp) = (self.wing, self.tailplane);
-        c.fill(|x, y| tp.contains(cx, x, y), |x, y| tp.shade(cx, x, y), rgb(self.wing_col));
-        c.fill(|x, y| wing.contains(cx, x, y), |x, y| wing.shade(cx, x, y), rgb(self.wing_col));
+    fn paint(&self, c: &mut Canvas, body: (u8, u8, u8), wing_col: (u8, u8, u8)) {
+        let cx = self.size.0 / 2.0;
+        let wing = self.wing;
+        c.solid(|_, _| true, rgb(wing_col));
+        // the body's shade where the surfaces meet it
+        c.solid(|x, y| y < self.tail_y && (x - cx).abs() <= self.fuselage_half(y) + 0.7, [0.0, 0.0, 0.0, 0.28]);
         // control-surface hinge line along the trailing edge
         c.solid(
             |x, y| {
@@ -240,27 +182,9 @@ impl Fighter {
             },
             [0.0, 0.0, 0.0, 0.22],
         );
-        // fuselage, shaded as a cylinder lit from above
-        c.fill(
-            |x, y| (x - cx).abs() <= self.fuselage_half(y),
-            |x, y| {
-                let hw = self.fuselage_half(y).max(0.3);
-                let u = ((x - cx) / hw).clamp(-1.0, 1.0);
-                0.72 + 0.42 * (1.0 - u * u).sqrt()
-            },
-            rgb(self.body),
-        );
+        c.solid(|x, y| (x - cx).abs() <= self.fuselage_half(y) + 0.1, rgb(body));
         // nose / cowl colour over the front of the fuselage
-        c.fill(
-            |x, y| y < self.nose_len && (x - cx).abs() <= self.fuselage_half(y),
-            |x, y| {
-                let hw = self.fuselage_half(y).max(0.3);
-                let u = ((x - cx) / hw).clamp(-1.0, 1.0);
-                0.7 + 0.45 * (1.0 - u * u).sqrt()
-            },
-            rgb(self.nose_col),
-        );
-        // spinner
+        c.solid(|x, y| y < self.nose_len && (x - cx).abs() <= self.fuselage_half(y) + 0.1, rgb(self.nose_col));
         // spinner: small in the middle of a radial's cowl ring, long on an inline nose
         let (sw, sl) = if self.radial { (0.75, 0.9) } else { (1.1, 1.5) };
         c.solid(|x, y| ((x - cx) / sw).powi(2) + ((y - sl * 0.7) / sl).powi(2) <= 1.0, rgb(self.spinner));
@@ -276,9 +200,9 @@ impl Fighter {
 
     /// The small things that make it read as a machine: panel lines,
     /// ailerons and elevators, gun ports, exhausts and their soot, the
-    /// canopy frame, the fin seen edge-on.
+    /// canopy frame.
     fn details(&self, c: &mut Canvas) {
-        let cx = self.w as f32 / 2.0;
+        let cx = self.size.0 / 2.0;
         let (wing, tp) = (self.wing, self.tailplane);
         let line = [0.0, 0.0, 0.0, 0.2];
         // chordwise panel lines and the main spar
@@ -305,9 +229,6 @@ impl Fighter {
             },
             [0.0, 0.0, 0.0, 0.25],
         );
-        // the fin, edge-on down the tail
-        let (fy0, fy1) = (tp.root.0 - 1.0, self.tail_y);
-        c.solid(|x, y| y > fy0 && y < fy1 && (x - cx).abs() < 0.35, [0.1, 0.1, 0.1, 0.45]);
         // fuselage panel bands
         for yb in [self.widest + 0.5, self.widest + (self.tail_y - self.widest) * 0.5] {
             c.solid(|x, y| (y - yb).abs() < 0.12 && (x - cx).abs() <= self.fuselage_half(y), line);
@@ -358,16 +279,6 @@ impl Fighter {
                 [0.1, 0.1, 0.12, 0.8],
             );
         }
-        // the propeller: two faint blade arcs in the disc
-        let r = wing.half_span * 0.36;
-        c.solid(
-            |x, y| {
-                let (dx, dy) = ((x - cx) / r, (y - 1.0) / 0.9);
-                let d = dx * dx + dy * dy;
-                d <= 1.0 && d > 0.8
-            },
-            [0.9, 0.9, 0.88, 0.25],
-        );
     }
 }
 
@@ -401,115 +312,32 @@ fn hinomaru(c: &mut Canvas, cx: f32, dx: f32, y0: f32, r: f32) {
     }
 }
 
-/// Player: a P-51D Mustang in natural metal — straight tapered wings with
-/// squarish tips, a long inline nose with an olive anti-glare panel, a
-/// bubble canopy, red spinner and yellow nose band, star on the port wing.
-fn player_plane() -> Vec<u8> {
-    // designed at 36x32, rendered at 1.5x
-    let w = 36;
-    let mut c = Canvas::scaled(PLAYER_W, PLAYER_H, PLAYER_W as f32 / 36.0);
-    let cx = w as f32 / 2.0;
-    let metal = (196, 202, 212);
-    let f = Fighter {
-        w,
-        body_half: 2.5,
-        widest: 11.0,
-        tail_half: 0.7,
-        tail_y: 31.5,
-        radial: false,
-        nose_half: 1.2,
-        nose_len: 4.2,
-        wing: Surface { half_span: 17.6, root: (10.0, 18.6), tip: (11.4, 15.0), round: 0.06 },
-        tailplane: Surface { half_span: 6.6, root: (25.6, 30.4), tip: (26.9, 29.4), round: 0.12 },
-        canopy: (13.2, 2.6, 1.45),
-        body: metal,
-        wing_col: (206, 212, 222),
-        nose_col: (228, 196, 40),
-        spinner: (200, 40, 36),
-        guns: &[0.38, 0.43, 0.48], // six .50s, three a side
-    };
-    f.paint(&mut c);
-    // olive-drab anti-glare panel from the nose band to the windscreen
-    c.solid(|x, y| y > 4.2 && y < 10.8 && (x - cx).abs() <= 0.8, [0.34, 0.36, 0.22, 1.0]);
-    us_star(&mut c, cx - 11.5, 13.6);
-    c.finish(false)
+/// Player: the Mustang in natural metal, with an olive anti-glare panel, a red spinner and yellow nose band, and the
+/// star on the port wing.
+fn player_skin() -> Vec<u8> {
+    MUSTANG.skin((196, 202, 212), (206, 212, 222), |f, c| {
+        let cx = f.size.0 / 2.0;
+        // olive-drab anti-glare panel from the nose band to the windscreen
+        c.solid(|x, y| y > 4.2 && y < 10.8 && (x - cx).abs() <= 0.8, [0.34, 0.36, 0.22, 1.0]);
+        us_star(c, cx - 11.5, 13.6);
+    })
 }
 
-/// Draw an enemy fighter: kind 0 Zero, 1 Ki-43, 2 Ki-84 ace (drops a power-up).
-fn enemy_plane(kind: usize) -> Vec<u8> {
-    // designed at 26x22, rendered at 2x
-    let w = 26;
-    let mut c = Canvas::scaled(ENEMY_W, ENEMY_H, ENEMY_W as f32 / 26.0);
-    let cx = w as f32 / 2.0;
+/// An enemy fighter: kind 0 Zero, 1 Ki-43, 2 Ki-84 ace (drops a power-up).
+fn enemy_skin(kind: usize) -> Vec<u8> {
     let (body, wing) = enemy_colors(kind);
-    let f = match kind {
-        0 => Fighter {
-            w,
-            body_half: 1.9,
-            widest: 4.5,
-            tail_half: 0.5,
-            tail_y: 20.5,
-            radial: true,
-            nose_half: 1.8,
-            nose_len: 3.4,
-            wing: Surface { half_span: 12.8, root: (5.6, 11.4), tip: (7.4, 10.4), round: 0.38 },
-            tailplane: Surface { half_span: 5.0, root: (16.6, 20.0), tip: (17.6, 19.4), round: 0.45 },
-            canopy: (8.6, 2.3, 1.1),
-            body,
-            wing_col: wing,
-            nose_col: (38, 38, 42),
-            spinner: (150, 110, 70),
-            guns: &[0.42], // a 20 mm cannon in each wing
-        },
-        1 => Fighter {
-            w,
-            body_half: 1.6,
-            widest: 4.2,
-            tail_half: 0.45,
-            tail_y: 19.8,
-            radial: true,
-            nose_half: 1.5,
-            nose_len: 2.8,
-            wing: Surface { half_span: 11.8, root: (5.4, 10.8), tip: (7.8, 9.8), round: 0.3 },
-            tailplane: Surface { half_span: 4.4, root: (16.2, 19.2), tip: (17.0, 18.8), round: 0.4 },
-            canopy: (8.4, 2.4, 0.95),
-            body,
-            wing_col: wing,
-            nose_col: (60, 60, 58),
-            spinner: (150, 110, 70),
-            guns: &[],
-        },
-        _ => Fighter {
-            w,
-            body_half: 2.1,
-            widest: 5.0,
-            tail_half: 0.55,
-            tail_y: 21.0,
-            radial: true,
-            nose_half: 1.6,
-            nose_len: 3.2,
-            wing: Surface { half_span: 12.0, root: (6.0, 11.6), tip: (7.6, 10.4), round: 0.32 },
-            tailplane: Surface { half_span: 4.8, root: (16.8, 20.4), tip: (17.8, 19.8), round: 0.4 },
-            canopy: (9.0, 2.2, 1.15),
-            body,
-            wing_col: wing,
-            nose_col: (52, 56, 44),
-            spinner: (160, 120, 70),
-            guns: &[0.36, 0.44],
-        },
-    };
-    f.paint(&mut c);
-    // IJN/IJA yellow ID stripe on the inboard leading edges
-    let wg = f.wing;
-    c.solid(
-        |x, y| {
-            let t = (x - cx).abs() / wg.half_span;
-            t > 0.14 && t < 0.5 && wg.contains(cx, x, y) && y < lerp(wg.root.0, wg.tip.0, t) + 0.9
-        },
-        [0.95, 0.72, 0.12, if kind == 2 { 1.0 } else { 0.8 }],
-    );
-    hinomaru(&mut c, cx, wg.half_span * 0.62, lerp(wg.root.0, wg.root.1, 0.5) + 0.4, 1.7);
-    c.finish(true)
+    ENEMY_FIGHTERS[kind].skin(body, wing, |f, c| {
+        let (cx, wg) = (f.size.0 / 2.0, f.wing);
+        // IJN/IJA yellow ID stripe on the inboard leading edges
+        c.solid(
+            |x, y| {
+                let t = (x - cx).abs() / wg.half_span;
+                t > 0.17 && t < 0.5 && y < wg.edges(t).0 + 0.9 && y > wg.edges(t).0 - 0.5
+            },
+            [0.95, 0.72, 0.12, if kind == 2 { 1.0 } else { 0.8 }],
+        );
+        hinomaru(c, cx, wg.half_span * 0.62, lerp(wg.root.0, wg.root.1, 0.5) + 0.4, 1.7);
+    })
 }
 
 /// Enemy body and wing colours maintain at least 3:1 contrast against both sky colours.
@@ -1677,10 +1505,10 @@ pub fn generate() -> Vec<Asset> {
     let [cloud1, cloud2, cloud3] = clouds;
     blip::assets([
         ("title_backdrop", title),
-        ("player_plane", inked(player_plane())),
-        ("enemy_grunt", inked(enemy_plane(0))),
-        ("enemy_weaver", inked(enemy_plane(1))),
-        ("enemy_ace", inked(enemy_plane(2))),
+        ("player_skin", player_skin()),
+        ("enemy_grunt", enemy_skin(0)),
+        ("enemy_weaver", enemy_skin(1)),
+        ("enemy_ace", enemy_skin(2)),
         ("boss_1", inked(boss_plane(0))),
         ("boss_2", inked(boss_plane(1))),
         ("boss_3", inked(boss_plane(2))),

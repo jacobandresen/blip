@@ -976,7 +976,7 @@ impl Art {
                     let mut p = wl.aim_from;
                     let (dc, dr) = wl.aim_dir.delta();
                     let ang = if dc != 0 { 0.0 } else { std::f32::consts::FRAC_PI_2 };
-                    for n in 0..GARGOYLE_RANGE {
+                    for n in 0.. {
                         p = Cell { c: p.c + dc, r: p.r + dr };
                         if g.walls.get(p.c, p.r) || !Walls::in_bounds(p.c, p.r) {
                             break;

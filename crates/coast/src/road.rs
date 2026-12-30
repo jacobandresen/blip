@@ -9,6 +9,7 @@
 //! added up along the way so the road sweeps across the screen.
 
 use crate::levels::{next, Far, Look, Stage, STAGES};
+use crate::houses;
 use crate::props::Kind;
 use blip::math::hash;
 
@@ -99,6 +100,15 @@ impl Slice {
         let l = |a: f32, b: f32| a + (b - a) * t;
         Pt { x: l(self.near.x, self.far.x), y: l(self.near.y, self.far.y), k: l(self.near.k, self.far.k) }
     }
+}
+
+/// Whether what stands at `p` on segment `i` is clear of the houses in `plots`; a house takes its own plot there.
+fn plot(plots: &mut Vec<(usize, usize, f32, f32)>, i: usize, p: &Prop) -> bool {
+    let (long, deep) = houses::plan(p.kind, i).map_or((0, p.kind.info().w), |h| (houses::segs(&h) + 3, h.deep / ROAD_W));
+    let (a, b) = (p.x - deep / 2.0, p.x + deep / 2.0);
+    if plots.iter().any(|&(from, to, x0, x1)| i < to && i + long >= from && a < x1 && b > x0) { return false; }
+    if long > 0 { plots.push((i, i + long, a, b)); }
+    true
 }
 
 /// Where the camera is: its world z, across (in road half-widths, in the own road's frame) and its world height.
@@ -275,6 +285,8 @@ impl Road {
         let body_end = self.segs.iter().rposition(|s| s.leg == leg && s.width <= 1.0 && s.fork.is_none() && s.gate != Gate::Goal)
             .unwrap_or(end - 1);
         let seed = id as u32 * 7919 + 13;
+        // The houses' plots so far: from segment to segment, and from where to where across. Nothing else stands on one.
+        let mut plots: Vec<(usize, usize, f32, f32)> = Vec::new();
         for i in start..end {
             let s = self.segs[i];
             let at = s.at as i32;
@@ -301,15 +313,17 @@ impl Road {
                 // the stage's spacing, three to seven half-widths out (nothing tall on the inside of a bend).
                 if r(7) * look.every as f32 * 1.5 < 1.0 && !look.props.is_empty() {
                     let kind = look.props[(r(8) * look.props.len() as f32) as usize % look.props.len()];
-                    if !(matches!(kind, Kind::Lamp | Kind::Post | Kind::Umbrella | Kind::Hut | Kind::Sheep) || inside && kind.info().tall) {
-                        here.push(Prop { kind, x: side as f32 * (VERGE + 3.0 + r(9) * 4.0) });
-                    }
+                    let p = Prop { kind, x: side as f32 * (VERGE + 3.0 + r(9) * 4.0) };
+                    let out = matches!(kind, Kind::Lamp | Kind::Post | Kind::Umbrella | Kind::Hut | Kind::Sheep) || inside && kind.info().tall;
+                    if !out && plot(&mut plots, i, &p) { here.push(p); }
                 }
                 if r(1) * look.every as f32 >= 1.0 || look.props.is_empty() { continue; }
                 let mut kind = look.props[(r(2) * look.props.len() as f32) as usize % look.props.len()];
                 if inside && kind.info().tall { kind = if look.far == Far::Hills { Kind::Bush } else { Kind::Rock }; }
-                let far = if matches!(kind, Kind::House | Kind::Cottage | Kind::Turbine) { 1.2 } else { 0.0 };
-                here.push(Prop { kind, x: side as f32 * (VERGE + 0.35 + far + r(3) * 1.6) });
+                // Houses stand in line behind their gardens.
+                let out = match kind { Kind::House | Kind::Cottage => 1.6 + r(3) * 0.4, Kind::Turbine => 1.55 + r(3) * 1.6, _ => 0.35 + r(3) * 1.6 };
+                let p = Prop { kind, x: side as f32 * (VERGE + out) };
+                if plot(&mut plots, i, &p) { here.push(p); }
             }
             // Marker posts along the shoulder, every 12 segments a side, staggered (none on a bridge: its rails stand there).
             if look.water != 2 && s.fork.is_none() && s.width <= 1.0 {

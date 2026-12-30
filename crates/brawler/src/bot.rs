@@ -139,7 +139,24 @@ pub fn menus(g: &mut Game) {
     let fire = again || matches!(g.state, State::Title | State::Select | State::RoundIntro | State::RoundEnd | State::MatchEnd | State::Over | State::Won);
     let mut pad = Pad::new();
     if fire { pad.press_start(); }
+    if blip::net::active() { both_seats(g, &mut pad); }
     pad.send();
+}
+
+/// A friend's match reads nothing but the keys of its two seats: both choose, walk in and strike at random. (A recorded match
+/// stood at the select screen to its end, and its replay proved nothing.)
+fn both_seats(g: &Game, pad: &mut Pad) {
+    for (who, keys) in [&P1_SHARING, &P2].into_iter().enumerate() {
+        match g.state {
+            State::Select => { pad.tap(keys.punch[0]); }
+            State::Fight => {
+                pad.hold(if g.p[1 - who].x > g.p[who].x { keys.right[0] } else { keys.left[0] });
+                if chance(0.1) { pad.tap(if chance(0.5) { keys.punch[0] } else { keys.kick[0] }); }
+                if chance(0.02) { pad.tap(keys.up[0]); }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// How often it blocks an attack it sees start: BLIP_BOT_BLOCK, default 0.55.

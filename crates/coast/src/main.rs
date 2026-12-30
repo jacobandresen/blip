@@ -16,6 +16,7 @@ mod tunes;
 mod bot;
 mod car;
 mod draw;
+mod houses;
 mod legend;
 mod levels;
 mod mix;

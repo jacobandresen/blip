@@ -36,7 +36,6 @@ pub const HOUND_HUNT_STEP: f32 = 0.26;
 pub const GARGOYLE_TELL: f32 = 0.9; // wings rise this long before the shot
 pub const GARGOYLE_CD: f32 = 3.2; // between shots
 pub const GARGOYLE_SHOT_STEP: f32 = 0.11; // fireball speed (per tile)
-pub const GARGOYLE_RANGE: i32 = 8; // how far a fireball flies
 
 // ---- scoring --------------------------------------------------------------
 pub const SCORE_IMP: i32 = 100;

@@ -177,15 +177,24 @@ pub(super) fn draw_flak_pit(blip: &Blip, x: f32, y: f32, gun: &FlakGun) {
     }
 }
 
-/// Flak bursts: a bright flash and a hard black ball while it can hurt,
-/// then a soft grey cloud that drifts back and fades.
+/// Flak bursts: a bright flash in a hard black puff, as wide as it can hurt, while it can; then a soft grey cloud that
+/// drifts back and fades. The puffs billow out round the middle, each lit from the sun's side.
 pub(super) fn draw_flak_bursts(blip: &Blip, g: &Game) {
     for b in pool_iter(&g.flak_bursts) {
         if b.t < FLAK_LETHAL {
             let k = b.t / FLAK_LETHAL;
             let r = FLAK_BURST_R * (0.45 + 0.55 * k);
-            blip.fill_circle(b.x, b.y, r, BlipColor::new(0.08, 0.07, 0.07, 0.9));
-            blip.fill_glow_circle(b.x, b.y, r * 0.45 * (1.0 - k), BlipColor::new(1.0, 0.62, 0.25, 1.0 - k));
+            for lit in [false, true] {
+                for n in 0..8 {
+                    let a = n as f32 / 8.0 * std::f32::consts::TAU + b.x;
+                    let wide = r * (0.3 + 0.1 * (n % 3) as f32);
+                    let (x, y) = (b.x + a.cos() * (r - wide), b.y + a.sin() * (r - wide));
+                    if lit { blip.fill_circle(x - wide * 0.2, y - wide * 0.3, wide * 0.62, BlipColor::new(0.24, 0.22, 0.21, 0.9)); }
+                    else { blip.fill_circle(x, y, wide, BlipColor::new(0.09, 0.08, 0.08, 1.0)); }
+                }
+            }
+            blip.fill_circle(b.x, b.y, r * 0.55, BlipColor::new(0.09, 0.08, 0.08, 1.0));
+            blip.fill_soft_circle(b.x, b.y, r * 1.3 * (1.0 - k), BlipColor::new(1.0, 0.62, 0.25, 1.0));
         } else {
             let k = (b.t - FLAK_LETHAL) / FLAK_SMOKE;
             let r = FLAK_BURST_R * (1.0 + 0.5 * k);
@@ -209,32 +218,34 @@ pub(super) fn draw_slug(blip: &Blip, x: f32, y: f32, vx: f32, vy: f32, len: f32,
     blip.fill_circle(x, y, wid * 0.45, BlipColor::new(1.0, 0.92, 0.7, 1.0));
 }
 
-/// How far the player's plane rolls (radians) for its `bank` (0.30 at full slide), how much of the bank yaws its
-/// nose into the turn, and the drawn width rolled that far: seen from above, a banked wing foreshortens.
+/// How far the player's plane rolls (radians) for its `bank` (0.30 at full slide), and how much of the bank yaws its
+/// nose into the turn.
 const PLAYER_ROLL: f32 = 1.0 / 0.30;
 const PLAYER_YAW: f32 = 0.55;
-fn rolled_w(w: f32, roll: f32) -> f32 { w * (0.42 + 0.58 * roll.cos()) }
+/// Px to a design unit of the fighters' shapes.
+const PLAYER_K: f32 = PLAYER_W as f32 / 36.0;
+const ENEMY_K: f32 = ENEMY_W as f32 / 26.0;
 
-/// A player plane (the lead or the wingman) at its slide's `bank`: rolled into the turn, nose yawed a little after
-/// it, its shadow rolled the same; with `vapour`, the wingtips pull streaks in a hard roll.
-pub(super) fn draw_rolled(blip: &Blip, tex: &Texture2D, (x, y, w, h): (f32, f32, f32, f32), bank: f32, tint: BlipColor, shadow: f32) {
-    let roll = (bank * PLAYER_ROLL).clamp(-1.1, 1.1);
-    let ww = rolled_w(w, roll);
-    let x0 = x + (w - ww) / 2.0;
-    let params = DrawTextureParams { dest_size: Some(vec2(ww, h)), rotation: bank * PLAYER_YAW, ..Default::default() };
-    if shadow > 0.0 {
-        draw_texture_ex(tex, x0 + PLANE_SHADOW_DX * shadow, y + PLANE_SHADOW_DY * shadow, BlipColor::new(0.0, 0.0, 0.0, 0.32), params.clone());
-    }
+/// A player plane (the lead or the wingman), its middle at (`x`, `y`), `scale` times its size, at its slide's `bank`:
+/// rolled into the turn, nose yawed a little after it; the wingtips pull streaks in a hard roll.
+pub(super) fn draw_rolled(blip: &Blip, plane: &Airframe, (x, y): (f32, f32), scale: f32, bank: f32, tint: BlipColor) {
+    let att = rolled(bank);
     // the wingtip vortices of a hard roll: the tips trace short white streaks behind
-    let hard = (roll.abs() - 0.55) / 0.45;
+    let hard = (att.roll.abs() - 0.55) / 0.45;
     if hard > 0.0 {
-        let wy = y + h * 0.42;
         for side in [-1.0f32, 1.0] {
-            let wx = x + w / 2.0 + side * ww * 0.48;
+            let (wx, wy) = (x + side * PLAYER_W as f32 * scale * 0.48 * att.roll.cos(), y - PLAYER_H as f32 * scale * 0.08);
             blip.draw_line_ex(wx, wy, wx - bank * 30.0, wy + 30.0, 1.2, BlipColor::new(1.0, 1.0, 1.0, 0.4 * hard.min(1.0)));
         }
     }
-    draw_texture_ex(tex, x0, y, tint, params);
+    plane.draw(x, y, PLAYER_K * scale, att, tint);
+}
+
+fn rolled(bank: f32) -> Attitude { Attitude::up(bank * PLAYER_YAW, (bank * PLAYER_ROLL).clamp(-1.1, 1.1)) }
+
+/// The shadow of a player plane at (`x`, `y`), `high` 1 at the fight's height and 0 on the ground.
+pub(super) fn draw_rolled_shadow(plane: &Airframe, (x, y): (f32, f32), scale: f32, bank: f32, high: f32) {
+    plane.shadow(x + 1.5 + (PLANE_SHADOW_DX - 1.5) * high, y + 2.0 + (PLANE_SHADOW_DY - 2.0) * high, PLAYER_K * scale, rolled(bank), 0.32);
 }
 
 /// Fighters bounce from above: a plane new on the screen is still diving down from height, nearer the camera (drawn
@@ -256,17 +267,6 @@ fn draw_duel_ace(blip: &Blip, g: &Game, e: &Enemy) {
     blip.fill_rect(cx - 16.0, e.y - 7.0, 32.0 * k, 3.0, BLIP_RED);
 }
 
-/// The propeller at speed: a faint disc across the nose with a blade's glint sweeping round it.
-fn draw_prop_disc(blip: &Blip, e: &Enemy, h: f32) {
-    let (fx, fy) = (e.heading.sin(), e.heading.cos());
-    let (cx, cy) = (e.x + ENEMY_W as f32 / 2.0 + fx * (h * 0.5 - 1.0), e.y + ENEMY_H as f32 / 2.0 + fy * (h * 0.5 - 1.0));
-    let r = ENEMY_W as f32 * 0.2;
-    let (px, py) = (fy, -fx); // across the nose
-    blip.draw_line_ex(cx - px * r, cy - py * r, cx + px * r, cy + py * r, 2.2, BlipColor::new(0.75, 0.75, 0.72, 0.28));
-    let s = (blip::now() * 31.0 + e.x * 0.1).sin();
-    blip.draw_line_ex(cx, cy, cx + px * r * s, cy + py * r * s, 1.2, BlipColor::new(0.9, 0.9, 0.85, 0.45));
-}
-
 /// An enemy pulling hard (banked past 50 degrees) draws vapour off its wingtips, trailing back along its path.
 fn draw_vortices(blip: &Blip, e: &Enemy) {
     let hard = (e.bank.abs() - 0.85) / 0.3;
@@ -280,18 +280,26 @@ fn draw_vortices(blip: &Blip, e: &Enemy) {
     }
 }
 
-/// Draw a bank-foreshortened aircraft; nose-down sprites rotate by `-heading`.
-pub(super) fn draw_plane(tex: &Texture2D, x: f32, y: f32, w: f32, h: f32, heading: f32, bank: f32, tint: BlipColor) {
-    let ww = w * (0.55 + 0.45 * bank.cos());
-    draw_texture_ex(tex, x + (w - ww) / 2.0, y, tint, DrawTextureParams {
-        dest_size: Some(vec2(ww, h)),
-        rotation: -heading,
-        ..Default::default()
-    });
+/// An enemy with its middle where the game has it: diving in from above it is larger, its nose down, its shadow
+/// farther off.
+fn enemy_at(e: &Enemy) -> (f32, f32, f32, Attitude) {
+    let alt = dive_alt(e);
+    (e.x + ENEMY_W as f32 / 2.0, e.y + ENEMY_H as f32 / 2.0, 1.0 + alt, Attitude::heading(e.heading, e.bank, alt * 2.5))
+}
+
+fn draw_enemy(planes: &[Airframe; 3], e: &Enemy) {
+    let (x, y, scale, att) = enemy_at(e);
+    planes[e.kind as usize].draw(x, y, ENEMY_K * scale, att, BLIP_WHITE);
+}
+
+fn draw_enemy_shadow(planes: &[Airframe; 3], e: &Enemy) {
+    let (x, y, scale, att) = enemy_at(e);
+    let far = 1.0 + (scale - 1.0) * 4.0;
+    planes[e.kind as usize].shadow(x + PLANE_SHADOW_DX * far, y + PLANE_SHADOW_DY * far, ENEMY_K * scale, att, 0.32);
 }
 
 pub(super) fn draw_launch(blip: &Blip, g: &Game, art: &Art) {
-    let Art { player: player_tex, enemies: enemy_tex, carrier: carrier_tex, boat: boat_tex, clouds: cloud_tex, sea: sea_tex, farm, city, .. } = art;
+    let Art { player, enemies, carrier: carrier_tex, boat: boat_tex, clouds: cloud_tex, sea: sea_tex, farm, city, .. } = art;
     draw_sea(blip, g, sea_tex);
     land::draw_land(blip, g, farm, city);
     draw_boats(blip, g, boat_tex);
@@ -349,12 +357,8 @@ pub(super) fn draw_launch(blip: &Blip, g: &Game, art: &Art) {
     if g.launch_climb > 0.05 { draw_clouds(blip, g, cloud_tex); }
 
     // the opening wave, streaming in from the top while the player climbs
-    for e in pool_iter(&g.enemies) {
-        draw_shadow(&enemy_tex[e.kind as usize], e.x, e.y, ENEMY_W as f32, ENEMY_H as f32, -e.heading);
-    }
-    for e in pool_iter(&g.enemies) {
-        draw_plane(&enemy_tex[e.kind as usize], e.x, e.y, ENEMY_W as f32, ENEMY_H as f32, e.heading, e.bank, BLIP_WHITE);
-    }
+    for e in pool_iter(&g.enemies) { draw_enemy_shadow(enemies, e); }
+    for e in pool_iter(&g.enemies) { draw_enemy(enemies, e); }
 
     // the plane: its shadow under it on the deck, falling behind as it climbs
     let climb = g.launch_climb;
@@ -368,15 +372,9 @@ pub(super) fn draw_launch(blip: &Blip, g: &Game, art: &Art) {
     let judder = if t > LAUNCH_START_END && t < LAUNCH_SIGNAL_END { 0.6 } else { 0.0 };
     let px = g.player_x + (PLAYER_W as f32 - pw) / 2.0 + (t * 71.0).sin() * judder;
     let py = g.player_y + (PLAYER_H as f32 - ph) / 2.0 + (t * 53.0).cos() * judder;
-    let (sdx, sdy) = (1.5 + (PLANE_SHADOW_DX - 1.5) * climb, 2.0 + (PLANE_SHADOW_DY - 2.0) * climb);
-    draw_texture_ex(player_tex, px + sdx, py + sdy, BlipColor::new(0.0, 0.0, 0.0, 0.35), DrawTextureParams {
-        dest_size: Some(vec2(pw, ph)), rotation: g.player_bank, ..Default::default()
-    });
-    draw_texture_ex(player_tex, px, py, BLIP_WHITE, DrawTextureParams {
-        dest_size: Some(vec2(pw, ph)),
-        rotation: g.player_bank,
-        ..Default::default()
-    });
+    let at = (px + pw / 2.0, py + ph / 2.0);
+    draw_rolled_shadow(player, at, scale, g.player_bank, climb);
+    draw_rolled(blip, player, at, scale, g.player_bank, BLIP_WHITE);
     // exhaust flames flickering from the stacks at full power
     if t > LAUNCH_START_END - 0.4 && t < LAUNCH_ROLL_END + 1.0 {
         let (cx, sy) = (px + pw / 2.0, py + ph * 0.32);
@@ -386,7 +384,7 @@ pub(super) fn draw_launch(blip: &Blip, g: &Game, art: &Art) {
             blip.fill_circle(cx + side * 5.0 * scale, sy, 0.9 * scale * f, BlipColor::new(0.75, 0.85, 1.0, 0.9));
         }
     }
-    draw_wingman(blip, g, player_tex, scale);
+    draw_wingman(blip, g, player, scale, climb);
     for p in pool_iter(&g.puffs) {
         let a = p.ttl / p.max_ttl;
         blip.fill_circle(p.x, p.y, p.r, BlipColor::new(0.92, 0.94, 0.96, 0.6 * a));
@@ -400,7 +398,7 @@ pub(super) fn draw_launch(blip: &Blip, g: &Game, art: &Art) {
 /// wrecks, and the HUD with the boss's warning.
 pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
     let Art {
-        player: player_tex, enemies: enemy_tex, bosses: boss_tex, powerup: pow_tex, health: health_tex,
+        player, enemies, bosses: boss_tex, powerup: pow_tex, health: health_tex,
         boss_names_ja: boss_name_ja_tex, boat: boat_tex, clouds: cloud_tex, islands: island_tex, sea: sea_tex, farm, city, ..
     } = art;
     draw_sea(blip, g, sea_tex);
@@ -428,19 +426,14 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
     for e in pool_iter(&g.enemies) {
         let (ecx, ecy) = (e.x + ENEMY_W as f32 / 2.0, e.y + ENEMY_H as f32 / 2.0);
         if e.can_hide && point_in_any_cloud(g, ecx, ecy) { continue; }
-        let tex = &enemy_tex[e.kind as usize];
-        let alt = dive_alt(e);
-        let (w, h) = (ENEMY_W as f32 * (1.0 + alt), ENEMY_H as f32 * (1.0 + alt));
-        let (x, y) = (e.x - (w - ENEMY_W as f32) / 2.0, e.y - (h - ENEMY_H as f32) / 2.0);
-        draw_shadow(tex, x + PLANE_SHADOW_DX * alt * 4.0, y + PLANE_SHADOW_DY * alt * 4.0, w, h, -e.heading);
+        draw_enemy_shadow(enemies, e);
     }
     if g.boss.active {
         let (bw, bh) = boss_size(g.boss.tier);
         draw_shadow(&boss_tex[g.boss.tier], g.boss.x, g.boss.y, bw, bh, 0.0);
     }
     if g.state == State::Play && !g.respawn_grace.active() && g.stall_fall == 0.0 {
-        let ww = rolled_w(PLAYER_W as f32, (g.player_bank * PLAYER_ROLL).clamp(-1.1, 1.1));
-        draw_shadow(player_tex, g.player_x + (PLAYER_W as f32 - ww) / 2.0, g.player_y, ww, PLAYER_H as f32, g.player_bank * PLAYER_YAW);
+        draw_rolled_shadow(player, (g.player_x + PLAYER_W as f32 / 2.0, g.player_y + PLAYER_H as f32 / 2.0), 1.0, g.player_bank, 1.0);
     }
 
     // Speed: streaks of wind rushing past, more and longer the faster the
@@ -470,17 +463,11 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         let k = w.t / w.dur;
         // falling faster and faster: the sea comes up slowly, then all at once
         let s = 1.0 - 0.55 * k.powf(1.6);
-        let (ww, wh) = (ENEMY_W as f32 * s * (0.25 + 0.75 * w.roll.cos().abs()), ENEMY_H as f32 * s * (0.35 + 0.65 * w.pitch.cos()));
-        let (x, y) = (w.x + (ENEMY_W as f32 - ww) / 2.0, w.y + (ENEMY_H as f32 - wh) / 2.0);
-        let tex = &enemy_tex[w.kind as usize];
-        draw_texture_ex(tex, x + PLANE_SHADOW_DX * (1.0 - k), y + PLANE_SHADOW_DY * (1.0 - k),
-            BlipColor::new(0.0, 0.0, 0.0, 0.3), DrawTextureParams {
-                dest_size: Some(vec2(ww, wh)), rotation: -w.heading, ..Default::default()
-            });
+        let (x, y) = (w.x + ENEMY_W as f32 / 2.0, w.y + ENEMY_H as f32 / 2.0);
+        let (plane, att) = (&enemies[w.kind as usize], Attitude::heading(w.heading, w.roll, w.pitch));
+        plane.shadow(x + PLANE_SHADOW_DX * (1.0 - k), y + PLANE_SHADOW_DY * (1.0 - k), ENEMY_K * s, att, 0.3);
         let burn = 1.0 - 0.6 * k;
-        draw_texture_ex(tex, x, y, BlipColor::new(burn, burn * 0.85, burn * 0.75, 1.0), DrawTextureParams {
-            dest_size: Some(vec2(ww, wh)), rotation: -w.heading, ..Default::default()
-        });
+        plane.draw(x, y, ENEMY_K * s, att, BlipColor::new(burn, burn * 0.85, burn * 0.75, 1.0));
     }
     for p in pool_iter(&g.puffs) {
         if !p.fire || p.top { continue; }
@@ -500,12 +487,8 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         // they keep flying, firing and can be hit.
         let (ecx, ecy) = (e.x + ENEMY_W as f32 / 2.0, e.y + ENEMY_H as f32 / 2.0);
         if e.can_hide && point_in_any_cloud(g, ecx, ecy) { continue; }
-        let tex = &enemy_tex[e.kind as usize];
         draw_vortices(blip, e);
-        let alt = dive_alt(e);
-        let (w, h) = (ENEMY_W as f32 * (1.0 + alt), ENEMY_H as f32 * (1.0 + alt));
-        draw_plane(tex, e.x - (w - ENEMY_W as f32) / 2.0, e.y - (h - ENEMY_H as f32) / 2.0, w, h, e.heading, e.bank, BLIP_WHITE);
-        draw_prop_disc(blip, e, h);
+        draw_enemy(enemies, e);
         if g.flights[e.flight].duel { draw_duel_ace(blip, g, e); }
     }
 
@@ -606,16 +589,11 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         // Spinning down to the sea, its shadow closing in.
         let k = g.stall_fall / STALL_FALL;
         let s = 1.0 - 0.5 * k;
-        let (w, h) = (PLAYER_W as f32 * s, PLAYER_H as f32 * s);
-        let (x, y) = (g.player_x + (PLAYER_W as f32 - w) / 2.0, g.player_y + (PLAYER_H as f32 - h) / 2.0);
-        draw_texture_ex(player_tex, x + PLANE_SHADOW_DX * (1.0 - k), y + PLANE_SHADOW_DY * (1.0 - k),
-            BlipColor::new(0.0, 0.0, 0.0, 0.3), DrawTextureParams {
-                dest_size: Some(vec2(w, h)), rotation: g.player_bank, ..Default::default()
-            });
+        let (x, y) = (g.player_x + PLAYER_W as f32 / 2.0, g.player_y + PLAYER_H as f32 / 2.0);
+        let att = Attitude { pitch: 0.7 * k, ..Attitude::up(g.player_bank, 0.6 * (g.player_bank * 0.5).sin()) };
+        player.shadow(x + PLANE_SHADOW_DX * (1.0 - k), y + PLANE_SHADOW_DY * (1.0 - k), PLAYER_K * s, att, 0.3);
         let d = 1.0 - 0.5 * k;
-        draw_texture_ex(player_tex, x, y, BlipColor::new(d, d, d, 1.0), DrawTextureParams {
-            dest_size: Some(vec2(w, h)), rotation: g.player_bank, ..Default::default()
-        });
+        player.draw(x, y, PLAYER_K * s, att, BlipColor::new(d, d, d, 1.0));
     } else if g.state == State::Play {
         // Blink the plane while the post-respawn grace period is active.
         let blink = g.respawn_grace.active() && g.respawn_grace.blink(12.0);
@@ -642,7 +620,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
             let sway = (tt * 1.7).sin() * 0.07 * gl;
             let by = by + (tt * 1.3).sin() * 1.5 * gl;
             draw_glide_wind(blip, g, gl, tt);
-            draw_rolled(blip, player_tex, (g.player_x + bx, g.player_y + by, PLAYER_W as f32, PLAYER_H as f32), g.player_bank + sway, BLIP_WHITE, 0.0);
+            draw_rolled(blip, player, (g.player_x + bx + PLAYER_W as f32 / 2.0, g.player_y + by + PLAYER_H as f32 / 2.0), 1.0, g.player_bank + sway, BLIP_WHITE);
             draw_idle_prop(blip, g, g.player_x + bx, g.player_y + by, (g.player_bank + sway) * PLAYER_YAW, gl);
         }
         // the player's own smoke and flames, over the airframe
@@ -659,15 +637,18 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         }
     }
 
-    draw_wingman(blip, g, player_tex, 1.0);
+    draw_wingman(blip, g, player, 1.0, 1.0);
     draw_formation(blip, g);
     draw_bandit_warning(blip, g);
     draw_radio(blip, g);
     for e in pool_iter(&g.explosions) {
         let k = (e.ttl / e.max_ttl).clamp(0.0, 1.0);
         if e.color.r > 0.9 && e.color.g < 0.8 { draw_fireball(blip, e); continue; }
-        let r = 14.0 * e.scale * (0.6 + k * 0.6);
-        blip.fill_glow_circle(e.x, e.y, r, BlipColor::new(e.color.r, e.color.g, e.color.b, k));
+        // a flash of light (a pickup's, a round glancing off): a glare that fades and a ring running out of it
+        let r = 14.0 * e.scale;
+        blip.fill_soft_circle(e.x, e.y, r * 2.4, with_alpha(e.color, k));
+        blip.fill_soft_circle(e.x, e.y, r * (0.5 + k), with_alpha(BLIP_WHITE, k * k));
+        blip.draw_circle(e.x, e.y, r * (0.5 + 1.9 * (1.0 - k)), 1.5, with_alpha(e.color, k * 0.8));
     }
 
     g.fx.draw(blip);
@@ -767,7 +748,12 @@ fn draw_fireball(blip: &Blip, e: &Explosion) {
     }
     // the flash, gone in a few frames
     if age < 0.2 {
-        blip.fill_glow_circle(e.x, e.y, (8.0 + 30.0 * age) * s, BlipColor::new(1.0, 1.0, 0.9, 1.0 - age / 0.2));
+        let glare = 1.0 - age / 0.2;
+        blip.fill_soft_circle(e.x, e.y, (26.0 + 60.0 * age) * s, BlipColor::new(1.0, 0.9, 0.6, glare));
+        for k in 0..5 {
+            let (a, d) = (h(k + 70) * std::f32::consts::TAU, (3.0 + 22.0 * age) * s * h(k + 80));
+            blip.fill_circle(e.x + a.cos() * d, e.y + a.sin() * d, (4.0 + 12.0 * age) * s * (0.6 + 0.5 * h(k + 90)), BlipColor::new(1.0, 1.0, 0.92, glare));
+        }
     }
     // sparks: hot fragments thrown out in straight lines, fading
     if age < 0.6 {
@@ -829,13 +815,14 @@ pub(super) fn draw_crate(blip: &Blip, x: f32, y: f32) {
 /// The wingman's tint: a lighter, cooler paint job than the lead's, so the two read apart at a glance.
 pub(super) const WING_TINT: BlipColor = BlipColor { r: 0.74, g: 0.86, b: 1.0, a: 1.0 };
 
-/// The wingman's plane, at `scale` (the take-off climb grows it), with its shadow; it blinks after a hit.
-pub(super) fn draw_wingman(blip: &Blip, g: &Game, tex: &Texture2D, scale: f32) {
+/// The wingman's plane, at `scale` and as `high` as the take-off climb has brought it, with its shadow; it blinks after
+/// a hit.
+pub(super) fn draw_wingman(blip: &Blip, g: &Game, plane: &Airframe, scale: f32, high: f32) {
     let w = &g.wing;
     if !w.flying() || (g.state == State::Play && w.grace > 0.0 && blip::blink(12.0)) { return; }
-    let (pw, ph) = (PLAYER_W as f32 * scale, PLAYER_H as f32 * scale);
-    let (x, y) = (w.x + (PLAYER_W as f32 - pw) / 2.0, w.y + (PLAYER_H as f32 - ph) / 2.0);
-    draw_rolled(blip, tex, (x, y, pw, ph), w.bank, WING_TINT, scale);
+    let at = (w.x + PLAYER_W as f32 / 2.0, w.y + PLAYER_H as f32 / 2.0);
+    draw_rolled_shadow(plane, at, scale, w.bank, high);
+    draw_rolled(blip, plane, at, scale, w.bank, WING_TINT);
     if w.muzzle_t > 0.0 {
         let (n, fan, r) = weapon_guns(w.weapon);
         let a = w.muzzle_t / 0.05;
@@ -1086,7 +1073,7 @@ pub(super) fn draw_bottom_hud(blip: &Blip, g: &Game) {
 }
 
 pub(super) fn draw_title(
-    blip: &Blip, backdrop: &Texture2D, player_tex: &Texture2D,
+    blip: &Blip, backdrop: &Texture2D, player: &Airframe,
 ) {
     blip.draw_texture(backdrop, 0.0, 0.0, WIN_W as f32, WIN_H as f32);
     blip.draw_logo("RAIDER", (WIN_W / 2) as f32, (WIN_H / 4 - 10) as f32, 6.0, BLIP_GOLD);
@@ -1094,12 +1081,11 @@ pub(super) fn draw_title(
     blip.draw_attract_bar();
     // A pair in fighting wing, lead and wingman, rocking gently as they hold the slot.
     let t = blip::now();
-    let (pw, ph) = (PLAYER_W as f32 * 1.6, PLAYER_H as f32 * 1.6);
-    let lead = (WIN_W as f32 / 2.0 - pw * 0.85, (WIN_H / 2 - 78) as f32 + (t * 1.1).sin() * 3.0);
-    let wing = (WIN_W as f32 / 2.0 + pw * 0.05, (WIN_H / 2 - 40) as f32 + (t * 1.1 + 0.9).sin() * 3.0);
-    for ((x, y), tint, roll) in [(lead, BLIP_WHITE, (t * 0.8).sin() * 0.04), (wing, WING_TINT, (t * 0.8 + 0.7).sin() * 0.04)] {
-        draw_texture_ex(player_tex, x + 10.0, y + 16.0, BlipColor::new(0.0, 0.0, 0.0, 0.3), DrawTextureParams { dest_size: Some(vec2(pw, ph)), rotation: roll, ..Default::default() });
-        draw_texture_ex(player_tex, x, y, tint, DrawTextureParams { dest_size: Some(vec2(pw, ph)), rotation: roll, ..Default::default() });
+    let (mx, my, w) = (WIN_W as f32 / 2.0, WIN_H as f32 / 2.0, PLAYER_W as f32 * 1.6);
+    for (dx, dy, tint, late) in [(-0.35 * w, -32.0, BLIP_WHITE, 0.0), (0.55 * w, 6.0, WING_TINT, 0.8)] {
+        let (at, bank) = ((mx + dx, my + dy + (t * 1.1 + late).sin() * 3.0), (t * 0.8 + late).sin() * 0.08);
+        draw_rolled_shadow(player, (at.0 + 4.0, at.1 + 6.0), 1.6, bank, 1.0);
+        draw_rolled(blip, player, at, 1.6, bank, tint);
     }
     // In a match, player two is told how to fly the wing.
     if blip::two_players_allowed() && blip::blink(1.5) {

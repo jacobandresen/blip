@@ -59,7 +59,7 @@ pub struct Enemy {
 }
 
 impl Enemy {
-    fn new(kind: Kind, cell: Cell, arrive: f32) -> Self {
+    pub(crate) fn new(kind: Kind, cell: Cell, arrive: f32) -> Self {
         Self { kind, cell, from: cell, t: 9.0, hop: 0.3, next: None, pips: DICE_PIPS, arrive, life: GLITCH_LIFE, stun: 0.0,
             confused: 0.0, target: 0, path: Vec::new(), falling: None, gone: false }
     }

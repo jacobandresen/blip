@@ -113,7 +113,7 @@ pub(super) fn fly_ufo(g: &mut Game, dt: f32) -> bool {
     g.ufo_x += 80.0 * g.ufo_dir as f32 * dt;
     g.spin_lights(dt);
     if g.ufo_x > WIN_W as f32 || g.ufo_x + UFO_W < 0.0 {
-        g.bullets[UFO_BOMB_IDX].active = false;
+        // (Its bomb falls on: the first wave's slow one, over a cannon in the middle, vanished just before it landed.)
         ufo_gone(g);
         blip::stop_alert();
         return true;

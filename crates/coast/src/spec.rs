@@ -10,14 +10,14 @@ const LANE: f32 = 2.0 / 3.0;
 const MINE: u32 = 1_000_000;
 
 /// `plain`: the road is made straight and level, and cleared of traffic but for the rule's own, as it is built.
-struct Trip { g: Game, plain: bool, flat_to: usize, bend: f32, from: f32, gained: f32 }
+struct Trip { g: Game, plain: bool, flat_to: usize, bend: f32, from: f32, gained: f32, aside: f32 }
 
 impl Trip {
     fn new() -> Self {
         let mut g = Game::new();
         g.start_trip(0);
         g.state = State::Play;
-        let mut s = Self { g, plain: true, flat_to: 0, bend: 0.0, from: 0.0, gained: 0.0 };
+        let mut s = Self { g, plain: true, flat_to: 0, bend: 0.0, from: 0.0, gained: 0.0, aside: 0.0 };
         s.smooth();
         s
     }
@@ -79,6 +79,47 @@ impl Trip {
         while self.g.car.seg() <= place { self.keep(); }
     }
 
+    /// Kilometres driven, on average, by somebody who holds the gas down and never brakes, or steers for the middle lane as well.
+    fn no_brake(steers: bool) -> f64 {
+        const TRIPS: usize = 20;
+        (0..TRIPS).map(|_| {
+            let mut g = Game::new();
+            g.start_trip(0);
+            g.state = State::Play;
+            while g.state == State::Play {
+                let off = g.car.x - LANES[1];
+                let steer = if steers && off.abs() > 0.03 { -off.signum() } else { 0.0 };
+                g.update(Input { ctl: Controls { steer, ..GAS }, ..Input::default() }, STEP);
+                g.cues.clear();
+            }
+            f64::from(g.metres) / 1000.0
+        }).sum::<f64>() / TRIPS as f64
+    }
+
+    /// How many cars drive through one another on the way, in ten trips of three minutes.
+    fn through_each_other() -> f64 {
+        let mut met = 0;
+        for _ in 0..10 {
+            let mut g = Game::new();
+            g.start_trip(0);
+            g.state = State::Play;
+            let mut inside = std::collections::HashSet::new();
+            for _ in 0..(180.0 / STEP) as usize {
+                if g.state != State::Play { break; }
+                (g.time, g.car.damage) = (60.0, 0.0);
+                g.update(Input { ctl: bot::autopilot(&g), ..Input::default() }, STEP);
+                g.cues.clear();
+                for (i, a) in g.cars.iter().enumerate() {
+                    for b in &g.cars[..i] {
+                        let through = (a.z - b.z).abs() < CAR_LEN && (a.frame_x(&g.road) - b.frame_x(&g.road)).abs() < (a.width() + b.width()) / 2.0;
+                        if through && inside.insert((a.id, b.id)) { met += 1; }
+                    }
+                }
+            }
+        }
+        f64::from(met)
+    }
+
     fn quarter(&mut self, nitro: bool) {
         while self.g.quarter.is_none() {
             if nitro && self.g.car.pct() > 0.36 { self.g.car.fire_nitro(); }
@@ -128,11 +169,13 @@ impl blip::spec::Rules for Trip {
             }
             "at the lights" => { g.state = State::Count; g.state_t = 0.0; }
             "speed" => g.car.speed = pace(v),
+            "lane" => g.car.x = LANES[v as usize - 1],
             "clock" => g.time = v as f32,
             "damage" => g.car.damage = v as f32,
             "bottles" => g.car.nitro = v as u8,
             "close passes in a row" => g.streak.count = v as i32,
             "bend to the right" => { (self.bend, self.flat_to) = (v as f32, 0); self.smooth(); }
+            "aside" => self.aside = v as f32 * LANE,
             "on the shoulder" => g.car.x = 1.25,
             "on the grass" => g.car.x = 2.2,
             "car ahead at" => { self.put(40.0, 1, v); }
@@ -178,12 +221,12 @@ impl blip::spec::Rules for Trip {
             }
             "drive over bottle" => {
                 let seg = self.g.car.seg() + 10;
-                self.g.road.cans.push(Card { seg, x: 0.0, taken: false });
+                self.g.road.cans.push(Card { seg, x: self.aside, taken: false });
                 self.drive_over(seg);
             }
             "drive over postcard" => {
                 let seg = self.g.car.seg() + 10;
-                self.g.road.cards.push(Card { seg, x: 0.0, taken: false });
+                self.g.road.cards.push(Card { seg, x: self.aside, taken: false });
                 self.drive_over(seg);
             }
             "drive the quarter mile" => self.quarter(false),
@@ -255,6 +298,9 @@ impl blip::spec::Rules for Trip {
             "results are up" => yes(g.state == State::Results),
             "arrived" => yes(g.arrived().is_some()),
             "the queen of the road passed" => yes(g.legend.came),
+            "kilometres with only the gas down" => Self::no_brake(false),
+            "cars that drive through one another" => Self::through_each_other(),
+            "kilometres down the middle without the brake" => Self::no_brake(true),
             "kilometres" => g.road.segs.len() as f64 * f64::from(SEG * METRES) / 1000.0,
             "seconds for the clock" => f64::from(if id == 0 { START_TIME } else { st.time * TIME_SHARE }),
             "cars in a kilometre" => f64::from(st.cars * TRAFFIC * 2.0 / 3.0 / (100.0 * SEG * METRES)) * 1000.0,

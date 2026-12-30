@@ -21,10 +21,14 @@ pub(super) fn hit_shields(g: &mut Game, bullet_starts: &[(f32, f32); N_BULLETS],
             if !g.shields[s].alive[r][c] { continue; }
             let (bx, by) = shield_block_xy(&g.shields[s], r, c);
             let end = (g.bullets[bi].x, g.bullets[bi].y);
-            let hit = if bullet_was_active[bi] {
-                bullet_hits_rect(bullet_starts[bi], end, bx, by, SHIELD_BLOCK as f32, SHIELD_BLOCK as f32)
+            let from = if bullet_was_active[bi] { bullet_starts[bi] } else { end };
+            // A bomb is half as wide as a shot (4 px by 12) and brushes past: as wide as one it was stopped 4 px
+            // beside a shield, where it is seen to miss.
+            let hit = if bi < MAX_PLAYER_BULLETS {
+                bullet_hits_rect(from, end, bx, by, SHIELD_BLOCK as f32, SHIELD_BLOCK as f32)
             } else {
-                rects_overlap(end.0, end.1, 8.0, 16.0, bx, by, SHIELD_BLOCK as f32, SHIELD_BLOCK as f32)
+                segment_rect_overlap(from.0 + 2.0, from.1 + 6.0, end.0 + 2.0, end.1 + 6.0,
+                    bx - 1.9, by - 6.0, SHIELD_BLOCK as f32 + 3.8, SHIELD_BLOCK as f32 + 12.0)
             };
             if hit {
                 g.shields[s].alive[r][c] = false;

@@ -45,6 +45,30 @@ impl Court {
         while self.g.ball_vx > 0.0 { self.frame(&[]); }
     }
 
+    /// How often, on average, a left bat that is always there sends the ball back until the computer misses. It takes the
+    /// ball anywhere up to nine tenths of the way out to its ends.
+    fn returns_for_a_point() -> f64 {
+        const POINTS: usize = 100;
+        let mut court = Self::new();
+        let mut returns = 0;
+        for _ in 0..POINTS {
+            court.g.score_l = 0;
+            while court.g.state != State::Serve { court.frame(&[]); }
+            court.tap(&[BLIP_KEY_SPACE]);
+            let mut off = 0.0;
+            while court.g.state == State::Play && returns < 100 * POINTS {
+                let came = court.g.ball_vx < 0.0;
+                court.g.lpad_y = court.g.ball_y + BALL_SZ * 0.5 - PAD_H * (0.5 + off);
+                court.frame(&[]);
+                if came && court.g.ball_vx > 0.0 {
+                    returns += 1;
+                    off = blip::rand_range_f32(-0.45, 0.45);
+                }
+            }
+        }
+        returns as f64 / POINTS as f64
+    }
+
     fn miss(&mut self, left: bool) {
         (self.g.lpad_y, self.g.rpad_y) = (PAD_YMIN, PAD_YMIN);
         let (x, v) = if left { (LPAD_X, -BALL_SPD0) } else { (RPAD_X, BALL_SPD0) };
@@ -119,6 +143,7 @@ impl blip::spec::Rules for Court {
             "ball drift" => (g.ball_vy / PLAY_H) as f64,
             "ball steepness" => (g.ball_vy.abs() / PLAY_H) as f64,
             "ball goes" => if g.ball_vx > 0.0 { 2.0 } else { 4.0 },
+            "returns until the computer misses" => Self::returns_for_a_point(),
             "computer aims off" => (g.cpu_off.abs() / PAD_H) as f64,
             _ => return None,
         })

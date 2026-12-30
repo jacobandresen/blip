@@ -98,7 +98,7 @@ pub(crate) fn a_throw_is_offered_only_where_it_reaches() {
             assert!(throw_range(&p[0]) < attack_range(&p[0], MoveId::Throw),
                 "{} is offered a throw that cannot reach {}", fa.name, fd.name);
             // And it is a distance the two can actually stand at.
-            assert!(throw_range(&p[0]) > (p[0].width() + p[1].width()) / 2.0 * 0.82,
+            assert!(throw_range(&p[0]) > nearest(&p),
                 "{} can never get close enough to throw {}", fa.name, fd.name);
         }
     }

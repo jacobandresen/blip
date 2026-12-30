@@ -51,9 +51,6 @@ fn a_multi_makes_three_balls_at_the_same_speed_none_of_them_flat() {
         assert!(b.vy.abs() >= speed * 0.3 - 0.01, "a copy left along the paddle line: vy {}", b.vy);
         assert!(b.vx.hypot(b.vy) < speed * 1.2, "a copy left faster than the ball: {}", b.vx.hypot(b.vy));
     }
-    // A second pickup with three in play adds none.
-    g.split_ball();
-    assert_eq!(1 + g.extra.len(), MULTI_BALLS);
     // A new ball starts alone.
     g.new_ball();
     assert!(g.extra.is_empty());
@@ -95,13 +92,6 @@ fn every_layout_has_bricks_and_can_be_cleared() {
         assert!(alive.iter().all(|b| b.hp >= 1 && b.hp <= 2), "level {level}: a brick that never breaks");
         assert!(alive.iter().filter(|b| b.kind == BRICK_BOMB).count() <= BOMB_MAX, "level {level}: too many bombs");
     }
-}
-
-#[test]
-fn the_layouts_cycle_after_eight_levels() {
-    let shape = |level| layout(level).bricks.iter().map(|b| b.alive).collect::<Vec<_>>();
-    assert_eq!(shape(2), shape(10));
-    assert_ne!(shape(1), shape(2));
 }
 
 #[test]

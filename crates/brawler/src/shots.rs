@@ -36,7 +36,7 @@
 //! | 35 | the round opening at the Colosseum, both warming up |
 //! | 36 | LANCER against LANCER: the second in navy |
 //! | 37 | training |
-//! | 38 | a trick as it plays (BLIP_WHO the fighter, BLIP_TRICK 0 to 2 or a plain blow of `BLOWS` from 3, BLIP_AT frames in, BLIP_GAP further apart) |
+//! | 38 | a trick as it plays (BLIP_WHO the fighter, BLIP_TRICK 0 to 2 or a plain blow of `BLOWS` from 3, BLIP_AT frames in, BLIP_GAP how far apart) |
 //! | 39 | a super as it plays (BLIP_WHO, BLIP_AT as 38; the first 33 frames stand still) |
 //! | 45, 46 | the shadow: its billing, and the fight (BLIP_WHO) |
 //! | 44 | the select screen for survival |
@@ -51,7 +51,8 @@ use super::*;
 fn env_number(name: &str) -> usize { std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(0) }
 
 /// The plain blows scene 38 can show.
-const BLOWS: [MoveId; 7] = [MoveId::LowPunch, MoveId::HighPunch, MoveId::LowKick, MoveId::HighKick, MoveId::Uppercut, MoveId::Hook, MoveId::Haymaker];
+const BLOWS: [MoveId; 8] = [MoveId::LowPunch, MoveId::HighPunch, MoveId::LowKick, MoveId::HighKick, MoveId::Uppercut, MoveId::Hook, MoveId::Haymaker,
+    MoveId::FlyingKick];
 
 /// Set this frame's scene up. Called every frame of a screenshot run with
 /// the count of frames so far.
@@ -177,7 +178,8 @@ pub(crate) fn pose(g: &mut Game, shot_frame: &mut u32) {
             let blow = env_number("BLIP_TRICK").checked_sub(3).map(|n| BLOWS[n % BLOWS.len()]);
             let trick = if blow.is_some() { 0 } else { env_number("BLIP_TRICK") };
             let near = blow.is_none() && matches!(FIGHTERS[a].trick(trick).0, Special::Grab | Special::Rise);
-            (g.p[0].x, g.p[1].x) = (270.0, if near { 318.0 } else { 350.0 } + env_number("BLIP_GAP") as f32);
+            let gap = match env_number("BLIP_GAP") { 0 => if near { 48 } else { 80 }, n => n };
+            (g.p[0].x, g.p[1].x) = (270.0, 270.0 + gap as f32);
             g.p[0].called = trick != 1;
             // (Standing a moment first, for what hangs loose to settle.)
             let settle = |g: &mut Game| {

@@ -145,7 +145,8 @@ impl Hazard {
             }
             (Hz::Dog, GO) => {
                 let (tx, (along, across)) = (self.chase_x(bike_x), dog_speed());
-                ((tx - self.x).clamp(-1.0, 1.0) * across, ((bike_d - self.d) * 3.0).clamp(-along, along))
+                // (straight on once in line: zigzagging at full pace it looked past a rider, and ran through)
+                (((tx - self.x) * 10.0).clamp(-across, across), ((bike_d - self.d) * 3.0).clamp(-along, along))
             }
             (Hz::Blader, GO) => (0.0, -70.0),
             (Hz::Cyclist, GO) => (0.0, if self.side == Side::Right { 58.0 } else { -85.0 }),
@@ -244,7 +245,8 @@ impl Hazard {
             Hz::Car if h.oncoming => {}
             Hz::Car => match h.phase {
                 WAIT if ahead < CAR_WAKE => { h.phase = TELL; h.t = 0.0; cues.push(Cue::Reverse); }
-                TELL if h.t > CAR_TELL && !h.held => { h.phase = GO; h.t = 0.0; }
+                // (a CHILL driver lets the bike go by first)
+                TELL if h.t > CAR_TELL && !h.held && (blip::ai_level() != blip::AiLevel::Chill || ahead < -30.0) => { h.phase = GO; h.t = 0.0; }
                 GO if (h.x - CAR_LANE[h.side.index()]).abs() < 2.0 => { h.phase = PAUSE; h.t = 0.0; }
                 // it turns into the lane only with the bike clear of it
                 PAUSE if h.t > 0.5 && !h.held && ((bx - h.x).abs() > 30.0 || (bd - h.d).abs() > 70.0) => { h.phase = AWAY; h.t = 0.0; }
@@ -280,6 +282,25 @@ impl Hazard {
         }
     }
 
+    /// The line of a cyclist whose lane is `lane`, with the bike at `bx` and `ahead` px off: a CHILL one who has rung makes
+    /// way, on the kerb's side if there is room; a WICKED one coming the other way does not look, and drifts toward the
+    /// bike's line until he is near. (With the dogs alone a week was the same, crash for crash, at every level. When
+    /// drivers drifted too, the left half was lost: the good player had half the points.)
+    fn minding(&self, lane: f32, bx: f32, ahead: f32) -> f32 {
+        let s = self.side.sign();
+        match blip::ai_level() {
+            blip::AiLevel::Chill if self.rang && ahead > -20.0 => {
+                let kerb = lane + s * 5.0;
+                if (kerb - bx) * s >= 16.0 { kerb } else { bx - s * 18.0 }
+            }
+            blip::AiLevel::Wicked if ahead >= 480.0 || self.side == Side::Right => lane,
+            blip::AiLevel::Wicked if self.rang || ahead < 280.0 => self.x,
+            // (9 px at most: further out is a bus at its stop)
+            blip::AiLevel::Wicked => lane + (bx - lane).clamp(-9.0, 9.0),
+            _ => lane,
+        }
+    }
+
     /// Moves on: at its own pace, steering round the others (a dog waits for riders, a tourist's swerve for
     /// vehicles, riders swing out past a parked van), and keeping to its lane.
     pub(super) fn travel(&mut self, dt: f32, bx: f32, bd: f32, traffic: &Traffic) {
@@ -310,11 +331,19 @@ impl Hazard {
         if h.rider() && !h.held {
             let on_bridge = row_at(h.d).is_some_and(bridge_rows);
             let lane = if on_bridge { [RAIL[0] + 9.0, RAIL[1] - 9.0][h.side.index()] } else { h.home };
-            // a van on the track ahead (or alongside): out into the road past it, 13 + 6 px clear and a margin
+            // a van on the track ahead (or alongside): out into the road past it, 13 + 6 px clear and a margin (from 90 px
+            // on it was not clear in time, and stood behind the van for good)
             let (_, vd) = h.velocity(bx, bd);
-            let lane = traffic.vans.iter().find(|&&(vx, vd0, vs)| vs == h.seg && (vx - h.home).abs() < 10.0
-                && (-50.0..90.0).contains(&((vd0 - h.d) * vd.signum())))
-                .map_or(lane, |&(vx, _, _)| vx - h.side.sign() * 24.0);
+            let van = traffic.vans.iter().find(|&&(vx, vd0, vs)| vs == h.seg && (vx - h.home).abs() < 10.0
+                && (-50.0..125.0).contains(&((vd0 - h.d) * vd.signum())));
+            let lane = match van {
+                Some(&(vx, _, _)) => vx - h.side.sign() * 24.0,
+                None if h.kind == Hz::Cyclist && !on_bridge => {
+                    let minded = h.minding(lane, bx, h.d - bd);
+                    if traffic.vehicle_at(minded, h.d, h.seg) { lane } else { minded }
+                }
+                None => lane,
+            };
             if h.kind != Hz::Tourist || h.guide { h.x += (lane - h.x).clamp(-60.0 * dt, 60.0 * dt); }
         }
         if h.kind == Hz::Dog && (h.phase == HOME || h.phase == AWAY) {

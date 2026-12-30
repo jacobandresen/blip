@@ -63,16 +63,12 @@ fn clash_bolts_when(g: &mut Game, meet: impl Fn(usize, usize, &Bolt, &Bolt) -> b
         for j in i + 1..g.bolts.len() {
             let (a, b) = (g.bolts[i], g.bolts[j]);
             if !a.active || !b.active || a.owner == b.owner { continue; }
-            if g.p[a.owner].arch().special == Special::LaserVision
-                && g.p[b.owner].arch().special == Special::LaserVision
-            { continue; }
-            if !meet(i, j, &a, &b) { continue; }
-            for k in [i, j] {
-                let other = g.bolts[i + j - k];
-                if g.p[g.bolts[k].owner].arch().special != Special::LaserVision && (!g.bolts[k].superb || other.superb) {
-                    g.bolts[k].active = false;
-                }
-            }
+            let goes_out = |bolt: &Bolt, other: &Bolt|
+                g.p[bolt.owner].arch().special != Special::LaserVision && (!bolt.superb || other.superb);
+            // (Two that both stay fly past each other: the laser and a super's bolt met here for ever, and the page hung.)
+            let out = [goes_out(&a, &b), goes_out(&b, &a)];
+            if out == [false; 2] || !meet(i, j, &a, &b) { continue; }
+            for (k, out) in [i, j].into_iter().zip(out) { g.bolts[k].active &= !out; }
             return Some(((a.x + b.x) / 2.0, (a.y + b.y) / 2.0));
         }
     }
@@ -210,6 +206,9 @@ pub(crate) fn step_fight(g: &mut Game, dt: f32, p_in: Input, c_in: Input) {
     swing_sounds(g, dt);
     fire_specials(g, dt);
     let holds = [p_in, c_in];
+    for i in 0..2 {
+        if g.p[i].act == Act::Attack { g.p[i].meets = draw::body_ahead(g.now, &g.p[i], &g.p[1 - i], i); }
+    }
     trade_blows(g, holds);
     // The turtles who were called in.
     for (dmg, blocked, knock) in update_helpers(g, dt, holds) {

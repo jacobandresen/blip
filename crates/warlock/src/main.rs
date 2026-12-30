@@ -529,14 +529,18 @@ impl Game {
             gone: false,
             face_left: dir == Dir::Left,
         };
+        // Away from the wizard: an imp four tiles off that came straight on was there in two seconds.
+        let away = if self.player_spawn.c < COLS as i32 / 2 { Dir::Right } else { Dir::Left };
         let mut enemies = Vec::new();
-        for &(c, r) in room.imps { enemies.push(mk(c, r, EnemyKind::Imp, Dir::Right)); }
-        for &(c, r) in room.wraiths { enemies.push(mk(c, r, EnemyKind::Wraith, Dir::Left)); }
+        for &(c, r) in room.imps { enemies.push(mk(c, r, EnemyKind::Imp, away)); }
+        for &(c, r) in room.wraiths { enemies.push(mk(c, r, EnemyKind::Wraith, away)); }
         for &(c, r) in room.hounds { enemies.push(mk(c, r, EnemyKind::Spellhound, Dir::Up)); }
         for &(c, r) in room.gargoyles { enemies.push(mk(c, r, EnemyKind::Gargoyle, Dir::Down)); }
         let extra = (self.sess.level - 6).clamp(0, 5) as usize;
         for _ in 0..extra {
-            if let Some((c, r)) = self.random_open_cell() { enemies.push(mk(c, r, EnemyKind::Imp, Dir::Right)); }
+            // Eight steps off, where nobody stands: one that began beside the wizard was there in a third of a second.
+            let far = |&(c, r): &(i32, i32)| steps_apart(Cell { c, r }, self.player_spawn) >= 8 && !enemies.iter().any(|e| e.tile == Cell { c, r });
+            if let Some((c, r)) = (0..50).filter_map(|_| self.random_open_cell()).find(far) { enemies.push(mk(c, r, EnemyKind::Imp, away)); }
         }
         enemies
     }
@@ -733,18 +737,15 @@ impl Game {
         self.active[idx] = true;
         self.wizards[idx].protect = RESPAWN_PROTECT;
         self.state = State::Play;
-        let (exit, walls) = (self.exit, &self.walls);
-        for e in &mut self.enemies {
-            if e.gone {
-                continue;
-            }
-            if distance_lt(e.tile, spawn, 2.5) {
-                if let Some((c, r)) = random_open_cell(walls, spawn, exit) {
-                    e.tile = Cell { c, r };
-                    e.from = e.tile;
-                    e.lerp = 1.0;
-                    e.step_t = rand_int(20, 60) as f32 / 100.0;
-                }
+        for i in 0..self.enemies.len() {
+            if self.enemies[i].gone || !distance_lt(self.enemies[i].tile, spawn, 2.5) { continue; }
+            let free = |&(c, r): &(i32, i32)| !self.enemy_occupied(Cell { c, r });
+            if let Some((c, r)) = (0..50).filter_map(|_| random_open_cell(&self.walls, spawn, self.exit)).find(free) {
+                let e = &mut self.enemies[i];
+                e.tile = Cell { c, r };
+                e.from = e.tile;
+                e.lerp = 1.0;
+                e.step_t = rand_int(20, 60) as f32 / 100.0;
             }
         }
     }

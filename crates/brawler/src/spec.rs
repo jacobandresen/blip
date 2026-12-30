@@ -11,7 +11,7 @@ enum Foe { Idle, GuardHigh, GuardLow, Crouch }
 /// in `damage` (and `landed` blows), `blow` and `from` (where it began).
 struct Bout {
     g: Game, foe: Foe, also: Option<Input>, distance: Option<f32>, alone: bool, wall: bool, clock: bool,
-    damage: i32, landed: i32, blow: MoveData, from: f32, second: bool, tap: f32, trick: u8, air: f32, brothers: usize,
+    thinks: bool, damage: i32, landed: i32, blow: MoveData, from: f32, second: bool, tap: f32, trick: u8, air: f32, reels: f32, was_hit: bool, brothers: usize,
 }
 
 const NAMES: [(&str, Special); 15] = [
@@ -52,18 +52,19 @@ impl Bout {
         g.start_match(0);
         g.p[1] = Fighter::new(1, 440.0, -1.0);
         (g.state, g.untouched, g.fruit_due) = (State::Fight, false, false);
-        Self { g, foe: Foe::Idle, also: None, distance: None, alone: false, wall: false, clock: false, damage: 0, landed: 0,
-            blow: move_data(MoveId::LowPunch), from: 200.0, second: false, tap: 0.0, trick: 0, air: 0.0, brothers: 0 }
+        Self { g, foe: Foe::Idle, also: None, distance: None, alone: false, wall: false, clock: false, thinks: false, damage: 0, landed: 0,
+            blow: move_data(MoveId::LowPunch), from: 200.0, second: false, tap: 0.0, trick: 0, air: 0.0, reels: 0.0, was_hit: false, brothers: 0 }
     }
 
     /// One frame of whatever screen the game is on, the player pressing `me`.
     fn frame(&mut self, me: Input) {
         let g = &mut self.g;
-        let (health, called) = (g.p[1].health, g.helpers.iter().flatten().count());
+        let (mine, health, called, frozen) = (g.p[0].health, g.p[1].health, g.helpers.iter().flatten().count(), g.hitstop > 0.0);
         let mut foe = self.also.take().unwrap_or_default();
         let away = g.p[1].facing > 0.0;
         if matches!(self.foe, Foe::GuardHigh | Foe::GuardLow) { (foe.left, foe.right) = (away, !away); }
         foe.down |= matches!(self.foe, Foe::GuardLow | Foe::Crouch);
+        if self.thinks && g.state == State::Fight { foe = cpu_turn(g, 1, F); }
         match g.state {
             State::Vs => update_vs(g, F, false),
             State::RoundIntro => update_round_intro(g, F),
@@ -81,6 +82,9 @@ impl Bout {
             State::Title | State::Select | State::Over | State::Won => {}
         }
         g.sounds.clear();
+        if !frozen && g.p[0].airborne() { self.air += F; }
+        if !frozen && g.p[1].act == Act::Hitstun { self.reels += F; }
+        self.was_hit |= g.p[0].health < mine;
         let lost = health - g.p[1].health;
         if lost > 0 { (self.damage, self.landed) = (self.damage + lost, self.landed + 1); }
         self.brothers += g.helpers.iter().flatten().count().saturating_sub(called);
@@ -91,7 +95,7 @@ impl Bout {
     /// Stand the two so that a blow reaching `reach` lands.
     fn place(&mut self, reach: f32) {
         for f in &mut self.g.p { f.push = 0.0; }
-        (self.damage, self.landed) = (0, 0);
+        (self.damage, self.landed, self.air, self.reels) = (0, 0, 0.0, 0.0);
         let gap = if self.alone { STAGE } else { self.distance.map_or(reach * 0.9, |d| d * STAGE) };
         let p = &mut self.g.p;
         if self.wall { p[1].x = WALL; p[0].x = WALL - gap; }
@@ -244,7 +248,13 @@ impl blip::spec::Rules for Bout {
             "other health" => g.p[1].health = v as i32,
             "seconds left" => { g.clock = v as f32; g.fruit_due = true; self.clock = true; }
             "distance" => self.distance = Some(v as f32),
+            "close" | "a step apart" => {
+                let gap = if fact == "close" { nearest(&g.p) } else { 0.6 * STAND_H };
+                (g.p[1].x, self.distance) = (g.p[0].x + gap, Some(gap / STAGE));
+            }
             "nobody near" => self.alone = true,
+            "other thinks" => (self.thinks, self.clock) = (true, true),
+            "other far away" => (g.p[0].x, g.p[1].x) = (WALL_MARGIN, WALL),
             "other against the wall" => self.wall = true,
             "spirit" => g.p[0].spirit = v as f32,
             "last blow was a low punch" => g.p[0].last_kind = kind_of(&Fighter { mv: MoveId::LowPunch, ..g.p[0] }),
@@ -293,7 +303,7 @@ impl blip::spec::Rules for Bout {
             "low punch at once" => for _ in 0..10 { self.frame(press(MoveId::LowPunch)); },
             "jump and hold toward" => {
                 self.frame(Input { up: true, ..Input::default() });
-                while self.g.p[0].airborne() { self.air += F; self.frame(toward); }
+                while self.g.p[0].airborne() { self.frame(toward); }
             }
             "high kick with a low punch this long before its end" => {
                 self.place(0.0);
@@ -322,6 +332,15 @@ impl blip::spec::Rules for Bout {
             "tap toward this long before the blow" => self.tap = v as f32,
             "other's high kick lands" => self.others(MoveId::HighKick, attack_range(&self.g.p[1], MoveId::HighKick)),
             "other's first trick lands" => self.others(MoveId::Trick(0), 220.0),
+            "jump toward" => {
+                self.frame(Input { up: true, ..toward });
+                while self.g.p[0].airborne() { self.idle(1); }
+                self.idle(10);
+            }
+            "guard standing" | "guard crouching" => for _ in 0..frames(v) {
+                let away = self.g.p[0].facing < 0.0;
+                self.frame(Input { left: !away, right: away, down: act == "guard crouching", ..Input::default() });
+            },
             "walk away" => for _ in 0..frames(v) { self.frame(Input { left: true, ..Input::default() }); },
             "walk toward" => for _ in 0..frames(v) { self.frame(toward); },
             "stick down toward punch" | "stick down back kick" | "stick back down toward kick" => {
@@ -401,6 +420,7 @@ impl blip::spec::Rules for Bout {
             "seconds left" => f64::from(g.clock),
             "health" => f64::from(me.health),
             "other health" => f64::from(foe.health),
+            "was hit" => yes(self.was_hit),
             "damage" => f64::from(self.damage),
             "other is hurt" => yes(self.damage > 0),
             "blows landed" => f64::from(self.landed),
@@ -411,11 +431,13 @@ impl blip::spec::Rules for Bout {
             "other on the floor" => yes(foe.act == Act::Knockdown),
             "other cannot be hit" => yes(invulnerable(foe)),
             "other is open" => yes(foe.act == Act::Hitstun),
+            "other reels for" => f64::from(self.reels),
             "other staggers" => yes(foe.stagger > 0.0),
             "other is dizzy" => yes(foe.dizzy > 0.0),
             "other is webbed" => yes(foe.webbed > 0.0),
             "other is against the wall" => yes(foe.x >= WALL - 0.5),
             "was pushed back" => yes(me.x < self.from - 1.0),
+            "apart" => f64::from((me.x - foe.x).abs() / STAND_H),
             "is behind the other" => yes(me.x > foe.x),
             "was in the air" => f64::from(self.air),
             "crossed the stage by" => f64::from((me.x - self.from).abs() / STAGE),
@@ -426,6 +448,15 @@ impl blip::spec::Rules for Bout {
             "rounds lost" => f64::from(foe.rounds),
             "fruit lies there" => yes(g.fruit.ttl > 0.0),
             "fights" => RUNGS as f64,
+            "seconds you last standing still" => {
+                let lasted: usize = (0..50).map(|_| {
+                    let mut s = Self::new();
+                    s.given("fight", g.opponent_index as f64 + 1.0);
+                    (s.thinks, s.clock) = (true, true);
+                    (0..frames(45.0)).take_while(|_| { s.frame(Input::default()); s.g.p[0].health > 0 && s.g.state == State::Fight }).count()
+                }).sum();
+                lasted as f64 / 60.0 / 50.0
+            }
             "fight" => g.opponent_index as f64 + 1.0,
             "each is met once" => yes(ladders().enumerate().all(|(pick, l)| (0..ROSTER).all(|w| l.iter().filter(|&&o| o == w).count() == usize::from(w != pick)))),
             "same place twice running" => yes(ladders().any(|l| l.windows(2).any(|w| home_of(w[0]) == home_of(w[1])))),

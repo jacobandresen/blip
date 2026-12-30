@@ -14,8 +14,9 @@ impl Game {
             WState::Materializing => {
                 wl.state = WState::Aiming;
                 wl.timer = 0.95;
-                wl.aim_dir = pick_open_dir(&self.walls, wl.circles[wl.circle]);
                 wl.aim_from = wl.circles[wl.circle];
+                let prey = (0..2).filter(|&k| self.active[k]).map(|k| self.wizards[k].tile).min_by_key(|t| steps_apart(*t, wl.aim_from));
+                wl.aim_dir = aim(&self.walls, wl.aim_from, prey);
             }
             WState::Aiming => {
                 wl.state = WState::Casting;

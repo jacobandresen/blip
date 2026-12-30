@@ -13,12 +13,13 @@ const SIZES: [(&str, ASize); 3] = [("large", ASize::Large), ("medium", ASize::Me
 
 fn size(word: &str) -> Option<ASize> { SIZES.iter().find(|s| s.0 == word).map(|s| s.1) }
 
-struct Field { g: Game, sfx: Sounds, aim_off: f32 }
+struct Field { g: Game, sfx: Sounds, aim_off: f32, first_saucer: f32, came: i32, aside: f32 }
 
 impl Field {
     fn new() -> Self {
-        let mut f = Self { g: Game::new(), sfx: Sounds::default(), aim_off: 0.0 };
+        let mut f = Self { g: Game::new(), sfx: Sounds::default(), aim_off: 0.0, first_saucer: 0.0, came: 0, aside: 0.0 };
         f.g.start_game();
+        f.first_saucer = f.g.saucer_cd;
         f.lone_rock();
         f
     }
@@ -118,12 +119,14 @@ impl Played for Field {
     fn frame(&mut self, keys: &[KeyCode]) {
         blip::testing::frame(keys, DT);
         let g = &mut self.g;
+        let there = g.saucer.active;
         match g.state {
             State::Title => update_title(g),
             State::Play => update_play(g, DT, &mut self.sfx, &mut 9.0),
             State::Dead => update_dead(g, DT, &self.sfx),
             State::Over => update_over(g, DT),
         }
+        self.came += i32::from(!there && self.g.saucer.active);
     }
 }
 
@@ -134,7 +137,9 @@ impl blip::spec::Rules for Field {
             "wave" => { g.sess.level = v as i32; g.start_wave(); g.saucer_cd = 999.0; }
             "lives" => g.sess.lives = v as i32,
             "score" => { let lives = g.sess.lives; g.sess.add_score(v as i32 - g.sess.score); g.sess.lives = lives; g.sess.extended(); }
+            "saucers come" => g.saucer_cd = self.first_saucer,
             "hits in a row" => g.streak.count = v as i32,
+            "aside" => self.aside = v as f32 * SIDE,
             "across" => g.ship.x = v as f32 * SIDE,
             "down" => g.ship.y = PLAY_Y0 + v as f32 * SIDE,
             "grace" => g.invuln_t = v as f32,
@@ -192,6 +197,7 @@ impl blip::spec::Rules for Field {
             "rock flies at you" => { self.put_rock(x, y, ASize::Large); self.frame(&[]); }
             "rock hits you" | "saucer hits you" | "saucer shot hits you" => {
                 self.g.invuln_t = 0.0;
+                let y = y + self.aside;
                 match act {
                     "rock hits you" => { self.put_rock(x, y, ASize::Large); }
                     "saucer hits you" => self.put_saucer(true, x, y),
@@ -222,6 +228,16 @@ impl blip::spec::Rules for Field {
             "heading" => (g.ship.angle.to_degrees().round() as f64).rem_euclid(360.0),
             "speed" => (g.ship.vx.hypot(g.ship.vy) / SIDE) as f64,
             "grace" => g.invuln_t as f64,
+            "seconds you last standing still" => {
+                let frames: usize = (0..200).map(|_| {
+                    let mut f = Self::new();
+                    let from = f.g.sess.lives;
+                    f.given("wave", g.sess.level as f64);
+                    f.g.saucer_cd = f.first_saucer;
+                    (0..3600).take_while(|_| { f.frame(&[]); f.g.sess.lives == from }).count()
+                }).sum();
+                frames as f64 / 60.0 / 200.0
+            }
             "ship" => yes(g.ship_alive),
             "times" => { let mut s = g.streak; s.hit() as f64 }
             "shots" => shots(true).count() as f64,
@@ -245,6 +261,7 @@ impl blip::spec::Rules for Field {
                 lost / 10.0
             }
             "saucer" => yes(g.saucer.active),
+            "saucers that came" => self.came as f64,
             "saucer shots" => shots(false).count() as f64,
             "saucer shot speed" => { let b = shots(false).next()?; (b.vx.hypot(b.vy) / SIDE) as f64 }
             "aim off" => self.aim_off as f64,

@@ -31,13 +31,13 @@ impl Table {
         }
     }
 
-    /// Food out of the way, in a corner the snake does not visit.
     /// How far something is from the snake's head: 1 is from corner to corner.
     fn away(&self, from: Cell) -> f64 {
         let h = self.g.snake_at(0);
         f64::from((from.c - h.c).abs() + (from.r - h.r).abs()) / f64::from(COLS + ROWS)
     }
 
+    /// Food out of the way, in a corner the snake does not visit.
     fn clear_way(&mut self) { self.g.food = Cell { c: 0, r: 0 }; }
 
     /// A snake `len` long, its body back and forth over the rows below the head.
@@ -49,6 +49,29 @@ impl Table {
             let (row, k) = (i / (head.c + 1), i % (head.c + 1));
             self.g.snake[i as usize] = Cell { c: if row % 2 == 0 { head.c - k } else { k }, r: head.r + row };
         }
+    }
+
+    /// How many meals, on average, a snake has from this level on that makes straight for each, across and then up or down,
+    /// and looks at nothing else.
+    fn straight_for_meals(&self) -> f64 {
+        const SNAKES: usize = 40;
+        let mut meals = 0;
+        for _ in 0..SNAKES {
+            let mut t = Self::new();
+            t.g.sess.level = self.g.sess.level;
+            t.g.reset_snake();
+            while t.g.state == State::Play {
+                let (h, f, len) = (t.g.snake_at(0), t.g.food, t.g.snake_len);
+                let across = if f.c > h.c { Dir::Right } else { Dir::Left };
+                let up_down = if f.r > h.r { Dir::Down } else { Dir::Up };
+                let back = (t.g.cur_dir as i32 + 2) % 4;
+                let want = if f.c != h.c && across as i32 != back || f.r != h.r && up_down as i32 == back { across } else { up_down };
+                if want as i32 != t.g.cur_dir as i32 { t.turn(want); }
+                t.step();
+                meals += usize::from(t.g.snake_len > len);
+            }
+        }
+        meals as f64 / SNAKES as f64
     }
 
     fn turn(&mut self, dir: Dir) {
@@ -159,6 +182,7 @@ impl blip::spec::Rules for Table {
             "obstacles just ahead" => obstacles.iter().filter(|&&o| (1..=3).any(|k| self.cell(g.cur_dir, k) == o)).count() as f64,
             "mouse" => yes(g.bonus_active()),
             "mouse hops" => self.hops as f64,
+            "meals of a snake that does not look" => self.straight_for_meals(),
             "food share away" => self.away(g.food),
             "mouse share away" => self.away(g.bonus),
             "shears" => yes(g.shears_active()),

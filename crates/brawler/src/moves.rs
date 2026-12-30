@@ -92,6 +92,8 @@ pub(crate) const LASER_HEIGHT: f32 = 88.0;
 pub(crate) const LASER_THICK: f32 = 6.0;
 /// How long the laser's stare lasts before it fires, in frames.
 pub(crate) const LASER_STARE: f32 = 24.0;
+/// The boss does not begin a round with it. (On WICKED whoever stood still had lost after 1.1 seconds.)
+pub(crate) const LASER_AFTER: f32 = 4.0;
 /// How fast a flier moves through the air, and how high the feet may go: the
 /// head stays under the health bars.
 pub(crate) const SOAR: f32 = 170.0;
@@ -178,8 +180,9 @@ pub(crate) fn move_data(id: MoveId) -> MoveData {
         MoveId::JumpPunch => mv(4.0,  8.0,  2.0,  9,  15.0, 9.0,  52.0, 34.0, 14.0, Level::Overhead, false),
         MoveId::JumpKick  => mv(6.0, 10.0,  2.0, 13,  17.0, 10.0, 66.0, 14.0, 16.0, Level::Overhead, false),
         // The only move crossing full ground is uncancelled on landing; a block earns a heavy punish.
-        // It causes no knockdown and hits at hip height.
-        MoveId::FlyingKick => mv(7.0, 16.0, 20.0, 15, 19.0, 11.0, 76.0, 42.0, 18.0,
+        // It causes no knockdown and hits at hip height. (Out after 7 frames, as quick as a jab, it won 86 rounds in a
+        // hundred thrown and nothing else; now 46, and 98 of the first fight.)
+        MoveId::FlyingKick => mv(14.0, 12.0, 20.0, 15, 19.0, 11.0, 76.0, 42.0, 18.0,
                                  Level::Overhead, false),
         // Specials differ per fighter; this is the shape they share.
         MoveId::Special | MoveId::Trick(_) => mv(11.0, 6.0, 26.0, 16,  20.0, 12.0, 74.0, 70.0, 18.0, Level::Mid,      true),

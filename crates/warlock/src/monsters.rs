@@ -36,10 +36,9 @@ impl Game {
     }
 
     /// Each monster takes a step when its time comes: a lunging wraith toward the nearest wizard, a hunter to where
-    /// it heard a reveal, the rest on patrol; decided against a snapshot of occupied tiles. The last few hurry, as the
-    /// heartbeat does.
+    /// it heard a reveal, the rest on patrol; never onto another's tile. The last few hurry, as the heartbeat does.
     pub(super) fn step_monsters(&mut self, dt: f32) {
-        let occupied: Vec<Cell> = self.enemies.iter().filter(|e| !e.gone).map(|e| e.tile).collect();
+        let mut occupied: Vec<Cell> = self.enemies.iter().filter(|e| !e.gone).map(|e| e.tile).collect();
         let pace = 0.75 + 0.25 * (occupied.len() as f32 / self.start_monsters.max(1) as f32).min(1.0);
         for i in 0..self.enemies.len() {
             let e = self.enemies[i];
@@ -69,6 +68,8 @@ impl Game {
                     Dir::Right => m.face_left = false,
                     _ => {}
                 }
+                // Two that stepped at once stood inside one another: thirty times in twenty minutes in chamber 10.
+                if let Some(mine) = occupied.iter_mut().find(|o| **o == e.tile) { *mine = next; }
                 m.from = e.tile;
                 m.tile = next;
                 m.dir = dir;
@@ -264,6 +265,16 @@ pub(super) fn pick_open_dir(walls: &Walls, tile: Cell) -> Dir {
     Dir::Down
 }
 
+/// The way from `from` to `prey`, along the row or the column, whichever they are further apart on; where a wall is that
+/// way, any open one. (He cast the same way each time, whatever the wizard did.)
+pub(super) fn aim(walls: &Walls, from: Cell, prey: Option<Cell>) -> Dir {
+    let Some(at) = prey else { return pick_open_dir(walls, from) };
+    let (dc, dr) = (at.c - from.c, at.r - from.r);
+    let dir = if dc.abs() >= dr.abs() { if dc < 0 { Dir::Left } else { Dir::Right } } else if dr < 0 { Dir::Up } else { Dir::Down };
+    let (c, r) = dir.delta();
+    if walls.floor(from.c + c, from.r + r) { dir } else { pick_open_dir(walls, from) }
+}
+
 pub(super) fn is_taken(blocked: &[Cell], c: Cell) -> bool {
     blocked.contains(&c)
 }
@@ -281,10 +292,10 @@ pub(super) fn bfs_next(walls: &Walls, blocked: &[Cell], from: Cell, to: Cell) ->
     Some((Cell { c: from.c + dc, r: from.r + dr }, d))
 }
 
-fn steps_apart(a: Cell, b: Cell) -> i32 { (a.c - b.c).abs() + (a.r - b.r).abs() }
+pub(super) fn steps_apart(a: Cell, b: Cell) -> i32 { (a.c - b.c).abs() + (a.r - b.r).abs() }
 
 /// Pick the next step for a patrolling enemy: prefer straight, else a random open corridor not already occupied. A
-/// WICKED one turns to the corridor nearest its `prey` instead.
+/// WICKED one turns to the corridor nearest its `prey` instead, every other time.
 pub(super) fn decide_patrol(walls: &Walls, blocked: &[Cell], e: &Enemy, prey: Option<Cell>) -> Option<(Cell, Dir)> {
     let mut candidates: Vec<(Cell, Dir)> = Vec::new();
     for d in DIRS {
@@ -298,7 +309,8 @@ pub(super) fn decide_patrol(walls: &Walls, blocked: &[Cell], e: &Enemy, prey: Op
         return Some(*s);
     }
     match prey {
-        Some(at) if blip::ai_level() == blip::AiLevel::Wicked => candidates.into_iter().min_by_key(|(c, _)| steps_apart(*c, at)),
+        // (Always the nearest, they circled for good in chambers 3 and 5, and never came to a wizard who stood still.)
+        Some(at) if blip::ai_level() == blip::AiLevel::Wicked && rand_int(0, 1) == 0 => candidates.into_iter().min_by_key(|(c, _)| steps_apart(*c, at)),
         _ => blip::rand_item(&candidates),
     }
 }
