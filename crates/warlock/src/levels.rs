@@ -1,6 +1,9 @@
-//! Authored rooms and tuning for WARLOCK: the mazes, spawn groups, rune
-//! stones, exits, gates and the Warlock's chamber. Constants live here so the
-//! tests can share them; layout (cells to pixels) lives in main.rs.
+//! The rooms of WARLOCK, read from levels.md, and its tuning. Constants live here so the tests can share them; layout
+//! (cells to pixels) lives in main.rs.
+
+use std::sync::LazyLock;
+
+use blip::levels::Level;
 
 use crate::Walls;
 
@@ -62,243 +65,54 @@ pub const WHELP_STEP: f32 = 0.17; // a step every 170ms: quick, but catchable
 // ---- starting conditions ---------------------------------------------------
 pub const LIVES_START: i32 = 3;
 
-/// One authored room: a maze (`#` wall, `.` floor), the player's start, the
-/// cursed rune stones, the exit, the monsters, and where relevant a gate pair
-/// or the Warlock's casting circles. Coordinates are `(col, row)`.
 /// A maze cell, (column, row).
 pub type Tile = (i32, i32);
 
+/// One room: its walls, and who and what is where.
 pub struct Room {
-    /// The map, `#` a wall.
-    pub maze: &'static [&'static str],
+    /// Its name, as the panel shows it.
+    pub name: String,
+    pub walls: Walls,
     /// Where the player enters.
-    pub player: (i32, i32),
+    pub player: Tile,
     /// The rune stones to cleanse before the exit opens.
-    pub runes: &'static [(i32, i32)],
-    pub exit: (i32, i32),
-    pub imps: &'static [(i32, i32)],
-    pub wraiths: &'static [(i32, i32)],
-    pub hounds: &'static [(i32, i32)],
-    pub gargoyles: &'static [(i32, i32)],
+    pub runes: Vec<Tile>,
+    pub exit: Tile,
+    pub imps: Vec<Tile>,
+    pub wraiths: Vec<Tile>,
+    pub hounds: Vec<Tile>,
+    pub gargoyles: Vec<Tile>,
     /// Matching floor sigils: entering one emerges at its partner.
-    pub gates: &'static [(Tile, Tile)],
-    /// Is the Warlock here? Then the circles he steps between, and the wards that must fall first.
-    pub warlock: bool,
-    pub warlock_circles: &'static [(i32, i32)],
-    pub warlock_wards: i32,
+    pub gates: Vec<(Tile, Tile)>,
+    /// The circles the Warlock steps between, one ward each; empty where he isn't. The way down lies under the second.
+    pub circles: Vec<Tile>,
 }
 
 impl Room {
-    /// Nobody home: a room names only what is in it.
-    const EMPTY: Self = Self { maze: &[], player: (1, 1), runes: &[], exit: (1, 1), imps: &[], wraiths: &[], hounds: &[], gargoyles: &[],
-        gates: &[], warlock: false, warlock_circles: &[], warlock_wards: 0 };
-}
-
-// Room 1: open corridors, one rune stone, visible Imps. Learn: move, face, cast, cleanse.
-// Room 2: Wraiths. Learn: reveal and read a last-seen outline.
-// Room 3: Spellhounds. Learn: reveal draws danger to where you stood.
-// Room 4: paired rune gates. Learn: a marked passage moves you across the room.
-// Room 5: Gargoyles. Learn: read a firing tell and clear the corridor.
-// Room 6: the Warlock's chamber. Fight a rival wizard with every skill so far.
-pub static ROOMS: &[Room] = &[
-    Room {
-        maze: &[
-            "###############",
-            "#.............#",
-            "#..##....##...#",
-            "#.............#",
-            "#....##.......#",
-            "#.........##..#",
-            "#.##.......##.#",
-            "#.........#...#",
-            "#...##........#",
-            "#.............#",
-            "#......##..##.#",
-            "#.............#",
-            "###############",
-        ],
-        player: (1, 1),
-        runes: &[(7, 6)],
-        exit: (13, 11),
-        // Away from the start and the rune: at (5, 5) and (9, 7) an imp met a player at a person's reaction time
-        // (BLIP_BOT_REACT=250) within 4 s, and room 1 cost 5.3 lives a minute against 2.6 for the game.
-        imps: &[(11, 3), (12, 9)],
-        ..Room::EMPTY
-    },
-    Room {
-        maze: &[
-            "###############",
-            "#.............#",
-            "#.####.####...#",
-            "#....#....#...#",
-            "#....#....#...#",
-            "#.............#",
-            "#.####.####...#",
-            "#.............#",
-            "#...###.###...#",
-            "#.............#",
-            "#.............#",
-            "#.............#",
-            "###############",
-        ],
-        player: (1, 1),
-        runes: &[(7, 1), (7, 7)],
-        exit: (13, 11),
-        wraiths: &[(4, 7), (9, 3)],
-        ..Room::EMPTY
-    },
-    Room {
-        maze: &[
-            "###############",
-            "#...###...###.#",
-            "#...#.....#...#",
-            "#...#..#..#...#",
-            "#.............#",
-            "#.##..##..###.#",
-            "#.............#",
-            "#.###....###..#",
-            "#.............#",
-            "#...##..##....#",
-            "#.............#",
-            "#.............#",
-            "###############",
-        ],
-        player: (1, 1),
-        runes: &[(7, 4), (7, 8)],
-        exit: (13, 11),
-        imps: &[(11, 6)],
-        // One hound to learn on: with a second at (9, 6), at a person's reaction time (BLIP_BOT_REACT=250) this room cost
-        // 4.1 lives a minute, against 0.7 in the next; now 0.6.
-        hounds: &[(7, 1)],
-        ..Room::EMPTY
-    },
-    Room {
-        maze: &[
-            "###############",
-            "#.............#",
-            "#...###...###.#",
-            "#...#.....#...#",
-            "#...#.....#...#",
-            "#.............#",
-            "#...###...###.#",
-            "#.............#",
-            "#...#.....#...#",
-            "#...#.....#...#",
-            "#...###...###.#",
-            "#.............#",
-            "###############",
-        ],
-        player: (1, 1),
-        runes: &[(7, 5), (7, 7)],
-        exit: (13, 11),
-        imps: &[(5, 1), (9, 1)],
-        wraiths: &[(11, 5)],
-        gates: &[((1, 11), (13, 1))],
-        ..Room::EMPTY
-    },
-    Room {
-        maze: &[
-            "###############",
-            "#....#...#....#",
-            "#.##.#.#.#.##.#",
-            "#.#......#.#..#",
-            "#.#.###.#.##..#",
-            "#...#...#..#..#",
-            "#....###......#",
-            "#..#.#.#.#....#",
-            "#.##......#...#",
-            "#.#..#.#..#...#",
-            "#....#.#.#....#",
-            "#.............#",
-            "###############",
-        ],
-        player: (1, 1),
-        runes: &[(7, 11), (7, 1)],
-        exit: (13, 11),
-        imps: &[(3, 5)],
-        gargoyles: &[(7, 5), (7, 8)],
-        ..Room::EMPTY
-    },
-    Room {
-        maze: &[
-            "###############",
-            "#.............#",
-            "#.####..####..#",
-            "#.#........#..#",
-            "#.#..####..#..#",
-            "#.#..#..#..#..#",
-            "#.#..#..#..#..#",
-            "#..##....##...#",
-            "#...#..##.....#",
-            "#....#..#.....#",
-            "#.............#",
-            "#.............#",
-            "###############",
-        ],
-        player: (1, 1),
-        runes: &[(13, 1), (13, 11)],
-        exit: (7, 11),
-        wraiths: &[(3, 9), (11, 9)],
-        warlock: true,
-        warlock_circles: &[(7, 1), (7, 11), (4, 6), (10, 6)],
-        warlock_wards: 4,
-        ..Room::EMPTY
-    },
-];
-
-/// The room for a given 1-based level. Six authored rooms, then the wings
-/// cycle back through the set from level 7, mirrored on every other pass
-/// (difficulty is scaled in main.rs by speed and extra imps).
-pub fn room_for(level: i32) -> &'static Room {
-    let n = ROOMS.len() as i32;
-    let i = ((level - 1).rem_euclid(n)) as usize;
-    // every other pass through the wings, the rooms are mirrored left to right
-    if ((level - 1).div_euclid(n)) % 2 == 1 {
-        &mirrored()[i]
-    } else {
-        &ROOMS[i]
+    fn new(level: &Level) -> Self {
+        let mut walls = Walls::default();
+        for (c, r) in level.find('=') { walls.set(c, r, true); }
+        let one = |sign: char| level.find(sign).first().copied().unwrap_or((1, 1));
+        let exit = one('>');
+        let mut circles = level.find('O');
+        if !circles.is_empty() { circles.insert(1, exit); }
+        Self { name: level.title(), walls, player: one('A'), runes: level.find('o'), exit, imps: level.find('i'), wraiths: level.find('w'),
+            hounds: level.find('h'), gargoyles: level.find('g'), gates: level.find('*').chunks_exact(2).map(|p| (p[0], p[1])).collect(), circles }
     }
 }
 
-/// The authored rooms flipped left to right: the same lessons, new corridors to learn.
-fn mirrored() -> &'static [Room] {
-    static MIRRORED: std::sync::OnceLock<Vec<Room>> = std::sync::OnceLock::new();
-    MIRRORED.get_or_init(|| {
-        fn leak<T>(v: Vec<T>) -> &'static [T] {
-            Box::leak(v.into_boxed_slice())
-        }
-        let m = |(c, r): (i32, i32)| (COLS as i32 - 1 - c, r);
-        let ms = |v: &[(i32, i32)]| leak(v.iter().map(|&p| m(p)).collect());
-        ROOMS
-            .iter()
-            .map(|room| Room {
-                maze: leak(room.maze.iter().map(|row| &*Box::leak(row.chars().rev().collect::<String>().into_boxed_str())).collect()),
-                player: m(room.player),
-                runes: ms(room.runes),
-                exit: m(room.exit),
-                imps: ms(room.imps),
-                wraiths: ms(room.wraiths),
-                hounds: ms(room.hounds),
-                gargoyles: ms(room.gargoyles),
-                gates: leak(room.gates.iter().map(|&(a, b)| (m(a), m(b))).collect()),
-                warlock: room.warlock,
-                warlock_circles: ms(room.warlock_circles),
-                warlock_wards: room.warlock_wards,
-            })
-            .collect()
-    })
-}
+/// The rooms, and after them the same in a mirror: the same lessons, new corridors to learn.
+static ROOMS: LazyLock<Vec<Room>> = LazyLock::new(|| {
+    let levels: Vec<Level> = blip::levels!();
+    levels.iter().map(Room::new).chain(levels.iter().map(|l| Room::new(&l.mirrored()))).collect()
+});
 
-/// Parse a room's maze into a wall bitmap (`true` = wall).
-pub fn walls_for(room: &Room) -> Walls {
-    let mut w = Walls::default();
-    for (r, row) in room.maze.iter().enumerate() {
-        for (c, ch) in row.chars().enumerate() {
-            w.set(c as i32, r as i32, ch == '#');
-        }
-    }
-    w
-}
+/// The rooms before they come again.
+pub fn wing() -> i32 { ROOMS.len() as i32 / 2 }
+
+/// The room for a given 1-based level: the wing as drawn, then mirrored, and so on (main.rs makes it harder by speed and
+/// more imps).
+pub fn room_for(level: i32) -> &'static Room { &ROOMS[(level - 1).rem_euclid(ROOMS.len() as i32) as usize] }
 
 #[cfg(test)]
 pub mod tests {
@@ -314,33 +128,27 @@ pub mod tests {
     /// softlock in the shipped game.
     #[test]
     fn every_room_is_rectangular_bordered_and_connected() {
-        for (i, room) in ROOMS.iter().chain(mirrored().iter()).enumerate() {
+        for (i, room) in ROOMS.iter().enumerate() {
             let tag = format!("room {}", i + 1);
-            blip::testing::assert_grid(&tag, room.maze, COLS, ROWS);
-            for c in 0..COLS as i32 {
-                assert!(room.maze[0].chars().nth(c as usize) == Some('#'), "{tag}: top open");
-                assert!(room.maze[ROWS - 1].chars().nth(c as usize) == Some('#'), "{tag}: bottom open");
-            }
-            for row in room.maze {
-                assert!(row.starts_with('#') && row.ends_with('#'), "{tag}: open side");
-            }
+            for c in 0..COLS as i32 { assert!(room.walls.get(c, 0) && room.walls.get(c, ROWS as i32 - 1), "{tag}: top or bottom open"); }
+            for r in 0..ROWS as i32 { assert!(room.walls.get(0, r) && room.walls.get(COLS as i32 - 1, r), "{tag}: open side"); }
 
-            let w = walls_for(room);
-            let walk = blip::grid::Map::new(FIELD, &[room.player], |(c, r)| floor(&w, c, r));
-            let on_floor = |p: (i32, i32)| floor(&w, p.0, p.1);
+            let w = &room.walls;
+            let walk = blip::grid::Map::new(FIELD, &[room.player], |(c, r)| floor(w, c, r));
+            let on_floor = |p: (i32, i32)| floor(w, p.0, p.1);
             let must = |p: (i32, i32), what: &str| {
                 assert!(on_floor(p), "{tag}: {what} at {p:?} not on floor");
                 assert!(walk.steps(p).is_some(), "{tag}: {what} at {p:?} unreachable");
             };
             must(room.player, "player start");
-            for p in room.runes { must(*p, "rune"); }
+            for p in &room.runes { must(*p, "rune"); }
             must(room.exit, "exit");
-            for p in room.imps { must(*p, "imp"); }
-            for p in room.wraiths { must(*p, "wraith"); }
-            for p in room.hounds { must(*p, "spellhound"); }
-            for p in room.gargoyles { must(*p, "gargoyle"); }
-            for (a, b) in room.gates { must(*a, "gate a"); must(*b, "gate b"); }
-            for p in room.warlock_circles { must(*p, "warlock circle"); }
+            for p in &room.imps { must(*p, "imp"); }
+            for p in &room.wraiths { must(*p, "wraith"); }
+            for p in &room.hounds { must(*p, "spellhound"); }
+            for p in &room.gargoyles { must(*p, "gargoyle"); }
+            for (a, b) in &room.gates { must(*a, "gate a"); must(*b, "gate b"); }
+            for p in &room.circles { must(*p, "warlock circle"); }
         }
     }
 }

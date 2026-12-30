@@ -1,6 +1,6 @@
 //! Effects are generated at build time; crowd and ambience are synthesized at startup.
 
-use crate::roster::{Build, FIGHTERS};
+use crate::roster::FIGHTERS;
 
 /// A sound the rules ask for. They only name it and the main loop plays it,
 /// so a round can be run, and tested, with no audio device.
@@ -8,8 +8,8 @@ use crate::roster::{Build, FIGHTERS};
 pub(crate) enum Sfx {
     /// One of the three light hits: the step of the combo it lands in.
     HitLight(usize),
-    HitHeavy, Crunch, Land, Cheer, Roar, Whoosh, Gi, Block, Bell, Ko, Projectile, Laser, Quake,
-    Parry, Counter, Fruit, Tick, Gong, Whistle, Thwip, Drums, Smash, Tweet, Bellow, Swing, Win, Lose,
+    HitHeavy, Crunch, Land, Cheer, Roar, Whoosh, Gi, Block, Bell, Ko, Projectile, Quake,
+    Parry, Counter, Fruit, Tick, Gong, Drums, Smash, Tweet, Swing, Win, Lose,
     /// The spirit gauge full, and a super setting off.
     Ready, Super,
     /// The Colosseum's kitten, at a knockout.
@@ -22,14 +22,13 @@ pub(crate) enum Sfx {
     Hurt(usize, bool), Kiai(usize), Cry(usize),
 }
 
-/// Which voice a fighter has (an index into `tunes::THROATS`): a man, a deep voice, a woman, a turtle, DRAKE, LANCER.
+/// Which voice a fighter has (an index into `tunes::THROATS`): a man, a deep voice, a woman, DRAKE, LANCER.
 pub(crate) fn throat_of(who: usize) -> usize {
     match FIGHTERS[who].name {
         "KESTREL" | "JADE" | "KITE" | "AURELIA" => 2,
-        "BRUTUS" | "GAMMA" | "REGENT" => 1,
-        "DRAKE" => 4,
-        "LANCER" => 5,
-        _ if FIGHTERS[who].build == Build::Turtle => 3,
+        "BRUTUS" | "REGENT" => 1,
+        "DRAKE" => 3,
+        "LANCER" => 4,
         _ => 0,
     }
 }
@@ -63,24 +62,22 @@ blip::sounds!(
             blip::sound!("kick_heavy"), blip::sound!("kick_heavy_b"),
         ],
         /// Per throat: two grunts and a cry; three shouts; a knockout.
-        hurt: [[blip::BlipSound; 3]; 6] = [
+        hurt: [[blip::BlipSound; 3]; 5] = [
             [blip::sound!("hurt0_0"), blip::sound!("hurt0_1"), blip::sound!("hurt0_2")],
             [blip::sound!("hurt1_0"), blip::sound!("hurt1_1"), blip::sound!("hurt1_2")],
             [blip::sound!("hurt2_0"), blip::sound!("hurt2_1"), blip::sound!("hurt2_2")],
             [blip::sound!("hurt3_0"), blip::sound!("hurt3_1"), blip::sound!("hurt3_2")],
             [blip::sound!("hurt4_0"), blip::sound!("hurt4_1"), blip::sound!("hurt4_2")],
-            [blip::sound!("hurt5_0"), blip::sound!("hurt5_1"), blip::sound!("hurt5_2")],
         ],
-        kiai: [[blip::BlipSound; 3]; 6] = [
+        kiai: [[blip::BlipSound; 3]; 5] = [
             [blip::sound!("kiai0_0"), blip::sound!("kiai0_1"), blip::sound!("kiai0_2")],
             [blip::sound!("kiai1_0"), blip::sound!("kiai1_1"), blip::sound!("kiai1_2")],
             [blip::sound!("kiai2_0"), blip::sound!("kiai2_1"), blip::sound!("kiai2_2")],
             [blip::sound!("kiai3_0"), blip::sound!("kiai3_1"), blip::sound!("kiai3_2")],
             [blip::sound!("kiai4_0"), blip::sound!("kiai4_1"), blip::sound!("kiai4_2")],
-            [blip::sound!("kiai5_0"), blip::sound!("kiai5_1"), blip::sound!("kiai5_2")],
         ],
-        cry: [blip::BlipSound; 6] = [blip::sound!("cry0"), blip::sound!("cry1"), blip::sound!("cry2"), blip::sound!("cry3"),
-            blip::sound!("cry4"), blip::sound!("cry5")],
+        cry: [blip::BlipSound; 5] = [blip::sound!("cry0"), blip::sound!("cry1"), blip::sound!("cry2"), blip::sound!("cry3"),
+            blip::sound!("cry4")],
         dice: std::cell::Cell<u32> = std::cell::Cell::new(0),
         block_again: blip::BlipSound = blip::sound!("block_b"),
         step: [blip::BlipSound; 2] = [blip::sound!("step"), blip::sound!("step_b")],
@@ -98,8 +95,7 @@ blip::sounds!(
         bell,
         ko,
         projectile,
-        laser,
-        /// The giant coming down.
+        /// A stamp that shakes the floor.
         quake,
         /// A guard impact: nothing else in the fight rings.
         parry,
@@ -108,8 +104,6 @@ blip::sounds!(
         /// The menus: a wood block for a step, a gong for a choice.
         tick,
         gong,
-        whistle,
-        thwip,
         /// The round called, a barrel broken, a head full of birds.
         drums,
         smash,
@@ -117,13 +111,12 @@ blip::sounds!(
         /// Looped while a fighter is nearly out.
         heart,
         /// What the stage sounds like under the fight: a crowd, wind, the
-        /// crowd with crickets, the crowd over a city (see `ambience_wav`).
-        ambience: [blip::BlipSound; 4] = [
+        /// crowd over a city (see `ambience_wav`).
+        ambience: [blip::BlipSound; 3] = [
             blip::sound!("ambience_crowd"), blip::sound!("ambience_wind"),
-            blip::sound!("ambience_crickets"), blip::sound!("ambience_city"),
+            blip::sound!("ambience_city"),
         ],
-        /// The giant's rage jump, and any blow with a whole body behind it.
-        bellow,
+        /// Any blow with a whole body behind it.
         swing,
         ready,
         super_blow,
@@ -164,19 +157,15 @@ impl Sounds {
             Sfx::Bell => &self.bell,
             Sfx::Ko => &self.ko,
             Sfx::Projectile => &self.projectile,
-            Sfx::Laser => &self.laser,
             Sfx::Quake => &self.quake,
             Sfx::Parry => &self.parry,
             Sfx::Counter => &self.counter,
             Sfx::Fruit => &self.fruit,
             Sfx::Tick => &self.tick,
             Sfx::Gong => &self.gong,
-            Sfx::Whistle => &self.whistle,
-            Sfx::Thwip => &self.thwip,
             Sfx::Drums => &self.drums,
             Sfx::Smash => &self.smash,
             Sfx::Tweet => &self.tweet,
-            Sfx::Bellow => &self.bellow,
             Sfx::Swing => &self.swing,
             Sfx::Ready => &self.ready,
             Sfx::Super => &self.super_blow,

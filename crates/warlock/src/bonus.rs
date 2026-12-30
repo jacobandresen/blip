@@ -6,7 +6,7 @@ use super::*;
 impl Game {
     /// Into the circle: the first cellar emptied, the wizards at their spawns, a fresh sequence of five stones.
     pub(super) fn start_bonus(&mut self) {
-        self.walls = walls_for(&ROOMS[0]);
+        self.walls = room_for(1).walls.clone();
         self.enemies.clear();
         self.fires.clear();
         self.bolts.clear();

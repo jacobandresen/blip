@@ -55,7 +55,8 @@ Never edit these by hand; regenerate them:
 - `web/<game>/share.jpg`, `web/share.jpg` (what a shared link shows): `node tools/make_share_images.mjs [game]`
 - `web/<game>/attract.webp`: `node tools/make_attract_strips.mjs <game>`
 - `web/marquee.svg` (the pictures beside the marquees' names): `node tools/make_marquee_art.mjs`
-- Brawler's pose sheets, card and poster: `node tools/make_brawler_art.mjs`
+- Brawler's card, poster and the fighters on it (`crates/brawler/art/*.png`): `node tools/make_brawler_art.mjs`
+- `crates/brawler/art/figures/*` (the bodies of its fighters and bystanders): `node tools/make_brawler_figures.mjs <assets> [name ...]`; who wears what is in `tools/lib/brawlers.mjs` and `bystanders.mjs`
 
 A change under `web/` needs `node tools/bump_web_versions.mjs` (before a push; it compares with `origin/main`: the service worker's cache
 and the `?v=` links), then `npm run build:web` to copy `game.html` to the game pages.
@@ -66,7 +67,7 @@ Copy the smallest similar game (Serpent is compact).
 
 1. Add `crates/<slug>` to the workspace, with `macroquad` and `blip` dependencies and `blip` (default features
    off) as a build dependency. `build.rs` is `blip::build_script!();`.
-2. Write `main.rs`, `draw.rs`, `gfx.rs`, `tunes.rs` and `bot.rs`; `levels.rs` for authored levels. `main.rs`
+2. Write `main.rs`, `draw.rs`, `gfx.rs`, `tunes.rs` and `bot.rs`; levels are drawn in `levels.md`, the spec's own file, read with `blip::levels!()`. `main.rs`
    starts with `blip::game!("<SLUG>", WIN_W, WIN_H, run_game);`, and `run_game(blip)` loads and loops. `tunes.rs` makes its
    sounds from `blip::cosy` and `blip::wav` (`lay`, `samples`, `sweep`). Draw it in the blip look (Conventions). Keep score, lives and
    level in `blip::Session` (`lose_life_after` starts the respawn or game-over wait and reports the score); name the
@@ -99,18 +100,21 @@ node tools/net_replay.mjs [game] # a match recorded and replayed natively plays 
 
 Run the narrowest check while working (`npm run test:changed`), then the whole set before a push. `blip::testing` holds what the Rust tests
 share: `seeded(n)`, taken first by a test that depends on the random numbers (they are global; tests run in parallel),
-`climbs`, `never_falls` and `never_rises` for difficulty ramps, and `assert_grid` for authored maps. Browser tests are headless and
+`climbs` and `never_falls` for difficulty ramps, and `assert_grid` for authored maps. Browser tests are headless and
 muted; native playtests set `BLIP_SILENT=1` and on Linux use `xvfb-run` when there is no display.
 [`test/visual.md`](test/visual.md) explains what the visual check does and does not prove.
 
 ### The games' rules
 
-What a game does is written in `<game>.spec` in the [blip-spec](https://github.com/jacobandresen/blip-spec) repository,
-which breadbin's C64 versions are held to as well. `crates/<game>/src/spec.rs` connects a spec's words to the game, and its
-`keeps_the_rules` test plays every rule. The tests fetch the release named by `VERSION` in `crates/blip/src/spec.rs`. A
-change to a game's rules starts in its spec: run the tests with `BLIP_SPEC` set to the absolute path of your checkout
-until it is released, then name the new release. Do not repeat a spec's rule in another test. What several games do alike
-is one file in blip-spec's `shared/`; a game's spec says what its words are there (`shares second chance`).
+What a game does is written in `games/<game>/` in the [blip-spec](https://github.com/jacobandresen/blip-spec) repository:
+its rules in `rules.md` and its levels, drawn, in `levels.md`. breadbin's C64 versions are held to them as well.
+Bubbler, Kubo and Warlock play the drawings themselves, from the copy in `crates/<game>/levels.md` (the test compares it with the
+spec's); natively `BLIP_LEVELS=<file>` plays another version of them.
+`crates/<game>/src/spec.rs` connects a spec's words to the game, and its `keeps_the_rules` test plays every rule. The tests
+fetch the release named by `VERSION` in `crates/blip/src/spec.rs`. A change to a game's rules starts in its spec: run the tests
+with `BLIP_SPEC` set to the absolute path of your checkout until it is released, then name the new release. Do not repeat a
+spec's rule in another test. What several games do alike is one file in blip-spec's `shared/`; a game's spec says what its
+words are there (`- shares: second chance`).
 
 A new mechanic starts as a rule in the game's spec, and is weighed there: the fun it brings against what there is to learn (blip-spec's FUN.md).
 Players from blip-spec and blip-ai play the real game for that, through its ignored test `plays` (`crates/blip/src/play.rs`; Linux): the scene of

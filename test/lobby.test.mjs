@@ -20,7 +20,6 @@ const GAMES = {
   adder: { slug: 'adder', name: 'ADDER', net: true, accent: '#6be35d' },
   brawler: { slug: 'brawler', name: 'BRAWLER', net: true, accent: '#ff6644' },
   bubbler: { slug: 'bubbler', name: 'BUBBLER', net: true, accent: '#55bbff' },
-  rounds: { slug: 'rounds', name: 'ROUNDS', net: true, accent: '#ffaa33' },
   bouncer: { slug: 'bouncer', name: 'BOUNCER', net: false, accent: '#cccccc' },
 };
 
@@ -691,9 +690,9 @@ test('lobby.html: defaults to Game lobby (no game list — hosting starts from a
   assert.equal(b.doc.querySelector('.lobby-modes'), null, 'no upfront Blip-Beep switcher');
   assert.equal(b.doc.querySelector('.lobby-arcade-link').href, 'index.html');
 
-  // Blip-Beep tab keeps all 7 net games with ?game picked first.
+  // Blip-Beep tab keeps all the net games with ?game picked first.
   const beepBtns = b.doc.querySelectorAll('.lobby-beep-host .lobby-game');
-  assert.equal(beepBtns.length, 7);
+  assert.equal(beepBtns.length, Object.values(GAMES).filter((g) => g.net).length);
   assert.equal(beepBtns[0].dataset.game, 'kubo');
   assert.ok(beepBtns[0].classList.contains('picked'));
 
@@ -858,9 +857,8 @@ test('Broken or missing code in lobby URL opens Play with a friend cleanly inste
   }
 });
 
-test('All 7 two-player games work in Lobby mode (host creation, guest join, and cross-game redirect)', async () => {
+test('Every two-player game works in Lobby mode (host creation, guest join, and cross-game redirect)', async () => {
   const netSlugs = Object.keys(GAMES).filter((s) => GAMES[s].net);
-  assert.equal(netSlugs.length, 7);
   for (const slug of netSlugs) {
     const h = bootPage({ url: `https://example.com/${slug}/index.html?seat=1&mode=code` });
     await tick();

@@ -3,7 +3,7 @@
 
 use super::*;
 
-/// One for each fight up the ladder: the guard and the gauge first, and the last two about who is waiting there.
+/// One for each fight up the ladder: the guard and the gauge first.
 const TIPS: [&str; RUNGS] = [
     "HOLD AWAY FROM THEM TO GUARD",
     "CHANGE YOUR BLOWS TO FILL THE BLUE BAR",
@@ -11,13 +11,9 @@ const TIPS: [&str; RUNGS] = [
     "GUARD CROUCHING AGAINST SWEEPS",
     "TAP TOWARD THEM TO TURN A BLOW ASIDE",
     "DOWN AND PUNCH MEETS WHOEVER JUMPS IN",
-    "HIT THEM ONCE MORE ON THE WAY DOWN",
     "THEY ONLY GUARD? PUNCH UP CLOSE THROWS",
-    "THE WALL THROWS THEM BACK TO YOU",
     "STRIKE WHEN THEY MISS, NOT BEFORE",
     "LOW KICK THREE TIMES: A SPINNING KICK",
-    "BE IN THE AIR WHEN THE GIANT LANDS",
-    "CROUCH UNDER THE LASER",
 ];
 
 pub(crate) fn tip(fight: usize) -> &'static str { TIPS[fight % RUNGS] }

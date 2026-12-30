@@ -1,176 +1,116 @@
-//! The Colosseum: inside the old walls, arches open on the sunlit tiers, rubble on the stone floor, and a kitten on a
-//! block watching the fight.
+//! The Colosseum, after Way of the Dragon's last fight: inside the old walls, three arches open on the sunlit tiers, and
+//! nobody watching but a kitten on a fallen block.
 
 use super::*;
 
-/// THE COLOSSEUM, after Way of the Dragon's last fight: inside the old walls, brick in the shade and arches open on
-/// the sunlit tiers beyond, the stone floor scattered with rubble, nobody watching but a kitten on a block, its head
-/// following the fight (`focus`).
-pub(crate) fn draw_colosseum(blip: &Blip, shake: f32, t: f32, focus: f32, roar: Roar) {
-    let w = WIN_W as f32;
-    let top = FLOOR_Y + shake;
-    // The sky over the far side, seen through the arches, with warm Roman clouds drifting past.
-    blip.fill_bands(0.0, shake, w, 220.0, 10, |k| c(0.38 + 0.30 * k, 0.60 + 0.22 * k, 0.86 + 0.06 * k));
-    draw_puff_clouds(blip, shake, t, 3, 0xc31, 48.0, 36.0, 0.96, BlipColor { r: 1.0, g: 0.98, b: 0.94, a: 0.72 });
-    // The far side of the bowl: tier on tier of sunlit arcades, paler with distance.
-    let stone = c(0.86, 0.74, 0.56);
+const ARCHES: [(f32, f32); 3] = [(110.0, 64.0), (320.0, 76.0), (530.0, 64.0)];
+const SPRING: f32 = 178.0;
+const BLOCK: V = V(78.0, 276.0);
+
+pub(super) fn paint(s: &mut Set) {
+    let low = [0.78, 0.86, 0.92];
+    let sun = Sun { at: V(420.0, -40.0), r: 16.0, col: [1.0, 0.94, 0.80], glare: 0.40 };
+    let back = &mut s.back;
+    sky(back, 170.0, [[0.24, 0.44, 0.72], [0.44, 0.64, 0.86], low], &sun, &Clouds { much: 0.52, lit: [1.0, 0.98, 0.94], dark: [0.66, 0.72, 0.80] });
+    // The far side of the bowl, tier on tier of arcades in the sun, paler with distance, its top edge broken.
+    let stone = [0.88, 0.74, 0.55];
     for tier in 0..4 {
-        let y = 92.0 + tier as f32 * 34.0 + shake;
-        let tone = hazed(stone, c(0.70, 0.80, 0.90), 0.35 - tier as f32 * 0.08);
-        blip.fill_rect(0.0, y, w, 34.0, tone);
-        for i in 0..32 {
-            let x = i as f32 * 21.0 + if tier % 2 == 0 { 0.0 } else { 10.0 };
-            blip.fill_rect(x + 5.0, y + 9.0, 9.0, 20.0, shade(tone, 0.62));
-            blip.fill_circle(x + 9.5, y + 9.0, 4.5, shade(tone, 0.62));
-        }
-        blip.fill_rect(0.0, y, w, 3.0, shade(tone, 0.85));
+        let n = tier as f32;
+        let (y, tall, wide) = (92.0 + n * 36.0, 38.0 + n, 25.0 + 3.0 * n);
+        let salt = 180 + tier as u32;
+        back.lay(veil(-2.0, y - 8.0, W + 4.0, tall + 10.0, move |x, py| if tier > 0 { f32::from(py > y) } else { ease(-0.6, 0.6, py - y - 16.0 * ease(0.35, 0.62, noise(x / 70.0, 0.5, 185)) - 2.5 * dice((x / 9.0).floor(), 0.0, 186)) }), |x, py| {
+            let (u, v) = (((x + n * 9.0) / wide).rem_euclid(1.0) - 0.5, (py - y) / tall);
+            let (hx, top) = (u * wide, 0.42);
+            let r = wide * 0.30;
+            let arch = hx.abs() < r && v > top - (1.0 - (hx / r).powi(2)).max(0.0).sqrt() * r / tall && v < 0.94;
+            let tone = (0.74 + 0.5 * fbm(x / 13.0, py / 9.0, salt)) * (0.88 + 0.24 * fbm(x / 60.0, py / 40.0, salt + 3));
+            let c = if arch { mix([0.30, 0.19, 0.14], [0.56, 0.40, 0.28], ease(-r, r, -hx) * 0.7) }
+                else if v < 0.10 { times(stone, 1.16 * tone) } else if v < 0.16 { times(stone, 0.62 * tone) } else { times(stone, tone) };
+            mix(c, low, 0.44 - 0.11 * n)
+        });
     }
-    // The arena floor beyond, in the sun, and the shadow along the foot of the far tiers.
-    blip.fill_rect(0.0, 228.0 + shake, w, FLOOR_Y - 228.0, c(0.84, 0.74, 0.58));
-    blip.fill_rect(0.0, 228.0 + shake, w, 8.0, c(0.62, 0.52, 0.40));
-    // The broken top edge of the far wall against the sky.
-    for i in 0..16 {
-        let x = i as f32 * 40.0;
-        let h = 6.0 + 18.0 * scatter(i, 0xc01);
-        blip.fill_rect(x, 92.0 - h + shake, 40.0, h, hazed(stone, c(0.70, 0.80, 0.90), 0.4));
-    }
-    // The near wall: old brick in shadow, three great arches cut through it, the top crumbling.
-    let brick = c(0.46, 0.26, 0.20);
-    let mortar = shade(brick, 0.78);
-    let arches = [(110.0f32, 62.0f32), (320.0, 74.0), (530.0, 62.0)];
-    let wall_top = 40.0 + shake;
-    // Wall in vertical strips, leaving the arch openings.
-    let mut x = 0.0;
-    while x < w {
-        let mut open: Option<(f32, f32)> = None;
-        for &(ax, ar) in &arches { if (x + 2.0 - ax).abs() < ar { open = Some((ax, ar)); } }
-        let crumble = 10.0 * scatter((x / 4.0) as usize, 0xc02) + if (x / 80.0) as usize % 3 == 1 { 22.0 } else { 0.0 };
-        let y0 = wall_top + crumble;
-        match open {
-            Some((ax, ar)) => {
-                // Above the round head of the arch only.
-                let dx = (x + 2.0 - ax) / ar;
-                let spring = top - 150.0;
-                let head = spring - ar * (1.0 - dx * dx).max(0.0).sqrt();
-                if head > y0 { blip.fill_rect(x, y0, 4.0, head - y0, brick); }
-            }
-            None => blip.fill_rect(x, y0, 4.0, top - y0, brick),
-        }
-        x += 4.0;
-    }
-    // Courses of mortar and the brick joints, only on the brick.
-    for row in 0..40 {
-        let y = wall_top + 14.0 + row as f32 * 7.0;
-        if y > top { break; }
-        let off = if row % 2 == 0 { 0.0 } else { 7.0 };
-        let mut x = 0.0;
-        while x < w {
-            let inside = arches.iter().any(|&(ax, ar)| {
-                let dx = (x - ax) / ar;
-                dx.abs() < 1.0 && y > top - 150.0 - ar * (1.0 - dx * dx).max(0.0).sqrt()
-            });
-            if !inside {
-                blip.fill_rect(x, y, 14.0, 1.0, mortar);
-                blip.fill_rect(x + off, y - 6.0, 1.0, 6.0, mortar);
-            }
-            x += 14.0;
-        }
-    }
-    // Weathering: dark gaps where bricks have fallen out, a few cracks, weeds at the foot of the wall.
-    for i in 0..14usize {
-        let x = scatter(i, 0xc21) * w;
-        let y = wall_top + 30.0 + scatter(i, 0xc22) * (top - wall_top - 60.0);
-        let inside = arches.iter().any(|&(ax, ar)| (x - ax).abs() < ar + 8.0 && y > top - 150.0 - ar);
-        if inside { continue; }
-        if i % 3 == 0 {
-            let (cx, cy) = (x, y);
-            stroke(blip, V(cx, cy), V(cx + 5.0, cy + 9.0), 0.6, 0.6, shade(brick, 0.55));
-            stroke(blip, V(cx + 5.0, cy + 9.0), V(cx + 2.0, cy + 17.0), 0.6, 0.6, shade(brick, 0.55));
-        } else {
-            blip.fill_rect(x, y, 13.0, 6.0, shade(brick, 0.58));
-        }
-    }
-    for i in 0..10usize {
-        let x = scatter(i, 0xc23) * w;
-        let green = BlipColor { r: 0.34, g: 0.46, b: 0.22, a: 1.0 };
-        for k in 0..3 {
-            let lean = (k as f32 - 1.0) * 2.5 + (t * 0.8 + i as f32).sin() * 0.6;
-            stroke(blip, V(x + k as f32 * 2.0, top), V(x + k as f32 * 2.0 + lean, top - 5.0 - 3.0 * scatter(i * 3 + k, 0xc24)), 0.7, 0.4, green);
-        }
-    }
-    // Each arch's rim of dressed stone, and its shadowed reveal.
-    for &(ax, ar) in &arches {
-        let spring = top - 150.0;
-        for k in 0..24 {
-            let a0 = std::f32::consts::PI * k as f32 / 24.0;
-            let a1 = std::f32::consts::PI * (k + 1) as f32 / 24.0;
-            let p = |a: f32, r: f32| V(ax - a.cos() * r, spring - a.sin() * r);
-            stroke(blip, p(a0, ar + 4.0), p(a1, ar + 4.0), 4.0, 4.0, c(0.62, 0.50, 0.38));
-            stroke(blip, p(a0, ar - 2.0), p(a1, ar - 2.0), 2.0, 2.0, shade(brick, 0.60));
-        }
-        for side in [-1.0f32, 1.0] {
-            blip.fill_rect(ax + side * (ar + 2.0) - 4.0, spring, 8.0, 150.0, c(0.62, 0.50, 0.38));
-            blip.fill_rect(ax + side * (ar - 3.0) - 2.0, spring, 4.0, 150.0, shade(brick, 0.60));
-        }
-    }
-    // Sun through each arch, slanting down onto the floor, soft.
-    for &(ax, ar) in &arches {
-        let spring = top - 150.0;
-        let sun = BlipColor { r: 1.0, g: 0.90, b: 0.66, a: 0.10 };
-        for k in 0..6 {
-            let x0 = ax - ar * 0.8 + k as f32 * ar * 0.3;
-            stroke(blip, V(x0, spring - ar * 0.5), V(x0 + 70.0, top), 8.0, 14.0, sun);
-        }
-    }
-    // Blocks of fallen stone along the foot of the wall, and the kitten on the left one.
-    let block = c(0.58, 0.54, 0.48);
+    back.lay(rect(-2.0, 236.0, W + 4.0, 100.0), |x, y| { let f = 30.0 / (y - 228.0); times([0.84, 0.72, 0.54], 0.80 + 0.40 * fbm((x - 320.0) * f * 0.07, f * 5.0, 190)) });
+
+    // The near wall: old brick in the shade, three great arches of dressed stone cut through it, the top crumbled.
+    // How far a point is inside an arch's opening, its radius `grow` wider.
+    let open = |x: f32, y: f32, grow: f32| ARCHES.iter().map(|&(ax, r)| {
+        let r = r + grow;
+        if y > SPRING { r - (x - ax).abs() } else { r - (x - ax).hypot(y - SPRING) }
+    }).fold(f32::MIN, f32::max);
+    let front = &mut s.front;
+    front.lay(veil(-2.0, 24.0, W + 4.0, 280.0, |x, y| {
+        let top = 40.0 + 16.0 * ease(0.40, 0.66, noise(x / 58.0, 0.5, 191)) + 4.0 * dice((x / 8.0).floor(), 0.0, 192);
+        (((y - top).min(-open(x, y, 0.0))) * 1.6 + 0.5).clamp(0.0, 1.0)
+    }), |x, y| {
+        let rim = -open(x, y, 0.0);
+        // Light comes round the edge of the opening, from the sunny side.
+        let spill = ease(30.0, 0.0, rim) * 0.34;
+        let c = if rim < 4.5 { times([0.42, 0.31, 0.24], 0.7 + 0.5 * fbm(x / 5.0, y / 5.0, 193)) }
+            else if rim < 15.0 {
+                // The voussoirs, set round the curve.
+                let &(ax, _) = ARCHES.iter().min_by(|a, b| (x - a.0).abs().total_cmp(&(x - b.0).abs())).unwrap();
+                let turn = if y > SPRING { (y - SPRING) / 15.0 } else { (y - SPRING).atan2(x - ax) * 5.6 };
+                let joint = turn.rem_euclid(1.0).min(1.0 - turn.rem_euclid(1.0));
+                times([0.66, 0.52, 0.39], (0.76 + 0.24 * dice(turn.floor(), (ax / 9.0).floor(), 194)) * (0.7 + 0.55 * fbm(x / 6.0, y / 6.0, 195)) * (0.55 + 0.45 * ease(0.01, 0.06, joint)))
+            } else { times(masonry(x, y, (15.0, 5.4), [0.47, 0.28, 0.20], [0.34, 0.26, 0.21], 196), 0.94) };
+        let c = times(c, (0.72 + 0.36 * ease(30.0, 170.0, y)) * (1.0 - 0.30 * ease(270.0, 302.0, y)));
+        std::array::from_fn(|i| c[i] * (1.0 + spill * [1.5, 1.2, 0.8][i]))
+    });
+    // Two fallen blocks, the kitten on the left one.
     // (Inside x 42 to 598, what the closest camera keeps.)
-    for (bx, bw, bh) in [(52.0f32, 50.0f32, 30.0f32), (250.0, 30.0, 14.0), (556.0, 40.0, 24.0)] {
-        // Grounded cast shadow slanting away from the Roman sun.
-        blip.fill_rect(bx + 6.0, top - 3.0, bw + 12.0, 4.0, BlipColor { r: 0.0, g: 0.0, b: 0.0, a: 0.22 });
-        blip.fill_rect(bx - 1.0, top - bh - 1.0, bw + 2.0, bh + 2.0, INK);
-        blip.fill_rect(bx, top - bh, bw, bh, block);
-        blip.fill_rect(bx, top - bh, bw, 3.0, shade(block, 1.15));
-        blip.fill_rect(bx + bw - 4.0, top - bh, 4.0, bh, shade(block, 0.84));
-        blip.fill_rect(bx + bw * 0.6, top - bh + 6.0, 1.0, bh - 8.0, shade(block, 0.8));
+    for (x, w, h) in [(BLOCK.0 - 28.0, 56.0f32, 304.0 - BLOCK.1), (546.0, 48.0, 22.0)] {
+        let top = 304.0 - h;
+        front.lay(rect(x, top, w, h), |px, y| {
+            let c = times([0.70, 0.62, 0.51], (0.62 + 0.70 * fbm(px / 7.0, y / 6.0, 197)) * (0.86 + 0.3 * fbm(px / 30.0, y / 20.0, 198)));
+            times(c, if y < top + 6.0 { 1.30 } else if px > x + w - 9.0 { 0.62 } else { 0.92 - 0.012 * (y - top) })
+        });
     }
-    // A big blow startles it: up off its haunches for half a second, then settling (the crowd's roar, with no crowd).
-    let since = t - roar.at;
-    let startle = if (0.0..0.6).contains(&since) { roar.loud.min(1.0) * (1.0 - since / 0.6) } else { 0.0 };
-    draw_kitten(blip, V(78.0, top - 30.0 - 3.0 * startle), t, focus, startle);
+    // The kitten, sitting: its body, which stays. (Its head, tail and eyes move.)
+    let fur = |x: f32, y: f32, grey: bool, k: f32| times(if grey { [0.44, 0.41, 0.40] } else { [0.94, 0.90, 0.85] }, k * (0.84 + 0.28 * noise(x * 1.7, y * 0.9, 199)));
+    let ball = |x: f32, y: f32, r: f32| (0.62 + 0.52 * (-(y / r) * 0.8 + 0.25 * x / r)).clamp(0.35, 1.08);
+    front.lay(oval(BLOCK.0, BLOCK.1 - 8.5, 8.8, 10.5), |x, y| fur(x, y, (x - BLOCK.0 - 3.5).hypot(y - BLOCK.1 + 10.0) < 4.6, ball(x - BLOCK.0, y - BLOCK.1 + 8.5, 10.0)));
+    for dx in [-1.0f32, 5.0] { front.lay(oval(BLOCK.0 + dx, BLOCK.1 - 2.2, 2.7, 4.2), |x, y| fur(x, y, false, 1.02 - 0.05 * (y - BLOCK.1 + 6.0))); }
+    let head = &mut s.prop;
+    for side in [-1.0f32, 1.0] {
+        head.lay(hull(&[(side * 4.6 - 3.2, -3.0, 0.0), (side * 4.6 + side * 0.8, -10.0, 0.0), (side * 4.6 + 3.2, -3.0, 0.0)]), |x, y| if (x - side * 4.8).abs() < 1.2 && y > -7.0 { [0.80, 0.54, 0.50] } else { fur(x, y, side < 0.0, 0.95) });
+    }
+    head.lay(oval(0.0, 0.0, 7.6, 6.8), |x, y| fur(x, y, x < -0.5 && y < 1.0 && (x + 4.0).hypot(y + 4.0) < 5.6, ball(x, y, 7.0)));
+    head.lay(oval(1.6, 2.6, 0.9, 0.7), |_, _| [0.72, 0.42, 0.40]);
+
+    // Worn travertine, and the sun through the arches lying across it.
+    ground(&mut s.floor, |u, v, s| {
+        let stone = slabs(u, v, s, (104.0, 70.0), [0.66, 0.59, 0.49], 200);
+        let sun = ARCHES.iter().map(|&(ax, r)| {
+            let (x, z) = (u - (ax - W / 2.0) * 1.30 - W / 2.0 + v * 0.55 + 60.0, v + 60.0);
+            let wide = if z < 0.0 { r } else { (r * r - z * z * 0.42).max(0.0).sqrt() };
+            ease(-5.0, 5.0, wide - x.abs()) * ease(150.0, 120.0, v)
+        }).fold(0.0, f32::max);
+        std::array::from_fn(|i| stone[i] * ([0.74, 0.76, 0.84][i] + sun * [0.86, 0.68, 0.42][i]))
+    });
 }
 
-/// The kitten that watches the fight at the Colosseum: white with grey patches, sitting up, its tail curling, its
-/// head turning to follow the fight and its eyes blinking.
-pub(super) fn draw_kitten(blip: &Blip, at: V, t: f32, focus: f32, startle: f32) {
-    let white = BlipColor { r: 0.94, g: 0.92, b: 0.88, a: 1.0 };
-    let grey = BlipColor { r: 0.46, g: 0.44, b: 0.44, a: 1.0 };
-    let look = ((focus - at.0) / 240.0).clamp(-1.0, 1.0);
-    // (1.6 times the first drawing: at 14 px tall it was lost against the block.)
-    let z = 1.6;
-    let at_ = at;
-    let p = |dx: f32, dy: f32| V(at_.0 + dx * z, at_.1 + dy * z);
-    // Body, sitting.
-    shape(blip, &[(p(0.0, -6.0), p(1.0, -2.0), 5.0 * z, 6.0 * z)], white, INK);
-    blip.fill_circle(p(2.0, -4.0).0, p(2.0, -4.0).1, 2.4 * z, grey);
-    // Tail curled round, the tip lifting now and then.
-    let flick = (t * 1.3).sin().max(0.0) * 3.0 + 6.0 * startle;
-    stroke(blip, p(-5.0, -1.0), p(-9.0, -4.0 - flick), 1.6 * z, 1.2 * z, INK);
-    stroke(blip, p(-5.0, -1.0), p(-9.0, -4.0 - flick), 1.0 * z, 0.7 * z, grey);
-    // Head, turned toward the fight.
-    let h = p(1.0 + 2.0 * look, -14.0);
-    shape(blip, &[(h, h, 4.2 * z, 4.2 * z)], white, INK);
-    blip.fill_circle(h.0 + (-1.5 + look) * z, h.1 - 2.0 * z, 2.0 * z, grey);
-    for side in [-1.0f32, 1.0] {
-        let ear = V(h.0 + (side * 2.6 + look) * z, h.1 - 3.6 * z);
-        stroke(blip, V(ear.0, ear.1 + 1.5 * z), V(ear.0 + side * 0.4 * z, ear.1 - 1.6 * z), 1.6 * z, 0.4 * z, INK);
-        stroke(blip, V(ear.0, ear.1 + 1.5 * z), V(ear.0 + side * 0.4 * z, ear.1 - 1.2 * z), 1.0 * z, 0.3 * z, if side < 0.0 { grey } else { white });
-    }
-    // Eyes, shut for a blink every few seconds.
+pub(super) fn draw(blip: &Blip, show: Show, set: &Stills) {
+    let t = show.now;
+    set.back.draw(blip, 0.0, 0.0);
+    set.front.draw(blip, 0.0, 0.0);
+    // A big blow startles the kitten: up for half a second, then settling (the crowd's roar, with no crowd). Its head
+    // turns to follow the fight, its tail curls and its eyes blink.
+    let since = t - show.roar.at;
+    let startle = if (0.0..0.6).contains(&since) { show.roar.loud.min(1.0) * (1.0 - since / 0.6) } else { 0.0 };
+    let look = ((show.focus - BLOCK.0) / 240.0).clamp(-1.0, 1.0);
+    let flick = (t * 1.3).sin().max(0.0) * 5.0 + 9.0 * startle;
+    let grey = c(0.40, 0.37, 0.36);
+    let (a, b) = (V(BLOCK.0 - 8.0, BLOCK.1 - 2.0), V(BLOCK.0 - 15.0, BLOCK.1 - 3.0 - flick * 0.4));
+    stroke(blip, a, b, 2.3, 1.9, grey);
+    stroke(blip, b, V(b.0 - 1.0, b.1 - 3.0 - flick * 0.5), 1.9, 1.3, grey);
+    let h = V(BLOCK.0 + 1.5 + 3.0 * look, BLOCK.1 - 22.0 - 3.0 * startle);
+    set.prop.draw(blip, h.0, h.1);
     let blink = (t * 0.37).fract() < 0.04;
     for side in [-1.0f32, 1.0] {
-        let e = V(h.0 + (side * 1.6 + 1.2 * look) * z, h.1 - 0.4 * z);
-        if blink { blip.fill_rect(e.0 - 1.2, e.1, 2.4, 1.0, INK); }
-        else { blip.fill_rect(e.0 - 1.0, e.1 - 1.2, 2.0, 2.4, BlipColor { r: 0.30, g: 0.50, b: 0.30, a: 1.0 }); }
+        let (x, y) = (h.0 + side * 2.9 + 1.8 * look, h.1 - 0.4);
+        if blink { blip.fill_rect(x - 1.4, y, 2.8, 0.7, grey); continue; }
+        blip.fill_ellipse(x, y, 1.7, 1.8, 0.0, c(0.46, 0.60, 0.30));
+        blip.fill_ellipse(x + 0.3 * look, y, 0.6, 1.5, 0.0, INK);
+        blip.fill_circle(x + 0.6, y - 0.7, 0.5, BLIP_WHITE);
     }
 }

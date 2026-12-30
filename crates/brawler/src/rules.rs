@@ -93,14 +93,6 @@ impl Input {
 /// decides, so a buffered press and a live one agree.
 pub(crate) fn pressed_move(f: &Fighter, inp: Input, close: bool) -> Option<MoveId> {
     if let Some(n) = inp.trick.filter(|_| !f.airborne()) { return Some(MoveId::Trick(n)); }
-    // The flier has two moves wherever he is: any kick is the laser, any
-    // punch the one big punch. No throw; he does not need one.
-    if f.flies() {
-        return if inp.special || inp.any_kick() { Some(MoveId::Special) }
-            else if !inp.any_punch() { None }
-            else if f.airborne() { Some(MoveId::JumpPunch) }
-            else { Some(MoveId::HighPunch) };
-    }
     if f.airborne() { return air_move(f, inp); }
     grounded_move(inp, close)
 }
@@ -191,10 +183,7 @@ pub(crate) const FRUIT_HEAL: f32 = 0.12;
 pub(crate) const FRUIT_POINTS: [(i32, &str); 8] = [(100, "100"), (300, "300"), (500, "500"), (700, "700"),
     (1000, "1000"), (2000, "2000"), (3000, "3000"), (5000, "5000")];
 
-/// The giant's jump kick is a rage jump: when he comes down the whole floor
-/// jumps, and a fighter standing on it anywhere is thrown off their feet for
-/// this much. Being in the air when he lands is the only answer.
-pub(crate) const QUAKE_DAMAGE: i32 = 6;
+/// How long the dust of a shaken floor hangs.
 pub(crate) const QUAKE_SECS: f32 = 0.5;
 
 /// The finishing blow plays at this speed for this long, as Tekken's does.
@@ -215,7 +204,6 @@ pub(crate) fn combo_scale(hits: i32) -> f32 {
 /// buffer) an attack.
 pub(crate) fn apply_input(f: &mut Fighter, inp: Input, close: bool, dt: f32) {
     read_taps(f, inp, dt);
-    if f.soaring() { return soar(f, inp, close); }
     if f.airborne() && f.act == Act::Air { return jump_attack(f, inp, close); }
 
     // The second button of a special, a moment late: the attack the first
@@ -269,18 +257,6 @@ fn read_taps(f: &mut Fighter, inp: Input, dt: f32) {
     }
 }
 
-/// Flying: the stick steers, a button attacks from where he hangs.
-fn soar(f: &mut Fighter, inp: Input, close: bool) {
-    if f.act == Act::Attack { return; }
-    if let Some(id) = pressed_move(f, inp, close) {
-        f.vx = 0.0;
-        f.vy = 0.0;
-        f.start_attack(id);
-        return;
-    }
-    f.vx = if inp.left { -SOAR } else if inp.right { SOAR } else { 0.0 };
-    f.vy = if inp.up { -SOAR } else if inp.down { SOAR * 1.4 } else { 0.0 };
-}
 
 /// In a jump: a jump-in attack starts here; the busy path buffers grounded moves.
 fn jump_attack(f: &mut Fighter, inp: Input, close: bool) {
@@ -294,15 +270,10 @@ fn jump_attack(f: &mut Fighter, inp: Input, close: bool) {
     }
 }
 
-/// Up leaves the floor: a flyer rises straight up, anyone else jumps, drifting the way the stick leans.
+/// Up leaves the floor: a jump, drifting the way the stick leans.
 fn take_off(f: &mut Fighter, inp: Input) {
-    if f.flies() {
-        f.vy = -SOAR;
-        f.vx = 0.0;
-    } else {
-        f.vy = JUMP_VY * f.arch().jump_scale;
-        f.vx = if inp.left { -AIR_DRIFT } else if inp.right { AIR_DRIFT } else { 0.0 };
-    }
+    f.vy = JUMP_VY * f.arch().jump_scale;
+    f.vx = if inp.left { -AIR_DRIFT } else if inp.right { AIR_DRIFT } else { 0.0 };
     f.y -= 0.5; // leave the floor this frame so airborne() reads true
     f.act = Act::Air;
     f.t = 0.0;
@@ -360,8 +331,7 @@ pub(crate) fn advance(f: &mut Fighter, dt: f32) {
     if f.cancel_t > 0.0 { f.cancel_t -= dt; }
     if f.taunt > 0.0 { f.taunt -= dt; }
     if f.airborne() || f.vy < 0.0 { fly(f, dt); }
-    // An attack that carries the body along the floor (the rush, a small
-    // fighter's lunge) slides, and the slide bleeds off so it ends.
+    // An attack that carries the body along the floor (the rush, a step in) slides, and the slide bleeds off so it ends.
     if !f.airborne() && matches!(f.act, Act::Attack | Act::Knockdown | Act::Defeat) {
         f.x += f.vx * dt;
         f.vx *= 1.0 - (6.0 * dt).min(1.0);
@@ -376,7 +346,7 @@ pub(crate) fn advance(f: &mut Fighter, dt: f32) {
 }
 
 /// The clocks that run down by themselves: stumbles and staggers, a landing's give, a throw's rest, the daze, the
-/// stars, a web, and how long since each button.
+/// stars, and how long since each button.
 fn wear_off(f: &mut Fighter, dt: f32) {
     f.stumble = (f.stumble - dt).max(0.0);
     // A stagger wears off once the fighter is back on their feet.
@@ -391,20 +361,12 @@ fn wear_off(f: &mut Fighter, dt: f32) {
     f.since_kick += dt;
     f.down_tap += dt;
     if f.act == Act::Walk && !f.airborne() { f.far_leads = draw::far_foot_leads(f); }
-    if f.web_rest > 0.0 { f.web_rest = (f.web_rest - dt).max(0.0); }
-    if f.webbed > 0.0 {
-        f.webbed -= dt;
-        if f.webbed <= 0.0 { f.unweb(); }
-    }
-    let level = if f.soaring() && f.act == Act::Air { (f.vx * f.facing / SOAR).clamp(0.0, 1.0) } else { 0.0 };
-    f.soar += (level - f.soar) * (10.0 * dt).min(1.0);
 }
 
-/// Off the floor: a flier hangs where the stick left him (under the ceiling), everyone else falls, and lands.
+/// Off the floor: falling, and landing.
 fn fly(f: &mut Fighter, dt: f32) {
-    if f.soaring() { f.vy = f.vy.max(-SOAR); } else { f.vy += GRAVITY * dt; }
+    f.vy += GRAVITY * dt;
     f.y += f.vy * dt;
-    if f.soaring() && f.y < FLOOR_Y - CEILING { f.y = FLOOR_Y - CEILING; f.vy = 0.0; }
     f.x += f.vx * dt;
     if f.y < FLOOR_Y { return; }
     f.y = FLOOR_Y;
@@ -463,8 +425,6 @@ fn run_out(f: &mut Fighter, dt: f32) {
                 if f.mv == MoveId::Roundhouse { f.far_leads = !f.far_leads; }
                 f.act = Act::Idle; f.t = 0.0; f.vx = 0.0;
             }
-            // In the air a flier's attack ends on its own clock, not on landing.
-            else if f.soaring() && f.t >= total { f.act = Act::Air; f.t = 0.0; }
         }
         Act::Hitstun | Act::Block => {
             f.stun -= dt;
@@ -523,17 +483,6 @@ pub(crate) fn note_handover(f: &mut Fighter, dt: f32) {
     }
 }
 
-/// DRAKE is so plainly skilled that the boss is no problem for him (the user's rule, 2026-11-20): his blows
-/// count `DRAKE_EDGE` times over against the boss, and the boss's land on him at the inverse; the laser does
-/// not end his round. (CPU against CPU he won 1 round in 20 against ZENITH; with the edge alone 9; with the laser
-/// too, 19. `drake_has_no_trouble_with_zenith` holds it at three in four or better.)
-pub(crate) const DRAKE_EDGE: f32 = 2.5;
-
-pub(crate) fn master_edge(attacker: &Fighter, defender: &Fighter) -> f32 {
-    if formless(attacker.who) && defender.arch().boss { DRAKE_EDGE }
-    else if attacker.arch().boss && formless(defender.who) { 1.0 / DRAKE_EDGE }
-    else { 1.0 }
-}
 
 /// Is this fighter untouchable right now? Knocked down, until back on their feet; but not while still in the air and
 /// open to one more blow. (When they could be hit lying down, sweeps alone won 97 rounds in 100 against AURELIA, who
@@ -605,7 +554,7 @@ fn blocked(attacker: &mut Fighter, defender: &mut Fighter, hold: Input, m: &Move
     defender.crouch_block = hold.down;
     defender.stun = m.blockstun * F;
     let chip = if attacker.mv == MoveId::Special { (m.damage / CHIP_DIVISOR).max(1) } else { 0 };
-    if chip > 0 && !defender.shelled() { defender.hurt(chip); }
+    if chip > 0 { defender.hurt(chip); }
     true
 }
 
@@ -619,7 +568,6 @@ pub(crate) fn guarding(f: &Fighter, hold: Input) -> bool {
 /// damage done and whether they went down.
 fn land_blow(attacker: &mut Fighter, defender: &mut Fighter, m: &MoveData) -> (i32, bool) {
     // Caught in the middle of their own attack, before its recovery.
-    // (Their own timing: the laser's stare is longer than the table's special.)
     let theirs = defender.scaled(move_data(defender.mv));
     let counter = defender.act == Act::Attack && defender.t <= (theirs.startup + theirs.active) * F;
     attacker.countered = counter;
@@ -627,7 +575,7 @@ fn land_blow(attacker: &mut Fighter, defender: &mut Fighter, m: &MoveData) -> (i
     let bonus = if counter && formless(attacker.who) { INTERCEPT } else if counter { COUNTER } else { 1.0 };
     // The end of a fighter's own combo is worth more than any third hit.
     let scale = if attacker.finishing { 0.75 } else { combo_scale(defender.combo) };
-    let damage = ((m.damage as f32) * scale * bonus * master_edge(attacker, defender)).round().max(1.0) as i32;
+    let damage = ((m.damage as f32) * scale * bonus).round().max(1.0) as i32;
     defender.combo += 1;
     // A quick blow that lands buys the right to follow it up, twice over: three blows are a combo.
     // DRAKE flows: any blow of his that lands (not a special) opens the window, one technique into the next.
@@ -644,7 +592,7 @@ fn land_blow(attacker: &mut Fighter, defender: &mut Fighter, m: &MoveData) -> (i
         attacker.vx = 0.0;
         attacker.vy = attacker.vy.max(0.0);
     }
-    let floored = m.knockdown || attacker.epic_punch();
+    let floored = m.knockdown;
     if floored || defender.airborne() { floor(attacker, defender); } else { rock(defender, m, damage, counter); }
     (damage, floored)
 }
@@ -665,7 +613,6 @@ fn floor(attacker: &mut Fighter, defender: &mut Fighter) {
     // uppercut to the shoulders, and the one-inch punch drives it low and far.
     let (height, speed) = match attacker.mv {
         _ if one_inch => (26.0, 330.0),
-        _ if attacker.epic_punch() => (54.0, 300.0),
         // (At 60 px/s they landed at the thrower's feet and a crouched guard outlived standing still by 7% of
         // rounds, not the 9% it had been.)
         MoveId::Throw => (34.0, 130.0),
@@ -682,8 +629,8 @@ fn floor(attacker: &mut Fighter, defender: &mut Fighter) {
         _ => (32.0, 130.0),
     };
     defender.launch(attacker.facing, height, speed);
-    // The big wrestlers go up with whoever they have caught, and come down on top of them.
-    if attacker.mv == MoveId::Special && attacker.grabbing() && matches!(attacker.arch().build, Build::Bare | Build::Giant) {
+    // BRUTUS goes up with whoever he has caught, and comes down on top of them.
+    if attacker.mv == MoveId::Special && attacker.grabbing() && attacker.arch().build == Build::Bare {
         attacker.vy = -(2.0 * GRAVITY * 84.0).sqrt();
         attacker.vx = attacker.facing * 60.0;
         defender.x = attacker.x + attacker.facing * (attacker.width() + defender.width()) * 0.42;

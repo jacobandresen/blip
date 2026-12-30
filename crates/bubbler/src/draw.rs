@@ -284,7 +284,7 @@ fn draw_social_emote(e: &Enemy, ox: f32, oy: f32, t: f32) {
                 }
             }
         }
-        Social::Scamper => {
+        Social::Scamper | Social::Rush => {
             // Puffs of dust kicked up behind.
             for k in 0..3 {
                 let u = (t * 3.0 + k as f32 * 0.33).fract();
@@ -306,6 +306,31 @@ fn draw_social_emote(e: &Enemy, ox: f32, oy: f32, t: f32) {
             // A drop of sweat running down beside its head.
             let u = (t * 1.6 + e.seed).fract();
             draw_ellipse(ex + 13.0, ey + 2.0 + u * 8.0, 2.2, 3.4, 0.0, rgba(0.6, 0.85, 1.0, 1.0 - u * 0.7));
+        }
+        Social::Whisper => {
+            let ey = ey - 9.0;
+            // "Psst": three dots, one after the other, in a small balloon.
+            draw_ellipse(ex, ey - 4.0, 13.0, 8.0, 0.0, col((255, 250, 240), 0.96));
+            draw_circle(ex - 5.0, ey + 5.0, 2.4, col((255, 250, 240), 0.96));
+            for k in 0..=((e.t * 5.0) as i32 % 4).min(2) { draw_circle(ex - 6.0 + k as f32 * 6.0, ey - 4.0, 1.9, col(PLUM, 1.0)); }
+        }
+        Social::Sneak => {
+            // "Shh": a paw before its mouth, and a glance to the side.
+            draw_circle(ex + e.dir * 4.0, e.y + oy + E_H * 0.55, 3.4, col((255, 244, 222), 1.0));
+            for k in [0.0f32, 1.0] { draw_line(ex + e.dir * (15.0 + k * 5.0), ey + 12.0 - k * 2.0, ex + e.dir * (15.0 + k * 5.0), ey + 17.0 + k * 2.0, 1.8, col((255, 244, 222), 0.8)); }
+        }
+        Social::Whistle => {
+            let ey = ey - 11.0;
+            // Now! A red "!" that grows, for the whole of the warning.
+            let big = 1.0 + 0.25 * (t * 22.0).sin().abs();
+            draw_circle(ex, ey - 5.0, 11.0 * big, col((255, 250, 240), 0.96));
+            draw_line(ex, ey - 11.5 * big, ex, ey - 3.5, 4.0, col((235, 60, 90), 1.0));
+            draw_circle(ex, ey + 0.8, 2.3, col((235, 60, 90), 1.0));
+        }
+        Social::Cheer => sparkle(ex + e.dir * 9.0, ey - 3.0 - (t * 9.0).sin().abs() * 5.0, 5.0, col((255, 226, 90), 1.0)),
+        Social::Sulk => {
+            // A small grey cloud of its own.
+            for (dx, r) in [(-6.0f32, 4.5f32), (0.0, 6.0), (6.5, 4.2)] { draw_circle(ex + dx + (t * 2.0).sin() * 1.5, ey - 3.0 - r * 0.3, r, col((150, 150, 175), 0.92)); }
         }
         Social::Gasp => {
             let c = col((255, 226, 90), 1.0);
@@ -625,6 +650,8 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
     draw_party(g, ox, oy, t);
     for f in &g.fruits {
         draw_fruit(f, ox, oy);
+        // One that brings back a lost hat wears it.
+        if f.kind > 0 && brings_hat(f.kind) && g.p.iter().any(|p| p.alive && !p.hat) { art.hat(f.x + 8.0 + ox, f.y + 1.0 + oy, 0.75, 1.0, 0.0, 1.0); }
     }
     for e in &g.enemies {
         if !e.active {
@@ -647,7 +674,7 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
             e.y + oy + bob,
             s.max(0.05) * PLUSH_SCALE,
             s,
-            e.angry || e.social == Social::Squabble,
+            e.angry || matches!(e.social, Social::Squabble | Social::Whistle | Social::Rush),
             // while socializing, always face the partner; otherwise the way it moves
             if e.social != Social::None || e.vx.abs() <= 1.0 { e.dir } else { e.vx.signum() },
             (sx, sy, tilt),
@@ -790,6 +817,27 @@ pub(super) fn plush_pose(e: &Enemy) -> (f32, f32, f32, f32) {
         let (sx, sy) = squash(1.2);
         return (sx, sy, 0.0, -2.0);
     }
+    if e.social == Social::Whisper {
+        // leaning in, and nodding
+        let (sx, sy) = squash(0.94 + (e.t * 7.0 + e.seed).sin() * 0.04);
+        return (sx, sy, e.dir * 0.2, 0.0);
+    }
+    if e.social == Social::Sneak && e.crouch <= 0.0 && e.on_ground {
+        // on tiptoe, long steps with a stop in each; quite still when it may be seen
+        let step = e.x * 0.13;
+        let (sx, sy) = squash(0.86 + 0.1 * step.sin().abs());
+        return (sx, sy, e.dir * 0.12 + step.sin() * 0.08, -step.sin().abs() * 4.0);
+    }
+    if matches!(e.social, Social::Whistle | Social::Cheer) {
+        // up and down on the spot
+        let hop = (e.t * 13.0).sin().abs();
+        let (sx, sy) = squash(0.94 + hop * 0.16);
+        return (sx, sy, 0.0, -hop * 7.0);
+    }
+    if e.social == Social::Sulk {
+        let (sx, sy) = squash(0.84);
+        return (sx, sy, e.dir * 0.16, 0.0);
+    }
     if e.crouch > 0.0 {
         // a squat before the spring: wide and low
         let (sx, sy) = squash(0.8);
@@ -838,7 +886,12 @@ pub(super) fn plush_live(e: &Enemy) -> art::Live {
         // thumbs at its ears, waggling
         let w = (e.t * 20.0).sin() * 0.35;
         [2.4 + w, 2.4 + w]
-    } else if matches!(e.social, Social::Dance | Social::Scamper) {
+    } else if e.social == Social::Sneak {
+        // paws up before it
+        [1.3, 1.3]
+    } else if matches!(e.social, Social::Whisper | Social::Sulk) {
+        [0.3, if e.social == Social::Whisper { 2.2 } else { 0.3 }]
+    } else if matches!(e.social, Social::Dance | Social::Scamper | Social::Whistle | Social::Rush | Social::Cheer) {
         let w = (e.t * 16.0 + e.seed).sin() * 0.4;
         [2.6 + w, 2.6 - w]
     } else if e.social == Social::Nap {

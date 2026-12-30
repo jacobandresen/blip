@@ -77,7 +77,7 @@ pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
                 if matches!(act, Act::Idle | Act::Walk) {
                     for slip in Slip::ALL {
                         let seen = if act == Act::Walk { slip == Slip::Trip && clumsy(who) } else { slip == Slip::Wobble || clumsy(who) };
-                        if !seen || who >= ROSTER { continue; }
+                        if !seen { continue; }
                         let mut v = f;
                         (v.slip, v.stumble) = (slip, slip.secs() * (1.0 - step as f32 / 12.0));
                         out.push((format!("{} {act:?} {slip:?} left={:.2}", fi.name, v.stumble), v));
@@ -151,7 +151,7 @@ pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
                 f.t = step as f32 / 15.0 * total;
                 out.push((format!("{} {:?} t={:.3}", fi.name, mv, f.t), f));
                 // The other two tricks.
-                if mv == MoveId::Special && who < ROSTER {
+                if mv == MoveId::Special {
                     for trick in [1, 2] {
                         let mut v = Fighter { trick, ..f };
                         let m = v.scaled(move_data(mv));
@@ -526,7 +526,7 @@ pub(crate) fn a_waiting_fighter_has_their_knees_bent() {
                     bad.push(format!("{} {:?}: {name} knee bent only {bend:.0} degrees",
                         fi.name, act));
                 }
-                // And a shin past sixty degrees off upright is a knee on the floor (WEBBER's was at 90, JADE's at 79).
+                // And a shin past sixty degrees off upright is a knee on the floor (JADE's was at 79).
                 let lean = (knee.0 - ankle.0).atan2(ankle.1 - knee.1).to_degrees();
                 if lean > 60.0 && ankle.1 > FLOOR_Y - 3.0 { bad.push(format!("{} {act:?}: kneels on the {name} leg, the shin at {lean:.0} degrees", fi.name)); }
             }
@@ -596,8 +596,6 @@ pub(crate) fn the_far_hand_stays_in_front_of_the_body() {
     let mut bad = vec![];
     for (label, f) in every_pose() {
         if matches!(f.act, Act::Knockdown | Act::Defeat) { continue; }
-        // The flier has no flying kick; his kick is the laser.
-        if f.flies() && f.act == Act::Attack && f.mv == MoveId::FlyingKick { continue; }
         // Turned over in a somersault, the body's back is not the screen's.
         if draw::flip_of(&f) != 0.0 { continue; }
         // Turned round in a spinning back kick, the back is toward the opponent: the far hand is behind it.
@@ -797,7 +795,7 @@ pub(crate) fn the_cpu_throws_the_flying_kick_too() {
     // just never uses it — and the move becomes a player-only tool.
     let _sim = simulating(0x5EED07);
     let mut seen = 0;
-    for pick in (0..ROSTER).filter(|&i| !FIGHTERS[i].boss) {
+    for pick in 0..ROSTER {
         for foe in [0, RUNGS - 3] {
             let mut g = Game::new();
             g.pick = pick;
@@ -1390,8 +1388,8 @@ pub(crate) fn a_blow_stops_at_the_body_it_hits() {
     // not short of it, and not out through the back (half of all blows were 37 px and more inside).
     let mut bad = vec![];
     let mut seen = 0;
-    for (a, fa) in FIGHTERS.iter().enumerate().take(ROSTER) {
-        for (d, fd) in FIGHTERS.iter().enumerate().take(ROSTER) {
+    for (a, fa) in FIGHTERS.iter().enumerate() {
+        for (d, fd) in FIGHTERS.iter().enumerate() {
             for mv in [MoveId::LowPunch, MoveId::HighPunch, MoveId::Hook, MoveId::Haymaker, MoveId::LowKick, MoveId::HighKick, MoveId::Roundkick] {
                 for far in 0..3 {
                     let mut g = Game::new();

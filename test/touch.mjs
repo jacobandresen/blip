@@ -401,6 +401,8 @@ test("a friend's dare shows the score to beat, stays out of this device's best, 
     if (!credits) await page.evaluate(() => document.getElementById('insert-coin-btn').click());
     assert.equal(await page.isVisible('.dare-tab'), false, `${credits} credits`);
   }
+  await page.evaluate(() => { window.blipGameOver(120); window.blipSetMode(2); });
+  assert.equal(await page.isVisible('.dare-tab'), false, 'the title is back');
   // A match has no medals or dares.
   assert.deepEqual(await page.evaluate(() => {
     window.blipNetMatch = {};

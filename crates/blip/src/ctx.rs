@@ -1,5 +1,5 @@
 //! `Blip`, the one value a game draws through: a canvas of fixed size, the frame loop (`next_frame`, `delta_time`),
-//! the camera (offset, view, pivot) and touch. The finished canvas is shown through the glass (`glass`).
+//! the camera (offset, view) and touch. The finished canvas is shown through the glass (`glass`).
 
 use macroquad::camera::{set_camera, Camera2D};
 use macroquad::color::WHITE;
@@ -15,16 +15,18 @@ use macroquad::time::get_frame_time;
 use macroquad::window::{clear_background, next_frame, screen_height, screen_width, Conf};
 
 use crate::crt;
-use crate::glass::{viewport, Glass};
+use crate::glass::{retire, viewport, Glass};
 
 /// The macroquad window configuration, for [`game!`](crate::game).
 /// `width` and `height` set the *virtual* canvas size — the window is resizable and will
 /// letterbox the canvas to fit.
 pub fn window_conf(title: &'static str, width: i32, height: i32) -> Conf {
+    // (`BLIP_WINDOW=2`: a native window twice the size, to photograph a fine canvas.)
+    let k = std::env::var("BLIP_WINDOW").ok().and_then(|k| k.parse().ok()).unwrap_or(1);
     Conf {
         window_title: title.to_string(),
-        window_width: width,
-        window_height: height,
+        window_width: width * k,
+        window_height: height * k,
         window_resizable: true,
         ..Default::default()
     }
@@ -45,6 +47,8 @@ pub struct Blip {
     glass:          Glass,
     // The speed blur's materials (copy, blur) and its canvas-sized target, made on first use.
     speed:       Option<(Material, Material)>,
+    /// What takes the steps out of edges on a fine canvas.
+    smooth:      Option<Material>,
     speed_rt:    std::cell::RefCell<Option<RenderTarget>>,
     // ---- the HUD's score multiple: the last one drawn, and seconds since it last rose or broke ----
     pub(crate) multiple: std::cell::Cell<(i32, i32, f32)>, // (shown, before the change, seconds since)
@@ -99,6 +103,7 @@ impl Blip {
             width, height, delta_time: 1.0 / 60.0,
             rt, glass,
             speed: crt::speed(),
+            smooth: crt::smooth(),
             speed_rt: Default::default(),
             multiple: std::cell::Cell::new((1, 1, f32::INFINITY)),
             past_best: std::cell::Cell::new(f32::INFINITY),
@@ -112,6 +117,17 @@ impl Blip {
         b.apply_camera();
         crate::web::picture(width, height);
         b
+    }
+
+    /// Draw the canvas `k` times as fine, in the same game pixels: for a game of shaded figures (`draw_solid`) rather than pixel art.
+    /// A device too slow for it goes back to the plain one (see `low_power`).
+    pub fn set_fine(&mut self, k: u32) {
+        let rt = render_target_ex(self.width as u32 * k, self.height as u32 * k, RenderTargetParams { sample_count: 0, depth: true });
+        rt.texture.set_filter(FilterMode::Linear);
+        retire(std::mem::replace(&mut self.rt, rt));
+        self.glass.set_fine(k);
+        if let Some(rt) = self.speed_rt.borrow_mut().take() { retire(rt); }
+        self.apply_camera();
     }
 
     /// Point the camera at the render target so subsequent game draws land there.
@@ -128,21 +144,37 @@ impl Blip {
         if k <= 0.0 || crate::bot::unseen() { return; }
         let Some((copy, blur)) = &self.speed else { return };
         let (w, h) = (self.width as f32, self.height as f32);
+        blur.set_uniform("Centre", vec2(cx / w, 1.0 - cy / h));
+        blur.set_uniform("Amount", k.min(1.0));
+        blur.set_uniform("Aspect", w / h);
+        self.through(blur, copy);
+    }
+
+    /// Take the steps out of the edges of what is drawn so far on a fine canvas (`set_fine`). Call it after the shaded scene and
+    /// before what is to stay sharp over it, outside `shaken`.
+    pub fn smooth_edges(&self) {
+        if !self.glass.fine() || crate::bot::unseen() { return; }
+        let (Some(smooth), Some((copy, _))) = (&self.smooth, &self.speed) else { return };
+        smooth.set_uniform("Texel", vec2(1.0 / self.rt.texture.width(), 1.0 / self.rt.texture.height()));
+        self.through(smooth, copy);
+    }
+
+    /// The canvas as it looks through `material`.
+    fn through(&self, material: &Material, copy: &Material) {
+        let (w, h) = (self.width as f32, self.height as f32);
+        let (across, down) = (self.rt.texture.width() as u32, self.rt.texture.height() as u32);
         let target = self.speed_rt.borrow_mut().get_or_insert_with(|| {
-            let rt = render_target_ex(w as u32, h as u32, RenderTargetParams { sample_count: 0, ..Default::default() });
+            let rt = render_target_ex(across, down, RenderTargetParams { sample_count: 0, ..Default::default() });
             rt.texture.set_filter(FilterMode::Linear);
             rt
         }).clone();
         let whole = || DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() };
-        // The canvas through the blur into the target, then copied back. Each draw between targets flips the picture
-        // upside down, so the centre is given flipped and two draws leave it the right way up.
+        // Into the target through the material, then copied back. Each draw between targets flips the picture upside down,
+        // so places are given flipped and two draws leave it the right way up.
         let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, w, h));
         cam.render_target = Some(target.clone());
         set_camera(&cam);
-        blur.set_uniform("Centre", vec2(cx / w, 1.0 - cy / h));
-        blur.set_uniform("Amount", k.min(1.0));
-        blur.set_uniform("Aspect", w / h);
-        gl_use_material(blur);
+        gl_use_material(material);
         draw_texture_ex(&self.rt.texture, 0.0, 0.0, WHITE, whole());
         self.apply_camera();
         gl_use_material(copy);
@@ -174,20 +206,14 @@ impl Blip {
         self.use_camera(Camera2D::from_display_rect(Rect::new(x, y, w, h)));
     }
 
-    /// Draw through a camera that turns the picture by `radians` (clockwise on screen) about `pivot`, a point in
-    /// canvas pixels, and puts the pivot at `to`: a view that turns with the player round a corner.
-    /// `set_offset(0.0, 0.0)` restores the normal view.
-    pub fn set_view_pivot(&self, pivot: (f32, f32), to: (f32, f32), radians: f32) {
-        let (w, h) = (self.width as f32, self.height as f32);
-        let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, w, h));
-        cam.rotation = radians.to_degrees();
-        // The camera turns about its target, which it puts in the middle of the canvas: pick the target so that
-        // the pivot, turned with everything else, lands on `to`.
-        let (s, c) = radians.sin_cos();
-        let (vx, vy) = (to.0 - w / 2.0, to.1 - h / 2.0);
-        let (rx, ry) = (vx * c + vy * s, -vx * s + vy * c);
-        cam.target = vec2(pivot.0 - rx, pivot.1 - ry);
-        self.use_camera(cam);
+    /// Draw with `draw`, and keep only what falls inside the rectangle, in canvas pixels.
+    pub fn clipped(&self, x: f32, y: f32, w: f32, h: f32, draw: impl FnOnce()) {
+        let k = self.rt.texture.width() / self.width as f32;
+        let area = [x, y, w, h].map(|v| (v * k).round() as i32);
+        let clip = |to| unsafe { macroquad::window::get_internal_gl() }.quad_gl.scissor(to);
+        clip(Some(area.into()));
+        draw();
+        clip(None);
     }
 
     /// Where the finger in touch `slot` points, in game pixels: through the
@@ -282,6 +308,7 @@ impl Blip {
         if let Some(fixed) = crate::bot::after_present() { self.delta_time = fixed; }
         if crate::net::active() { self.delta_time = 1.0 / 60.0; }
         self.glass.tick(raw, self.delta_time);
+        if self.glass.low_power() && self.glass.fine() { self.set_fine(1); }
     }
 
     /// The game's canvas on the screen, through the glass.

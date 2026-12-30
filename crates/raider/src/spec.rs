@@ -1,4 +1,4 @@
-//! Raider's rules (blip-spec's `raider.spec`) played on the game.
+//! Raider's rules (blip-spec's `games/raider`) played on the game.
 
 use super::*;
 use blip::spec::yes;

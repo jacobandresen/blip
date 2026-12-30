@@ -55,10 +55,6 @@ const PICTURES = {
     '......vv........', '.....vvv........', '....vvvvv....y..', '....vyvvv...yyy.', '...vvvvvv....y..', '...vvvyvv...n...',
     '..vvvvvvvv.n....', 'yyyyyyyyyyyn....', '.vvvvvvvvvvv....', '...wkwwkw.n.....', '...wwwwww.n.....', '....wwww..n.....',
   ],
-  rounds: [
-    '.....yy...ww....', '....yyyy..r.....', '.....r....r.....', '.....rrrrrr.....', '..sss.r..r.sss..', '.swwwsr.r.swwws.',
-    'swwwwwrr.swwwwws', 'swwrrrrr.swwrwws', 'swwwwws..swwwwws', '.swwws....swwws.', '..sss......sss..', '................',
-  ],
   kubo: [
     '.......yy.......', '.....yyyyyy.....', '...yyyyyyyyyy...', '.yyyyyyyyyyyyyy.', '.ooyyyyyyyyyyrr.', '.oooooyyyyrrrrr.',
     '.ooooooorrrrrrr.', '.ooooooorrrrrrr.', '.ooooooorrrrrrr.', '...oooookrrrr...', '.....ooorrr.....', '.......or.......',

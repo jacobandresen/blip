@@ -1,4 +1,4 @@
-//! Rally's rules (blip-spec's `rally.spec`) played on the game.
+//! Rally's rules (blip-spec's `games/rally`) played on the game.
 
 use super::*;
 use blip::spec::yes;

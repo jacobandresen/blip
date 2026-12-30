@@ -23,10 +23,10 @@ test('a change runs the tests it can break, and a file nobody has placed runs ev
 });
 
 test('a file that is only in tests runs only tests', () => {
-  const own = plan(['crates/kubo/src/spec.rs', 'crates/rounds/src/game/tests.rs', 'crates/brawler/src/tests/tips.rs']);
-  assert.deepEqual([sorted(own.rust), own.games.size, own.web.size], [['brawler', 'kubo', 'rounds'], 0, 0]);
+  const own = plan(['crates/kubo/src/spec.rs', 'crates/orbit/src/tests.rs', 'crates/brawler/src/tests/tips.rs']);
+  assert.deepEqual([sorted(own.rust), own.games.size, own.web.size], [['brawler', 'kubo', 'orbit'], 0, 0]);
   assert.deepEqual([sorted(plan(['crates/blip/src/testing.rs']).rust), plan(['crates/blip/src/testing.rs']).games.size], [['*'], 0]);
-  assert.ok(testOnly('crates/blip/src/play.rs') && !testOnly('crates/blip/src/session.rs') && !testOnly('crates/rounds/src/game.rs'));
+  assert.ok(testOnly('crates/blip/src/play.rs') && !testOnly('crates/blip/src/session.rs') && !testOnly('crates/orbit/src/main.rs'));
 });
 
 test('a bot is played, and nobody is paired for it', () => {
@@ -44,13 +44,15 @@ test('the rule runner plays only rules, and another release only those of the ga
 test('a spec changes with its own file, or with a shared one it names', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'specs-'));
   const release = (name, files) => {
-    mkdirSync(path.join(dir, name, 'shared'), { recursive: true });
-    for (const [file, text] of Object.entries(files)) writeFileSync(path.join(dir, name, file), text);
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dir, name, file)), { recursive: true });
+      writeFileSync(path.join(dir, name, file), text);
+    }
     return path.join(dir, name);
   };
-  const files = { 'a.spec': 'shares the end\nrule A', 'b.spec': 'rule B', 'c.spec': 'rule C', 'shared/the-end.spec': 'rule End' };
+  const files = { 'games/a/rules.md': '- shares: the end\n### A', 'games/b/rules.md': '### B', 'games/b/levels.md': '### B1', 'games/c/rules.md': '### C', 'shared/the-end.md': '### End' };
   try {
-    const was = release('was', files), now = release('now', { ...files, 'b.spec': 'rule B2', 'shared/the-end.spec': 'rule End2' });
+    const was = release('was', files), now = release('now', { ...files, 'games/b/levels.md': '### B2', 'shared/the-end.md': '### End2' });
     assert.deepEqual(changedSpecs(was, now).sort(), ['a', 'b']);
     assert.deepEqual(changedSpecs(was, was), []);
   } finally { rmSync(dir, { recursive: true }); }

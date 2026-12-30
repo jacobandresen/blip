@@ -1,4 +1,4 @@
-//! Warlock's rules (blip-spec's `warlock.spec`) played on the game.
+//! Warlock's rules (blip-spec's `games/warlock`) played on the game.
 
 use super::*;
 use blip::spec::yes;

@@ -43,8 +43,7 @@ impl Game {
         self.untouched = false;
         self.state = State::Training;
         self.fade = FADE;
-        // (The boss has no combo: his punch needs none.)
-        self.lesson = Some(Lesson { done: [false, false, false, combo_keys(self.pick).is_none()], ..Lesson::default() });
+        self.lesson = Some(Lesson::default());
     }
 }
 
@@ -56,12 +55,11 @@ pub(crate) fn update_training(g: &mut Game, dt: f32, inp: Input, both: bool) {
     l.leave = if both { l.leave + dt } else { 0.0 };
     l.partner += dt;
     g.clock = ROUND_SECS;
-    // Nobody tires and nobody is beaten here, and the brothers come whenever they are called.
+    // Nobody tires and nobody is beaten here.
     for f in &mut g.p { f.health = f.arch().health; }
     (g.p[0].special_rest, g.p[0].dizzy) = (0.0, 0.0);
     // Punches up close stay punches while the combo is being learned.
     if l.next() == Some(3) { g.p[1].throw_rest = 0.2; }
-    if g.helpers.iter().all(Option::is_none) { g.p[0].called = false; }
     let wants_a_blow = l.next().is_some_and(|n| n < 3 && g.p[0].arch().trick(n).0 == Special::Counter);
     let mut partner = Input::default();
     if wants_a_blow && l.partner > PARTNER_EVERY && g.p[1].free() {

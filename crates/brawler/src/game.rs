@@ -1,5 +1,4 @@
-//! The match: projectiles, the helpers a turtle calls, the barrels of the
-//! bonus round, and `Game`, which holds a whole session: the ladder, the
+//! The match: projectiles, the barrels of the bonus round, and `Game`, which holds a whole session: the ladder, the
 //! round and everything on the stage.
 
 use super::*;
@@ -47,17 +46,6 @@ pub(crate) struct Spark {
     pub(crate) blocked: bool,
 }
 
-/// One of the other turtles, called in: a fighter run by a script instead of
-/// a stick. He waits his turn, runs in, strikes once and runs off the far side.
-#[derive(Copy, Clone)]
-pub(crate) struct Helper {
-    pub(crate) f: Fighter,
-    pub(crate) side: usize,
-    pub(crate) wait: f32,
-    pub(crate) mv: MoveId,
-    pub(crate) struck: bool,
-}
-
 /// A barrel in the bonus round. In the first round five stand in a row and
 /// take three blows each; in the second ten come down one at a time, bounce,
 /// and roll for the edge, and one blow does it.
@@ -89,7 +77,7 @@ pub(crate) const BARREL_W: f32 = 40.0;
 pub(crate) const BARREL_ROLL: f32 = 90.0;
 /// The bonus round: after which fights it comes, how long it lasts, and
 /// how long its result stays up.
-pub(crate) const BONUS_AFTER: [usize; 3] = [2, 5, 8];
+pub(crate) const BONUS_AFTER: [usize; 3] = [1, 3, 5];
 /// The third bonus round's car: where it stands, its three parts from the front, and the light blows each takes. (Hammering
 /// low kicks wrecks it in 12 to 17 of the 20 seconds, whoever it is.)
 pub(crate) const CAR_X: f32 = 360.0;
@@ -247,7 +235,6 @@ pub(crate) struct Game {
     pub(crate) demo_style: Plan,
     /// Sounds asked for this frame, for the main loop to play.
     pub(crate) sounds: Vec<(Sfx, f32)>,
-    pub(crate) helpers: [Option<Helper>; 6],
     pub(crate) barrels: [Barrel; BARRELS],
     /// How many barrels this bonus round has.
     pub(crate) bonus_total: usize,
@@ -343,7 +330,7 @@ pub(crate) struct Game {
     /// Each health bar as it was a moment ago: the bar drains to the new
     /// value, so a player sees what a blow cost.
     pub(crate) ghost: [f32; 2],
-    /// Where the floor was last shaken by a rage jump, and for how much longer
+    /// Where the floor was last shaken, and for how much longer
     /// the dust of it hangs.
     pub(crate) quake_x: f32,
     pub(crate) quake_t: f32,
@@ -389,7 +376,6 @@ impl Game {
             demo_cpu: (CpuPlan::Wait, 0.0),
             demo_style: Plan::Pressure,
             sounds: Vec::new(),
-            helpers: [None; 6],
             barrels: [Barrel {
                 x: 0.0,
                 y: FLOOR_Y,
@@ -484,22 +470,11 @@ impl Game {
         self.mode == Mode::Versus && self.locked[1 - who] && self.picked(1 - who) == at
     }
 
-    /// Whether player `who` may not choose fighter `at`. In survival the boss is met, not chosen: his laser ends a round,
-    /// and mashing the buttons as him beat 10 foes against 1 or 2 as the others (`mashing_through_survival`).
-    pub(crate) fn barred(&self, who: usize, at: usize) -> bool {
-        self.taken_by_other(who, at) || self.survival.is_some() && FIGHTERS[at].boss
-    }
-
-    /// The ladder: every other fighter, once. Round the roster from the pick,
-    /// reordered so no two fights running are at the same home stage, with
-    /// the giant and then the OVERPOWERED boss kept for the end.
+    /// The ladder: every other fighter, once. Round the roster from the pick, reordered so no two fights running are at
+    /// the same home stage, with the two masters, LANCER and then DRAKE, kept for the end.
     pub(crate) fn build_ladder(&self) -> [usize; RUNGS] {
-        let n = ROSTER;
         let homes: [usize; ROSTER] = std::array::from_fn(home_of);
-        let mut ends: Vec<usize> =
-            (0..n).filter(|&w| FIGHTERS[w].boss || FIGHTERS[w].build == Build::Giant).collect();
-        ends.sort_by_key(|&w| FIGHTERS[w].boss);
-        ordered_ladder(self.pick, &homes, &ends).try_into().expect("the ladder contains every opponent")
+        ordered_ladder(self.pick, &homes, &[LANCER, DRAKE]).try_into().expect("the ladder contains every opponent")
     }
 
     /// Two players, one match, no ladder and no difficulty dial.
@@ -556,7 +531,6 @@ impl Game {
         for s in &mut self.hitspark {
             s.ttl = 0.0;
         }
-        self.helpers = [None; 6];
         self.fruit.ttl = 0.0;
         self.hitstop = 0.0;
         self.slow = 0.0;
@@ -570,10 +544,8 @@ impl Game {
     /// The attract mode: a round between two fighters drawn by lot, on the
     /// second one's stage. Nothing is scored and nothing is spent.
     pub(crate) fn start_demo(&mut self) {
-        let fair: Vec<usize> = (0..ROSTER).filter(|&w| !FIGHTERS[w].boss).collect();
-        let a = fair[rand_int(0, fair.len() as i32 - 1) as usize];
-        let b = fair
-            [(fair.iter().position(|&w| w == a).unwrap() + rand_int(1, fair.len() as i32 - 1) as usize) % fair.len()];
+        let a = rand_int(0, ROSTER as i32 - 1) as usize;
+        let b = (a + rand_int(1, ROSTER as i32 - 1) as usize) % ROSTER;
         self.mode = Mode::Solo;
         self.demo = true;
         self.pick = a;
@@ -629,7 +601,6 @@ impl Game {
         for b in &mut self.bolts {
             b.active = false;
         }
-        self.helpers = [None; 6];
         for s in &mut self.hitspark {
             s.ttl = 0.0;
         }
@@ -680,49 +651,14 @@ impl Game {
         self.fade = FADE;
     }
 
-    /// GIOTTO's three brothers come in from behind him, one after another. Each side has three slots of its own,
-    /// and the sweep comes last.
-    pub(crate) fn call_turtles(&mut self, side: usize) {
-        let caller = self.p[side];
-        let from = if caller.facing > 0.0 { -30.0 } else { WIN_W as f32 + 30.0 };
-        for (k, who) in (ROSTER..FIGHTERS.len()).enumerate() {
-            self.helpers[side * 3 + k] = Some(Helper {
-                f: Fighter::new(who, from, caller.facing),
-                side,
-                wait: k as f32 * HELPER_GAP,
-                mv: HELPER_MOVES[k],
-                struck: false,
-            });
-        }
-    }
 
     /// Launch `owner`'s projectile from where their special puts it.
     pub(crate) fn spawn_bolt(&mut self, owner: usize, damage: i32) {
-        let foe = self.p[1 - owner];
-        let laser = self.p[owner].arch().special == Special::LaserVision;
-        // From the air the laser is aimed, so he turns to look first: at the
-        // spot the stare fixed on, or failing that at the opponent.
-        let (ax, ay) = self.p[owner].aim.unwrap_or((foe.x, foe.y - foe.height() * 0.5));
-        if laser && self.p[owner].airborne() {
-            self.p[owner].facing = if ax >= self.p[owner].x { 1.0 } else { -1.0 };
-        }
         let f = self.p[owner];
         let x = f.x + f.facing * (f.width() / 2.0 + 10.0);
-        // A bolt leaves the hands at chest height. The laser leaves the eyes,
-        // twice as fast: level at LASER_HEIGHT from the ground (a crouch goes
-        // under either, a jump over it), straight at its aim from the air.
-        let (y, vx, vy) = if !laser {
-            (f.y - 54.0 * f.size(), f.facing * 300.0, 0.0)
-        } else if !f.airborne() {
-            (f.y - LASER_HEIGHT * f.size().min(f.foe_size), f.facing * LASER_SPEED, 0.0)
-        } else {
-            let y = f.y - 100.0 * f.size();
-            let (dx, dy) = (ax - x, ay - y);
-            let d = dx.hypot(dy).max(1.0);
-            (y, dx / d * LASER_SPEED, dy / d * LASER_SPEED)
-        };
+        // A bolt leaves the hands at chest height.
         if let Some(b) = self.bolts.iter_mut().find(|b| !b.active) {
-            *b = Bolt { x, y, vx, vy, owner, active: true, damage, superb: f.superb };
+            *b = Bolt { x, y: f.y - 54.0 * f.size(), vx: f.facing * 300.0, vy: 0.0, owner, active: true, damage, superb: f.superb };
         }
     }
 

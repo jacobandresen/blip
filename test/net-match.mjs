@@ -475,14 +475,14 @@ test('only a two-device game has Play with a friend; it names the game, Back put
   const solo = await r.open('/bouncer/index.html', { name: 'solo' });
   await gameReady(solo);
   assert.equal(await solo.locator('.friend-tab').count(), 0, 'Bouncer is one player: no Play with a friend');
-  const page = await r.open('/rounds/index.html', { name: 'rounds', phone: true });
+  const page = await r.open('/kubo/index.html', { name: 'kubo', phone: true });
   await gameReady(page);
   assert.ok(await page.locator('.nco-net').isVisible());
   await page.locator('.nco-net').tap();
-  assert.equal(await page.locator('#net-card .net-msg').textContent(), 'Play ROUNDS with a friend');
+  assert.equal(await page.locator('#net-card .net-msg').textContent(), 'Play KUBO with a friend');
   await page.locator('#net-card .net-leave').tap();
   assert.equal(await page.locator('#net-card').count(), 0);
-  await page.goto(r.origin + '/rounds/index.html?seat=1');
+  await page.goto(r.origin + '/kubo/index.html?seat=1');
   await page.waitForFunction(() => document.documentElement.hasAttribute('data-net'));
   assert.ok(!await page.locator('.friend-tab').isVisible(), 'in a match: no Play with a friend');
 });
@@ -781,7 +781,7 @@ test('the lobby (Blip-Beep mode): Play with a friend, every two-device game to s
   assert.equal(await lobby.locator('h1').textContent(), 'Play with a friend');
   assert.equal(await lobby.locator('.lobby-wifi').getAttribute('href'), 'wifi.html');
   const games = await lobby.locator('.lobby-beep-host .lobby-game').evaluateAll((bs) => bs.map((b) => b.dataset.game));
-  assert.deepEqual(games.sort(), ['adder', 'brawler', 'bubbler', 'kubo', 'orbit', 'raider', 'rally', 'rounds', 'warlock']);
+  assert.deepEqual(games.sort(), ['adder', 'brawler', 'bubbler', 'kubo', 'orbit', 'raider', 'rally', 'warlock']);
   await lobby.locator('.lobby-listen').click();
   await lobby.waitForFunction(() => document.querySelector('.lobby').getAttribute('data-beep') === 'listening');
   assert.match(await lobby.locator('.lobby-beep-note').textContent(), /Catching/);
@@ -934,7 +934,7 @@ async function mash(page, seed, ms) {
   }
 }
 
-for (const game of ['adder', 'brawler', 'bubbler', 'warlock', 'rounds', 'kubo', 'orbit']) {
+for (const game of ['adder', 'brawler', 'bubbler', 'warlock', 'kubo', 'orbit']) {
   test(`${game}: both devices start, the guest joins, and both mash for a while without a mismatch`, async (t) => {
     const { host, guest } = await table(t, { game });
     await Promise.all([statusIs(host, 'playing', PAIRED), statusIs(guest, 'playing', PAIRED)]);

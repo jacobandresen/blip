@@ -1,9 +1,12 @@
-//! The stages, authored: each board drawn as it looks on screen, the new idea it brings and its dangers. Each stage
-//! adds one kind of cube on its own before the mixes (issue #64).
+//! The stages: the new idea each brings and its dangers. levels.md draws their boards. Each stage adds one kind of cube
+//! on its own before the mixes (issue #64).
 //!
 //! A map's rows are the board's rows, top to bottom; a hop goes one row up or down and one character left or right,
-//! so neighbouring cubes sit two characters apart. `o` is a plain cube, `@` the plain cube the heroes start on,
-//! `L` a lamp, `C` a cracked cube, `S` a switch, `J` a spring; `b` is a balloon beside the board.
+//! so neighbouring cubes sit two characters apart.
+
+use std::sync::LazyLock;
+
+use blip::levels::Level;
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -30,10 +33,8 @@ pub struct Foe {
 const fn foe(kind: Kind, first: f32, every: f32) -> Foe { Foe { kind, first, every } }
 
 pub struct Stage {
-    pub name: &'static str,
     /// The new idea, said in a line on the stage card.
     pub tip: &'static str,
-    pub map: &'static [&'static str],
     pub foes: &'static [Foe],
     /// A bonus round: no dangers and no lives to lose, a clock instead (main.rs BONUS_SECS).
     pub bonus: bool,
@@ -41,216 +42,26 @@ pub struct Stage {
 
 use Kind::*;
 
+const fn stage(tip: &'static str, foes: &'static [Foe]) -> Stage { Stage { tip, foes, bonus: false } }
+
+/// The boards, a stage each.
+pub static BOARDS: LazyLock<Vec<Level>> = LazyLock::new(|| blip::levels!());
+
 pub const STAGES: &[Stage] = &[
-    Stage {
-        name: "FIRST LIGHT",
-        tip: "HOP ON EVERY CUBE TO LIGHT IT",
-        map: &[
-            "      @      ",
-            "     o o     ",
-            "    o o o    ",
-            " b o o o o b ",
-            "  o o o o o  ",
-            " o o o o o o ",
-        ],
-        foes: &[],
-        bonus: false,
-    },
-    Stage {
-        name: "LAMPLIGHT",
-        tip: "A LAMP LIGHTS ITS NEIGHBOURS",
-        map: &[
-            "       @       ",
-            "      o o      ",
-            "     o L o     ",
-            "    o o o o    ",
-            " b o L o L o b ",
-            "  o o o o o o  ",
-            " o o L o L o o ",
-        ],
-        foes: &[foe(Dice, 6.0, 7.0)],
-        bonus: false,
-    },
-    Stage {
-        name: "THIN ICE",
-        tip: "CRACKED CUBES TAKE TWO HOPS",
-        map: &[
-            "    @    ",
-            "   o o   ",
-            "b o C o  ",
-            " o C C o ",
-            "o o C o o",
-            " o C C o ",
-            "  o C o b",
-            "   o o   ",
-            "    o    ",
-        ],
-        foes: &[foe(Dice, 8.0, 8.0), foe(Dimmer, 14.0, 12.0)],
-        bonus: false,
-    },
-    Stage {
-        name: "NIGHT SHIFT",
-        tip: "A SWITCH TURNS ITS ROW OFF",
-        map: &[
-            "     o @ o     ",
-            "    o o o o    ",
-            "   o S o o o   ",
-            "b o o o o o o b",
-            " o o o o S o o ",
-        ],
-        foes: &[foe(Dimmer, 10.0, 12.0), foe(Shadow, 7.0, 6.0)],
-        bonus: false,
-    },
-    Stage {
-        name: "SPRINGTIME",
-        tip: "SPRINGS JUMP TWO CUBES ON",
-        map: &[
-            "      @      ",
-            "     o o     ",
-            "    J o J    ",
-            " b o o o o b ",
-            "  o . J . o  ",
-            " o o o o o o ",
-            "  o o o o o  ",
-        ],
-        foes: &[foe(Dice, 7.0, 8.0), foe(Glitch, 12.0, 6.0)],
-        bonus: false,
-    },
-    Stage {
-        name: "STARLIGHT",
-        tip: "BONUS: LIGHT THEM ALL IN 15 SECONDS",
-        map: &[
-            "   o o @ o o   ",
-            "    o L L o    ",
-            "   b o o o b   ",
-            "    o L L o    ",
-            "   o o o o o   ",
-        ],
-        foes: &[],
-        bonus: true,
-    },
-    Stage {
-        name: "MIXTAPE",
-        tip: "EVERYTHING AT ONCE",
-        map: &[
-            "       @       ",
-            "      o o      ",
-            "     L o L     ",
-            "  b o C o C b  ",
-            "   o o S o o   ",
-            "  o L o o L o  ",
-            " o o C o C o o ",
-        ],
-        foes: &[foe(Dice, 6.0, 6.0), foe(Shadow, 10.0, 6.0), foe(Dimmer, 16.0, 12.0)],
-        bonus: false,
-    },
-    Stage {
-        name: "HOURGLASS",
-        tip: "MIND THE WAIST",
-        map: &[
-            " o o @ o o ",
-            "  o L o L  ",
-            "   o C o   ",
-            "  b J o b  ",
-            "   o o o   ",
-            "  o L S o  ",
-            " o o o o o ",
-        ],
-        foes: &[foe(Dice, 6.0, 6.0), foe(Glitch, 9.0, 5.0), foe(Dimmer, 15.0, 11.0)],
-        bonus: false,
-    },
-    Stage {
-        name: "CHECKERS",
-        tip: "LAMPS AND SPRINGS",
-        map: &[
-            "      @      ",
-            "     L o     ",
-            "    o J o    ",
-            " b L o o L b ",
-            "  o o C o o  ",
-            "   o L o L   ",
-            "    o J o    ",
-            "     o o     ",
-            "      o      ",
-        ],
-        foes: &[foe(Shadow, 6.0, 5.0), foe(Dice, 8.0, 6.0), foe(Glitch, 12.0, 5.0)],
-        bonus: false,
-    },
-    Stage {
-        name: "TWIN PEAKS",
-        tip: "TWO TOPS, ONE BOARD",
-        map: &[
-            "    @       o    ",
-            "   o o     o o   ",
-            "  o L o   o L o  ",
-            " o C o o o o C o ",
-            "b o o S o o o o b",
-            " o o o o L o o o ",
-        ],
-        foes: &[foe(Dice, 5.0, 5.0), foe(Shadow, 8.0, 5.0), foe(Dimmer, 12.0, 10.0), foe(Glitch, 14.0, 6.0)],
-        bonus: false,
-    },
-    Stage {
-        name: "BRIDGES",
-        tip: "COMETS SHOW THEIR LINE FIRST",
-        map: &[
-            "   @         o   ",
-            "  o o       o o  ",
-            " o L o C C o L o ",
-            "b o o o C o o o b",
-            "   o o     o o   ",
-        ],
-        foes: &[foe(Dice, 5.0, 6.0), foe(Comet, 8.0, 7.0), foe(Dimmer, 12.0, 10.0)],
-        bonus: false,
-    },
-    Stage {
-        name: "LANTERNS",
-        tip: "ONE LAMP LIGHTS THE NEXT",
-        map: &[
-            "     @     ",
-            "    L L    ",
-            "   L o L   ",
-            "b o L L o b",
-            " L o S o L ",
-            "  o L L o  ",
-            "   L o L   ",
-            "    o o    ",
-            "     o     ",
-        ],
-        foes: &[foe(Dimmer, 6.0, 8.0), foe(Glitch, 9.0, 5.0), foe(Dice, 11.0, 7.0)],
-        bonus: false,
-    },
-    Stage {
-        name: "STEPPING STONES",
-        tip: "SPRING TO SPRING",
-        map: &[
-            "      @      ",
-            "     o o     ",
-            "    o J o    ",
-            "   o . . o   ",
-            "  o J . J o  ",
-            " b o o o o b ",
-            "  o o o o o  ",
-        ],
-        foes: &[foe(Shadow, 6.0, 5.0), foe(Glitch, 8.0, 5.0), foe(Dice, 12.0, 6.0)],
-        bonus: false,
-    },
-    Stage {
-        name: "GRAND STAIR",
-        tip: "THE WHOLE BAG OF TRICKS",
-        map: &[
-            "        @        ",
-            "       o o       ",
-            "      o L o      ",
-            "     o C C o     ",
-            "  b o o S o o b  ",
-            "   o L o o J o   ",
-            "  o o C o C o o  ",
-            " o L o o S o L o ",
-        ],
-        foes: &[foe(Dice, 4.0, 5.0), foe(Shadow, 7.0, 5.0), foe(Dimmer, 10.0, 9.0), foe(Glitch, 12.0, 5.0), foe(Comet, 15.0, 8.0)],
-        bonus: false,
-    },
+    stage("HOP ON EVERY CUBE TO LIGHT IT", &[]),
+    stage("A LAMP LIGHTS ITS NEIGHBOURS", &[foe(Dice, 6.0, 7.0)]),
+    stage("CRACKED CUBES TAKE TWO HOPS", &[foe(Dice, 8.0, 8.0), foe(Dimmer, 14.0, 12.0)]),
+    stage("A SWITCH TURNS ITS ROW OFF", &[foe(Dimmer, 10.0, 12.0), foe(Shadow, 7.0, 6.0)]),
+    stage("SPRINGS JUMP TWO CUBES ON", &[foe(Dice, 7.0, 8.0), foe(Glitch, 12.0, 6.0)]),
+    Stage { tip: "BONUS: LIGHT THEM ALL IN 15 SECONDS", foes: &[], bonus: true },
+    stage("EVERYTHING AT ONCE", &[foe(Dice, 6.0, 6.0), foe(Shadow, 10.0, 6.0), foe(Dimmer, 16.0, 12.0)]),
+    stage("MIND THE WAIST", &[foe(Dice, 6.0, 6.0), foe(Glitch, 9.0, 5.0), foe(Dimmer, 15.0, 11.0)]),
+    stage("LAMPS AND SPRINGS", &[foe(Shadow, 6.0, 5.0), foe(Dice, 8.0, 6.0), foe(Glitch, 12.0, 5.0)]),
+    stage("TWO TOPS, ONE BOARD", &[foe(Dice, 5.0, 5.0), foe(Shadow, 8.0, 5.0), foe(Dimmer, 12.0, 10.0), foe(Glitch, 14.0, 6.0)]),
+    stage("COMETS SHOW THEIR LINE FIRST", &[foe(Dice, 5.0, 6.0), foe(Comet, 8.0, 7.0), foe(Dimmer, 12.0, 10.0)]),
+    stage("ONE LAMP LIGHTS THE NEXT", &[foe(Dimmer, 6.0, 8.0), foe(Glitch, 9.0, 5.0), foe(Dice, 11.0, 7.0)]),
+    stage("SPRING TO SPRING", &[foe(Shadow, 6.0, 5.0), foe(Glitch, 8.0, 5.0), foe(Dice, 12.0, 6.0)]),
+    stage("THE WHOLE BAG OF TRICKS", &[foe(Dice, 4.0, 5.0), foe(Shadow, 7.0, 5.0), foe(Dimmer, 10.0, 9.0), foe(Glitch, 12.0, 5.0), foe(Comet, 15.0, 8.0)]),
 ];
 
 /// After the last stage the mixes come round again, from here, a little faster each lap.

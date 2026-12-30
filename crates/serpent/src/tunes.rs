@@ -3,7 +3,7 @@
 use blip::song::{Groove, Song, H, R};
 
 // ---- music: our own tunes ----------------------------------------------------------------------------------------
-// Original melodies only (user, 2026-11-27), short and hummable: one for the title and one for each stretch of levels,
+// Original melodies only, short and hummable: one for the title and one for each stretch of levels,
 // rising in pace with the snake (main.rs, TUNE_FROM). Each is a hook of eight bars, looped: the tune on one instrument
 // over a plain bass and light drums, no arpeggio, fills or doubling voice. Synthesised on the device (see `song`).
 use blip::cosy::{self, Voice};

@@ -59,8 +59,8 @@ fn idle(e: &Enemy) -> bool {
         && (e.kind == Kind::Ghost || (e.on_ground && e.slope == 0.0))
 }
 
-/// Would come to a party: free, or only napping or playing about.
-fn invitable(e: &Enemy) -> bool {
+/// Would come to a party or join a gang: free, or only napping or playing about.
+pub(super) fn invitable(e: &Enemy) -> bool {
     matches!(e.social, Social::Nap | Social::Play) && idle(&Enemy { social: Social::None, ..*e }) || idle(e)
 }
 
@@ -70,7 +70,7 @@ fn floor_ahead(g: &Game, e: &Enemy, dir: f32, px: f32) -> bool {
 }
 
 /// Plays the sound `pick` names; none in the tests, which have no sound device.
-fn play(sfx: Option<&Sounds>, pick: impl Fn(&Sounds) -> &blip::BlipSound, volume: f32) {
+pub(super) fn play(sfx: Option<&Sounds>, pick: impl Fn(&Sounds) -> &blip::BlipSound, volume: f32) {
     if let Some(s) = sfx { play_sfx_volume(pick(s), volume); }
 }
 
@@ -98,6 +98,11 @@ fn back_to_business(e: &mut Enemy, rest: f32) {
 
 /// One plushie's moment, if it is having one (or starts to tease a dragon): true when it acted on it this step.
 pub(super) fn act(g: &mut Game, e: &mut Enemy, dt: f32, target: Option<(f32, f32)>, sfx: Option<&Sounds>) -> bool {
+    if e.part != gang::Part::None {
+        gang::act(g, e, dt);
+        if e.kind == Kind::Ghost { (e.x, e.y) = (e.x + e.vx * dt, e.y + e.vy * dt); } else { step_body(g, e, dt); }
+        return true;
+    }
     let (ex, ey) = (e.x + E_W * 0.5, e.y + E_H * 0.5);
     if idle(e) && cheeky(e) && e.social_cd <= 0.0 {
         if let Some((px, py)) = target {
@@ -167,7 +172,7 @@ pub(super) fn act(g: &mut Game, e: &mut Enemy, dt: f32, target: Option<(f32, f32
                 back_to_business(e, blip::rand_range_f32(6.0, 12.0));
             }
         }
-        Social::Worry => {
+        Social::Worry | Social::Cheer | Social::Sulk => {
             e.social_t -= dt;
             e.vx = 0.0;
             if e.social_t <= 0.0 { back_to_business(e, blip::rand_range_f32(3.0, 6.0)); }
@@ -185,6 +190,7 @@ pub(super) fn act(g: &mut Game, e: &mut Enemy, dt: f32, target: Option<(f32, f32
                 e.on_ground = false;
             }
         }
+        Social::Whisper | Social::Sneak | Social::Whistle | Social::Rush => back_to_business(e, 1.0),
     }
     if e.kind != Kind::Ghost && step_body(g, e, dt) && e.social == Social::Scamper { e.social_t = 0.0; }
     true
@@ -204,13 +210,7 @@ fn go_to_party(g: &Game, e: &mut Enemy, dt: f32) {
     }
     if !e.on_ground { return; }
     e.jump_cd -= dt;
-    if e.crouch > 0.0 {
-        e.crouch -= dt;
-        e.vx = 0.0;
-        if e.crouch <= 0.0 {
-            (e.vx, e.vy) = e.leap;
-            e.on_ground = false;
-        }
+    if spring(e, dt) {
     } else if dy < -8.0 && dx.abs() < 60.0 && e.jump_cd <= 0.0 {
         e.crouch = JUMP_TELL;
         e.jump_cd = 1.2;
@@ -244,6 +244,7 @@ pub(super) fn party(g: &mut Game, dt: f32, sfx: Option<&Sounds>) {
         return;
     }
     if !g.party.on {
+        if g.gang.plan.is_some() { return; }
         g.party.cd -= dt;
         if g.party.cd <= 0.0 && !invite(g) { g.party.cd = 1.0; }
         return;

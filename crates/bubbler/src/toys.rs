@@ -78,6 +78,7 @@ fn socialize_toys(g: &mut Game, dt: f32, sfx: &Sounds) {
 pub(super) fn move_toys(g: &mut Game, dt: f32, sfx: &Sounds) -> bool {
     socialize_toys(g, dt, sfx);
     moods::party(g, dt, Some(sfx));
+    gang::update(g, dt, Some(sfx));
     let mut hopped = false;
     for i in 0..g.enemies.len() {
         let mut e = g.enemies[i];
@@ -86,9 +87,12 @@ pub(super) fn move_toys(g: &mut Game, dt: f32, sfx: &Sounds) -> bool {
         e.pop_in = (e.pop_in + dt * 3.0).min(1.0);
         e.dodge_cd = (e.dodge_cd - dt).max(0.0);
         e.glint = (e.glint - dt * 1.8).max(0.0);
+        if e.on_ground && e.slope == 0.0 && e.kind != Kind::Ghost { g.touch_trapdoor(e.x, e.y, E_W, E_H); }
         let fast = if e.angry { 1.35 } else { 1.0 } * monster_pace(g.round);
         let target = nearest_player(g, e.x + E_W / 2.0, e.y + E_H / 2.0);
+        let stood = e.crouch <= 0.0;
         if moods::act(g, &mut e, dt, target, Some(sfx)) {
+            hopped |= stood && e.crouch > 0.0;
             g.enemies[i] = e;
             continue;
         }
@@ -135,29 +139,27 @@ pub(super) fn move_toys(g: &mut Game, dt: f32, sfx: &Sounds) -> bool {
             g.enemies[i] = e;
             continue;
         }
-        // A jump is told before it happens: the monster crouches, still,
-        // for JUMP_TELL, then springs.
-        if e.crouch > 0.0 {
-            e.crouch -= dt;
-            e.vx = 0.0;
-            if e.crouch <= 0.0 {
-                (e.vx, e.vy) = e.leap;
-                e.on_ground = false;
-            }
-        }
+        spring(&mut e, dt);
+        hopped |= dodge(g, &mut e, blip::ai_level().pick(f32::INFINITY, 6.0, 3.0));
         hopped |= match e.kind {
             Kind::Walker => walk(g, &mut e, dt, fast, target),
             Kind::Hopper => hop(g, &mut e, dt, fast, target),
             Kind::Ghost => { float(&mut e, dt, fast); false }
-            Kind::Clever => clever(g, &mut e, dt, fast, target),
+            Kind::Clever => clever(g, &mut e, dt, fast),
         };
         throw(g, &mut e, dt, fast, target);
-        if e.on_ground && e.slope == 0.0 && e.kind != Kind::Ghost {
-            g.touch_trapdoor(e.x, e.y, E_W, E_H);
-        }
         g.enemies[i] = e;
     }
     hopped
+}
+
+/// A jump is told before it happens: the toy crouches, still, for JUMP_TELL, then springs. Whether it is at that.
+pub(super) fn spring(e: &mut Enemy, dt: f32) -> bool {
+    if e.crouch <= 0.0 { return false; }
+    e.crouch -= dt;
+    e.vx = 0.0;
+    if e.crouch <= 0.0 { ((e.vx, e.vy), e.on_ground) = (e.leap, false); }
+    true
 }
 
 /// Moves a toy's body through the level; whether it walked into a wall.
@@ -235,99 +237,38 @@ pub(super) fn hop(g: &Game, e: &mut Enemy, dt: f32, fast: f32, target: Option<(f
     hopped
 }
 
-/// The clever glasses plushie: curiously follows the nearest player up and down platforms, hops over warning/active pin
-/// traps, and now and then jumps over an incoming bubble with a glint on its glasses.
-pub(super) fn clever(g: &Game, e: &mut Enemy, dt: f32, fast: f32, target: Option<(f32, f32)>) -> bool {
-    let mut hopped = false;
+/// Hops over a bubble that comes at it, if it has the wits: the clever one always has, and sees it later than the others. After
+/// one it needs a while (`rest`), so a quick second bubble catches it. Whether it crouched to hop.
+pub(super) fn dodge(g: &Game, e: &mut Enemy, rest: f32) -> bool {
+    let clever = e.kind == Kind::Clever;
+    if e.dodge_cd > 0.0 || e.pop_in < 1.0 || !e.on_ground || e.crouch > 0.0 || !(clever || rest.is_finite()) { return false; }
     let (ex, ey) = (e.x + E_W * 0.5, e.y + E_H * 0.5);
-    if !e.on_ground { e.edge_cd = 1.0; }
-    if e.on_ground && e.crouch <= 0.0 {
-        // 1. Smart bubble dodge (on a generous cooldown so a quick follow-up bubble catches it cleanly)
-        if e.dodge_cd <= 0.0 && e.pop_in >= 1.0 {
-            let incoming = g.bubbles.iter().any(|b| {
-                b.active
-                    && b.phase == Phase::Shoot
-                    && b.trapped.is_none()
-                    && (b.y - ey).abs() < 22.0
-                    && (ex - b.x) * b.vx > 0.0
-                    && (ex - b.x).abs() > 38.0
-                    && (ex - b.x).abs() < 105.0
-            });
-            if incoming {
-                e.crouch = JUMP_TELL * 0.65;
-                e.leap = (e.dir * 58.0 * fast, -JUMP_V * 0.85);
-                e.dodge_cd = 4.6;
-                e.glint = 1.0;
-                hopped = true;
-            }
-        }
-        // 2. Smartly hop over warning or active pin traps directly ahead
-        if !hopped && e.jump_cd <= 0.0 {
-            let trap_ahead = g.pin_traps.iter().any(|t| {
-                if !(t.warning() || t.sprung()) { return false; }
-                let (tx, ty, _, _) = t.hitbox();
-                let dx = (tx - ex) * e.dir;
-                dx > 14.0 && dx < 42.0 && (ty - (e.y + E_H)).abs() < 16.0
-            });
-            if trap_ahead {
-                e.crouch = JUMP_TELL * 0.75;
-                e.leap = (e.dir * 82.0 * fast, -330.0);
-                e.jump_cd = 0.9;
-                e.glint = 0.75;
-                hopped = true;
-            }
-        }
-        // 3. Curiously follow the nearest player across ledges and drops at a fair, readable pace
-        if !hopped {
-            if let Some((px, py)) = target {
-                let (dx, dy) = (px - ex, py - ey);
-                // With the player below it goes on to the end of the ledge and off it: turning to them on the way kept
-                // it standing right above them for good. `edge_cd`: it has just landed, and looks where they are.
-                if dx.abs() > 14.0 && (dy < 34.0 || e.edge_cd > 0.0) {
-                    e.dir = dx.signum();
-                }
-                if dy > 34.0 && e.slope != 0.0 { e.dir = e.slope.signum(); }
-                e.edge_cd = 0.0;
-                if e.slope != 0.0 {
-                    let goal = e.dir * 46.0 * fast + e.slope * SLOPE_SLIDE * 0.55;
-                    e.vx += (goal - e.vx) * (5.0 * dt).min(1.0);
-                } else {
-                    e.vx = e.dir * 52.0 * fast;
-                }
-                e.jump_cd -= dt;
-                if dy < -34.0 && e.jump_cd <= 0.0 {
-                    // Check if there is a walkable platform within jump reach overhead!
-                    let c = (ex / TILE).floor() as i32;
-                    let r_foot = ((e.y + E_H - HUD) / TILE).round() as i32;
-                    let overhead = (1..=4).any(|dr| {
-                        let r = r_foot - dr;
-                        ((c - 1)..=(c + 1)).any(|cc| g.walkable(cc, r))
-                    });
-                    if overhead {
-                        e.crouch = JUMP_TELL;
-                        e.leap = (e.dir * 64.0 * fast, -JUMP_V);
-                        e.jump_cd = blip::rand_range_f32(1.0, 1.7) / fast;
-                        e.glint = 0.7;
-                        hopped = true;
-                    } else {
-                        e.jump_cd = 0.4;
-                    }
-                } else if e.slope != 0.0 && e.dir * e.slope < 0.0 && e.jump_cd <= 0.0 {
-                    // Climbing uphill against a slippery slope: hop up smartly!
-                    e.crouch = JUMP_TELL;
-                    e.leap = (e.dir * 76.0 * fast, -365.0);
-                    e.jump_cd = 0.95;
-                    hopped = true;
-                }
-            } else {
-                e.vx = e.dir * 50.0 * fast;
-            }
-        }
+    let sees = if clever { 38.0..105.0 } else { 60.0..105.0 };
+    let coming = g.bubbles.iter().any(|b| b.active && b.phase == Phase::Shoot && b.trapped.is_none()
+        && (b.y - ey).abs() < 22.0 && (ex - b.x) * b.vx > 0.0 && sees.contains(&(ex - b.x).abs()));
+    if coming {
+        (e.crouch, e.leap) = (JUMP_TELL * 0.65, (e.dir * 58.0 * monster_pace(g.round), -JUMP_V * 0.85));
+        (e.dodge_cd, e.glint) = if clever { (rest.min(4.6), 1.0) } else { (rest, e.glint) };
     }
-    if step_body(g, e, dt) {
-        e.dir = -e.dir;
+    coming
+}
+
+/// The clever one hops over a pin trap in its way, and finds its way to the dragon; whether it crouched to jump.
+pub(super) fn clever(g: &Game, e: &mut Enemy, dt: f32, fast: f32) -> bool {
+    let stood = e.crouch <= 0.0;
+    let pins = g.pin_traps.iter().any(|t| {
+        let (x, y, _, _) = t.hitbox();
+        (t.warning() || t.sprung()) && (14.0..42.0).contains(&((x - e.x - E_W * 0.5) * e.dir)) && (y - (e.y + E_H)).abs() < 16.0
+    });
+    if stood && e.on_ground && e.jump_cd <= 0.0 && pins {
+        (e.crouch, e.leap, e.jump_cd) = (JUMP_TELL * 0.75, (e.dir * 82.0 * fast, -330.0), 0.9);
+    } else if stood && !gang::chase(g, e, 52.0 * fast, dt) && e.on_ground {
+        e.vx = e.dir * 50.0 * fast;
     }
-    hopped
+    let jumps = stood && e.crouch > 0.0;
+    if jumps { e.glint = 0.75; }
+    if step_body(g, e, dt) { e.dir = -e.dir; }
+    jumps
 }
 
 /// A ghost floats on the slant, bobbing, and bounces off the walls, floor and ceiling.

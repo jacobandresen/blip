@@ -610,7 +610,7 @@ fn draw_card(blip: &Blip, g: &Game) {
     let s = &STAGES[g.stage];
     let cy = WIN_H as f32 * 0.42;
     blip.draw_message(&format!("STAGE {}", g.level), WIN_W as f32 / 2.0, cy - 34.0, 3.0, LIT, a);
-    blip.draw_message(s.name, WIN_W as f32 / 2.0, cy + 10.0, 2.0, BLIP_CREAM, a);
+    blip.draw_message(&BOARDS[g.stage].title(), WIN_W as f32 / 2.0, cy + 10.0, 2.0, BLIP_CREAM, a);
     let lap = stage_at(g.level).1;
     let tip = if lap > 0 { format!("LAP {} \u{b7} FASTER", lap + 1) } else { s.tip.to_string() };
     blip.draw_message(&tip, WIN_W as f32 / 2.0, cy + 46.0, 2.0, if lap > 0 { LIT } else { BLIP_WHITE }, a);

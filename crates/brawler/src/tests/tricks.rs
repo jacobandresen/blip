@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn everybody_has_three_different_tricks() {
-    for a in &FIGHTERS[..ROSTER] {
+    for a in &FIGHTERS {
         let t = [a.trick(0), a.trick(1), a.trick(2)];
         for (i, j) in [(0, 1), (0, 2), (1, 2)] {
             assert!(t[i].0 != t[j].0 && t[i].1 != t[j].1, "{} has {:?} twice", a.name, t[i].0);
@@ -29,9 +29,9 @@ fn play(g: &mut Game, n: u8, hold: Input) {
 
 #[test]
 fn every_trick_lands_from_where_the_cpu_throws_it() {
-    for who in (0..ROSTER).filter(|&w| !FIGHTERS[w].boss) {
+    for (who, f) in FIGHTERS.iter().enumerate() {
         for n in 0..3u8 {
-            let (kind, name) = FIGHTERS[who].trick(n as usize);
+            let (kind, name) = f.trick(n as usize);
             if kind == Special::Counter { continue; }
             let hurt = [35.0, 60.0, 90.0, 130.0, 200.0].iter().any(|&gap| {
                 let mut g = pair(who, gap);
@@ -39,17 +39,17 @@ fn every_trick_lands_from_where_the_cpu_throws_it() {
                 play(&mut g, n, Input::default());
                 g.p[1].health < full
             });
-            assert!(hurt, "{}'s {name} never landed", FIGHTERS[who].name);
+            assert!(hurt, "{}'s {name} never landed", f.name);
         }
     }
 }
 
 #[test]
 fn every_trick_but_the_grab_has_a_guard() {
-    for who in (0..ROSTER).filter(|&w| !FIGHTERS[w].boss) {
+    for (who, f) in FIGHTERS.iter().enumerate() {
         for n in 0..3u8 {
-            let (kind, name) = FIGHTERS[who].trick(n as usize);
-            if matches!(kind, Special::Counter | Special::Call | Special::Step) { continue; }
+            let (kind, name) = f.trick(n as usize);
+            if matches!(kind, Special::Counter | Special::Step) { continue; }
             let cost = |hold: Input| {
                 let mut g = pair(who, 45.0);
                 let full = g.p[1].health;
@@ -58,7 +58,7 @@ fn every_trick_but_the_grab_has_a_guard() {
             };
             let best = cost(back_input(-1.0, false)).min(cost(back_input(-1.0, true)));
             if kind == Special::Grab { assert!(best >= 10, "{name} was guarded"); }
-            else { assert!(best <= 8, "no guard stops {}'s {name}: {best}", FIGHTERS[who].name); }
+            else { assert!(best <= 8, "no guard stops {}'s {name}: {best}", f.name); }
         }
     }
 }

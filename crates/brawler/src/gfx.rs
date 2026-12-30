@@ -1,21 +1,10 @@
 use blip::image::Image;
 use blip::Asset;
 
-fn pose_cell(name: &str, row: usize, frame: usize, flip: bool) -> Image {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("art").join(format!("{name}.png"));
-    let sheet = Image::from_png(&std::fs::read(path).expect("poster fighter art"));
-    let (w, h) = (sheet.w / 6, sheet.h / 19);
-    let mut cell = Image::new(w, h);
-    for y in 0..h {
-        for x in 0..w {
-            let sx = frame as u32 * w + if flip { w - 1 - x } else { x };
-            let sy = row as u32 * h + y;
-            let [r, g, b, a] = sheet.get(sx as i32, sy as i32);
-            cell.set_rgba(x as i32, y as i32, r, g, b, a);
-        }
-    }
-    cell
+/// A fighter drawn by `export.rs`.
+fn posing(name: &str) -> Image {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("art").join(format!("{name}.png"));
+    Image::from_png(&std::fs::read(path).expect("poster fighter art"))
 }
 
 fn film_poster() -> Vec<u8> {
@@ -44,16 +33,16 @@ fn film_poster() -> Vec<u8> {
             }
         }
     }
+    // Name, middle, feet, and size.
     let lineup = [
-        ("aurelia", 10, 3, false, -10.0, 66.0, 108.0, 155.0),
-        ("jade", 10, 3, false, 52.0, 45.0, 135.0, 180.0),
-        ("regent", 8, 3, true, 328.0, 64.0, 104.0, 155.0),
-        ("mack", 11, 3, true, 258.0, 42.0, 139.0, 183.0),
-        ("ryuka", 15, 3, false, 116.0, 18.0, 195.0, 198.0),
+        ("aurelia", 44.0, 221.0, 1.2),
+        ("jade", 119.0, 225.0, 1.4),
+        ("regent", 380.0, 219.0, 1.2),
+        ("mack", 327.0, 225.0, 1.4),
+        ("ryuka", 213.0, 216.0, 1.5),
     ];
-    for (name, row, frame, flip, x, y, width, height) in lineup {
-        let pose = pose_cell(name, row, frame, flip);
-        image.blit(&pose, x, y, width, height);
+    for (name, x, feet, size) in lineup {
+        image.blit(&posing(name), x - 160.0 * size, feet - 244.0 * size, 320.0 * size, 256.0 * size);
     }
     for y in 176..h {
         for x in 0..w {

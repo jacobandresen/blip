@@ -1,139 +1,87 @@
-//! The temple: night under its roof, lit by its lanterns, the mountain behind.
+//! The temple: a moonlit night seen from under its roof, lanterns lit between the pillars.
 
 use super::*;
 
-/// THE TEMPLE: night under a roof, the mountain behind. Built like the docks;
-/// the light comes from the lanterns.
-pub(crate) fn draw_temple(blip: &Blip, shake: f32, t: f32, roar: Roar) {
-    const HORIZON: f32 = 262.0;
-    let sky_at = |k: f32| BlipColor {
-        r: 0.05 + 0.13 * k, g: 0.06 + 0.13 * k, b: 0.13 + 0.17 * k, a: 1.0,
+const LOW: Paint = [0.21, 0.24, 0.38];
+
+pub(super) fn paint(s: &mut Set) {
+    let moon = Sun { at: V(136.0, 128.0), r: 19.0, col: [0.86, 0.90, 0.96], glare: 0.30 };
+    sky(&mut s.back, 262.0, [[0.03, 0.04, 0.11], [0.09, 0.11, 0.23], LOW], &moon, &Clouds { much: 0.50, lit: [0.34, 0.39, 0.54], dark: [0.07, 0.08, 0.17] });
+    let back = &mut s.back;
+    // The seas on the moon.
+    back.lay(veil(116.0, 108.0, 40.0, 40.0, |x, y| ease(0.52, 0.66, fbm(x / 9.0, y / 9.0, 30)) * ease(19.0, 17.0, (x - 136.0).hypot(y - 128.0)) * 0.5), |_, _| [0.62, 0.66, 0.74]);
+    for i in 0..46 {
+        let (x, y) = (scatter(i, 0x2a) * W, 70.0 + scatter(i, 0x2b) * 120.0);
+        if (x - 136.0).hypot(y - 128.0) > 46.0 { back.glow(x, y, 1.6, [0.9, 0.95, 1.0], 2.6 * scatter(i, 0x2c)); }
+    }
+    // Two ranges of mountains, forest up the near one, mist in the valley between.
+    let far = [(0.0, 214.0), (90.0, 176.0), (180.0, 214.0), (282.0, 156.0), (360.0, 206.0), (450.0, 172.0), (540.0, 216.0), (640.0, 182.0)];
+    back.lay(ridge(&far, 300.0, 9.0, 31), |x, y| {
+        let face = fbm(x / 26.0 + y / 40.0, y / 22.0, 32) - fbm((x - 5.0) / 26.0 + y / 40.0, y / 22.0, 32);
+        mix(times([0.13, 0.15, 0.27], 1.0 + 2.6 * face), LOW, 0.25 + 0.75 * ease(190.0, 262.0, y))
+    });
+    back.lay(ridge(&[(0.0, 236.0), (120.0, 222.0), (240.0, 246.0), (390.0, 212.0), (500.0, 240.0), (640.0, 222.0)], 300.0, 7.0, 34), |x, y| {
+        mix(times([0.06, 0.08, 0.14], 0.6 + 0.8 * noise(x / 2.2, y / 4.0, 35)), LOW, 0.12 + 0.6 * ease(232.0, 276.0, y))
+    });
+
+    // The terrace's wall, of big old stones, capped.
+    let front = &mut s.front;
+    front.lay(rect(-2.0, 268.0, W + 4.0, 36.0), |x, y| times(masonry(x, y - 268.0, (58.0, 17.0), [0.25, 0.25, 0.33], [0.05, 0.05, 0.08], 36), 1.10 - 0.45 * ease(268.0, 302.0, y)));
+    front.lay(rect(-2.0, 262.0, W + 4.0, 7.0), |x, y| times([0.44, 0.45, 0.56], (0.7 + 0.5 * fbm(x / 8.0, y / 5.0, 37)) * (1.2 - 0.10 * (y - 262.0))));
+    // Four round pillars in old red lacquer on stone feet, the beam they hold up, and its brackets. The moon is on their
+    // left, the lanterns warm both sides.
+    let lacquer = |x: f32, y: f32, k: f32| {
+        let worn = 0.62 + 0.72 * fbm(x / 7.0, y / 52.0, 38);
+        let glint = (-((k - 0.27) / 0.055).powi(2)).exp() * 0.24;
+        let c = times([0.44, 0.10, 0.10], worn * rolled(k));
+        let lamp = (-((y - 112.0) / 62.0).powi(2)).exp() * (0.35 + 0.65 * (2.0 * k - 1.0).powi(2));
+        [c[0] + glint * 0.62 + lamp * 0.26, c[1] + glint * 0.66 + lamp * 0.09, c[2] + glint * 0.78 + lamp * 0.02]
     };
-    blip.fill_bands(0.0, shake, WIN_W as f32, HORIZON, 14, sky_at);
-    let low = sky_at(1.0);
-    blip.fill_rect(0.0, HORIZON + shake, WIN_W as f32, FLOOR_Y - HORIZON, low);
-
-    for i in 0..52 {
-        let sx = scatter(i, 0x2a);
-        let x = sx * WIN_W as f32;
-        let y = scatter(i, 0x2b) * 210.0 + 8.0 + shake;
-        let tw = 0.5 + 0.5 * ((t * 1.7 + sx * 30.0).sin());
-        let r = 0.8 + scatter(i, 0x2c) * 1.2;
-        blip.fill_circle(x, y, r,
-            BlipColor { r: 0.9, g: 0.95, b: 1.0, a: 0.20 + 0.40 * tw });
-    }
-
-    // Moon, with its glow and the cloud that drifts over it.
-    let (mx, my) = (143.0, 92.0 + shake);
-    for r in [46.0f32, 34.0] {
-        blip.fill_circle(mx, my, r, BlipColor { r: 0.75, g: 0.82, b: 0.95, a: 0.10 });
-    }
-    blip.fill_circle(mx, my, 26.0, BlipColor { r: 0.92, g: 0.94, b: 0.86, a: 1.0 });
-    blip.fill_circle(mx - 10.0, my - 7.0, 23.0, sky_at(0.28));
-    for i in 0..5 {
-        let sx = scatter(i, 0x40);
-        let y = 60.0 + sx * 96.0 + shake;
-        let w = 110.0 + scatter(i, 0x41) * 170.0;
-        let x = (t * (2.0 + sx * 3.0) + sx * 800.0) % (WIN_W as f32 + 300.0) - 150.0;
-        blip.fill_rect(x, y, w, 6.0, BlipColor { r: 0.20, g: 0.21, b: 0.31, a: 0.7 });
-    }
-
-    // Mountains, in two ranges so there is a distance between them.
-    for (base, amp, k, step, salt) in [(HORIZON - 52.0, 66.0f32, 0.66f32, 128.0f32, 0x51),
-                                       (HORIZON - 26.0, 44.0, 0.44, 96.0, 0x52)] {
-        draw_mountain_range(blip, shake, base, amp, step, salt, hazed(c(0.10, 0.11, 0.20), low, k), false);
-        // Soft mist pooling along the foot of each mountain range.
-        blip.fill_rect(0.0, base + shake - 5.0, WIN_W as f32, 6.0, with_alpha(low, 0.24));
-    }
-    // Distant silhouetted pagoda spire on the right mountain ridge.
-    let pc = hazed(BlipColor { r: 0.10, g: 0.11, b: 0.20, a: 1.0 }, low, 0.42);
-    let (px, py) = (496.0, HORIZON - 56.0 + shake);
-    for tier in 0..3 {
-        let w = 22.0 - tier as f32 * 5.0;
-        let ty = py - tier as f32 * 9.0;
-        blip.fill_rect(px - w * 0.4, ty - 7.0, w * 0.8, 7.0, pc);
-        blip.fill_rect(px - w * 0.65, ty - 9.0, w * 1.3, 2.5, pc);
-    }
-    blip.fill_rect(px - 1.0, py - 35.0, 2.0, 10.0, pc);
-
-    draw_flyby(blip, 112.0 + shake, t);
-
-    // The roof over the whole stage, and the rafters holding it up.
-    let stone = BlipColor { r: 0.19, g: 0.18, b: 0.24, a: 1.0 };
-    let lit = BlipColor { r: 0.31, g: 0.29, b: 0.37, a: 1.0 };
-    let tile = BlipColor { r: 0.14, g: 0.13, b: 0.19, a: 1.0 };
-    blip.fill_rect(0.0, 30.0 + shake, WIN_W as f32, 20.0, tile);
-    for i in 0..27 {
-        blip.fill_rect(i as f32 * 24.0, 30.0 + shake, 20.0, 20.0, shade(tile, 1.3));
-        blip.fill_rect(i as f32 * 24.0, 46.0 + shake, 20.0, 4.0, shade(tile, 0.7));
-    }
-    blip.fill_rect(0.0, 50.0 + shake, WIN_W as f32, 7.0, lit);
-    for i in 0..14 {
-        blip.fill_rect(10.0 + i as f32 * 46.0, 57.0 + shake, 12.0, 16.0, stone);
-    }
-
-    // Colonnade, and the onlookers standing between the pillars.
-    draw_crowd(blip, HORIZON + 6.0 + shake, 32.0,
-        BlipColor { r: 0.20, g: 0.20, b: 0.29, a: 1.0 }, t, 0x77a, 30, roar);
-    for i in 0..5 {
-        let x = 22.0 + i as f32 * 146.0;
-        blip.fill_rect(x, 57.0 + shake, 30.0, HORIZON - 45.0, stone);
-        blip.fill_rect(x, 57.0 + shake, 7.0, HORIZON - 45.0, lit);
-        // Subtle vertical fluting grooves on each stone pillar.
-        for g in [12.0f32, 18.0, 24.0] {
-            blip.fill_rect(x + g, 66.0 + shake, 1.5, HORIZON - 62.0, shade(stone, 0.82));
+    for x in [22.0f32, 204.0, 404.0, 586.0] {
+        front.lay(rect(x, 60.0, 30.0, 206.0), |px, y| lacquer(px, y, (px - x) / 30.0));
+        for y in [84.0, 90.0] { front.lay(rect(x - 0.5, y, 31.0, 2.4), |px, _| times([0.80, 0.58, 0.24], rolled((px - x) / 30.0))); }
+        for (w, y, h) in [(19.0, 260.0, 9.0), (23.0, 268.0, 8.0)] {
+            front.lay(rect(x + 15.0 - w, y, w * 2.0, h), |px, py| times([0.40, 0.40, 0.50], rolled((px - x - 15.0 + w) / (2.0 * w)) * (0.7 + 0.5 * fbm(px / 5.0, py / 5.0, 39)) * (1.15 - 0.04 * (py - y))));
         }
-        // Capital and base, which is what stops a pillar being a bar.
-        blip.fill_rect(x - 5.0, 57.0 + shake, 40.0, 9.0, lit);
-        blip.fill_rect(x - 5.0, HORIZON + 4.0 + shake, 40.0, 10.0, lit);
-        blip.fill_rect(x - 3.0, HORIZON + 14.0 + shake, 36.0, 6.0, shade(stone, 0.8));
+        for (w, y) in [(21.0, 76.0), (30.0, 68.0)] { front.lay(rect(x + 15.0 - w, y, w * 2.0, 7.0), |px, py| times([0.34, 0.09, 0.09], (0.7 + 0.5 * noise(px / 4.0, py, 40)) * (1.25 - 0.10 * (py - y)))); }
     }
+    front.lay(rect(-2.0, -14.0, W + 4.0, 70.0), |x, y| {
+        // Rafters going up into the dark.
+        let k = ((x / 26.0).fract() - 0.5).abs() * 2.0;
+        times([0.20, 0.11, 0.10], (0.30 + 0.60 * ease(0.62, 0.40, k)) * (0.4 + 0.9 * ease(-10.0, 56.0, y)) * (0.75 + 0.5 * noise(x / 3.0, y / 16.0, 41)))
+    });
+    front.lay(rect(-2.0, 54.0, W + 4.0, 15.0), |x, y| {
+        let gold = (y - 61.5).abs() < 2.6 && ((x / 22.0).fract() - 0.5).abs() < 0.30;
+        times(if gold { [0.62, 0.44, 0.18] } else { [0.42, 0.11, 0.10] }, (0.7 + 0.5 * fbm(x / 30.0, y / 3.0, 42)) * (1.35 - 0.055 * (y - 54.0)))
+    });
+    // A paper lantern: ribbed, lit from inside, a black cap either end and a tassel. (One, hung three times.)
+    let prop = &mut s.prop;
+    prop.lay(bar(V(0.0, -48.0), V(0.0, -18.0), 0.6), |_, _| [0.10, 0.07, 0.08]);
+    prop.lay(oval(0.0, 0.0, 15.0, 17.5), |x, y| {
+        let k = (1.0 - (x / 15.0).powi(2) - (y / 17.5).powi(2)).max(0.0).sqrt();
+        let rib = 0.86 + 0.14 * (y * 2.2).sin().abs();
+        mix([0.62, 0.13, 0.06], [1.12, 0.78, 0.44], k * k * 1.05).map(|v| v * rib)
+    });
+    for y in [-19.5f32, 15.5] { prop.lay(rect(-7.0, y, 14.0, 4.0), |x, _| times([0.24, 0.16, 0.12], rolled((x + 7.0) / 14.0) * 1.4)); }
+    prop.lay(bar(V(0.0, 19.0), V(0.0, 31.0), 1.3), |x, y| times([0.70, 0.20, 0.12], 0.6 + 0.5 * noise(x * 2.0, y * 0.3, 43)));
 
-    // Banners between the pillars, and the lanterns that light them.
-    for i in 0..4 {
-        let x = 96.0 + i as f32 * 146.0;
-        let sway = (t * 1.1 + i as f32).sin() * 3.0;
-        blip.fill_rect(x + sway, 73.0 + shake, 24.0, 118.0,
-            BlipColor { r: 0.60, g: 0.11, b: 0.16, a: 1.0 });
-        blip.fill_rect(x + 8.0 + sway, 95.0 + shake, 8.0, 62.0,
-            BlipColor { r: 0.95, g: 0.85, b: 0.5, a: 0.9 });
-        blip.fill_rect(x - 2.0 + sway, 73.0 + shake, 28.0, 5.0,
-            BlipColor { r: 0.30, g: 0.26, b: 0.20, a: 1.0 });
-    }
-    for i in 0..5 {
-        let x = 22.0 + i as f32 * 146.0 + 15.0;
-        let sway = (t * 1.4 + i as f32 * 1.9).sin() * 2.2;
-        let y = 82.0 + shake;
-        blip.draw_line(x, 66.0 + shake, x + sway, y, BlipColor { r: 0.25, g: 0.22, b: 0.18, a: 1.0 });
-        let flick = 0.86 + 0.14 * ((t * 9.0 + i as f32 * 2.1).sin());
-        blip.fill_glow_circle(x + sway, y + 9.0, 22.0,
-            BlipColor { r: 1.0, g: 0.72, b: 0.32, a: 0.16 * flick });
-        blip.fill_circle(x + sway, y + 9.0, 8.0,
-            BlipColor { r: 0.95, g: 0.40, b: 0.25, a: 1.0 });
-        blip.fill_circle(x + sway, y + 8.0, 5.0,
-            BlipColor { r: 1.0, g: 0.85 * flick, b: 0.5, a: 1.0 });
-    }
+    // Flagstones worn smooth: the moon on them, and a warm pool under each lantern.
+    ground(&mut s.floor, |u, v, s| {
+        let stone = slabs(u, v, s, (92.0, 60.0), [0.33, 0.34, 0.44], 44);
+        let pool = [128.0f32, 320.0, 511.0].iter().map(|x| (-((u - W / 2.0 - (x - W / 2.0) * 1.1) / 74.0).powi(2) - ((v + 60.0) / 110.0).powi(2)).exp()).sum::<f32>();
+        std::array::from_fn(|i| stone[i] * (0.88 + pool * [1.05, 0.52, 0.12][i]))
+    });
+}
 
-    // The terrace wall under the colonnade, down to the floor.
-    let wall = BlipColor { r: 0.15, g: 0.15, b: 0.20, a: 1.0 };
-    blip.fill_rect(0.0, HORIZON + 20.0 + shake, WIN_W as f32, FLOOR_Y - HORIZON - 20.0, wall);
-    for i in 0..13 {
-        let x = i as f32 * 50.0;
-        blip.fill_rect(x + 2.0, HORIZON + 24.0 + shake, 46.0, 20.0, shade(wall, 1.25));
-        blip.fill_rect(x + 27.0, HORIZON + 46.0 + shake, 46.0, 20.0, shade(wall, 1.12));
+pub(super) fn draw(blip: &Blip, show: Show, set: &Stills) {
+    let t = show.now;
+    set.back.draw(blip, 0.0, 0.0);
+    draw_far(blip, 1, 292.0, 58.0, LOW, show);
+    set.front.draw(blip, 0.0, 0.0);
+    for (i, x) in [128.0f32, 320.0, 511.0].into_iter().enumerate() {
+        let sway = (t * 1.2 + i as f32 * 1.9).sin() * 1.6;
+        let flick = 0.88 + 0.12 * (t * 8.0 + i as f32 * 2.1).sin();
+        set.prop.draw(blip, x + sway, 112.0);
+        soft_spot(blip, V(x + sway, 112.0), 104.0, 104.0, BlipColor { r: 1.0, g: 0.60, b: 0.26, a: 0.20 * flick });
     }
-    // Stone courtyard lanterns on either end of the terrace, casting warm low glow.
-    for lx in [12.0f32, 622.0] {
-        let ly = FLOOR_Y + shake;
-        let lstone = BlipColor { r: 0.24, g: 0.23, b: 0.30, a: 1.0 };
-        blip.fill_rect(lx - 7.0, ly - 10.0, 14.0, 10.0, lstone);
-        blip.fill_rect(lx - 3.5, ly - 32.0, 7.0, 22.0, lstone);
-        blip.fill_rect(lx - 7.0, ly - 44.0, 14.0, 12.0, lstone);
-        let flick = 0.85 + 0.15 * (t * 7.5 + lx).sin();
-        blip.fill_glow_circle(lx, ly - 38.0, 18.0, BlipColor { r: 1.0, g: 0.72, b: 0.32, a: 0.22 * flick });
-        blip.fill_rect(lx - 4.0, ly - 42.0, 8.0, 8.0, BlipColor { r: 1.0, g: 0.82 * flick, b: 0.44, a: 1.0 });
-        blip.fill_rect(lx - 10.0, ly - 48.0, 20.0, 4.0, shade(lstone, 1.2));
-        blip.fill_circle(lx, ly - 50.0, 3.0, shade(lstone, 1.2));
-    }
-    blip.fill_rect(0.0, HORIZON + 20.0 + shake, WIN_W as f32, 3.0, lit);
 }

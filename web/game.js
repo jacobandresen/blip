@@ -288,8 +288,7 @@ function inPlay(on) {
   var was = document.documentElement.hasAttribute('data-in-play');
   document.documentElement.toggleAttribute('data-in-play', on);
   if (was !== !!on && blipPhone() && blipLandscape()) fillCanvas();
-  if (on && dareTab) dareTab.hidden = true;
-  if (on && todayNote) { todayNote.remove(); todayNote = null; }
+  if (on) endOver();
   placeFriend();
   return 1;
 }
@@ -407,6 +406,11 @@ function wonToday(row) {
   todayNote.setAttribute('role', 'status');
   document.body.appendChild(todayNote);
   placeDare();
+}
+// The end screen is gone, for the title or the next game: so is what stood on it.
+function endOver() {
+  if (dareTab) dareTab.hidden = true;
+  if (todayNote) { todayNote.remove(); todayNote = null; }
 }
 // Below the end screen's box, inside the picture.
 function placeDare() {
@@ -1603,7 +1607,9 @@ window.addEventListener('keydown', function (e) {
   // Called from WASM when a game changes mode (0 one player, 1 two, 2 a title open to a second): one player at each
   // device, so the shell only lets go of every key. This runs inside the game's frame: a key-up injected now re-enters
   // miniquad's event handler and panics, so let go once the frame returns.
+  // The title is back, or a way to play is chosen on it.
   window.blipSetMode = function () {
+    endOver();
     queueMicrotask(function () {
       BlipController.releaseAll();
       touchPlay.resync();

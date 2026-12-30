@@ -13,7 +13,6 @@ members = [
     "crates/raider",
     "crates/adder",
     "crates/warlock",
-    "crates/rounds",
     "crates/kubo",
     "crates/coast",
     "crates/orbit",
