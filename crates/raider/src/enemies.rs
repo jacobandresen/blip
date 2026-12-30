@@ -25,7 +25,7 @@ pub(super) fn slots(f: Formation) -> &'static [(f32, f32)] {
         Formation::Solo    => &[(0.0, 0.0)],
         // In line astern, nose to tail.
         Formation::Trail   => &[(0.0, 0.0), (0.0, 58.0), (0.0, 116.0)],
-        Formation::Diamond => &[(0.0, 0.0), (-62.0, 48.0), (62.0, 48.0), (0.0, 96.0)],
+        Formation::Diamond => &[(0.0, 0.0), (-62.0, 48.0), (62.0, 48.0), (0.0, 116.0)],
         // A whole chutai: a vic of five.
         Formation::BigVic  => &[(0.0, 0.0), (-62.0, 50.0), (62.0, 50.0), (-124.0, 100.0), (124.0, 100.0)],
     }
@@ -51,7 +51,7 @@ pub(super) fn spawn_flight(g: &mut Game, kind: EnemyKind, form: Formation, x: f3
     // In a level turn the whole formation turns at one rate, so a wingman
     // `lat` inside flies at v(1 - lat/r). Keeping that above stall needs
     // r >= lat / (1 - v_min/v), i.e. bank <= atan(v^2 / (g r)).
-    let lat = members.iter().map(|s| s.0.abs()).fold(0.0, f32::max);
+    let lat = members.iter().map(|s| s.0.abs().max(s.1 / 2.0)).fold(0.0, f32::max);
     let max_bank = if lat == 0.0 { FLIGHT_MAX_BANK } else {
         let r = lat / (1.0 - FLIGHT_STALL * 1.27 / trim);
         (trim * trim / (FLIGHT_G * r)).atan().min(FLIGHT_MAX_BANK)
@@ -297,11 +297,20 @@ pub(super) fn update_flight(f: &mut Flight, dt: f32, player: (f32, f32, f32)) {
     if done && f.leg < f.n { f.leg += 1; f.leg_t = 0.0; f.turned = 0.0; }
 }
 
+/// Where a slot is while the flight turns, and its heading there: as far behind along the arc the leader flew. (Straight
+/// behind his tail, three in trail flew through each other for a fifth of a circle.)
+fn slot_on_arc(f: &Flight, slot: (f32, f32)) -> (f32, f32, f32) {
+    let half = if slot.0 == 0.0 { FLIGHT_G * f.bank.tan() / (f.speed * f.speed) * slot.1 / 2.0 } else { 0.0 };
+    let chord = if half.abs() < 1e-3 { slot.1 } else { slot.1 * half.sin() / half };
+    let (x, y) = slot_pos(f.x, f.y, f.heading - half, (slot.0, chord));
+    (x, y, f.heading - half * 2.0)
+}
+
 /// Match the leader's turn rate, steer toward a point ahead of the slot, and hold position with throttle.
 pub(super) fn fly_wing(e: &mut Enemy, f: &Flight, dt: f32) -> (f32, f32) {
     let (cx, cy) = (e.x + ENEMY_W as f32 / 2.0, e.y + ENEMY_H as f32 / 2.0);
-    let (sx, sy) = slot_pos(f.x, f.y, f.heading, e.slot);
-    let (ax, ay) = (sx + f.heading.sin() * 110.0, sy + f.heading.cos() * 110.0);
+    let (sx, sy, heading) = slot_on_arc(f, e.slot);
+    let (ax, ay) = (sx + heading.sin() * 110.0, sy + heading.cos() * 110.0);
     let want = (ax - cx).atan2(ay - cy);
     let err = blip::angle_diff(e.heading, want);
     let lim = ((FLIGHT_STALL / e.speed).powi(2)).min(1.0).acos().min(FLIGHT_MAX_BANK);
@@ -309,7 +318,7 @@ pub(super) fn fly_wing(e: &mut Enemy, f: &Flight, dt: f32) -> (f32, f32) {
     let cmd = ((w_lead * e.speed / FLIGHT_G).atan() + err * 1.6).clamp(-lim, lim);
     e.bank += (cmd - e.bank).clamp(-FLIGHT_ROLL * 1.3 * dt, FLIGHT_ROLL * 1.3 * dt);
     e.heading += FLIGHT_G * e.bank.tan() / e.speed * dt;
-    let along = (sx - cx) * f.heading.sin() + (sy - cy) * f.heading.cos();
+    let along = (sx - cx) * heading.sin() + (sy - cy) * heading.cos();
     let target = (f.speed + along * 1.2).min(f.speed * 1.35).max(FLIGHT_STALL * 1.15);
     e.speed += (target - e.speed) * (2.0 * dt).min(1.0);
     (cx + e.heading.sin() * e.speed * dt, cy + e.heading.cos() * e.speed * dt)
@@ -323,7 +332,7 @@ const ACE_SEE: f32 = 26.0;
 fn ace_dodge_chance() -> f32 { blip::ai_level().pick(0.3, 0.55, 0.8) }
 const ACE_JINK: f32 = 0.42;
 const ACE_JINK_SPEED: f32 = 230.0;
-const ACE_JINK_REST: f32 = 1.5;
+pub(super) const ACE_JINK_REST: f32 = 1.5;
 
 /// Aces snap-roll out of the line of fire, some of the time: away from the round's side, toward open sky.
 fn ace_dodge(g: &mut Game, dt: f32) {

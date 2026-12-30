@@ -71,18 +71,19 @@ fn react(g: &Game, s: &Sight) -> Option<CpuPlan> {
         && dist > kick_range * 1.4 && roll() < 0.30 + 0.35 * g.difficulty {
         return Some(if foe.crouching() { CpuPlan::Jump } else { CpuPlan::Attack(MoveId::Special) });
     }
-    // A jump-in is met on the way down: the uppercut if they are close enough to be under, the high kick if not.
+    // (After this it is too late to beat a blow with one of its own.)
+    let winding_up = foe.t < foe.scaled(move_data(foe.mv)).startup * F * 0.6;
+    // A jump-in is met on the way down: the uppercut if they are close enough to be under, the high kick if not. A kick
+    // already on its way is guarded: the high kick met the flying kick too late four times in five.
     if foe.airborne() && dist < kick_range * 1.4 {
-        return Some(if roll() < 0.4 + 0.5 * g.difficulty {
-            if dist < attack_range(&me, MoveId::Uppercut) && !me.flies() { CpuPlan::Attack(MoveId::Uppercut) }
-            else { CpuPlan::Attack(MoveId::HighKick) }
-        } else {
-            CpuPlan::Block
-        });
+        let coming = foe.act == Act::Attack;
+        return Some(if (coming && !winding_up) || roll() >= 0.4 + 0.5 * g.difficulty { CpuPlan::Block }
+            else if dist < attack_range(&me, MoveId::Uppercut) && !me.flies() { CpuPlan::Attack(MoveId::Uppercut) }
+            else if coming { CpuPlan::Block }
+            else { CpuPlan::Attack(MoveId::HighKick) });
     }
     // The intercepting fist: DRAKE meets a blow still on its way out with a jab into it, as often as not,
-    // where the others block. (Only while it is winding up: after that it is too late to beat it.)
-    let winding_up = foe.t < foe.scaled(move_data(foe.mv)).startup * F * 0.6;
+    // where the others block.
     if formless(me.who) && foe.act == Act::Attack && dist < jab_range * 1.1 && winding_up && roll() < 0.35 + 0.3 * g.difficulty {
         return Some(CpuPlan::Attack(MoveId::LowPunch));
     }
@@ -109,13 +110,16 @@ fn react(g: &Game, s: &Sight) -> Option<CpuPlan> {
     }
     // Read the guard: without it a crouch-blocker took zero damage over a
     // full round.
-    if foe.act == Act::Block && dist < kick_range * 1.1 && roll() < 0.4 + 0.5 * g.difficulty {
+    if foe.act == Act::Block && dist < kick_range * 1.1 && (me.flies() || roll() < 0.4 + 0.5 * g.difficulty) {
         return Some(if dist <= throw_range(&me) && foe.throw_rest <= 0.0 {
             CpuPlan::Attack(MoveId::Throw)  // nothing guards against this
         } else if foe.crouch_block {
             // A low guard loses to an overhead: the high kick (slow,
             // readable) is preferred, the jump-in kept as the surprise.
             if dist < kick_range && roll() < 0.45 { CpuPlan::Attack(MoveId::HighKick) } else { CpuPlan::Jump }
+        } else if me.flies() {
+            // (Zenith has no low blow and no throw: whoever held a standing guard was never hit.)
+            SPECIAL
         } else {
             // A high guard loses to a low, and there are two of
             // those as well: the sweep if it can afford the
@@ -395,10 +399,15 @@ pub(crate) fn cpu_input(g: &Game) -> Input {
     let me = g.p[1];
     let foe = g.p[0];
     let mut inp = Input::default();
+    let laser_yet = g.clock <= ROUND_SECS - LASER_AFTER;
+    let plan = match g.cpu_plan {
+        CpuPlan::Attack(MoveId::Special | MoveId::Trick(_)) if me.flies() && !laser_yet => CpuPlan::Approach,
+        plan => plan,
+    };
     // A flier comes back down unless the plan is to be up there.
     if me.soaring() && g.cpu_plan != CpuPlan::Jump { inp.down = true; }
     let back = if me.facing > 0.0 { &mut inp.left } else { &mut inp.right };
-    match g.cpu_plan {
+    match plan {
         CpuPlan::Wait => {}
         CpuPlan::Block => { *back = true; if foe.act == Act::Attack && foe.mv == MoveId::Sweep { inp.down = true; } }
         CpuPlan::Retreat => { *back = true; }
@@ -410,7 +419,7 @@ pub(crate) fn cpu_input(g: &Game) -> Input {
                 // Commit to an overhead; a flier beyond arm's reach fires downward.
                 let far = (foe.x - me.x).abs() > attack_range(&me, MoveId::LowPunch) * 1.5;
                 if !me.flies() { inp.kick_high = true; }
-                else if far { inp.kick_low = true; }
+                else if far && laser_yet { inp.kick_low = true; }
                 else { inp.punch_low = true; }
             } else {
                 inp.up = true;

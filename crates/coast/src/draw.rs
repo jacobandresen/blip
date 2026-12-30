@@ -11,7 +11,8 @@ use blip::color::from_rgb as rgb;
 use blip::{blend, load_png_smooth, with_alpha, BlipColor, BLIP_INK, BLIP_RED, BLIP_SEA};
 
 pub struct Art {
-    pub props: Vec<Texture2D>,
+    /// What stands beside the road; none for a house, which is built as a solid (houses.rs).
+    pub props: Vec<Option<Texture2D>>,
     /// The traffic from behind, and coming the other way from the front: per model, per colour.
     pub traffic: [[Texture2D; 4]; 3],
     pub oncoming: [[Texture2D; 4]; 3],
@@ -27,17 +28,17 @@ pub struct Art {
 impl Art {
     pub fn load() -> Self {
         let s = load_png_smooth;
-        let props = Kind::ALL.iter().map(|k| s(match k {
+        let props = Kind::ALL.iter().map(|k| Some(s(match k {
             Kind::Pine => blip::png!("PINE"), Kind::Birch => blip::png!("BIRCH"), Kind::Palm => blip::png!("PALM"),
             Kind::Apple => blip::png!("APPLE"), Kind::Bush => blip::png!("BUSH"), Kind::Heather => blip::png!("HEATHER"),
-            Kind::DuneGrass => blip::png!("DUNEGRASS"), Kind::House => blip::png!("HOUSE"), Kind::Cottage => blip::png!("COTTAGE"),
+            Kind::DuneGrass => blip::png!("DUNEGRASS"), Kind::House | Kind::Cottage => return None,
             Kind::Hut => blip::png!("HUT"), Kind::Lighthouse => blip::png!("LIGHTHOUSE"), Kind::Turbine => blip::png!("TURBINE"),
             Kind::Rock => blip::png!("ROCK"), Kind::Boulder => blip::png!("BOULDER"), Kind::Umbrella => blip::png!("UMBRELLA"),
             Kind::Lamp => blip::png!("LAMP"), Kind::ChevronL => blip::png!("CHEVRON_L"), Kind::ChevronR => blip::png!("CHEVRON_R"),
             Kind::Sheep => blip::png!("SHEEP"), Kind::Boat => blip::png!("BOAT"), Kind::Post => blip::png!("POST"),
             Kind::Buoy => blip::png!("BUOY"), Kind::Marker => blip::png!("MARKER"),
             Kind::Pole => blip::png!("POLE"),
-        })).collect();
+        }))).collect();
         let png = |name: &str| -> &'static [u8] {
             match name {
                 "HATCH0" => blip::png!("HATCH0"), "HATCH1" => blip::png!("HATCH1"), "HATCH2" => blip::png!("HATCH2"), "HATCH3" => blip::png!("HATCH3"),
@@ -140,12 +141,12 @@ fn scene(blip: &Blip, g: &Game, art: &Art, hair: &roadster::Hair) {
     // Far slices are under a pixel tall (past about 35 segments): their ground is drawn as one band from the first of
     // them, a sixth of the quads, which software rendering needs (9 frames a second headless before).
     let mut from: Option<Pt> = None;
-    for sl in slices.iter().rev() {
+    for (n, sl) in slices.iter().enumerate().rev() {
         let f = from.unwrap_or(sl.far);
         let ground = if sl.near.y <= f.y { from = None; None }
             else if sl.near.y - f.y < 1.5 { from = Some(f); None }
             else { from = None; Some(f) };
-        slice(blip, g, art, sl, ground, haze);
+        slice(blip, g, art, &slices, n, ground, haze);
     }
     // Over the nearer road, as her flames reach back along it, unless a crest hides her.
     if let Some(car) = &g.legend.car {
@@ -356,7 +357,8 @@ fn far_layer(blip: &Blip, g: &Game, from: &Look, to: &Look, t: f32, haze: BlipCo
 
 /// One slice: its ground from `ground` (the far edge of the band it closes; none when it is part of a nearer band or
 /// hidden), then its gates, scenery, postcards and cars.
-fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze: BlipColor) {
+fn slice(blip: &Blip, g: &Game, art: &Art, slices: &[Slice], n: usize, ground: Option<Pt>, haze: BlipColor) {
+    let (at, sl) = (n, &slices[n]);
     let (n, f) = (sl.near, ground.unwrap_or(sl.far));
     let i = sl.i;
     let fog = ((sl.n as f32 / DRAW as f32).powf(1.6)).min(1.0) * 0.85;
@@ -445,7 +447,7 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
             if sl.n < 100 && count == 1 {
                 for p in g.road.props_at(i) {
                     if p.x <= 0.0 || !p.kind.info().tall { continue; }
-                    let tex = &art.props[p.kind.index()];
+                    let Some(tex) = &art.props[p.kind.index()] else { continue };
                     let tall = p.kind.info().w * tex.height() / tex.width();
                     // Laid long over the ground: 1.2 of its height (the sprite's own shadow shows 0.55, foreshortened).
                     let (x1, x0) = (p.x - cx, p.x - cx - tall * 1.2);
@@ -496,6 +498,12 @@ fn slice(blip: &Blip, g: &Game, art: &Art, sl: &Slice, ground: Option<Pt>, haze:
     if ground.is_some() { slope_light(blip, g, sl, n, f, fog); }
     gate(blip, g, sl, fog);
     fork_sign(blip, g, sl, fog);
+    // The houses this slice cuts through, the farthest from the road first.
+    let mut built: Vec<(usize, &Prop)> = (i.saturating_sub(houses::LONGEST)..=i).flat_map(|k| g.road.props_at(k).iter().map(move |p| (k, p)))
+        .filter(|(k, p)| houses::plan(p.kind, *k).is_some_and(|h| k + houses::segs(&h) > i)).collect();
+    built.sort_by(|a, b| b.1.x.abs().total_cmp(&a.1.x.abs()));
+    let dusk = (warmth(g) * 5.0).min(0.9);
+    for (k, p) in built { houses::draw(blip, slices, at, k, p.kind, g.road.frame_x(k, 0, p.x), haze, fog, dusk); }
     for (k, p) in g.road.props_at(i).iter().enumerate() { prop(blip, g, art, sl, p, k, fog); }
     for card in g.road.cards.iter().filter(|c| c.seg == i && !c.taken) {
         let x = g.road.frame_x(i, 0, card.x);
@@ -769,7 +777,7 @@ fn fork_sign(blip: &Blip, g: &Game, sl: &Slice, fog: f32) {
 fn prop(blip: &Blip, g: &Game, art: &Art, sl: &Slice, p: &Prop, k: usize, fog: f32) {
     let n = sl.near;
     let info = p.kind.info();
-    let tex = &art.props[p.kind.index()];
+    let Some(tex) = &art.props[p.kind.index()] else { return };
     let w = info.w * n.w();
     if w < 0.6 { return; }
     let h = w * tex.height() / tex.width();

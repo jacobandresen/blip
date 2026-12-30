@@ -430,13 +430,17 @@ fn silhouette(q: &mut Pose, bob: f32, who: usize) {
     match FIGHTERS[who].name {
         // Planted wide with both knees bent and the back straight, the whole of him breathing up and down between his fists.
         "RYUKA" => {
-            set(q, p(-1.0 + bob, 46.5 + 2.0 * bob), p(3.0 + 1.5 * bob, 98.0 + 2.4 * bob),
-                p(21.0, 68.0 + 3.2 * bob), p(36.0 + bob, 78.0 + 3.6 * bob), (31.0, -30.0));
+            set(q, p(-1.0 + bob, 49.5 + 1.2 * bob), p(3.0 + 1.5 * bob, 101.0 + 1.6 * bob),
+                p(21.0, 71.0 + 2.4 * bob), p(36.0 + bob, 81.0 + 2.8 * bob), (31.0, -27.0));
             q.rear_heel = 0.25;
         }
-        // A wrestler's crouch: hips back, trunk pitched forward, both hands out low for the legs, pawing in turn.
-        "BRUTUS" => set(q, p(-10.0 + 2.0 * bob, 43.0 + bob), p(19.0 + 3.0 * bob, 84.0 + 1.5 * bob),
-            p(35.0 + 5.0 * up, 43.0 + 3.0 * bob), p(50.0 - 4.0 * bob, 63.0 - 2.0 * bob), (24.0, -30.0)),
+        // A wrestler's crouch: sat back over both flat feet, trunk pitched forward, both hands out low for the legs,
+        // pawing in turn.
+        "BRUTUS" => {
+            set(q, p(-15.0 + 1.5 * bob, 43.0 + bob), p(17.0 + 3.0 * bob, 84.0 + 1.5 * bob),
+                p(33.0 + 5.0 * up, 45.0 + 3.0 * bob), p(48.0 - 4.0 * bob, 64.0 - 2.0 * bob), (22.0, -13.0));
+            q.rear_heel = 0.05;
+        }
         // Upright and narrow on the back leg, the front foot skipping, the hands down.
         "KESTREL" => {
             set(q, p(-5.0 + 2.0 * bob, 55.0 + 1.5 * bob), p(-6.0 + 2.5 * bob, 108.0 + 2.0 * bob),
@@ -445,22 +449,28 @@ fn silhouette(q: &mut Pose, bob: f32, who: usize) {
             q.lead_heel = 0.55;
         }
         // Low on both legs, the near hand feeling ahead, the far fist up in front: his mask stays in sight.
-        "GIOTTO" => set(q, p(-4.0 + 2.0 * bob, 40.0 + bob), p(5.0 + 2.0 * bob, 90.0 + 1.5 * bob),
-            p(37.0 + 3.0 * bob, 66.0 + 2.0 * bob), p(36.0 - 2.0 * bob, 87.0 - 2.0 * bob), (28.0, -26.0)),
+        "GIOTTO" => set(q, p(-9.0 + 2.0 * bob, 42.0 + bob), p(4.0 + 2.0 * bob, 91.0 + 1.5 * bob),
+            p(36.0 + 3.0 * bob, 67.0 + 2.0 * bob), p(35.0 - 2.0 * bob, 88.0 - 2.0 * bob), (24.0, -12.0)),
         // Nearly on all fours, one hand to the boards.
-        "WEBBER" => set(q, p(-13.0 - 2.0 * bob, 35.0 + 2.0 * bob), p(25.0 + 2.0 * bob, 67.0 - 2.0 * bob),
-            p(36.0, 14.0), p(48.0 + 3.0 * bob, 38.0 + 4.0 * bob), (20.0, -36.0)),
+        "WEBBER" => set(q, p(-18.0 - 2.0 * bob, 33.0 + 2.0 * bob), p(22.0 + 2.0 * bob, 67.0 - 2.0 * bob),
+            p(34.0, 14.0), p(46.0 + 3.0 * bob, 38.0 + 4.0 * bob), (20.0, -10.0)),
         // An ape's hunch: the shoulders over the knees and the knuckles hanging, heaving with each breath.
-        "GAMMA" => set(q, p(-9.0, 46.0 + bob), p(21.0 - 2.0 * bob, 88.0 + 2.5 * bob),
-            p(24.0 + 2.0 * bob, 31.0 + 3.0 * bob), p(38.0 - 2.0 * bob, 36.0 + 3.0 * bob), (22.0, -24.0)),
+        "GAMMA" => {
+            set(q, p(-11.0, 46.0 + bob), p(20.0 - 2.0 * bob, 88.0 + 2.5 * bob),
+                p(24.0 + 2.0 * bob, 31.0 + 3.0 * bob), p(38.0 - 2.0 * bob, 36.0 + 3.0 * bob), (22.0, -13.0));
+            q.rear_heel = 0.05;
+        }
         // At his full height, chest out, fists at his sides: he does not think he needs a guard.
         "ZENITH" => {
             set(q, p(0.0, 55.5 + 0.8 * bob), p(-3.0, 109.0 + 1.4 * bob), p(4.0, 54.0 + bob), p(24.0, 58.0 + bob), (13.0, -11.0));
             q.rear_heel = 0.10;
         }
-        // A square horse stance, one claw high and one low, changing places slowly.
-        "JADE" => set(q, p(0.0, 37.0 - bob.abs()), p(1.0, 89.0 - bob.abs()),
-            p(30.0 - 2.0 * bob, 50.0 + 4.0 * bob), p(36.0 + 2.0 * bob, 97.0 - 4.0 * bob), (34.0, -32.0)),
+        // A long bow stance, the back leg driven straight, one claw high and one low, changing places slowly.
+        "JADE" => {
+            set(q, p(0.0, 45.0 - bob.abs()), p(1.0, 97.0 - bob.abs()),
+                p(30.0 - 2.0 * bob, 58.0 + 4.0 * bob), p(36.0 + 2.0 * bob, 105.0 - 4.0 * bob), (34.0, -34.0));
+            q.rear_heel = 0.1;
+        }
         // Erect, one arm behind the back, the other hand held out as if to be kissed.
         "REGENT" => {
             set(q, p(0.0, 55.5), p(-2.0 - bob, 109.0 + 0.6 * bob), p(-15.0, 58.0), p(37.0, 80.0 + 2.5 * bob), (12.0, -12.0));
@@ -474,11 +484,11 @@ fn silhouette(q: &mut Pose, bob: f32, who: usize) {
             q.lead_heel = 0.4;
         }
         // Behind the bracer as behind a shield, the other hand drawn back to the ribs.
-        "AURELIA" => set(q, p(-2.0 + 1.5 * bob, 46.0 + bob), p(1.0 + 1.5 * bob, 98.0 + bob),
-            p(4.0 - 2.0 * bob, 67.0 + bob), p(36.0 + 2.0 * bob, 88.0 + 2.0 * bob), (30.0, -28.0)),
+        "AURELIA" => set(q, p(-2.0 + 1.5 * bob, 50.0 + bob), p(1.0 + 1.5 * bob, 102.0 + bob),
+            p(4.0 - 2.0 * bob, 71.0 + bob), p(36.0 + 2.0 * bob, 91.5 + 2.0 * bob), (30.0, -26.0)),
         // Peek-a-boo: folded small behind both gloves, the head never where it was.
-        "MACK" => set(q, p(-3.0 + 3.0 * bob, 45.0 - 2.0 * bob.abs()), p(9.0 + 7.0 * bob, 92.0 - 4.0 * bob.abs()),
-            p(26.0 + 5.0 * bob, 77.0 - 3.0 * bob.abs()), p(36.0 + 5.0 * bob, 88.0 - 3.0 * bob.abs()), (18.0, -20.0)),
+        "MACK" => set(q, p(-4.0 + 3.0 * bob, 49.5 - 2.0 * bob.abs()), p(9.0 + 7.0 * bob, 95.0 - 4.0 * bob.abs()),
+            p(26.0 + 5.0 * bob, 80.0 - 3.0 * bob.abs()), p(36.0 + 5.0 * bob, 91.0 - 3.0 * bob.abs()), (18.0, -16.0)),
         // Side on and springing, the lead hand low and loose, the rear one by the chin.
         "DRAKE" => {
             set(q, p(-2.0 + 4.0 * bob, 50.0 + 3.5 * up), p(-1.0 + 4.5 * bob, 101.0 + 4.0 * up),
@@ -486,8 +496,8 @@ fn silhouette(q: &mut Pose, bob: f32, who: usize) {
             (q.lead_heel, q.rear_heel) = (0.45 * up, 0.55);
         }
         // Upright and side on, a long lead arm held out at the shoulder to measure with.
-        "LANCER" => set(q, p(-3.0 + 2.5 * bob, 50.0 + 1.2 * bob), p(-6.0 + 2.5 * bob, 101.5 + 1.6 * bob),
-            p(15.0, 70.0 + bob), p(42.0 + 3.0 * bob, 89.0 + 2.0 * bob), (22.0, -26.0)),
+        "LANCER" => set(q, p(-3.0 + 2.5 * bob, 51.0 + 1.2 * bob), p(-6.0 + 2.5 * bob, 102.5 + 1.6 * bob),
+            p(15.0, 71.0 + bob), p(42.0 + 3.0 * bob, 90.0 + 2.0 * bob), (22.0, -22.0)),
         _ => {}
     }
 }
@@ -742,6 +752,50 @@ pub(crate) fn floored() -> Pose {
         rear_heel: 0.3,
         twist: 0.0,
     }
+}
+
+/// How far ahead of `f` the body of `foe` is at the height of the blow `f` is throwing, in the pose's own pixels, and
+/// a little into it: flesh gives, a guard hardly.
+pub(crate) fn body_ahead(now: f32, f: &Fighter, foe: &Fighter, idx: usize) -> f32 {
+    const GIVE: f32 = 5.0;
+    let (b, m) = (foe.arch().bulk * foe.size(), f.scaled(move_data(f.mv)));
+    let k = skeleton(Rig::upright(foe.x, foe.y, foe.facing, foe.facing, foe.size()), &pose_of(now, foe, 1 - idx));
+    let (y, half, chest) = (f.y - m.height, m.thickness / 2.0, along(k.hip, k.neck, CHEST_AT));
+    let mut parts = vec![(k.head, k.head, 12.0, GIVE), (chest, chest, CHEST_R, GIVE), (chest, k.hip, 11.5, GIVE), (k.hip_lead, k.knee_lead, 9.0, GIVE),
+        (k.knee_lead, k.ankle_lead, 7.0, GIVE), (k.hip_rear, k.knee_rear, 9.0, GIVE), (k.knee_rear, k.ankle_rear, 7.0, GIVE)];
+    if foe.act == Act::Block { parts.extend([(k.elbow_lead, k.hand_lead, 5.0, 1.0), (k.elbow_rear, k.hand_rear, 5.0, 1.0)]); }
+    let mut near = f32::MAX;
+    for (from, to, r, give) in parts {
+        for i in 0..=8 {
+            let at = along(from, to, i as f32 / 8.0);
+            let off = ((at.1 - y).abs() - half).max(0.0);
+            if off < r * b { near = near.min((at.0 - f.x) * f.facing - ((r * b).powi(2) - off * off).sqrt() + give); }
+        }
+    }
+    // (A body right up against the chest still leaves the fist in front of it.)
+    if near == f32::MAX { near } else { (near / f.size()).max(26.0) }
+}
+
+/// The body raised until no leg it stands on looks like a kneeling one: its shin no more than `lean` radians from
+/// upright (drawn, with the ankle over a flat foot, a quarter more), or the leg all but straight.
+fn off_the_knee(mut q: Pose, lean: f32) -> Pose {
+    const MOST: f32 = 9.0;
+    let mut raise = 0.0f32;
+    for (foot, socket) in [(q.lead_foot, 4.5), (q.rear_foot, 2.0)] {
+        let planted = (1.0 - foot.u / 6.0).clamp(0.0, 1.0);
+        let back = q.hip.f + socket - foot.f;
+        let kneels = |by: f32| {
+            let up = q.hip.u + by - foot.u;
+            let leg = back.hypot(up);
+            leg < 57.0 && (back / up).atan() + (leg / (THIGH + SHIN)).acos() > lean
+        };
+        if planted == 0.0 || !kneels(0.0) { continue; }
+        let (mut lo, mut hi) = (0.0, MOST);
+        for _ in 0..8 { let mid = (lo + hi) / 2.0; if kneels(mid) { lo = mid; } else { hi = mid; } }
+        raise = raise.max(hi * planted);
+    }
+    for j in [&mut q.hip, &mut q.head, &mut q.lead_hand, &mut q.rear_hand] { j.u += raise; }
+    q
 }
 
 /// How far through its own animation an attack is: out through startup,
@@ -1031,7 +1085,9 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
     } else { ext };
     // The move is in screen pixels; the pose is a full-size fighter's.
     let z = f.size();
-    let end = p(BODY_W / 2.0 + m.reach / z, m.height / z);
+    // (Out to its full reach, or to the body on the way; arms that take hold go round it.)
+    let meets = if f.grabbing() { f32::MAX } else { f.meets };
+    let end = p((BODY_W / 2.0 + m.reach / z).min(meets), m.height / z);
     let bulk = f.arch().bulk;
     let tip = p(end.f - FIST * bulk, end.u);
     let toe_tip = p(end.f - FOOT * bulk, end.u);
@@ -2528,7 +2584,11 @@ pub(crate) fn pose_now(now: f32, f: &Fighter, idx: usize) -> Pose {
         Act::Defeat => defeat_pose(q, f),
         _ => q,
     };
-    finishing_touches(q, f, now, idx, low)
+    let q = finishing_touches(q, f, now, idx, low);
+    if !low && !f.airborne() && f.stumble <= 0.0 && matches!(f.act, Act::Idle | Act::Walk | Act::Block | Act::Hitstun) {
+        // (Winded or kicked in the shins, the knees give.)
+        off_the_knee(q, if f.act == Act::Hitstun && (f.struck_body || f.struck_legs) { 0.93 } else { 0.78 })
+    } else { q }
 }
 
 /// Knocked down: the fall (swept, thrown or lifted off the boards and laid out), the bounce off the boards, and back up

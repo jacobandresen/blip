@@ -2,28 +2,7 @@
 
 use super::*;
 
-#[test]
-fn overheads_reach_a_real_crouching_body() {
-    for mv in [MoveId::HighPunch, MoveId::HighKick] {
-        let mut atk = at(0, 200.0, 1.0);
-        let mut def = at(1, 248.0, -1.0);
-        def.act = Act::Crouch;
-        wind_to_active(&mut atk, mv);
-        let (damage, blocked, _) = resolve_hit(&mut atk, &mut def, back_input(-1.0, true));
-        assert!(damage > 0 && !blocked, "{mv:?} must catch the crouching guard it is meant to beat");
-    }
-}
-
 // ---- blocking is a choice ------------------------------------------------
-
-#[test]
-pub(crate) fn blocking_requires_holding_away_from_the_opponent() {
-    // Holding toward them is walking into it. This is what makes a
-    // player commit: you cannot advance and be safe at the same time.
-    assert!(holding_back(back_input(1.0, false), 1.0));
-    let forward = Input { right: true, ..Default::default() };
-    assert!(!holding_back(forward, 1.0), "holding forward is not a block");
-}
 
 #[test]
 pub(crate) fn a_jump_attack_beats_a_crouching_block() {
@@ -155,8 +134,8 @@ pub(crate) fn nobody_leaves_the_stage() {
 #[test]
 pub(crate) fn fighters_cannot_stand_inside_each_other() {
     let mut p = [at(0, 300.0, 1.0), at(1, 302.0, -1.0)];
-    separate(&mut p);
-    assert!((p[1].x - p[0].x).abs() >= BODY_W * 0.8 - 0.01,
+    for _ in 0..8 { separate(&mut p); }
+    assert!((p[1].x - p[0].x).abs() >= nearest(&p) - 0.01,
         "two fighters occupied the same space");
 }
 

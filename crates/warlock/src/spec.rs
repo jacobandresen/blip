@@ -129,6 +129,26 @@ impl Tower {
         if let Some(wl) = &mut self.g.warlock { (wl.state, wl.timer) = (WState::Pausing, 1.1); }
     }
 
+    /// How many monsters step where another stands, in twenty minutes with a wizard they cannot hurt.
+    fn in_one_another(&self) -> f64 {
+        let mut met = 0;
+        for _ in 0..20 {
+            let mut s = Self::new();
+            blip::spec::Rules::given(&mut s, "chamber", self.g.sess.level as f64);
+            s.whole = true;
+            let mut together = 0;
+            for _ in 0..3600 {
+                s.g.wizards[0].protect = NEVER;
+                s.frame(&[]);
+                let on = |i: usize| s.g.enemies[..i].iter().any(|o| !o.gone && !s.g.enemies[i].gone && o.tile == s.g.enemies[i].tile);
+                let now = (1..s.g.enemies.len()).filter(|&i| on(i)).count();
+                met += now.saturating_sub(together);
+                together = now;
+            }
+        }
+        met as f64
+    }
+
     /// Reveal beside a stone of the spell circle: the next one, or another.
     fn stone(&mut self, right: bool) {
         while self.g.bonus.as_ref().is_some_and(|b| b.showing) { self.frame(&[]); }
@@ -196,10 +216,13 @@ impl blip::spec::Rules for Tower {
         match fact {
             "chamber" => { g.sess.level = v as i32; g.load_room(); self.begin(); }
             "just entered" => g.intro = INTRO_SECS,
+            "its monsters are home" => self.whole = true,
             "lives" => g.lives[0] = v as i32,
             "second lives" => { g.lives[1] = v as i32; g.active[1] = v > 0.0; }
             "score" => g.sess.score = v as i32,
             "fell here" => g.died_this_room = v > 0.0,
+            "wizard at column" => { let r = self.ahead(0.0).r; self.g.place_wizard(0, Cell { c: v as i32, r }); }
+            "wizard at row" => { let c = self.ahead(0.0).c; self.g.place_wizard(0, Cell { c, r: v as i32 }); }
             "facing a wall" => g.wizards[0].facing = Dir::Up,
             "second wizard ahead" => { let tile = self.ahead(v); self.g.place_wizard(1, tile); }
             "imps in line" => for i in 0..v as i32 { self.put(EnemyKind::Imp, Cell { c: 4 + i, r: 1 }); },
@@ -289,6 +312,17 @@ impl blip::spec::Rules for Tower {
         let potions = self.pockets[0] + self.pockets[1] + self.pockets[2];
         Some(match fact {
             "chamber" => g.sess.level as f64,
+            "seconds you last standing still" | "seconds until the first is found, of many" => {
+                let lasted: Vec<usize> = (0..100).map(|_| {
+                    let mut s = Self::new();
+                    s.given("chamber", f64::from(g.sess.level));
+                    s.whole = true;
+                    let from = s.g.lives[0];
+                    (0..3600).take_while(|_| { s.frame(&[]); s.g.lives[0] == from }).count()
+                }).collect();
+                (if fact.ends_with("still") { lasted.iter().sum::<usize>() / 100 } else { lasted.into_iter().min()? }) as f64 / 60.0
+            }
+            "monsters that step where another stands" => self.in_one_another(),
             "lives" => g.lives[0] as f64,
             "second lives" => g.lives[1] as f64,
             "wizards" => g.active.iter().filter(|a| **a).count() as f64,
@@ -334,7 +368,6 @@ impl blip::spec::Rules for Tower {
                 (g.enemies.len() - room.imps.len() - room.wraiths.len() - room.hounds.len() - room.gargoyles.len()) as f64
             }
             "game over" => yes(g.state == State::Over),
-            "ready for a new game" => yes(g.state == State::Title),
             _ => return None,
         })
     }

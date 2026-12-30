@@ -190,7 +190,11 @@ pub fn step(cars: &mut Vec<Car>, road: &Road, p: &Player, fast: Option<f32>, dt:
             .map(|(_, o)| ((o.z - z).abs(), o.speed)).min_by(|a, b| a.0.total_cmp(&b.0));
         let c = &mut cars[k];
         let mut want = c.cruise;
-        if let Some((gap, os)) = ahead { if gap < CAR_LEN * 3.0 { want = want.min(os); } }
+        if let Some((gap, os)) = ahead {
+            // Sooner when much faster, to brake in time: a street racer at twice the others' pace ran into them.
+            let brakes_in = (c.speed - os).max(0.0).powi(2) / (2.0 * MAX_SPEED);
+            if gap < (CAR_LEN * 3.0).max(CAR_LEN * 1.5 + brakes_in) { want = want.min(os); }
+        }
         if dir {
             // The roadster in its lane, met within HOOT_SECS: flash and hoot, brake and edge over, until it has gone by.
             let meet = (z - pz) / (c.speed + p.speed).max(1.0);
@@ -274,9 +278,10 @@ fn lane_changes(cars: &mut [Car], road: &Road, p: &Player, fast: Option<f32>, dt
         }
         if cars[k].think > 0.0 || s.width > 1.0 || s.fork.is_some() || road.seg(cars[k].seg() + 40).width > 1.0 { continue; }
         let lane = cars[k].lane;
-        // Between its two lanes, now and then.
+        // Between its two lanes, now and then: a CHILL driver only out of the roadster's way, a WICKED one only into it.
         let pick = if lane == 2 { 1 } else { 2 };
+        let in_way = (p.x - cars[k].frame_x(road)).abs() < 0.4;
         cars[k].think = rest(2.5);
-        if clear(cars, k, pick, road, p) { cars[k].to = pick; cars[k].signal = 0.0; }
+        if blip::ai_level().pick(in_way, true, !in_way) && clear(cars, k, pick, road, p) { cars[k].to = pick; cars[k].signal = 0.0; }
     }
 }

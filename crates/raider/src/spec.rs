@@ -3,7 +3,7 @@
 use super::*;
 use blip::spec::yes;
 use blip::testing::{Played, DT};
-use blip::input::{BLIP_KEY_D, BLIP_KEY_G, BLIP_KEY_J, BLIP_KEY_K, BLIP_KEY_S, BLIP_KEY_W};
+use blip::input::{BLIP_KEY_A, BLIP_KEY_D, BLIP_KEY_G, BLIP_KEY_J, BLIP_KEY_K, BLIP_KEY_S, BLIP_KEY_W};
 use blip::macroquad::input::KeyCode;
 
 const NEVER: f32 = 9999.0;
@@ -20,10 +20,16 @@ struct Sky {
     came: (f64, f64, i32, i32),
     share: [f64; 2],
     largest: usize,
+    /// How near two planes of a flight came to each other, a share of the sky.
+    near: f64,
+    /// How far from the middle of the plane the next thing that hits it is.
+    aside: f32,
     ways: [bool; 3],
     beam_due: bool,
     chain: u8,
     fallen: f32,
+    /// Seconds since the ace rolled.
+    rested: f32,
     flak: (f32, f32),
     /// The sky's own planes, boats and crates come.
     whole: bool,
@@ -33,7 +39,7 @@ impl Sky {
     fn new() -> Self {
         let mut s = Self {
             g: Game::new(), sfx: Sounds { shoot: vec![Default::default(); 5], ..Sounds::default() }, from: 0.0, took: 0.0, hits: 0,
-            came: (f64::MAX, 0.0, i32::MAX, 0), share: [0.0; 2], largest: 0, ways: [false; 3], beam_due: false, chain: 0, fallen: 0.1,
+            came: (f64::MAX, 0.0, i32::MAX, 0), share: [0.0; 2], largest: 0, near: 0.0, aside: 0.0, ways: [false; 3], beam_due: false, chain: 0, fallen: 0.1, rested: NEVER,
             flak: (0.0, 0.0), whole: false,
         };
         s.g.start_game();
@@ -71,6 +77,17 @@ impl Sky {
         i
     }
 
+    /// Does an ace, alone in the middle of the sky, roll out of the way of a burst?
+    fn burst_at_ace(&mut self) -> bool {
+        self.clear();
+        let i = self.put(EnemyKind::Ace, (SKY / 2.0, 200.0), false);
+        self.g.enemies[i].jink_cd = ACE_JINK_REST - self.rested;
+        self.g.bullets[0] = Round { x: SKY / 2.0, y: 260.0, vx: 0.0, vy: BULLET_SPEED, r: 2.0, bounced: false, active: true };
+        move_enemies(&mut self.g, 0.001, false, &self.sfx);
+        self.g.bullets[0].active = false;
+        self.g.enemies[i].jink != 0.0
+    }
+
     fn shoot_down(&mut self, kind: EnemyKind) {
         let i = self.put(kind, (SKY / 2.0, 100.0), false);
         shoot_down(&mut self.g, i, &self.sfx, false);
@@ -100,7 +117,9 @@ impl Sky {
     }
 
     fn struck(&mut self, by: &str) -> bool {
-        let (x, y) = self.centre();
+        let (px, py) = self.centre();
+        // The beam lies across the sky: it passes ahead, not beside.
+        let (x, y) = if by == "beam" { (px, py - self.aside) } else { (px + self.aside, py) };
         match by {
             "round" => { pool_spawn(&mut self.g.enemy_bullets, Bullet { x, y, vx: 0.0, vy: 0.0, active: true }); }
             "burst" => { pool_spawn(&mut self.g.flak_bursts, FlakBurst { x, y, t: 0.0, active: true }); }
@@ -109,9 +128,8 @@ impl Sky {
             "laser" => {
                 self.g.sess.level = 6;
                 self.giant();
-                let (lx, ly) = mount_pos(&self.g, self.g.boss.lasers[0].fx, self.g.boss.lasers[0].fy);
                 let l = &mut self.g.boss.lasers[0];
-                (l.angle, l.phase, l.t) = ((x - lx).atan2(y - ly), LaserPhase::Firing, LASER_FIRE);
+                (l.at, l.phase, l.t) = ((x, y), LaserPhase::Firing, LASER_FIRE);
             }
             _ => return false,
         }
@@ -164,6 +182,24 @@ impl Sky {
             (self.g.bandit, self.g.bandit_rest) = ((0.0, 0.0), 0.0);
             self.clear();
         }
+    }
+
+    /// How near two planes of one flight come to each other, over a hundred attacks flown to their end.
+    fn fly_attacks(&mut self) {
+        let mut least = f32::MAX;
+        for _ in 0..100 {
+            self.clear();
+            send_flights(&mut self.g);
+            for _ in 0..600 {
+                move_enemies(&mut self.g, DT, false, &self.sfx);
+                let there: Vec<_> = pool_iter(&self.g.enemies).collect();
+                for (i, a) in there.iter().enumerate() {
+                    for b in &there[..i] { if a.flight == b.flight { least = least.min((a.x - b.x).hypot(a.y - b.y)); } }
+                }
+            }
+        }
+        self.clear();
+        self.near = f64::from(least / SKY);
     }
 
     fn fall(&mut self, kind: EnemyKind) {
@@ -223,21 +259,30 @@ impl blip::spec::Rules for Sky {
             "score" => g.sess.score = v as i32,
             "kills in a row" => g.streak.count = v as i32,
             "plane cannot be hurt" => g.respawn_grace.start(NEVER),
+            "the enemy is on its way" => {
+                self.whole = true;
+                for t in [&mut g.boat_timer, &mut g.island_timer, &mut g.barrier_timer] { *t = Timer::default(); }
+                g.start_round();
+                self.airborne();
+            }
             "engine about to cough" => g.splutter_next = 0.01,
             "planes in the chain" => self.chain = v as u8 - 1,
+            "aside" => self.aside = v as f32 * SKY,
             "share of the fall gone" => self.fallen = v as f32,
-            "fighter coming" | "fighter leaving" => { let (x, _) = self.centre(); self.put(EnemyKind::Grunt, (x, 120.0), fact.ends_with("leaving")); }
+            "fighter coming" | "fighter leaving" => { let (x, y) = self.centre(); self.put(EnemyKind::Grunt, (x, y - v as f32 * SKY), fact.ends_with("leaving")); }
             "flak gun away" => { let (x, y) = self.centre(); self.flak = (x, y - v as f32 * SKY); }
             "beam is due" => { g.barrier_timer.start(0.01); self.beam_due = true; }
             "enough planes are down" => g.wave_kills = g.wave_target,
-            "laser is charging" => {
+            "laser is charging" | "laser is charging at the plane" => {
                 self.giant();
+                let at = self.centre();
                 let l = &mut self.g.boss.lasers[0];
-                (l.phase, l.t) = (LaserPhase::Charging, LASER_CHARGE);
-                self.g.respawn_grace.start(NEVER);
+                (l.at, l.phase, l.t) = (at, LaserPhase::Charging, LASER_CHARGE);
+                if !fact.ends_with("plane") { self.g.respawn_grace.start(NEVER); }
             }
             "strength left" => g.boss.hp = (f64::from(g.boss.max_hp) * v) as i32,
             "wingman in place" => if v == 0.0 { g.wing.x = 0.0; },
+            "seconds since the ace rolled" => self.rested = v as f32,
             "seconds in place" => g.wing.slot_t = v as f32,
             _ => return false,
         }
@@ -250,16 +295,21 @@ impl blip::spec::Rules for Sky {
             "take off" => self.take_off(&[]),
             "take off holding fire" => self.take_off(&[BLIP_KEY_SPACE]),
             "right" => self.hold(&[BLIP_KEY_D], v),
+            "left" => self.hold(&[BLIP_KEY_A], v),
             "forward" => self.hold(&[BLIP_KEY_W], v),
             "back" => self.hold(&[BLIP_KEY_S], v),
             "stay" => self.hold(&[], v),
             "fire" => self.hold(&[BLIP_KEY_SPACE], v),
             "one volley" => self.frame(&[BLIP_KEY_SPACE]),
             "break" => self.tap(&[BLIP_KEY_G]),
+            "wingman slips out" => { self.g.wing.x = 0.0; self.hold(&[], v); place_in_slot(&mut self.g); }
             "wingman breaks" => self.tap(&[BLIP_KEY_K]),
             "both break" => self.tap(&[BLIP_KEY_G, BLIP_KEY_K]),
             "catch crate" | "catch gun" | "catch repair" | "fly over raft" => {
                 let (x, y) = self.centre();
+                let x = x + self.aside;
+                // A raft's place is its middle, the others' their top left.
+                let (x, y) = if act == "fly over raft" { (x, y) } else { (x - HEALTH_W / 2.0, y - HEALTH_H / 2.0) };
                 let here = Powerup { x, y, active: true };
                 match act {
                     "catch crate" => self.g.crates[0] = here,
@@ -269,7 +319,7 @@ impl blip::spec::Rules for Sky {
                 }
                 self.frame(&[]);
             }
-            "catch medal" => { self.g.medal = Some(self.centre()); self.frame(&[]); }
+            "catch medal" => { let (x, y) = self.centre(); self.g.medal = Some((x + self.aside, y)); self.frame(&[]); }
             "shoot down fighter" => self.shoot_down(EnemyKind::Grunt),
             "shoot down raider" => self.shoot_down(EnemyKind::Weaver),
             "shoot down ace" => self.shoot_down(EnemyKind::Ace),
@@ -304,19 +354,13 @@ impl blip::spec::Rules for Sky {
             "many fighters fall" => self.fall(EnemyKind::Grunt),
             "it is ready to fire" => for e in &mut self.g.enemies { e.fire_timer.start(0.001); },
             "many bursts at an ace" => {
-                const N: i32 = 4000;
-                let mut dodges = 0;
-                for _ in 0..N {
-                    let i = self.put(EnemyKind::Ace, (SKY / 2.0, 200.0), false);
-                    self.g.bullets[0] = Round { x: SKY / 2.0, y: 260.0, vx: 0.0, vy: BULLET_SPEED, r: 2.0, bounced: false, active: true };
-                    move_enemies(&mut self.g, 0.001, false, &self.sfx);
-                    dodges += i32::from(self.g.enemies[i].jink != 0.0);
-                    self.clear();
-                }
-                self.share[0] = f64::from(dodges) * 10.0 / f64::from(N);
+                const N: usize = 4000;
+                self.share[0] = (0..N).filter(|_| self.burst_at_ace()).count() as f64 * 10.0 / N as f64;
             }
+            "ace rolls" => while !self.burst_at_ace() {},
             "ace from behind is called" => warn_bandit(&mut self.g),
             "many attacks come" => self.attacks(),
+            "many attacks fly past" => self.fly_attacks(),
             "many crates come" => self.many(|g, sfx| {
                 g.crate_timer.start(0.001);
                 update_crates(g, DT, sfx);
@@ -409,6 +453,16 @@ impl blip::spec::Rules for Sky {
             "health" => g.health as f64,
             "guns" => g.weapon_level as f64,
             "ammunition" => g.ammo as f64,
+            "seconds you last standing still" => {
+                let frames: usize = (0..100).map(|_| {
+                    let mut s = Self::new();
+                    s.given("level", g.sess.level as f64);
+                    s.given("the enemy is on its way", 1.0);
+                    let from = s.g.sess.lives;
+                    (0..3600).take_while(|_| { s.frame(&[]); s.g.sess.lives == from }).count()
+                }).sum();
+                frames as f64 / 60.0 / 100.0
+            }
             "score" => g.sess.score as f64,
             "level" => g.sess.level as f64,
             "kills in a row" => g.streak.count as f64,
@@ -418,7 +472,6 @@ impl blip::spec::Rules for Sky {
             "flying" => yes(g.state == State::Play),
             "game over" => yes(g.state == State::Over),
             "won" => yes(g.state == State::Won),
-            "ready for a new game" => yes(g.state == State::Title),
             "went" => ((g.player_x - self.from) / SKY) as f64,
             "airspeed" => g.airspeed as f64,
             "stalls" => yes(g.stall_fall > 0.0),
@@ -431,7 +484,9 @@ impl blip::spec::Rules for Sky {
             "enemy rounds" => pool_iter(&g.enemy_bullets).count() as f64,
             "planes" => active_enemies(g) as f64,
             "glances in a hundred" | "guns left in a hundred" | "dodges in ten" => self.share[0],
+            "it slid" => f64::from((pool(&g.flights).next()?.x / SKY - 0.5).abs()),
             "repairs left in a hundred" => self.share[1],
+            "planes of a flight come within" => self.near,
             "largest formation" => self.largest as f64,
             "aces from behind come" => yes(self.ways[0]),
             "pincers come" => yes(self.ways[1]),

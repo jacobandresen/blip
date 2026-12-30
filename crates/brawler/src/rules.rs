@@ -23,6 +23,14 @@ pub(crate) fn unblockable(f: &Fighter) -> bool { f.grabbing() }
 /// the throw's own range: well inside it, so a throw that starts connects.
 pub(crate) const THROW_CLOSE: f32 = 0.74;
 
+/// How near two bodies get, in body widths: two fifths of a height for two of Ryuka's size. (At 0.82 they stood in
+/// each other, and half of all blows were drawn over 37 px into a body 30 px deep.)
+pub(crate) const NEAREST: f32 = 1.6;
+/// That, from the middle of one to the middle of the other.
+pub(crate) fn nearest(p: &[Fighter; 2]) -> f32 { (p[0].width() + p[1].width()) / 2.0 * NEAREST }
+/// How fast two who overlap (one has landed on the other) are pushed out, in pixels a frame each.
+const PUSH_OUT: f32 = 4.0;
+
 /// Tell each fighter how big the other is, and whether they are close enough
 /// to throw. Called before input, every frame.
 pub(crate) fn face_off(p: &mut [Fighter; 2]) -> [bool; 2] {
@@ -35,8 +43,12 @@ pub(crate) fn face_off(p: &mut [Fighter; 2]) -> [bool; 2] {
     [0, 1].map(|i| dist <= throw_range(&p[i]) && p[1 - i].throw_rest <= 0.0)
 }
 
-/// How close the centres must be for a punch to become a throw.
-pub(crate) fn throw_range(f: &Fighter) -> f32 { attack_range(f, MoveId::Throw) * THROW_CLOSE }
+/// How close the centres must be for a punch to become a throw: always a hand's breadth more than two bodies can
+/// get. (3 px more, and 10.0% of the balance test's rounds ran out with nobody hurt; 8 px more, 8.8%, as before.)
+pub(crate) fn throw_range(f: &Fighter) -> f32 {
+    let reach = attack_range(f, MoveId::Throw);
+    (reach * THROW_CLOSE).max((f.width() + BODY_W * f.foe_size) / 2.0 * NEAREST + 8.0).min(reach - 1.0)
+}
 
 /// The distance between centres at which `id` would just touch the
 /// other fighter. Reach plus both half-widths — the number a player is
@@ -763,14 +775,13 @@ pub(crate) fn shove(p: &mut [Fighter; 2], amount: f32) {
     for i in 0..2 { p[i].push = (to[i].x - p[i].x) * SHOVE_DRAG; }
 }
 
-/// Fighters may not walk through each other.
+/// Nobody goes through the other, but only over: with neither half a height above the other, both are pushed out. (Solid
+/// only on the floor, a flying kick went through the body and out behind its guard.)
 pub(crate) fn separate(p: &mut [Fighter; 2]) {
-    let min = (p[0].width() + p[1].width()) / 2.0 * 0.82;
+    let min = nearest(p);
     let d = p[1].x - p[0].x;
-    if d.abs() >= min { return; }
-    // (A body in flight goes over, not into.)
-    if p.iter().any(|f| f.airborne() && matches!(f.act, Act::Knockdown | Act::Defeat)) { return; }
-    let fix = (min - d.abs()) / 2.0 * if d >= 0.0 { 1.0 } else { -1.0 };
+    if d.abs() >= min || (p[0].y - p[1].y).abs() > STAND_H / 2.0 { return; }
+    let fix = ((min - d.abs()) / 2.0).min(PUSH_OUT) * if d >= 0.0 { 1.0 } else { -1.0 };
     let (lo, hi) = (WALL_MARGIN, WIN_W as f32 - WALL_MARGIN);
     p[0].x = clamp(p[0].x - fix, lo, hi);
     p[1].x = clamp(p[1].x + fix, lo, hi);

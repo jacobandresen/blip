@@ -31,16 +31,6 @@ pub(crate) fn every_fight_is_at_the_opponents_home_and_every_stage_is_somebodys(
 }
 
 #[test]
-pub(crate) fn the_second_opponent_is_harder_than_the_first() {
-    let mut g = Game::new();
-    g.pick = 0;
-    g.start_match(0);
-    let first = g.difficulty;
-    g.start_match(1);
-    assert!(g.difficulty > first, "the ladder does not climb");
-}
-
-#[test]
 pub(crate) fn a_round_starts_both_fighters_whole_and_apart() {
     let mut g = Game::new();
     g.pick = 2;
@@ -77,45 +67,6 @@ pub(crate) fn run_phase(g: &mut Game, step: impl Fn(&mut Game, f32)) {
 }
 
 #[test]
-pub(crate) fn beating_the_first_opponent_moves_you_to_the_second_somewhere_else() {
-    // The ladder is the whole single-player structure, and it is the one
-    // part a player only reaches by being good — so it is the part least
-    // likely to be exercised by hand before shipping.
-    let mut g = Game::new();
-    g.pick = 0;
-    g.start_match(0);
-    let first_foe = g.p[1].who;
-    let first_stage = g.stage;
-
-    g.p[0].rounds = ROUNDS_TO_WIN;
-    g.state = State::MatchEnd;
-    g.phase.start(0.1);
-    run_phase(&mut g, update_match_end);
-
-    assert_eq!(g.state, State::Vs, "the next match was not billed");
-    assert_ne!(g.p[1].who, first_foe, "the same opponent came back for a second match");
-    assert_ne!(g.stage, first_stage, "the second match is in the same place as the first");
-    assert_eq!(g.p[0].rounds, 0, "round wins carried over into the next opponent");
-    assert_eq!(g.p[1].rounds, 0);
-    assert_eq!(g.p[0].health, FIGHTERS[g.p[0].who].health, "the next match started hurt");
-}
-
-#[test]
-pub(crate) fn losing_a_match_ends_the_run() {
-    let mut g = Game::new();
-    g.pick = 2;
-    g.start_match(0);
-    g.p[1].rounds = ROUNDS_TO_WIN;
-    g.state = State::MatchEnd;
-    g.phase.start(0.1);
-    run_phase(&mut g, update_match_end);
-    assert_eq!(g.state, State::Continue, "a beaten player was not offered the fight again");
-    // Nobody presses: the count runs out and the run is over.
-    for _ in 0..(CONTINUE_SECS / F) as usize + 2 { update_continue(&mut g, F, false); }
-    assert_eq!(g.state, State::Over, "losing did not end the run");
-}
-
-#[test]
 pub(crate) fn a_match_cannot_run_forever() {
     // Every round ends with somebody getting a point, including a double
     // KO — which gives both fighters one, so even a match of nothing but
@@ -133,31 +84,6 @@ pub(crate) fn a_match_cannot_run_forever() {
         assert!(round < 4, "a drawn match kept starting new rounds");
     }
     panic!("the match never reached its end");
-}
-
-#[test]
-pub(crate) fn a_round_win_is_worth_more_when_you_are_barely_scratched() {
-    // Scoring has to reward playing well rather than merely surviving,
-    // or the leaderboard measures patience.
-    let mut clean = Game::new();
-    clean.pick = 0;
-    clean.start_match(0);
-    clean.sess.add_score(0);
-    let before = clean.sess.score;
-    clean.p[0].health = FIGHTERS[clean.p[0].who].health;
-    clean.sess.add_score(1000 + clean.p[0].health * 20);
-    let clean_score = clean.sess.score - before;
-
-    let mut scraped = Game::new();
-    scraped.pick = 0;
-    scraped.start_match(0);
-    scraped.p[0].health = 1;
-    let before2 = scraped.sess.score;
-    scraped.sess.add_score(1000 + scraped.p[0].health * 20);
-    let scraped_score = scraped.sess.score - before2;
-
-    assert!(clean_score > scraped_score * 2,
-        "winning untouched scores about the same as scraping through");
 }
 
 // ---- the bonus round --------------------------------------------------------

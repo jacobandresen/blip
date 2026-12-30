@@ -526,6 +526,9 @@ pub(crate) fn a_waiting_fighter_has_their_knees_bent() {
                     bad.push(format!("{} {:?}: {name} knee bent only {bend:.0} degrees",
                         fi.name, act));
                 }
+                // And a shin past sixty degrees off upright is a knee on the floor (WEBBER's was at 90, JADE's at 79).
+                let lean = (knee.0 - ankle.0).atan2(ankle.1 - knee.1).to_degrees();
+                if lean > 60.0 && ankle.1 > FLOOR_Y - 3.0 { bad.push(format!("{} {act:?}: kneels on the {name} leg, the shin at {lean:.0} degrees", fi.name)); }
             }
         }
     }
@@ -909,19 +912,20 @@ pub(crate) fn a_flying_kick_looks_the_same_however_it_was_asked_for() {
 /// Frames between the defender being able to act again and the
 /// attacker being able to. Positive means the attacker keeps the turn.
 pub(crate) fn fly_advantage(gap: f32, guard: bool) -> i32 {
-    let mut a = at(0, 200.0, 1.0);
-    let mut d = at(0, 200.0 + gap, -1.0);
-    a.start_attack(MoveId::FlyingKick);
+    let mut pair = [at(0, 200.0, 1.0), at(0, 200.0 + gap, -1.0)];
+    pair[0].start_attack(MoveId::FlyingKick);
     let (mut landed, mut a_free, mut d_free) = (false, -1i32, -1i32);
     for frame in 0..160 {
-        let (n, b, _) = resolve_hit(&mut a, &mut d, if guard { back_input(-1.0, false) }
+        separate(&mut pair);
+        let [a, d] = &mut pair;
+        let (n, b, _) = resolve_hit(a, d, if guard { back_input(-1.0, false) }
                                                     else { Input::default() });
         if n > 0 || b { landed = true; }
         // Hold the guard only while it is doing something: a defender
         // who never lets go never counts as free.
-        if guard && !landed { apply_input(&mut d, back_input(-1.0, false), false, F); }
-        advance(&mut a, F);
-        advance(&mut d, F);
+        if guard && !landed { apply_input(d, back_input(-1.0, false), false, F); }
+        advance(a, F);
+        advance(d, F);
         if landed && a_free < 0 && a.free() { a_free = frame; }
         if landed && d_free < 0 && d.free() { d_free = frame; }
         if a_free >= 0 && d_free >= 0 { break; }
@@ -1378,4 +1382,42 @@ pub(crate) fn down_tapped_twice_changes_the_front_leg() {
     let k = bones_of(&g);
     let (kicking, standing) = if g.far_leads { (k.ankle_rear, k.ankle_lead) } else { (k.ankle_lead, k.ankle_rear) };
     assert!(kicking.0 > standing.0 + 20.0, "the low kick comes off the front leg");
+}
+
+#[test]
+pub(crate) fn a_blow_stops_at_the_body_it_hits() {
+    // From as near as two bodies get out to the end of the blow's reach, the fist or foot is drawn on the other's body:
+    // not short of it, and not out through the back (half of all blows were 37 px and more inside).
+    let mut bad = vec![];
+    let mut seen = 0;
+    for (a, fa) in FIGHTERS.iter().enumerate().take(ROSTER) {
+        for (d, fd) in FIGHTERS.iter().enumerate().take(ROSTER) {
+            for mv in [MoveId::LowPunch, MoveId::HighPunch, MoveId::Hook, MoveId::Haymaker, MoveId::LowKick, MoveId::HighKick, MoveId::Roundkick] {
+                for far in 0..3 {
+                    let mut g = Game::new();
+                    (g.state, g.fruit_due, g.p) = (State::Fight, false, [at(a, 250.0, 1.0), at(d, 400.0, -1.0)]);
+                    face_off(&mut g.p);
+                    let near = nearest(&g.p);
+                    g.p[1].x = 250.0 + near + (attack_range(&g.p[0], mv) - 2.0 - near).max(0.0) * far as f32 / 2.0;
+                    g.p[0].start_attack(mv);
+                    g.p[0].mv = mv;
+                    let mut before = g.p;
+                    while g.hitstop <= 0.0 && g.p[0].act == Act::Attack { before = g.p; step_fight(&mut g, F, Input::default(), Input::default()); }
+                    if g.hitstop <= 0.0 { continue; }
+                    let f = &g.p[0];
+                    let k = drawn(f);
+                    let (size, bulk) = (f.size(), f.arch().bulk * f.size());
+                    // (Either leg may be the one that kicks.)
+                    let (knee, ankle) = if k.ankle_lead.1 < k.ankle_rear.1 { (k.knee_lead, k.ankle_lead) } else { (k.knee_rear, k.ankle_rear) };
+                    let tip = if is_kick(f) { ankle.0 + draw::foot_dir(knee, ankle, 1.0, f.y, size).0 * draw::FOOT * bulk } else { k.hand_lead.0 + draw::FIST * bulk };
+                    let body = f.x + draw::body_ahead(g.now, f, &before[1], 0) * size;
+                    seen += 1;
+                    if !(-16.0..=12.0).contains(&(tip - body)) {
+                        bad.push(format!("{} {mv:?} on {} at {far}: {:.0}", fa.name, fd.name, tip - body));
+                    }
+                }
+            }
+        }
+    }
+    assert!(bad.len() * 50 < seen, "{} of {seen} blows drawn off the body they hit: {:?}", bad.len(), &bad[..bad.len().min(40)]);
 }

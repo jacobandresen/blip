@@ -371,7 +371,8 @@ pub(crate) fn nobody_on_the_roster_is_hopeless_or_unbeatable() {
     // even he has to lose sometimes.
     let _sim = simulating(0xBA1A);
     let fair: Vec<usize> = (0..ROSTER).filter(|&w| !FIGHTERS[w].boss).collect();
-    const N: usize = 10;
+    // (Thirty times each: at ten, DRAKE's 63% came out at 72%.)
+    const N: usize = 30;
     for &a in &fair {
         let mut won = 0.0;
         for &b in fair.iter().filter(|&&b| b != a) {
@@ -522,12 +523,17 @@ fn foe_at(pick: usize, rung: usize) -> usize {
 /// Key-mashing as `Input`: `BLIP_BOT_FUZZ`'s chords every four frames (`Frantic`), or a child's, one button about
 /// six times a second while leaning on the stick (`Child`), or the special over and over (`Special`).
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Masher { Frantic, NoParry, NoSpecial, Child, Special }
+enum Masher { Frantic, NoParry, NoSpecial, Child, Special, FlyingKick }
 
 fn mash(style: Masher, frame: usize, was: &mut Input, me: &Fighter) -> Input {
     use blip::rand_int;
     let toward_right = me.facing > 0.0;
     let mut i = Input { punch_low: false, punch_high: false, kick_low: false, kick_high: false, special: false, ..*was };
+    if style == Masher::FlyingKick {
+        let press = frame.is_multiple_of(10);
+        *was = Input { left: !toward_right, right: toward_right, up: press, kick_high: press, ..Input::default() };
+        return *was;
+    }
     if style == Masher::Special {
         (i.left, i.right) = (!toward_right, toward_right);
         i.special = frame.is_multiple_of(12);
@@ -563,7 +569,7 @@ fn mash(style: Masher, frame: usize, was: &mut Input, me: &Fighter) -> Input {
 #[ignore = "a measurement, printed: cargo test --profile fast -p brawler mashing_up_the_ladder -- --ignored --nocapture"]
 fn mashing_up_the_ladder() {
     let _sim = simulating(7);
-    for style in [None, Some(Masher::Frantic), Some(Masher::NoParry), Some(Masher::NoSpecial), Some(Masher::Child), Some(Masher::Special)] {
+    for style in [None, Some(Masher::Frantic), Some(Masher::NoParry), Some(Masher::NoSpecial), Some(Masher::Child), Some(Masher::Special), Some(Masher::FlyingKick)] {
         let mut wins = vec![];
         for rung in 0..RUNGS {
             let mut won = 0;

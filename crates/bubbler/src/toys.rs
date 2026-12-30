@@ -240,6 +240,7 @@ pub(super) fn hop(g: &Game, e: &mut Enemy, dt: f32, fast: f32, target: Option<(f
 pub(super) fn clever(g: &Game, e: &mut Enemy, dt: f32, fast: f32, target: Option<(f32, f32)>) -> bool {
     let mut hopped = false;
     let (ex, ey) = (e.x + E_W * 0.5, e.y + E_H * 0.5);
+    if !e.on_ground { e.edge_cd = 1.0; }
     if e.on_ground && e.crouch <= 0.0 {
         // 1. Smart bubble dodge (on a generous cooldown so a quick follow-up bubble catches it cleanly)
         if e.dodge_cd <= 0.0 && e.pop_in >= 1.0 {
@@ -280,9 +281,13 @@ pub(super) fn clever(g: &Game, e: &mut Enemy, dt: f32, fast: f32, target: Option
         if !hopped {
             if let Some((px, py)) = target {
                 let (dx, dy) = (px - ex, py - ey);
-                if dx.abs() > 14.0 {
+                // With the player below it goes on to the end of the ledge and off it: turning to them on the way kept
+                // it standing right above them for good. `edge_cd`: it has just landed, and looks where they are.
+                if dx.abs() > 14.0 && (dy < 34.0 || e.edge_cd > 0.0) {
                     e.dir = dx.signum();
                 }
+                if dy > 34.0 && e.slope != 0.0 { e.dir = e.slope.signum(); }
+                e.edge_cd = 0.0;
                 if e.slope != 0.0 {
                     let goal = e.dir * 46.0 * fast + e.slope * SLOPE_SLIDE * 0.55;
                     e.vx += (goal - e.vx) * (5.0 * dt).min(1.0);

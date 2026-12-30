@@ -356,11 +356,20 @@ pub(crate) fn draw_leg(blip: &Blip, l: &Look, seat: Option<V>, hip: V, knee: V, 
                                 at(FOOT - toe_r - lw / b, ANKLE - toe_r));
     // Heel up: about the ball on the floor, about the ankle off it.
     let heel = if planted { heel.max(0.0) } else { heel };
+    let sole = ankle;
     let (ankle, heel_at, ball, toe) = if planted {
         let pivot = at(8.0, ANKLE);
         (turn(flat, pivot, heel, fwd), turn(heel_at, pivot, heel, fwd), ball, toe)
     } else {
         (flat, turn(heel_at, flat, heel, fwd), turn(ball, flat, heel, fwd), turn(toe, flat, heel, fwd))
+    };
+    // The pose's ankle is on the floor and the drawn one over its foot: thigh and shin give up that height alike, the
+    // knee bent as it was. (All of it off the shin, and that lay nearly flat: a deep stance looked like kneeling.)
+    let knee = {
+        let ((x, y), (tx, ty), (kx, ky)) = ((sole.0 - hip.0, sole.1 - hip.1), (ankle.0 - hip.0, ankle.1 - hip.1), (knee.0 - hip.0, knee.1 - hip.1));
+        let d = (x * x + y * y).max(1.0);
+        let (c, s) = ((tx * x + ty * y) / d, (ty * x - tx * y) / d);
+        V(hip.0 + kx * c - ky * s, hip.1 + kx * s + ky * c)
     };
     let pad = if booted { 0.5 } else { 0.0 };
     let foot = [(heel_at, ball, (5.0 + pad) * b, (3.6 + pad) * b), (ball, toe, (3.6 + pad) * b, toe_r * b)];

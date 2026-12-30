@@ -12,11 +12,11 @@ const R: f32 = BALL_W as f32 / 2.0;
 /// A brick in the middle of the fourth row, with others all round it.
 const MIDDLE: usize = (3 * BRICK_COLS + 5) as usize;
 
-struct Wall { g: Game, sfx: Sounds, fell: i32 }
+struct Wall { g: Game, sfx: Sounds, fell: i32, aside: f32 }
 
 impl Wall {
     fn new() -> Self {
-        let mut wall = Self { g: Game::new(), sfx: Sounds::default(), fell: 0 };
+        let mut wall = Self { g: Game::new(), sfx: Sounds::default(), fell: 0, aside: 0.0 };
         wall.tap(&[BLIP_KEY_SPACE]);
         wall
     }
@@ -85,6 +85,32 @@ impl Wall {
         (100.0 * found as f64 / all as f64, most as f64)
     }
 
+    /// How long a wall of this level stands, on average, against a bat that is always under the ball. It meets the ball
+    /// anywhere up to nine tenths of the way out to its ends.
+    fn wall_stands(&self) -> f64 {
+        const TIMES: usize = 30;
+        let mut played = 0;
+        for _ in 0..TIMES {
+            let mut s = Self::new();
+            s.g.sess.level = self.g.sess.level;
+            s.g.build_bricks();
+            s.g.serve();
+            let mut off = 0.0;
+            while s.g.state != State::Win && played < TIMES * 60 * 600 {
+                s.in_play();
+                let falling = |b: &Ball| b.vy > 0.0;
+                let next = s.g.extra.iter().copied().chain([s.g.ball()]).filter(falling).max_by(|a, b| a.y.total_cmp(&b.y));
+                match next {
+                    Some(b) => s.g.pad_x = (b.x + R - s.g.pad_w * 0.5 * (1.0 + off)).clamp(0.0, W - s.g.pad_w),
+                    None => off = rand_range_f32(-0.9, 0.9),
+                }
+                s.frame(&[]);
+                played += 1;
+            }
+        }
+        played as f64 / TIMES as f64 / 60.0
+    }
+
     fn last_plain(&self) -> usize { (0..BRICK_TOTAL).rev().find(|&i| self.g.bricks[i].alive).expect("a brick") }
 
     fn set(&mut self, i: usize, kind: usize, hp: u8) { self.g.bricks[i] = Brick { kind, hp, alive: true, wobble: 0.0 }; }
@@ -94,7 +120,7 @@ impl Wall {
         // The ball out of the way while the prize falls.
         let speed = self.g.ball_speed;
         self.ball(W * 0.5, HUD_H as f32 + H * 0.6, 0.0, -speed);
-        self.g.drops[0] = Drop { x: self.g.pad_x, y: PAD_Y as f32 - DROP_H - 1.0, active: true, kind };
+        self.g.drops[0] = Drop { x: self.g.pad_x + (self.g.pad_w - DROP_W) / 2.0 + self.aside, y: PAD_Y as f32 - DROP_H - 1.0, active: true, kind };
         self.frame(&[]);
         self.frame(&[]);
     }
@@ -127,6 +153,7 @@ impl blip::spec::Rules for Wall {
                 for b in &mut self.g.bricks { b.alive = false; }
                 self.set(4, 0, 1);
             }
+            "aside" => self.aside = f * W,
             "bombs side by side" => for k in 0..v as usize { self.set(MIDDLE + k, BRICK_BOMB, 1); },
             "ball at" => { let y = self.g.ball_y + R; self.ball(W * f, y, 0.0, -1.0); }
             "ball height" => { let x = self.g.ball_x + R; self.ball(x, HUD_H as f32 + H * f, 0.0, -1.0); }
@@ -149,7 +176,7 @@ impl blip::spec::Rules for Wall {
             "bat right" => self.hold(&[BLIP_KEY_RIGHT], v),
             "dash right" | "slow taps right" => {
                 self.frame(&[BLIP_KEY_RIGHT]);
-                self.wait(if act == "dash right" { 0.1 } else { 0.5 });
+                self.wait(if act == "dash right" { 0.2 } else { 0.3 });
                 self.hold(&[BLIP_KEY_RIGHT], v);
             }
             "ring bell" => for _ in 0..v as i32 {
@@ -161,6 +188,12 @@ impl blip::spec::Rules for Wall {
                 self.frame(&[]);
             },
             "land at" => self.land(v as f32, &[]),
+            "fall past" => {
+                let speed = self.g.ball_speed;
+                self.in_play();
+                self.ball(self.g.pad_x + self.g.pad_w / 2.0 * (1.0 + v as f32), PAD_Y as f32 - R - 1.0, 0.0, speed);
+                self.hold(&[], 0.05);
+            }
             "meet" => self.land(0.0, &[if v == 2.0 { BLIP_KEY_RIGHT } else { BLIP_KEY_LEFT }]),
             "meet dashing" => {
                 self.in_play();
@@ -212,15 +245,12 @@ impl blip::spec::Rules for Wall {
 
     fn fact(&self, fact: &str) -> Option<f64> {
         let g = &self.g;
-        let kind = |k: usize| g.bricks.iter().filter(|b| b.alive && b.kind == k).count() as f64;
         let angle = g.ball_vx.atan2(g.ball_vy.abs()).to_degrees();
         Some(match fact {
             "lives" => g.sess.lives as f64,
             "level" => g.sess.level as f64,
             "score" => g.sess.score as f64,
             "bricks" => g.bricks_alive() as f64,
-            "steel" => kind(BRICK_STEEL),
-            "bombs" => kind(BRICK_BOMB),
             "balls" => (1 + g.extra.len()) as f64,
             "bat at" => ((g.pad_x + g.pad_w / 2.0) / W) as f64,
             "bat width" => (g.pad_w / W) as f64,
@@ -235,9 +265,8 @@ impl blip::spec::Rules for Wall {
             "prizes let fall" => self.fell as f64,
             "steel in a hundred" => self.walls(|g| g.bricks.iter().filter(|b| b.alive && b.kind == BRICK_STEEL).count()).0,
             "most bombs" => self.walls(|g| g.bricks.iter().filter(|b| b.alive && b.kind == BRICK_BOMB).count()).1,
+            "seconds a wall stands" => self.wall_stands(),
             "waiting" => yes(g.state == State::Launch),
-            "continue offered" => yes(g.state == State::Over),
-            "playing" => yes(g.state != State::Title && g.state != State::Over),
             _ => return None,
         })
     }

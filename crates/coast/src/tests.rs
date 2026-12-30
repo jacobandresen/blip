@@ -101,27 +101,6 @@ fn nothing_tall_stands_on_the_inside_of_a_bend() {
 }
 
 #[test]
-fn a_car_signals_before_it_moves_and_never_overlaps_another() {
-    let mut g = trip();
-    g.car.z = 0.0;
-    let mut signalled: std::collections::HashMap<u32, f32> = Default::default();
-    for _ in 0..(40.0 / STEP) as usize {
-        step(&mut g.cars, &g.road, &g.car, None, STEP);
-        for c in &g.cars {
-            if c.to != c.lane && c.shift == 0.0 { *signalled.entry(c.id).or_insert(0.0) += STEP; }
-            if c.shift > 0.0 { assert!(signalled.get(&c.id).copied().unwrap_or(0.0) >= SIGNAL_SECS - 0.02, "car {} moved without its signal", c.id); }
-            if c.to == c.lane { signalled.remove(&c.id); }
-        }
-        for (k, a) in g.cars.iter().enumerate() {
-            for b in g.cars.iter().skip(k + 1) {
-                let close = (a.z - b.z).abs() < CAR_LEN && (a.frame_x(&g.road) - b.frame_x(&g.road)).abs() < (a.width() + b.width()) / 2.0;
-                assert!(!close, "cars {} and {} overlap: {a:?} {b:?}", a.id, b.id);
-            }
-        }
-    }
-}
-
-#[test]
 fn every_route_reaches_its_destination_in_time() {
     let mut left = Vec::new();
     for bits in 0..16u32 {

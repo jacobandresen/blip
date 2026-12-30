@@ -10,7 +10,15 @@ const WAYS: [&str; 4] = ["up left", "up right", "down left", "down right"];
 const KINDS: [(&str, Kind); 5] = [("die", Kind::Dice), ("shadow", Kind::Shadow), ("moth", Kind::Dimmer), ("glitch", Kind::Glitch), ("comet", Kind::Comet)];
 
 fn way(words: &str) -> Option<Cell> { WAYS.iter().position(|w| *w == words).map(|i| HOPS[i]) }
+fn key(word: &str) -> Option<KeyCode> {
+    Some(match word { "up" => BLIP_KEY_W, "right" => BLIP_KEY_D, "down" => BLIP_KEY_S, "left" => BLIP_KEY_A, _ => return None })
+}
 fn kind(word: &str) -> Option<Kind> { KINDS.iter().find(|k| k.0 == word).map(|k| k.1) }
+
+/// How long after each other two fingers of one push come down, and go up.
+const MOMENT: f64 = 0.04;
+/// How often a chance is tried, to know it.
+const TRIES: usize = 400;
 
 struct Stair { g: Game, sfx: Sounds, time: f64, seen: bool }
 
@@ -72,7 +80,6 @@ impl Stair {
         STAGES[self.g.stage].foes.iter().position(|f| f.kind == kind).map(|k| (k, STAGES[self.g.stage].foes[k]))
     }
 
-    fn tops(&self, top: Top) -> f64 { self.g.board.cells().filter(|&c| self.g.board.top(c) == Some(top)).count() as f64 }
 }
 
 impl Played for Stair {
@@ -123,6 +130,11 @@ impl blip::spec::Rules for Stair {
                 while self.g.p[0].stomping.is_some() { self.frame(&[]); }
             }
             "press" => self.tap(&[BLIP_KEY_SPACE]),
+            _ if act.starts_with("tap ") => { let Some(k) = key(&act[4..]) else { return false }; self.tap(&[k]); }
+            _ if act.starts_with("roll from ") => {
+                let Some((a, b)) = act[10..].split_once(" to ").and_then(|(a, b)| Some((key(a)?, key(b)?))) else { return false };
+                for keys in [&[a][..], &[a, b], &[b], &[]] { self.hold(keys, MOMENT); }
+            }
             "second press" => self.tap(&[BLIP_KEY_J]),
             _ => return false,
         }
@@ -141,14 +153,19 @@ impl blip::spec::Rules for Stair {
             "lives" => h.sess.lives as f64,
             "score" => h.sess.score as f64,
             "stage" => g.level as f64,
+            "seconds you last standing still" => {
+                let frames: usize = (0..100).map(|_| {
+                    let mut s = Self::new();
+                    s.given("stage", f64::from(g.level));
+                    let from = s.g.p[0].sess.lives;
+                    (0..3600).take_while(|_| { s.frame(&[]); s.g.p[0].sess.lives == from }).count()
+                }).sum();
+                frames as f64 / 60.0 / 100.0
+            }
             "row" => h.cell.0 as f64 + 1.0,
             "column" => h.cell.1 as f64 + 1.0,
             "lit" => g.board.lit_count() as f64,
             "cubes" => g.board.total() as f64,
-            "lamps" => self.tops(Top::Lamp),
-            "cracked cubes" => self.tops(Top::Cracked),
-            "switches" => self.tops(Top::Switch),
-            "springs" => self.tops(Top::Spring),
             "balloons" => g.board.balloons_left() as f64,
             "bonus stage" => yes(STAGES[g.stage].bonus),
             "kinds of danger" => STAGES[g.stage].foes.len() as f64,
@@ -162,6 +179,13 @@ impl blip::spec::Rules for Stair {
             "stunned" => g.enemies.iter().filter(|e| e.stun > 0.0).count() as f64,
             "danger row" => g.enemies.first()?.at().0 as f64 + 1.0,
             "danger hops away" => hops_apart(g.enemies.first()?.at(), h.cell) as f64,
+            "dice to your side in a hundred" => {
+                let mut die = Enemy::new(Kind::Dice, g.board.start, 0.0);
+                (0..TRIES).filter(|_| {
+                    plan_dice(&g.board, &g.p, &mut die);
+                    die.next.is_some_and(|c| (c.1 - die.cell.1) * (h.cell.1 - die.cell.1) > 0)
+                }).count() as f64 * 100.0 / TRIES as f64
+            }
             "dangers speed" => g.speed as f64,
             "star" => yes(g.star.is_some()),
             "star hops away" => hops_apart(g.star?.0, h.cell) as f64,

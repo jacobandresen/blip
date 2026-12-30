@@ -175,6 +175,9 @@ pub(crate) fn two_bolts_cancel_and_the_laser_burns_through() {
     g.bolts[1] = bolt(312.0, -600.0, 1);
     assert!(clash_bolts(&mut g).is_some());
     assert!(!g.bolts[0].active && g.bolts[1].active);
+    // Not a super's: the two pass each other. (Neither went out, so they went on meeting and the game hung.)
+    g.bolts[0] = Bolt { superb: true, ..bolt(300.0, 300.0, 0) };
+    assert!(clash_bolts(&mut g).is_none());
 }
 
 #[test]

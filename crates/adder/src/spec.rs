@@ -11,11 +11,11 @@ const MID: Pt = Pt { x: PIT_X + PIT_W / 2.0, y: PIT_Y + PIT_H / 2.0 };
 /// How far from a body, a wall or a gap its runner starts.
 const RUN: f32 = 12.0;
 
-struct Pit { g: Game, sfx: Sounds, start: Pt, rival: usize }
+struct Pit { g: Game, sfx: Sounds, start: Pt, rival: usize, aside: f32 }
 
 impl Pit {
     fn new() -> Self {
-        let mut pit = Self { g: Game::new(), sfx: Sounds::default(), start: MID, rival: 1 };
+        let mut pit = Self { g: Game::new(), sfx: Sounds::default(), start: MID, rival: 1, aside: 0.0 };
         pit.tap(&[BLIP_KEY_SPACE]);
         pit
     }
@@ -79,6 +79,24 @@ impl Pit {
         self.run(who);
     }
 
+    /// Rounds like this one with a rival's hands on your stick: how many seconds one lasts, and how many in a hundred are won.
+    fn as_a_rival(&self) -> (f64, f64) {
+        const ROUNDS: usize = 30;
+        let (mut played, mut won) = (0, 0);
+        for _ in 0..ROUNDS {
+            let mut w = World::at_round(1, self.g.world.round);
+            while w.round_wait == 0.0 && !w.over {
+                w.snakes[0].human = false;
+                let steers = cpu_steers(&w);
+                w.snakes[0].human = true;
+                w.step(DT, &steers);
+                played += 1;
+            }
+            won += usize::from(w.snakes[0].alive);
+        }
+        (played as f64 / 60.0 / ROUNDS as f64, 100.0 * won as f64 / ROUNDS as f64)
+    }
+
     fn first_rival(&self) -> usize {
         self.g.world.snakes.iter().position(|s| !s.human && s.alive).expect("a rival in the pit")
     }
@@ -115,6 +133,7 @@ impl blip::spec::Rules for Pit {
         match fact {
             "round" => self.g.world = World::at_round(self.g.humans, v as i32),
             "lives" => self.snake(0).lives = v as i32,
+            "aside" => self.aside = f * PIT_W,
             "you across" => {
                 self.clear();
                 self.start = Pt::new(PIT_X + PIT_W * f, MID.y);
@@ -142,7 +161,7 @@ impl blip::spec::Rules for Pit {
             "eat egg" => {
                 self.clear();
                 self.at_bar(0);
-                self.g.world.egg = Some(MID);
+                self.g.world.egg = Some(Pt::new(MID.x, MID.y + self.aside));
                 self.run(0);
             }
             "hit wall" => self.hit_wall(0),
@@ -160,6 +179,11 @@ impl blip::spec::Rules for Pit {
             "rival faces wall" => {
                 self.clear();
                 self.put(rival, Pt::new(MID.x + PIT_W * 0.15, MID.y), 0.0);
+            }
+            "rival sees egg" => {
+                self.clear();
+                self.put(rival, MID, 0.0);
+                self.g.world.egg = Some(Pt::new(MID.x + PIT_W * 0.17, MID.y + PIT_W * 0.17));
             }
             "rival turns" => {
                 for _ in 0..300 {
@@ -206,6 +230,7 @@ impl blip::spec::Rules for Pit {
             "you across" => ((w.snakes[0].head.x - PIT_X) / PIT_W) as f64,
             "you heading" => heading(0),
             "second heading" => heading(1),
+            "rival turned to the egg" => yes(heading(self.rival) > 105.0),
             "body at start" => yes(w.snakes[0].path.iter().any(|p| p.dist(self.start) < SAMPLE)),
             "rival body stays" => yes(w.snakes[self.rival].path.len() >= START_S),
             "gaps in you" => gaps(&w.snakes[0]),
@@ -216,6 +241,8 @@ impl blip::spec::Rules for Pit {
             "rival from wall" => ((PIT_X + PIT_W - w.snakes[self.rival].head.x) / PIT_W) as f64,
             "egg" => yes(w.egg.is_some()),
             "egg from you" => w.egg.map_or(1.0, |e| e.dist(w.snakes[0].head) / PIT_W) as f64,
+            "seconds a round lasts among rivals" => self.as_a_rival().0,
+            "rounds won in a hundred among rivals" => self.as_a_rival().1,
             "round over" => yes(w.round_wait > 0.0),
             "game over" => yes(self.g.state == State::Over),
             _ => return None,

@@ -18,6 +18,7 @@ mod tunes;
 // The pictures are made by build.rs; the tests check them here.
 #[cfg(test)]
 mod gfx;
+mod airframe;
 mod bot;
 mod land;
 mod levels;
@@ -49,6 +50,7 @@ use world::*;
 use enemies::*;
 use boss::*;
 use draw::*;
+use airframe::{Airframe, Attitude, ENEMY_FIGHTERS, MUSTANG};
 use levels::{
     BossPattern, BOSS_LASERS, BOSS_SIZES, BOSS_SPECS, BOSS_TURRETS, BOSS_WING_GUNS,
     BOSS_WINGS, BARRIER_MIN_LEVEL, FLIGHT_BONUS, MAX_LASERS, MAX_LEVEL, WAVE_KILL_BASE,
@@ -457,15 +459,17 @@ struct Laser {
     phase: LaserPhase,
     /// Seconds left in the phase.
     t: f32,
+    /// The place it locked on before it charged: the line stays there while the giant flies on.
+    at: (f32, f32),
 }
 
 #[derive(Copy, Clone, PartialEq)]
 enum LaserPhase { Cooling, Charging, Firing }
 
-const DEAD_LASER: Laser = Laser { fx: 0.0, fy: 0.0, angle: 0.0, hp: 0, phase: LaserPhase::Cooling, t: 0.0 };
+const DEAD_LASER: Laser = Laser { fx: 0.0, fy: 0.0, angle: 0.0, at: (0.0, 0.0), hp: 0, phase: LaserPhase::Cooling, t: 0.0 };
 const LASER_TURN: f32 = 0.35;     // radians a second: a slow traverse
 const LASER_COOL: f32 = 2.6;
-const LASER_CHARGE: f32 = 1.3;    // the warning, aim locked
+const LASER_CHARGE: f32 = 1.3;    // the warning, the place locked
 const LASER_FIRE: f32 = 0.7;
 const LASER_HALF_W: f32 = 5.0;    // the beam's lethal half width
 const LASER_HP: i32 = 30;
@@ -1303,7 +1307,7 @@ async fn run_game(mut blip: Blip) {
 
 /// The game's pictures.
 struct Art {
-    player: Texture2D, title_backdrop: Texture2D, enemies: [Texture2D; 3], bosses: [Texture2D; BOSS_PNGS.len()],
+    player: Airframe, title_backdrop: Texture2D, enemies: [Airframe; 3], bosses: [Texture2D; BOSS_PNGS.len()],
     boss_names_ja: [Texture2D; BOSS_NAME_JA_PNGS.len()], powerup: Texture2D, health: Texture2D, carrier: Texture2D,
     boat: Texture2D, clouds: [Texture2D; CLOUD_PNGS.len()], islands: [Texture2D; ISLAND_PNGS.len()], sea: Texture2D,
     farm: Texture2D, city: Texture2D,
@@ -1312,9 +1316,13 @@ struct Art {
 impl Art {
     fn load() -> Self {
         Self {
-            player: load_png(blip::png!("player_plane")),
+            player: Airframe::build(&MUSTANG, load_png_smooth(blip::png!("player_skin"))),
             title_backdrop: load_png(blip::png!("title_backdrop")),
-            enemies: [load_png(blip::png!("enemy_grunt")), load_png(blip::png!("enemy_weaver")), load_png(blip::png!("enemy_ace"))],
+            enemies: [
+                Airframe::build(&ENEMY_FIGHTERS[0], load_png_smooth(blip::png!("enemy_grunt"))),
+                Airframe::build(&ENEMY_FIGHTERS[1], load_png_smooth(blip::png!("enemy_weaver"))),
+                Airframe::build(&ENEMY_FIGHTERS[2], load_png_smooth(blip::png!("enemy_ace"))),
+            ],
             bosses: BOSS_PNGS.map(load_png),
             boss_names_ja: BOSS_NAME_JA_PNGS.map(load_png),
             powerup: load_png(blip::png!("powerup")),

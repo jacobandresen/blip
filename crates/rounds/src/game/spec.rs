@@ -11,11 +11,12 @@ const TRIES: usize = 400;
 const KERBS: f32 = CURB[1] - CURB[0];
 
 /// `street`: the map is of the houses, not of who is out that day.
-struct Ride { g: Game, street: bool, flew: f32 }
+/// `aside`: how far beside the bike whatever it rides into is.
+struct Ride { g: Game, street: bool, flew: f32, from: f32, aside: f32 }
 
 impl Ride {
     fn new() -> Self {
-        let mut s = Self { g: Game::new(), street: true, flew: 0.0 };
+        let mut s = Self { g: Game::new(), street: true, flew: 0.0, from: 0.0, aside: 0.0 };
         s.g.start(false);
         s.set_off();
         s
@@ -25,6 +26,28 @@ impl Ride {
     fn set_off(&mut self) {
         self.g.state = State::Play;
         self.g.hazards.clear();
+    }
+
+    /// How many go through something that is as solid as they are, in a day ridden to its end by somebody nothing hurts.
+    fn through_each_other(&self, riders: bool) -> f64 {
+        let mut s = Self::new();
+        (s.g.week, s.g.day) = (self.g.week, self.g.day);
+        s.g.begin_day();
+        let mut met = std::collections::HashSet::new();
+        for _ in 0..6000 {
+            (s.g.state, s.g.safe) = (State::Play, 5.0);
+            s.g.ride(0.0, 0.0, DT);
+            s.g.update_play(DT);
+            if s.g.state != State::Play { break; }
+            let there: Vec<(usize, &Hazard)> = s.g.hazards.iter().enumerate().filter(|(_, h)| !h.gone && h.solid()).collect();
+            for (i, a) in there.iter().filter(|(_, h)| if riders { h.rider() } else { h.vehicle() }) {
+                for (j, b) in there.iter().filter(|(j, h)| (h.vehicle() || riders && h.kind == Hz::Dog) && (riders || j < i)) {
+                    let ((aw, al), (bw, bl)) = (a.size(), b.size());
+                    if a.seg == b.seg && (a.x - b.x).abs() < aw + bw - 3.0 && (a.d - b.d).abs() < al + bl - 3.0 { met.insert((*i, *j)); }
+                }
+            }
+        }
+        met.len() as f64
     }
 
     fn frame(&mut self, steer: f32, pedal: f32) {
@@ -75,6 +98,17 @@ impl Ride {
         &mut self.g.hazards[0]
     }
 
+    /// Somebody who is six pixels before the line they stop at, going `way` along the street.
+    fn at_the_lights(&mut self, kind: Hz, side: Side, way: f32) {
+        self.other_kerb();
+        let h = self.put(kind, side, 0.0);
+        (h.phase, h.oncoming) = (GO, kind == Hz::Car);
+        if h.oncoming { h.x = CAR_LANE[0]; }
+        let half = h.size().1;
+        h.d = JUNCTIONS[0] as f32 * LOT + if way > 0.0 { 16.0 - half - 6.0 } else { LOT - 16.0 + half + 6.0 };
+        self.from = h.d;
+    }
+
     fn ride_into(&mut self, what: &str) -> bool {
         let x = self.g.bike_x;
         let kind = match what {
@@ -105,14 +139,15 @@ impl Ride {
             _ => return false,
         };
         if what == "passengers" { self.g.bike_x = BIKE_LANE[1]; }
+        let aside = self.aside;
         let h = self.put(kind, Side::Right, 0.0);
         h.phase = if what == "passengers" { TELL } else { GO };
         match what {
             "passengers" => {}
             // In the middle of its spray.
             "sprinkler" => h.t = SPRAY_OFF + HISS + 0.5,
-            "car" => (h.x, h.oncoming) = (x, true),
-            _ => h.x = x,
+            "car" => (h.x, h.oncoming) = (x + aside, true),
+            _ => h.x = x + aside,
         }
         self.frame(0.0, 0.0);
         self.g.hazards.clear();
@@ -153,11 +188,28 @@ impl blip::spec::Rules for Ride {
             "score" => g.sess.score = v as i32,
             "papers" => g.stock = v as i32,
             "across" => g.bike_x = CURB[0] + v as f32 * KERBS,
+            "aside" => self.aside = v as f32 * KERBS,
             "speed" => g.speed = v as f32 * LOT,
             "letterboxes in a row" => g.run.count = v as i32,
             "hearts" => for h in g.houses.iter_mut().flatten() { h.hearts = v as u8; },
             "subscribers" => for h in g.houses.iter_mut().flatten().filter(|h| h.sub).skip(v as usize) { h.sub = false; },
             "seconds into the lights" => g.ride_t = v as f32,
+            "car ahead" => { self.other_kerb(); self.put(Hz::Car, Side::Left, v as f32 * LOT); }
+            "dog ahead" => { self.other_kerb(); self.put(Hz::Dog, Side::Left, v as f32 * LOT); }
+            "bus ahead" => { self.other_kerb(); self.put(Hz::Bus, Side::Left, v as f32 * LOT); }
+            "cyclist ahead" => { self.put(Hz::Cyclist, Side::Right, v as f32 * LOT).phase = GO; }
+            "cyclist coming" => { self.put(Hz::Cyclist, Side::Left, v as f32 * LOT).phase = GO; }
+            "rider behind a van" => {
+                self.other_kerb();
+                let d = self.put(Hz::Cyclist, Side::Left, 3.0 * LOT).d;
+                self.g.hazards[0].phase = GO;
+                let mut van = Hazard::new(Hz::Van, Side::Left, 5);
+                (van.d, van.seg) = (d - 1.5 * LOT, self.g.seg());
+                self.g.hazards.push(van);
+            }
+            "tourist ahead" => self.put(Hz::Tourist, Side::Right, v as f32 * LOT).phase = GO,
+            "cyclist at the lights" => self.at_the_lights(Hz::Cyclist, Side::Right, 1.0),
+            "car at the lights" => self.at_the_lights(Hz::Car, Side::Left, -1.0),
             "before the lights" => g.bike_d = Game::stop_d(JUNCTIONS[0]) - 140.0,
             "before the corner" => { g.bike_d = JD - MOUTH_HALF - 60.0; g.bike_x = 200.0; self.pass_everyone(true); }
             _ => return false,
@@ -180,7 +232,7 @@ impl blip::spec::Rules for Ride {
             }
             "throw at letterbox" => { let r = self.house(true); self.throw_at(r, 0.0); }
             "throw at doorstep" => { let r = self.house(true); self.throw_at(r, 15.0); }
-            "throw at garden" => { let r = self.house(true); self.throw_at(r, 40.0); }
+            "throw past the middle of the door" => { let r = self.house(true); self.throw_at(r, v as f32 * LOT); }
             "throw at same letterbox" => {
                 let r = (0..ROWS).find(|&r| self.g.houses[1][r].done).expect("a house that has its paper");
                 self.throw_at(r, 0.0);
@@ -196,7 +248,6 @@ impl blip::spec::Rules for Ride {
                 self.g.bike_d = door_d(r) + 201.0;
                 self.g.judge_houses();
             }
-            "car wakes" => { self.other_kerb(); self.put(Hz::Car, Side::Left, 320.0); }
             "dog wakes" => { self.other_kerb(); self.put(Hz::Dog, Side::Left, 260.0); }
             "sprinkler wakes" => { self.put(Hz::Sprinkler, Side::Left, 510.0); }
             "paper lands by it" => { let h = self.g.hazards[0]; self.g.dog_fetches(h.x, h.d); }
@@ -255,7 +306,7 @@ impl blip::spec::Rules for Ride {
             "speed" => (g.speed / LOT) as f64,
             "it runs" => (dog_speed().0 / LOT) as f64,
             "speed on the road" => {
-                let mut s = Self { g: Game::new(), street: true, flew: 0.0 };
+                let mut s = Self { g: Game::new(), street: true, flew: 0.0, from: 0.0, aside: 0.0 };
                 (s.g.state, s.g.bike_d, s.g.speed, s.g.splash) = (State::Play, g.bike_d, g.speed, g.splash);
                 s.g.ride(0.0, 0.0, DT);
                 ((s.g.bike_d - g.bike_d) / DT / LOT) as f64
@@ -268,10 +319,31 @@ impl blip::spec::Rules for Ride {
             "continue offered" => yes(g.state == State::Over && g.offering()),
             "canal ride" => yes(g.state == State::Canal),
             "it moves" | "it chases" => yes(hazard.is_some_and(|h| h.phase == GO)),
+            "it drives on" => yes(hazard?.phase == AWAY),
+            "it swings out by" => ((hazard?.x - hazard?.home).abs() / KERBS) as f64,
+            "bell" => yes(hazard?.rang),
+            "houses it went" => ((hazard?.d - self.from).abs() / LOT) as f64,
             "it sprays" => yes(hazard?.phase == GO),
             "green" => yes(g.light(JUNCTIONS[0]).0 == Light::Green),
+            "cars and buses that drive into each other" => self.through_each_other(false),
+            "riders who ride through a car, a bus or a dog" => self.through_each_other(true),
             "on new street" => yes(g.turned),
             "fog" => yes(g.weather() == Weather::Fog),
+            "houses you pass just riding on" => {
+                let all: f32 = (0..100).map(|_| {
+                    let mut s = Self::new();
+                    (s.g.week, s.g.day) = (g.week, g.day);
+                    s.g.begin_day();
+                    (s.g.state, s.g.bike_x) = (State::Play, g.bike_x);
+                    for _ in 0..3600 {
+                        if s.g.state != State::Play || s.g.bike_d > JD { break; }
+                        s.g.ride(0.0, 0.0, DT);
+                        s.g.update_play(DT);
+                    }
+                    s.g.bike_d / LOT
+                }).sum();
+                all as f64 / 100.0
+            }
             "won over of a hundred samples" => {
                 let (mut won, mut tried) = (0, 0);
                 for _ in 0..40 {

@@ -195,7 +195,7 @@ pub const DAYS: [Day; 7] = [
         hazards: &[(5, L, Car), (8, R, Blader), (12, R, Pigeons(250)), (16, L, Cart), (17, R, Car),
             (23, R, Dog), (25, L, Van), (30, R, Blader), (33, L, Car), (36, R, Sprinkler), (42, R, Car), (6, R, Cyclist),
             (14, L, Cyclist), (27, R, Cyclist), (23, R, Tourist), (38, L, Tourist)],
-        traffic: &[14, 26, 34],
+        traffic: &[12, 26, 34],
     },
     Day {
         name: "THURSDAY", weather: Weather::Rain, tell: "RAIN: PAPERS SKID, AIM SHORT",

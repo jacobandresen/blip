@@ -14,12 +14,13 @@ const TRIES: usize = 400;
 fn hours(a: f32) -> f64 { f64::from(a / TAU * 12.0 + 3.0).rem_euclid(12.0) }
 fn turn(a: f32) -> f64 { f64::from(a / TAU * 12.0) }
 
-/// `held`: no swirl, dive, rock or gate comes by itself.
-struct Flight { g: Game, sfx: Sounds, held: bool, diving: bool }
+/// `held`: no swirl, dive, rock or gate comes by itself. `came`: how many rocks and gates have.
+/// `aside`: how far beside a foe its shot goes, an angle.
+struct Flight { g: Game, sfx: Sounds, held: bool, diving: bool, came: [usize; 2], aside: f32 }
 
 impl Flight {
     fn new() -> Self {
-        let mut s = Self { g: Game::new(), sfx: Sounds::default(), held: true, diving: false };
+        let mut s = Self { g: Game::new(), sfx: Sounds::default(), held: true, diving: false, came: [0; 2], aside: 0.0 };
         s.g.start_game(false);
         s
     }
@@ -67,7 +68,7 @@ impl Flight {
         if self.g.foes.is_empty() { let f = self.foe(Fly::Form, 0); self.g.foes.push(f); }
         self.g.foes[0].d = d;
         let a = self.g.foes[0].a;
-        self.shot_at(a, d);
+        self.shot_at(a + self.aside, d);
     }
 
     fn shoot_post(&mut self) {
@@ -145,7 +146,10 @@ impl Played for Flight {
             if !self.diving { self.g.next_dive = NEVER; }
         }
         let inp = if self.g.two_up { [read(&P1_KEYS), read(&P2_KEYS)] } else { [read(&SOLO), Input::default()] };
+        let there = |g: &Game| [g.rocks.len(), g.gates.len()];
+        let was = there(&self.g);
         update(&mut self.g, &inp, DT, &self.sfx);
+        for (came, (now, was)) in self.came.iter_mut().zip(there(&self.g).into_iter().zip(was)) { *came += now.saturating_sub(was); }
     }
 }
 
@@ -172,10 +176,20 @@ impl blip::spec::Rules for Flight {
             "second cannon" => g.ships[1].charge = d,
             "double shot" => g.ships[0].twin = true,
             "shield" => g.ships[0].shield = true,
+            "wave goes on by itself" => { self.held = false; self.diving = true; }
             "ship cannot be hurt" => g.ships[0].safe = NEVER,
+            "shots go hours aside" | "star hours aside" => self.aside = d * TAU / 12.0,
             "bolt ahead" => g.bolts.push(Bolt { a, d }),
-            "bolt an hour aside" => g.bolts.push(Bolt { a: a + TAU / 12.0, d }),
+            "bolt hours aside" => g.bolts.push(Bolt { a: a + d * TAU / 12.0, d: 0.34 }),
             "rock ahead" => g.rocks.push(Rock { a, d, tell: 0.0, spin: 0.0 }),
+            "rock hours aside" => g.rocks.push(Rock { a: a + d * TAU / 12.0, d: 0.34, tell: 0.0, spin: 0.0 }),
+            "diver hours aside" => {
+                let from = (a + 2.0, 0.2);
+                let mut f = self.foe(Fly::Dive { from, turn: -1.0 }, 0);
+                let ring = (0..300).map(|i| f.at(i as f32 * DT, 0.0, 1.0)).find(|p| p.1 >= 1.0).expect("it comes to the ring").0;
+                (f.fly, f.fired) = (Fly::Dive { from: (from.0 + a + d * TAU / 12.0 - ring, 0.2), turn: -1.0 }, true);
+                self.g.foes.push(f);
+            }
             "gate ahead" => g.gates.push(Gate { a, d, tell: 0.0, posts: [true; 2] }),
             _ => return false,
         }
@@ -197,7 +211,7 @@ impl blip::spec::Rules for Flight {
             "shoot foe" => self.shoot_foe(v as f32),
             "shoot foes" => for _ in 0..v as i32 { self.shoot_foe(0.5); },
             "catch star" => {
-                self.g.star = Some(star::Star { a, d, rest: 1.0 });
+                self.g.star = Some(star::Star { a: a + self.aside, d, rest: 1.0 });
                 star::update(&mut self.g, DT, &self.sfx);
             }
             "swirl comes" => self.send(),
@@ -242,6 +256,15 @@ impl blip::spec::Rules for Flight {
         let stop = &STOPS[g.stop()];
         Some(match fact {
             "lives" => g.sess.lives as f64,
+            "seconds you last standing still" => {
+                let frames: usize = (0..100).map(|_| {
+                    let mut s = self.again();
+                    s.held = false;
+                    let from = s.g.sess.lives;
+                    (0..3600).take_while(|_| { s.frame(&[]); s.g.sess.lives == from }).count()
+                }).sum();
+                frames as f64 / 60.0 / 100.0
+            }
             "score" => g.sess.score as f64,
             "wave" => g.wave as f64 + 1.0,
             "stop" => g.stop() as f64 + 1.0,
@@ -295,6 +318,8 @@ impl blip::spec::Rules for Flight {
                 yes(s.g.narrow < 0.9)
             }
             "dust" => yes(stop.dust),
+            "rocks that came" => self.came[0] as f64,
+            "gates that came" => self.came[1] as f64,
             "whole swirls asked for" => match stop.aim { crew::Aim::Swirls(n) => n as f64, _ => return None },
             "rock hits allowed" => match stop.aim { crew::Aim::SpareRocks(n) => n as f64 - 1.0, _ => return None },
             "gates asked for" => match stop.aim { crew::Aim::Gates(n) => n as f64, _ => return None },

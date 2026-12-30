@@ -67,6 +67,8 @@ impl Room {
         g.enemies.iter().map(|e| (e.x, e.y)).chain(caught).map(away).fold(ROOM, f32::min) as f64 / ROOM as f64
     }
 
+    fn playing(&self) -> usize { others(&self.g).filter(|e| matches!(e.social, Social::Play | Social::Squabble)).count() }
+
     fn float(&mut self, x: f32, y: f32, trapped: Option<(Kind, bool)>) {
         self.bubble = (x, y);
         self.g.bubbles.push(Bubble { x, y, vx: 0.0, age: 0.0, phase: Phase::Float, owner: 0, trapped, active: true, wob: 0.0, squish: 0.0 });
@@ -81,11 +83,12 @@ impl Room {
         self.frame(&[]);
     }
 
-    fn touch(&mut self, what: &str) -> bool {
+    /// For a moment there is a `what`, `tiles` to the right of the dragon.
+    fn touch(&mut self, what: &str, tiles: f64) -> bool {
         self.empty();
-        let (x, y) = (self.g.p[0].cx(), self.g.p[0].cy());
+        let (x, y) = (self.g.p[0].cx() + tiles as f32 * TILE, self.g.p[0].cy());
         match what {
-            "walker" => { self.put(Kind::Walker, 0.0).y = y - E_H / 2.0; }
+            "walker" => { self.put(Kind::Walker, tiles).y = y - E_H / 2.0; }
             "rock" | "spark" => self.g.shots.push(Shot { x, y, vx: 0.0, vy: 0.0, t: 0.0, spark: what == "spark", active: true }),
             "skull" => self.g.skull = Skull { active: true, x, y, speed: 0.0 },
             "pins" => self.g.pin_traps.push(PinTrap { c: (x / TILE) as usize, r: ((y - HUD) / TILE) as usize, t: PIN_WARN }),
@@ -143,6 +146,7 @@ impl blip::spec::Rules for Room {
         let g = &mut self.g;
         match fact {
             "round" => { g.load_round(v as usize - 1); self.begin(); }
+            "its toys are home" => self.whole = true,
             "letters" => for k in 0..v as usize { g.letters.have[k] = true; },
             "hearts" => g.p[0].lives = v as i32,
             "score" => g.p[0].score = v as i32,
@@ -171,6 +175,8 @@ impl blip::spec::Rules for Room {
                 let (x, y) = (g.p[0].cx() + v as f32 * TILE, g.p[0].cy());
                 g.shots.push(Shot { x, y, vx: -ROCK_V, vy: 0.0, t: 0.0, spark: false, active: true });
             }
+            "clever on the ledge above" => { let e = self.put(Kind::Clever, 1.0); (e.y, e.on_ground) = (HUD + 15.0 * TILE - E_H, true); }
+            "two about to meet" => for tiles in [4.0, 5.5] { let e = self.put(Kind::Walker, tiles); (e.social_cd, e.seed) = (0.0, 0.3); },
             "flock" => {
                 (self.g.p[0].x, self.g.p[0].safe) = (22.0 * TILE, NEVER);
                 for x in [40.0, 90.0, 150.0, 210.0] { self.put(Kind::Walker, 0.0).x = x; }
@@ -181,7 +187,8 @@ impl blip::spec::Rules for Room {
     }
 
     fn when(&mut self, act: &str, v: f64) -> bool {
-        if let Some(what) = act.strip_prefix("touch ") { return self.touch(what); }
+        if let Some(what) = act.strip_prefix("touch ") { return self.touch(what, 0.0); }
+        if let Some(what) = act.strip_suffix(" this far off") { return self.touch(what, v); }
         match act {
             "right" => self.hold(&[BLIP_KEY_RIGHT], v),
             "jump" => {
@@ -212,7 +219,12 @@ impl blip::spec::Rules for Room {
             "it wants to leap" => { self.g.enemies.last_mut().expect("a monster").jump_cd = 0.0; self.frame(&[]); }
             "it wants to throw" => { self.g.enemies.last_mut().expect("a monster").shot_cd = 0.0; self.frame(&[]); }
             "come near" => { self.g.p[0].x = self.g.enemies.last().expect("a monster").x - 2.5 * TILE; }
-            "dance begins" => while !self.g.party.dancing { self.frame(&[]); },
+            "they play" => while self.playing() < 2 {
+                self.g.enemies.truncate(1);
+                self.given("two about to meet", 1.0);
+                self.frame(&[]);
+            },
+            "dance begins" => assert!((0..1800).any(|_| { self.frame(&[]); self.g.party.dancing }), "no dance in half a minute"),
             "catch a dancer" => {
                 let i = self.g.enemies.iter().position(|e| e.social == Social::Dance).expect("a dancer");
                 let e = self.g.enemies.remove(i);
@@ -239,6 +251,15 @@ impl blip::spec::Rules for Room {
             "hat" => yes(p.hat),
             "score" => p.score as f64,
             "nearest monster, share away" => self.nearest_monster(),
+            "seconds until you are touched standing still" => {
+                let frames: usize = (0..100).map(|_| {
+                    let mut s = Self::new();
+                    s.given("round", g.round as f64 + 1.0);
+                    s.whole = true;
+                    (0..3600).take_while(|_| { s.frame(&[]); s.g.p[0].hat && s.g.p[0].lives == 5 }).count()
+                }).sum();
+                frames as f64 / 60.0 / 100.0
+            }
             "round" => g.round as f64 + 1.0,
             "tile" => tiles(p.x - 2.0),
             "went" => tiles(p.x - self.from.0),
@@ -269,6 +290,17 @@ impl blip::spec::Rules for Room {
             "runs off" => mood(Social::Scamper),
             "sleeps" => mood(Social::Nap),
             "gasps" => mood(Social::Gasp),
+            "playing" => self.playing() as f64,
+            "meetings that end in play, in a hundred" => {
+                let played = (0..TRIES).filter(|_| {
+                    let mut s = Self::new();
+                    s.given("two about to meet", 1.0);
+                    s.frame(&[]);
+                    s.playing() == 2
+                }).count();
+                100.0 * played as f64 / TRIES as f64
+            }
+            "clever is level with the dragon" => yes((g.enemies.last()?.y - p.y).abs() < TILE),
             "dancers" => others(g).filter(|e| e.social == Social::Dance).count() as f64,
             "angry after" => hurry_at(g.round) as f64,
             "skull after" => skull_at(g.round) as f64,
@@ -280,7 +312,6 @@ impl blip::spec::Rules for Room {
             "a catch lasts" => trap_life(g.round) as f64,
             "game over" => yes(g.state == State::Over),
             "won" => yes(g.state == State::Won),
-            "ready for a new game" => yes(g.state == State::Title),
             _ => return None,
         })
     }

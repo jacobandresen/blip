@@ -23,7 +23,7 @@ const CROPS = {
   defender: { art: 'screenshot.png', cx: 0.52, cy: 0.40, w: 0.80 },
   rally:             { art: 'screenshot.png', cx: 0.50, cy: 0.50, w: 0.98 },
   meteors:           { art: 'screenshot.png', cx: 0.52, cy: 0.33, w: 0.80 },
-  raider:        { art: 'screenshot.png', cx: 0.72, cy: 0.74, w: 0.52 },
+  raider:        { art: 'screenshot.png', cx: 0.70, cy: 0.69, w: 0.40 },
   brawler:           { art: 'card.png',       cx: 0.50, cy: 0.36, w: 0.82 },
   bubbler:           { art: 'screenshot.png', cx: 0.50, cy: 0.70, w: 0.56 },
   adder:             { art: 'screenshot.png', cx: 0.50, cy: 0.42, w: 0.98 },

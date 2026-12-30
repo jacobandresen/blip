@@ -79,6 +79,8 @@ pub(super) fn update_lasers(g: &mut Game, dt: f32, sfx: &Sounds) {
         let l = &mut g.boss.lasers[i];
         if l.hp <= 0 { continue; }
         l.t -= dt;
+        // (Its angle locked and not the place, the line slid off with the giant: to stay in it was safe.)
+        if l.phase != LaserPhase::Cooling { l.angle = (l.at.0 - x).atan2(l.at.1 - y); }
         match l.phase {
             LaserPhase::Cooling => {
                 let want = (px - x).atan2(py - y);
@@ -87,6 +89,8 @@ pub(super) fn update_lasers(g: &mut Game, dt: f32, sfx: &Sounds) {
                 if l.t <= 0.0 {
                     l.phase = LaserPhase::Charging;
                     l.t = LASER_CHARGE;
+                    let far = (px - x).hypot(py - y);
+                    l.at = (x + l.angle.sin() * far, y + l.angle.cos() * far);
                     play_sfx_volume(&sfx.laser_charge, 0.8);
                 }
             }

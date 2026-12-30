@@ -35,6 +35,9 @@ impl Sky {
         self.frame(&[]);
     }
 
+    /// How high the block's highest invader is.
+    fn top(&self) -> f32 { self.g.aliens.iter().find(|a| a.alive).map_or(0.0, |a| a.y) }
+
     fn shoot_kind(&mut self, kind: usize) {
         let a = *self.g.aliens.iter().find(|a| a.alive && a.kind == kind).expect("one of that kind");
         self.shot_at(a.x + ALIEN_W as f32 / 2.0, a.y + 8.0);
@@ -105,6 +108,7 @@ impl blip::spec::Rules for Sky {
             "next dive" => g.dive_cd = v as f32,
             "lance is loaded" => g.lance = true,
             "ray came" => g.laser_used_this_level = true,
+            "invaders march" => { self.held = false; self.sank = -self.top(); }
             "grace for the cannon" => self.safe = true,
             _ => return false,
         }
@@ -152,10 +156,9 @@ impl blip::spec::Rules for Sky {
             "shoot mothership" => self.shoot_boss(),
             "shoot mothership down" => while self.g.boss_active { self.shoot_boss(); },
             "invaders reach the edge" => {
-                let top = |g: &Game| g.aliens.iter().find(|a| a.alive).map_or(0.0, |a| a.y);
-                let from = top(&self.g);
-                while top(&self.g) == from { self.g.march_timer = NEVER; march(&mut self.g, DT, &self.sfx); }
-                self.sank = top(&self.g) - from;
+                let from = self.top();
+                while self.top() == from { self.g.march_timer = NEVER; march(&mut self.g, DT, &self.sfx); }
+                self.sank = -from; // how far below it they are now
             }
             "invaders land" | "invaders reach the shields" => {
                 let to = if act == "invaders land" { ground } else { self.g.shields[0].y + 14.0 };
@@ -167,6 +170,10 @@ impl blip::spec::Rules for Sky {
                 self.g.bomb_timer.start(DT / 2.0);
                 drop_bombs(&mut self.g, DT);
             },
+            "bomb falls at" => {
+                self.g.bullets[MAX_PLAYER_BULLETS] = Bullet { x: (v * SIDE) as f32 - 2.0, y: self.g.shields[0].y - 20.0, active: true, player: false };
+                self.hold(&[], 1.0);
+            }
             "bomb hits shield" => {
                 let (x, y) = shield_block_xy(&self.g.shields[0], 0, 1);
                 self.g.bullets[MAX_PLAYER_BULLETS] = Bullet { x, y: y - 14.0, active: true, player: false };
@@ -203,7 +210,7 @@ impl blip::spec::Rules for Sky {
             "shield blocks" => blocks().filter(|&(s, r, c)| g.shields[s].alive[r][c]).count() as f64,
             "across" => share(g.player_x + ALIEN_W as f32 / 2.0),
             "speed" => share(g.player_vx),
-            "shots" => yes(g.bullets[0].active),
+            "shots" => g.bullets[..MAX_PLAYER_BULLETS].iter().filter(|b| b.active).count() as f64,
             "shot up" => share(GROUND_Y as f32 - g.bullets[0].y),
             "times" => { let mut s = g.streak; s.hit() as f64 }
             "bombs" => g.bullets[MAX_PLAYER_BULLETS..UFO_BOMB_IDX].iter().filter(|b| b.active).count() as f64,
@@ -211,13 +218,13 @@ impl blip::spec::Rules for Sky {
             "game over" => yes(g.state == State::Over),
             "seconds between steps" => g.march_interval() as f64 / 1000.0,
             "invaders go" => if g.march_dir > 0 { 2.0 } else { 4.0 },
-            "they sank" => share(self.sank),
+            "they sank" => share(self.top() + self.sank),
             "one drop" => {
                 let mut s = Self::new();
                 s.g.sess.level = g.sess.level;
                 s.g.start_wave();
                 blip::spec::Rules::when(&mut s, "invaders reach the edge", 1.0);
-                share(s.sank)
+                share(s.top() + s.sank)
             }
             "first bomb after" => {
                 let mut f = Game::new();
@@ -239,7 +246,7 @@ impl blip::spec::Rules for Sky {
                 100.0 * above as f64 / TRIES as f64
             }
             "saucer" => yes(g.ufo_active),
-            "saucer bombs" => yes(g.bullets[UFO_BOMB_IDX].active),
+            "saucer bombs" => g.bullets[UFO_BOMB_IDX..].iter().filter(|b| b.active).count() as f64,
             "charging" => yes(g.ufo_mode == UfoMode::Charging),
             "rays in a hundred saucers" => {
                 let mut s = Self::new();
@@ -262,6 +269,15 @@ impl blip::spec::Rules for Sky {
                 s.g.dive_cd = 0.0;
                 s.hold(&[], 1.0);
                 yes(s.dives > 0)
+            }
+            "seconds you last standing still" => {
+                let frames: usize = (0..100).map(|_| {
+                    let mut s = Self::new();
+                    (s.held, s.g.sess.level) = (false, g.sess.level);
+                    s.g.start_wave();
+                    (0..3600).take_while(|_| { s.frame(&[]); s.g.state == State::Play }).count()
+                }).sum();
+                frames as f64 / 60.0 / 100.0
             }
             "dives" => self.dives as f64,
             "mothership" => yes(g.boss_active),
