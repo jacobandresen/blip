@@ -1,4 +1,4 @@
-//! Orbit's rules (blip-spec's `orbit.spec`) played on the game.
+//! Orbit's rules (blip-spec's `games/orbit`) played on the game.
 
 use blip::angle_diff;
 

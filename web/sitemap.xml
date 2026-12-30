@@ -55,11 +55,6 @@
     <image:image><image:loc>https://jacobandresen.github.io/blip/warlock/share.jpg</image:loc><image:title>Warlock – Maze shooter</image:title></image:image>
   </url>
   <url>
-    <loc>https://jacobandresen.github.io/blip/rounds/</loc>
-    <lastmod>2026-12-30</lastmod>
-    <image:image><image:loc>https://jacobandresen.github.io/blip/rounds/share.jpg</image:loc><image:title>Rounds – Paper round bike game</image:title></image:image>
-  </url>
-  <url>
     <loc>https://jacobandresen.github.io/blip/kubo/</loc>
     <lastmod>2026-12-30</lastmod>
     <image:image><image:loc>https://jacobandresen.github.io/blip/kubo/share.jpg</image:loc><image:title>Kubo – Cube-hopping game</image:title></image:image>

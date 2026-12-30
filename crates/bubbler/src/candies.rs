@@ -54,7 +54,10 @@ fn tumble(g: &Game, f: &mut Fruit, dt: f32) {
     }
 }
 
-/// Player `pi` eats sweet `f`: its points, a sparkle, the chewing face, and a new hat.
+/// CHILL gives a new hat for any sweet; otherwise it takes one of the better ones, from two or more in one pop.
+pub(super) fn brings_hat(kind: usize) -> bool { kind >= blip::ai_level().pick(0, 1, 1) }
+
+/// Player `pi` eats sweet `f`: its points, a sparkle, the chewing face, and perhaps a new hat.
 fn eat(g: &mut Game, pi: usize, f: Fruit, sfx: &Sounds) {
     const VALUE: [i32; 4] = [500, 1000, 2000, 4000];
     let v = VALUE[f.kind];
@@ -62,7 +65,7 @@ fn eat(g: &mut Game, pi: usize, f: Fruit, sfx: &Sounds) {
     g.p[pi].eat = 0.0;
     g.p[pi].eaten = f;
     g.stats.fruit += 1;
-    if !g.p[pi].hat {
+    if !g.p[pi].hat && brings_hat(f.kind) {
         g.p[pi].hat = true;
         play_sfx_volume(&sfx.sparkle, 0.6);
     }

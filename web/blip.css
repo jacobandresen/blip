@@ -384,10 +384,9 @@ body.cabinet-page .ts-hint {color:#c2b49c;font-family:'Courier New',monospace;}
 [data-machine="bubbler"] {--machine-trim:#45b6f0;--marquee-row:7;--marquee-ink:#ffffff}
 [data-machine="adder"] {--machine-trim:#e09a2a;--marquee-row:8;--marquee-ink:#fff5d8}
 [data-machine="warlock"] {--machine-trim:#9a46d6;--marquee-row:9;--marquee-ink:#f6ecff}
-[data-machine="rounds"] {--machine-trim:#f07896;--marquee-row:10;--marquee-ink:#fff6e6}
-[data-machine="kubo"] {--machine-trim:#fac43c;--marquee-row:11;--marquee-ink:#fff6dc}
-[data-machine="coast"] {--machine-trim:#28b496;--marquee-row:12;--marquee-ink:#eafff6}
-[data-machine="orbit"] {--machine-trim:#ec4894;--marquee-row:13;--marquee-ink:#ffeccb}
+[data-machine="kubo"] {--machine-trim:#fac43c;--marquee-row:10;--marquee-ink:#fff6dc}
+[data-machine="coast"] {--machine-trim:#28b496;--marquee-row:11;--marquee-ink:#eafff6}
+[data-machine="orbit"] {--machine-trim:#ec4894;--marquee-row:12;--marquee-ink:#ffeccb}
 
 .machine-marquee,#game-grid .card-title.machine-marquee {
   /* !important where the arcade's older card rules force a plain title. */

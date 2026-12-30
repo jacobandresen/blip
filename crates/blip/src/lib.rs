@@ -14,7 +14,7 @@
 //! | Sparks, popups, screen shake | [`fx`] |
 //! | Many things of one kind | [`pool`] |
 //! | Geometry, collisions, randomness | [`math`]; 3D vectors in [`vec3`] |
-//! | Paths on a tile map | [`grid`] |
+//! | Levels drawn as text, and paths on a tile map | [`levels`], [`grid`] |
 //! | The shared look: palette, outlines, HUD | [`look`], [`color`], `frame`, `hud` |
 //! | Playing sounds and music | [`audio`] |
 //! | Making pictures at build time | [`image`] |
@@ -197,6 +197,8 @@ engine! {
     pub mod fx;
     pub mod grid;
     pub mod input;
+    pub mod levels;
+    pub mod lit;
     pub mod net;
     pub mod pool;
     pub mod session;
@@ -218,7 +220,7 @@ engine! {
         BLIP_SEA, BLIP_SHADOW, BLIP_WHITE, BLIP_YELLOW,
     };
     pub use ctx::{window_conf, Blip};
-    pub use draw::{load_png, load_png_smooth};
+    pub use draw::{load_png, load_png_shrunk, load_png_smooth};
     pub use fx::{draw_fireworks, EffectParticle, EffectParticles, Fx, Shake};
     pub use math::{
         angle_diff, clamp, distance, ease_out_cubic, frame_starts, lerp, rand_int, rand_item, rand_range_f32,

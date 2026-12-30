@@ -1,4 +1,4 @@
-//! Specials: bolts, the rush, the laser, the turtle call and the web.
+//! Specials: bolts, the rush, the drive-by, the nunchaku and the spinning heel kick.
 
 use super::*;
 
@@ -91,73 +91,8 @@ pub(crate) fn every_special_is_something_the_shared_table_cannot_do() {
     }
 }
 
-// ---- the turtle call and the web -------------------------------------------
-
-/// A turtle against RYUKA, the call already made; runs the helpers until
-/// they have all gone, the opponent holding `hold`.
-pub(crate) fn turtle_call(hold: fn(f32) -> Input) -> (Game, Vec<(i32, bool, bool)>) {
-    let turtle = FIGHTERS.iter().position(|a| a.build == Build::Turtle).unwrap();
-    let mut g = Game::new();
-    g.p = [at(turtle, 200.0, 1.0), at(0, 420.0, -1.0)];
-    face_off(&mut g.p);
-    g.call_turtles(0);
-    let mut landed = vec![];
-    for _ in 0..600 {
-        let holds = [Input::default(), hold(g.p[1].facing)];
-        landed.extend(update_helpers(&mut g, F, holds));
-        advance(&mut g.p[1], F);
-        if g.helpers.iter().all(Option::is_none) { break; }
-    }
-    (g, landed)
-}
-
 #[test]
-pub(crate) fn a_turtles_first_special_of_the_round_calls_the_other_three() {
-    let turtle = FIGHTERS.iter().position(|a| a.build == Build::Turtle).unwrap();
-    let mut f = at(turtle, 200.0, 1.0);
-    f.start_attack(MoveId::Special);
-    assert!(f.calling && f.called);
-    assert!(f.hit_box().is_none(), "the caller struck a blow of his own");
-    // The second one is his own special again.
-    f.act = Act::Idle;
-    f.start_attack(MoveId::Special);
-    assert!(!f.calling, "he called twice in a round");
-    // Nobody else calls anybody.
-    let mut other = at(0, 200.0, 1.0);
-    other.start_attack(MoveId::Special);
-    assert!(!other.calling);
-
-    let (g, landed) = turtle_call(|_| Input::default());
-    assert!(g.helpers.iter().all(Option::is_none), "a helper never left the stage");
-    assert_eq!(landed.len(), 3, "the three did not each land a blow: {landed:?}");
-    assert!(landed.iter().all(|&(dmg, blocked, _)| dmg > 0 && !blocked));
-    assert!(landed[2].2, "the last of them did not put the opponent down");
-    assert!(g.p[1].health < FIGHTERS[0].health);
-}
-
-#[test]
-pub(crate) fn one_turtle_to_pick_and_his_three_brothers_to_call() {
-    let turtles: Vec<usize> = (0..FIGHTERS.len()).filter(|&w| FIGHTERS[w].build == Build::Turtle).collect();
-    assert_eq!(turtles.iter().filter(|&&w| w < ROSTER).count(), 1, "one turtle on the roster");
-    let mut g = Game::new();
-    g.p[0] = at(turtles[0], 200.0, 1.0);
-    g.call_turtles(0);
-    let came: Vec<Helper> = g.helpers.iter().flatten().copied().collect();
-    assert_eq!(came.iter().map(|h| h.f.who).collect::<Vec<_>>(), turtles[1..]);
-    assert!(came.last().unwrap().mv == MoveId::Sweep, "the last one in does not sweep");
-}
-
-/// `a` at full extension of `mv`, just inside its range of `d`.
-pub(crate) fn in_range(a: usize, d: usize, mv: MoveId) -> [Fighter; 2] {
-    let mut p = [at(a, 200.0, 1.0), at(d, 300.0, -1.0)];
-    face_off(&mut p);
-    p[1].x = p[0].x + attack_range(&p[0], mv) - 3.0;
-    wind_to_active(&mut p[0], mv);
-    p
-}
-
-#[test]
-pub(crate) fn two_bolts_cancel_and_the_laser_burns_through() {
+pub(crate) fn two_bolts_cancel() {
     let bolt = |x: f32, vx: f32, owner: usize| Bolt { x, y: 276.0, vx, vy: 0.0, owner, active: true, damage: 16, superb: false };
     let mut g = Game::new();
     g.p = [at(0, 100.0, 1.0), at(3, 540.0, -1.0)];
@@ -169,29 +104,11 @@ pub(crate) fn two_bolts_cancel_and_the_laser_burns_through() {
     g.bolts[0] = bolt(300.0, 300.0, 0);
     g.bolts[1] = bolt(312.0, 300.0, 0);
     assert!(clash_bolts(&mut g).is_none());
-    // The laser eats the bolt and carries on.
-    let laser = FIGHTERS.iter().position(|a| a.special == Special::LaserVision).unwrap();
-    g.p[1] = at(laser, 540.0, -1.0);
-    g.bolts[1] = bolt(312.0, -600.0, 1);
-    assert!(clash_bolts(&mut g).is_some());
-    assert!(!g.bolts[0].active && g.bolts[1].active);
-    // Not a super's: the two pass each other. (Neither went out, so they went on meeting and the game hung.)
+    g.bolts[1] = bolt(312.0, -300.0, 1);
+    // A super's breaks an ordinary one and flies on.
     g.bolts[0] = Bolt { superb: true, ..bolt(300.0, 300.0, 0) };
-    assert!(clash_bolts(&mut g).is_none());
-}
-
-#[test]
-pub(crate) fn a_turtle_in_its_shell_cannot_be_chipped() {
-    let chip = |who: usize, crouch: bool| {
-        let [mut a, mut d] = in_range(1, who, MoveId::Special);
-        let full = d.health;
-        let (_, blocked, _) = resolve_hit(&mut a, &mut d, back_input(-1.0, crouch));
-        assert!(blocked);
-        (full - d.health, d.shelled())
-    };
-    assert_eq!(chip(3, true), (0, true), "the shell was chipped");
-    assert!(chip(3, false).0 > 0 && !chip(3, false).1, "a standing turtle is not in its shell");
-    assert!(chip(0, true).0 > 0, "only turtles have a shell");
+    assert!(clash_bolts(&mut g).is_some());
+    assert!(g.bolts[0].active && !g.bolts[1].active);
 }
 
 #[test]

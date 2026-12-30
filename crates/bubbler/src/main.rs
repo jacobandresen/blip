@@ -21,6 +21,7 @@ mod levels;
 mod bot;
 mod toys;
 mod moods;
+mod gang;
 mod draw;
 mod players;
 mod bubbles;
@@ -103,10 +104,11 @@ const MAX_BUBBLES: usize = 36;
 const HURRY_AT: f32 = 70.0; // round 1: little players take their time
 const SKULL_AT: f32 = 95.0;
 
-// Rounds cap at 5: the autopilot lost all lives on rounds 7 and 8 at higher difficulty.
-const RAMP_TOP: usize = 4;
+// The toys go on getting quicker to round 9: with a quick player's reactions a game of four minutes cost half a heart when
+// they stopped at round 5.
+const RAMP_TOP: usize = 8;
 fn monster_pace(round: usize) -> f32 {
-    (0.8 + 0.04 * round.min(RAMP_TOP) as f32) * blip::ai_level().pick(0.85, 1.0, 1.2)
+    (1.0 + 0.05 * round.min(RAMP_TOP) as f32) * blip::ai_level().pick(0.75, 1.0, 1.15)
 }
 fn trap_life(round: usize) -> f32 {
     (TRAP_LIFE - 0.5 * round.min(RAMP_TOP) as f32).max(7.0)
@@ -211,6 +213,13 @@ enum Social {
     Worry,
     Meet,
     Dance,
+    /// In a gang (gang.rs): heads together, on tiptoe, the whistle, closing in; and how they take it when it worked or did not.
+    Whisper,
+    Sneak,
+    Whistle,
+    Rush,
+    Cheer,
+    Sulk,
 }
 
 #[derive(Copy, Clone, Default)]
@@ -383,6 +392,8 @@ struct Enemy {
     social_partner: (f32, f32),
     /// Teases in a row so far.
     teases: u8,
+    /// What it does in the gang's plan.
+    part: gang::Part,
     /// Clever plushie: bubble-dodge cooldown and anime glasses-glint timer.
     dodge_cd: f32,
     glint: f32,
@@ -419,6 +430,7 @@ impl Enemy {
             social_cd: blip::rand_range_f32(1.0, 3.2),
             social_partner: (x, y),
             teases: 0,
+            part: gang::Part::None,
             dodge_cd: 0.6,
             glint: if kind == Kind::Clever { 0.7 } else { 0.0 },
         }
@@ -554,6 +566,9 @@ struct Game {
     run_best: i32,
     enemies: Vec<Enemy>,
     party: moods::Party,
+    /// The room as the plushies know it, and what they are up to.
+    field: blip::ai::Field,
+    gang: gang::Gang,
     bubbles: Vec<Bubble>,
     fruits: Vec<Fruit>,
     parts: blip::EffectParticles<ParticleStyle>,
@@ -588,7 +603,7 @@ fn level_spawns(round: usize) -> Spawns {
     let mut a = (TILE + 2.0, HUD + 16.0 * TILE + TILE - P_H);
     let mut b = a;
     let mut es = Vec::new();
-    for (r, row) in LEVELS[round].iter().enumerate() {
+    for (r, row) in LEVELS[round].rows.iter().enumerate() {
         for (c, ch) in row.chars().enumerate() {
             let x = c as f32 * TILE + 2.0;
             let foot = HUD + (r as f32 + 1.0) * TILE;
@@ -624,6 +639,8 @@ impl Game {
             p: [Player::new(a, 1.0), Player::new(b, -1.0)],
             enemies: Vec::new(),
             party: moods::Party::new(),
+            field: gang::field(&[[Tile::Empty; COLS]; ROWS], &[[false; COLS]; ROWS]),
+            gang: gang::Gang::new(),
             bubbles: Vec::new(),
             fruits: Vec::new(),
             parts: blip::EffectParticles::new(60.0, 2.0),
@@ -657,10 +674,10 @@ impl Game {
         self.pin_traps.clear();
         self.trapdoors.clear();
         self.trapdoor_at = [[None; COLS]; ROWS];
-        for (r, row) in LEVELS[round].iter().enumerate() {
+        for (r, row) in LEVELS[round].rows.iter().enumerate() {
             for (c, ch) in row.chars().enumerate() {
                 match ch {
-                    '#' => self.tiles[r][c] = Tile::Block,
+                    '#' | '=' => self.tiles[r][c] = Tile::Block,
                     '/' => self.tiles[r][c] = Tile::SlopeUp,
                     '\\' => self.tiles[r][c] = Tile::SlopeDown,
                     '_' => {
@@ -677,7 +694,7 @@ impl Game {
                         self.water[r][c] = true;
                         self.water_heads.push((c, r));
                     }
-                    '|' => self.water[r][c] = true,
+                    ':' => self.water[r][c] = true,
                     _ => {}
                 }
             }
@@ -690,6 +707,8 @@ impl Game {
             .map(|(kind, x, y)| Enemy::spawn(kind, x, y, false, 0.0))
             .collect();
         self.party = moods::Party::new();
+        self.field = gang::field(&self.tiles, &self.water);
+        self.gang.move_in();
         self.bubbles.clear();
         self.fruits.clear();
         self.shots.clear();
@@ -932,7 +951,7 @@ impl Game {
 
 blip::sounds!(Sounds {
     blow, pop, trap, kill = "defeated", fruit, jump, lose = "lost", bounce, sparkle, huff, hop,
-    cuddle, giggle, grr, moan,
+    cuddle, giggle, grr, moan, whisper, whistle,
     round = "jingle_round", clear = "jingle_clear", hurry = "jingle_hurry", over = "jingle_over", won = "jingle_won"
 });
 
@@ -1032,10 +1051,10 @@ fn share_heart(g: &mut Game) -> bool {
     any
 }
 
-const TRACKS: [&str; 7] = ["THEME", "BOUNCE", "CASCADE", "SLIDE", "CLEVER", "TECHNO", "HURRY"];
-const HURRY_TRACK: usize = 6;
+const TRACKS: [&str; 9] = ["THEME", "BOUNCE", "CASCADE", "SLIDE", "CLEVER", "TECHNO", "CAROUSEL", "TIPTOE", "HURRY"];
+const HURRY_TRACK: usize = 8;
 /// Music track per round (no consecutive repeats; introduces every variant early and ends on TECHNO).
-const ROUND_TRACK: [usize; ROUNDS] = [0, 3, 2, 4, 5, 1, 2, 3, 1, 5, 2, 4, 3, 5];
+const ROUND_TRACK: [usize; ROUNDS] = [0, 3, 2, 7, 5, 4, 6, 1, 2, 3, 6, 7, 1, 5];
 
 fn track_for(g: &Game) -> usize {
     if g.state == State::Title {

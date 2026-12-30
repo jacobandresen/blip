@@ -1,4 +1,4 @@
-//! Brawler's rules (blip-spec's `brawler.spec`) played on the game.
+//! Brawler's rules (blip-spec's `games/brawler`) played on the game.
 
 use super::*;
 use blip::spec::yes;
@@ -11,17 +11,17 @@ enum Foe { Idle, GuardHigh, GuardLow, Crouch }
 /// in `damage` (and `landed` blows), `blow` and `from` (where it began).
 struct Bout {
     g: Game, foe: Foe, also: Option<Input>, distance: Option<f32>, alone: bool, wall: bool, clock: bool,
-    thinks: bool, damage: i32, landed: i32, blow: MoveData, from: f32, second: bool, tap: f32, trick: u8, air: f32, reels: f32, was_hit: bool, brothers: usize,
+    thinks: bool, damage: i32, landed: i32, blow: MoveData, from: f32, second: bool, tap: f32, trick: u8, air: f32, reels: f32, was_hit: bool,
 }
 
-const NAMES: [(&str, Special); 15] = [
-    ("bolt", Special::ChiBolt), ("charge", Special::BullRush), ("leaping kick", Special::TalonKick), ("laser", Special::LaserVision),
+const NAMES: [(&str, Special); 13] = [
+    ("bolt", Special::ChiBolt), ("charge", Special::BullRush), ("leaping kick", Special::TalonKick),
     ("drive-by", Special::DriveBy), ("nunchaku", Special::Nunchaku), ("one-inch punch", Special::OneInch),
-    ("call for help", Special::Call), ("rise", Special::Rise), ("counter", Special::Counter), ("grab", Special::Grab),
+    ("rise", Special::Rise), ("counter", Special::Counter), ("grab", Special::Grab),
     ("quake", Special::Quake), ("flurry", Special::Flurry), ("slide", Special::Slide), ("step", Special::Step),
 ];
-const HOMES: [&str; STAGES] = ["the docks", "the moonlit temple", "the air base", "the bath house", "the river village",
-    "the crystal fortress", "the rooftop", "the street", "the pagoda", "the island", "the colosseum"];
+const HOMES: [&str; STAGES] = ["the docks", "the moonlit temple", "the air base", "the rooftop", "the street",
+    "the pagoda", "the island", "the colosseum"];
 const STAGE: f32 = WIN_W as f32;
 const WALL: f32 = STAGE - WALL_MARGIN;
 
@@ -53,13 +53,13 @@ impl Bout {
         g.p[1] = Fighter::new(1, 440.0, -1.0);
         (g.state, g.untouched, g.fruit_due) = (State::Fight, false, false);
         Self { g, foe: Foe::Idle, also: None, distance: None, alone: false, wall: false, clock: false, thinks: false, damage: 0, landed: 0,
-            blow: move_data(MoveId::LowPunch), from: 200.0, second: false, tap: 0.0, trick: 0, air: 0.0, reels: 0.0, was_hit: false, brothers: 0 }
+            blow: move_data(MoveId::LowPunch), from: 200.0, second: false, tap: 0.0, trick: 0, air: 0.0, reels: 0.0, was_hit: false }
     }
 
     /// One frame of whatever screen the game is on, the player pressing `me`.
     fn frame(&mut self, me: Input) {
         let g = &mut self.g;
-        let (mine, health, called, frozen) = (g.p[0].health, g.p[1].health, g.helpers.iter().flatten().count(), g.hitstop > 0.0);
+        let (mine, health, frozen) = (g.p[0].health, g.p[1].health, g.hitstop > 0.0);
         let mut foe = self.also.take().unwrap_or_default();
         let away = g.p[1].facing > 0.0;
         if matches!(self.foe, Foe::GuardHigh | Foe::GuardLow) { (foe.left, foe.right) = (away, !away); }
@@ -87,7 +87,6 @@ impl Bout {
         self.was_hit |= g.p[0].health < mine;
         let lost = health - g.p[1].health;
         if lost > 0 { (self.damage, self.landed) = (self.damage + lost, self.landed + 1); }
-        self.brothers += g.helpers.iter().flatten().count().saturating_sub(called);
     }
 
     fn idle(&mut self, n: usize) { for _ in 0..n { self.frame(Input::default()); } }
@@ -134,7 +133,7 @@ impl Bout {
             MoveId::Throw => throw_range(&self.g.p[0]),
             MoveId::Special => 220.0,
             MoveId::Trick(n) => match self.g.p[0].arch().trick(n as usize).0 {
-                Special::ChiBolt | Special::LaserVision | Special::DriveBy | Special::Step | Special::Counter | Special::Call => 220.0,
+                Special::ChiBolt | Special::DriveBy | Special::Step | Special::Counter => 220.0,
                 Special::BullRush | Special::TalonKick | Special::Slide | Special::Quake => 105.0,
                 Special::Nunchaku | Special::Flurry => 80.0,
                 Special::Rise | Special::Grab | Special::OneInch => 60.0,
@@ -434,7 +433,6 @@ impl blip::spec::Rules for Bout {
             "other reels for" => f64::from(self.reels),
             "other staggers" => yes(foe.stagger > 0.0),
             "other is dizzy" => yes(foe.dizzy > 0.0),
-            "other is webbed" => yes(foe.webbed > 0.0),
             "other is against the wall" => yes(foe.x >= WALL - 0.5),
             "was pushed back" => yes(me.x < self.from - 1.0),
             "apart" => f64::from((me.x - foe.x).abs() / STAND_H),
@@ -443,7 +441,6 @@ impl blip::spec::Rules for Bout {
             "crossed the stage by" => f64::from((me.x - self.from).abs() / STAGE),
             "another blow comes" | "second blow is under way" => yes(self.second),
             "trick" => f64::from(self.trick),
-            "brothers came" => self.brothers as f64,
             "rounds won" => f64::from(me.rounds),
             "rounds lost" => f64::from(foe.rounds),
             "fruit lies there" => yes(g.fruit.ttl > 0.0),

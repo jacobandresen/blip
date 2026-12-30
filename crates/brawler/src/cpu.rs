@@ -49,27 +49,12 @@ impl Sight {
     }
 }
 
-/// What the foe is doing now, answered first: a rage jump coming down, a helpless foe, the laser from range, a
-/// jump-in, a blow on its way, a miss to punish, a guard to read.
+/// What the foe is doing now, answered first: a helpless foe, a jump-in, a blow on its way, a miss to punish, a guard to read.
 fn react(g: &Game, s: &Sight) -> Option<CpuPlan> {
     let Sight { me, foe, dist, kick_range, jab_range, foe_range } = *s;
-    // A rage jump is coming down: be off the floor when it lands. The better
-    // the opponent, the more often it sees it.
-    if foe.stomp && foe.airborne() && !me.airborne() {
-        return Some(if roll() < 0.35 + 0.5 * g.difficulty { CpuPlan::Jump } else { CpuPlan::Wait });
-    }
-    // Somebody who cannot move, wrapped up or seeing stars, is walked up to
-    // and hit as hard as there is. (A flier keeps its kick, which is the laser.)
-    if (foe.webbed > 0.0 || foe.dizzy > 0.0) && !foe.airborne() && !me.airborne() {
-        return Some(if dist > kick_range * 0.9 { CpuPlan::Approach }
-            else if me.flies() { CpuPlan::Attack(MoveId::HighPunch) }
-            else { CpuPlan::Attack(MoveId::HighKick) });
-    }
-    // The one with the laser uses it from range: level from the ground, which
-    // a crouch goes under, and from the air at whoever is sitting under it.
-    if me.arch().special == Special::LaserVision && !me.airborne() && me.free()
-        && dist > kick_range * 1.4 && roll() < 0.30 + 0.35 * g.difficulty {
-        return Some(if foe.crouching() { CpuPlan::Jump } else { CpuPlan::Attack(MoveId::Special) });
+    // Somebody seeing stars is walked up to and hit as hard as there is.
+    if foe.dizzy > 0.0 && !foe.airborne() && !me.airborne() {
+        return Some(if dist > kick_range * 0.9 { CpuPlan::Approach } else { CpuPlan::Attack(MoveId::HighKick) });
     }
     // (After this it is too late to beat a blow with one of its own.)
     let winding_up = foe.t < foe.scaled(move_data(foe.mv)).startup * F * 0.6;
@@ -78,7 +63,7 @@ fn react(g: &Game, s: &Sight) -> Option<CpuPlan> {
     if foe.airborne() && dist < kick_range * 1.4 {
         let coming = foe.act == Act::Attack;
         return Some(if (coming && !winding_up) || roll() >= 0.4 + 0.5 * g.difficulty { CpuPlan::Block }
-            else if dist < attack_range(&me, MoveId::Uppercut) && !me.flies() { CpuPlan::Attack(MoveId::Uppercut) }
+            else if dist < attack_range(&me, MoveId::Uppercut) { CpuPlan::Attack(MoveId::Uppercut) }
             else if coming { CpuPlan::Block }
             else { CpuPlan::Attack(MoveId::HighKick) });
     }
@@ -110,16 +95,13 @@ fn react(g: &Game, s: &Sight) -> Option<CpuPlan> {
     }
     // Read the guard: without it a crouch-blocker took zero damage over a
     // full round.
-    if foe.act == Act::Block && dist < kick_range * 1.1 && (me.flies() || roll() < 0.4 + 0.5 * g.difficulty) {
+    if foe.act == Act::Block && dist < kick_range * 1.1 && roll() < 0.4 + 0.5 * g.difficulty {
         return Some(if dist <= throw_range(&me) && foe.throw_rest <= 0.0 {
             CpuPlan::Attack(MoveId::Throw)  // nothing guards against this
         } else if foe.crouch_block {
             // A low guard loses to an overhead: the high kick (slow,
             // readable) is preferred, the jump-in kept as the surprise.
             if dist < kick_range && roll() < 0.45 { CpuPlan::Attack(MoveId::HighKick) } else { CpuPlan::Jump }
-        } else if me.flies() {
-            // (Zenith has no low blow and no throw: whoever held a standing guard was never hit.)
-            SPECIAL
         } else {
             // A high guard loses to a low, and there are two of
             // those as well: the sweep if it can afford the
@@ -158,7 +140,7 @@ fn close_in(g: &Game, s: &Sight) -> Option<CpuPlan> {
     if dist > 230.0 {
         // Too far to do anything but close the gap — or throw something
         // that crosses it.
-        if matches!(me.arch().special, Special::ChiBolt | Special::LaserVision) && roll() < 0.2 + 0.4 * g.difficulty {
+        if me.arch().special == Special::ChiBolt && roll() < 0.2 + 0.4 * g.difficulty {
             return Some(CpuPlan::Attack(MoveId::Special));
         }
         return Some(CpuPlan::Approach);
@@ -220,9 +202,7 @@ fn mix(g: &Game, s: &Sight) -> CpuPlan {
             Build::Ganger => &[(24, SWEEP), (12, LOW_KICK), (18, SPECIAL), (36, APPROACH), (10, BLOCK)],
             Build::Suit | Build::Commando | Build::Duelist => &[(30, LOW_KICK), (24, HIGH_KICK), (18, SPECIAL),
                 (14, SWEEP), (8, APPROACH), (6, BLOCK)],
-            Build::Spider => &[(28, SPECIAL), (22, SWEEP), (16, LOW_KICK), (12, JUMP), (14, APPROACH),
-                (8, BLOCK)],
-            Build::Bare | Build::Giant | Build::Gladiator | Build::Uniform => &[(32, SWEEP), (20, SPECIAL),
+            Build::Bare | Build::Gladiator | Build::Uniform => &[(32, SWEEP), (20, SPECIAL),
                 (12, LOW_KICK), (28, APPROACH), (8, BLOCK)],
             _ => &[(42, SWEEP), (16, LOW_KICK), (16, SPECIAL), (19, APPROACH), (7, BLOCK)],
         });
@@ -260,24 +240,12 @@ fn mix(g: &Game, s: &Sight) -> CpuPlan {
         // JADE (Hung Gar): grounded tiger-claw pressure, iron-broom sweeps, crescent kicks & lotus strikes.
         Build::Tunic => &[(18, LOW_PUNCH), (12, HIGH_PUNCH), (18, SWEEP), (16, HIGH_KICK), (12, SPECIAL),
             (6, THROW), (12, BLOCK), (6, RETREAT)],
-        // WEBBER (Spider): elusive hit-and-run trapper — quick lashes, webs, acrobatic leaps and sweeps.
-        Build::Spider => &[(22, LOW_PUNCH), (14, LOW_KICK), (14, SWEEP), (10, HIGH_KICK), (14, SPECIAL),
-            (7, JUMP), (9, BLOCK), (10, RETREAT)],
-        // GAMMA (Giant): feral juggernaut — massive hammer overheads, stomps, throws and rampages, zero retreat.
-        Build::Giant => &[(14, LOW_PUNCH), (20, HIGH_PUNCH), (18, SWEEP), (14, HIGH_KICK), (12, THROW),
-            (8, SPECIAL), (7, BLOCK), (7, APPROACH)],
         // AURELIA (Gladiator): armoured bruiser — sturdy shield guard, heavy stomps, throws and bronze breaker.
         Build::Gladiator => &[(16, LOW_PUNCH), (16, HIGH_PUNCH), (16, SWEEP), (14, HIGH_KICK), (10, SPECIAL),
             (10, THROW), (13, BLOCK), (5, APPROACH)],
         // REGENT (Dictator): oppressive advancing pressure — backhands, high kicks, violet crush & choke-throws.
         Build::Uniform => &[(16, LOW_PUNCH), (16, HIGH_PUNCH), (16, HIGH_KICK), (12, SWEEP), (14, SPECIAL),
             (9, THROW), (11, BLOCK), (6, APPROACH)],
-        // ZENITH (Boss): overwhelming epic punches, throws, lasers and composed guard.
-        Build::Caped => &[(22, LOW_PUNCH), (20, HIGH_PUNCH), (16, SWEEP), (10, SPECIAL), (12, THROW),
-            (14, BLOCK), (6, APPROACH)],
-        // GIOTTO (Ninjutsu): agile shuto strikes, quick kicks, shurikens and elusive movement.
-        Build::Turtle => &[(22, LOW_PUNCH), (16, LOW_KICK), (14, SWEEP), (12, HIGH_KICK), (14, SPECIAL),
-            (6, JUMP), (8, BLOCK), (8, RETREAT)],
         // RYUKA (Shotokan Karate): classic balanced shoto — pokes, sweeps, high kicks, uppercuts & chi bolts.
         _ => &[(19, LOW_PUNCH), (13, LOW_KICK), (18, SWEEP), (14, HIGH_KICK), (6, UPPERCUT),
             (12, SPECIAL), (5, THROW), (8, BLOCK), (5, RETREAT)],
@@ -300,7 +268,7 @@ pub(crate) fn cpu_turn(g: &mut Game, side: usize, dt: f32) -> Input {
     }
     // A plan runs for its delay unless the world changes: coming out of a
     // hit, or being attacked up close, forces a rethink.
-    let jolted = g.p[1].act == Act::Hitstun || g.p[0].stomp
+    let jolted = g.p[1].act == Act::Hitstun
         || (g.p[0].act == Act::Attack && (g.p[0].x - g.p[1].x).abs() < attack_range(&g.p[0], MoveId::HighKick));
     g.cpu_delay -= dt;
     if g.cpu_delay <= 0.0 || (jolted && g.cpu_delay < 0.12) {
@@ -313,12 +281,6 @@ pub(crate) fn cpu_turn(g: &mut Game, side: usize, dt: f32) -> Input {
         if jkd && matches!(was, CpuPlan::Attack(_)) && g.cpu_plan == was { g.cpu_plan = cpu_think(g); }
         // And changes his whole game plan often (one thought in eight), where the others only do when losing.
         if jkd && rand_int(0, 7) == 0 { g.cpu_style = Plan::pick(&g.p[1]); }
-        // The early turtles fight alone: the call is kept for opponents who
-        // have had three fights to learn to guard low.
-        if g.cpu_plan == CpuPlan::Attack(MoveId::Special) && g.difficulty < 0.0
-            && g.p[1].arch().build == Build::Turtle && !g.p[1].called {
-            g.cpu_plan = CpuPlan::Attack(MoveId::LowKick);
-        }
         with_the_stick(g);
         // Faster decisions as the ladder climbs — this is the difficulty
         // dial that actually matters, far more than damage numbers.
@@ -354,9 +316,8 @@ fn carry_on(me: &Fighter, difficulty: f32) -> Option<Input> {
     Some(Input { punch_low: !kick, kick_low: kick, ..Input::default() })
 }
 
-/// The trick for where the opponent is: any of the three that reaches them (the boss: only his laser).
+/// The trick for where the opponent is: any of the three that reaches them.
 pub(crate) fn pick_trick(me: &Fighter, foe: &Fighter) -> u8 {
-    if me.arch().boss { return 0; }
     let open: Vec<u8> = (0..3).filter(|&n| trick_reaches(me, foe, me.arch().trick(n as usize).0)).collect();
     if open.is_empty() { 0 } else { open[rand_int(0, open.len() as i32 - 1) as usize] }
 }
@@ -380,8 +341,7 @@ fn trick_reaches(me: &Fighter, foe: &Fighter, kind: Special) -> bool {
     let gap = (foe.x - me.x).abs() - (me.width() + foe.width()) / 2.0;
     let reach = me.arch().reach * me.size();
     gap < match kind {
-        Special::ChiBolt | Special::LaserVision | Special::DriveBy | Special::Step => 999.0,
-        Special::Call => if me.called { 0.0 } else { 999.0 },
+        Special::ChiBolt | Special::DriveBy | Special::Step => 999.0,
         Special::BullRush => 130.0,
         Special::Slide | Special::TalonKick => 100.0,
         Special::Quake => 125.0 * reach,
@@ -399,15 +359,8 @@ pub(crate) fn cpu_input(g: &Game) -> Input {
     let me = g.p[1];
     let foe = g.p[0];
     let mut inp = Input::default();
-    let laser_yet = g.clock <= ROUND_SECS - LASER_AFTER;
-    let plan = match g.cpu_plan {
-        CpuPlan::Attack(MoveId::Special | MoveId::Trick(_)) if me.flies() && !laser_yet => CpuPlan::Approach,
-        plan => plan,
-    };
-    // A flier comes back down unless the plan is to be up there.
-    if me.soaring() && g.cpu_plan != CpuPlan::Jump { inp.down = true; }
     let back = if me.facing > 0.0 { &mut inp.left } else { &mut inp.right };
-    match plan {
+    match g.cpu_plan {
         CpuPlan::Wait => {}
         CpuPlan::Block => { *back = true; if foe.act == Act::Attack && foe.mv == MoveId::Sweep { inp.down = true; } }
         CpuPlan::Retreat => { *back = true; }
@@ -416,20 +369,12 @@ pub(crate) fn cpu_input(g: &Game) -> Input {
         }
         CpuPlan::Jump => {
             if me.airborne() {
-                // Commit to an overhead; a flier beyond arm's reach fires downward.
-                let far = (foe.x - me.x).abs() > attack_range(&me, MoveId::LowPunch) * 1.5;
-                if !me.flies() { inp.kick_high = true; }
-                else if far && laser_yet { inp.kick_low = true; }
-                else { inp.punch_low = true; }
+                // Commit to an overhead.
+                inp.kick_high = true;
             } else {
                 inp.up = true;
                 if me.facing > 0.0 { inp.right = true; } else { inp.left = true; }
             }
-        }
-        // A flier's kick is the laser, which ends the round: the CPU keeps it
-        // for when it plans a special, and punches otherwise.
-        CpuPlan::Attack(id) if me.flies() && !matches!(id, MoveId::Special | MoveId::Trick(_)) => {
-            inp.punch_low = true;
         }
         CpuPlan::Attack(id) => match id {
             MoveId::LowPunch => inp.punch_low = true,

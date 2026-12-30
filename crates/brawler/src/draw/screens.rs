@@ -46,8 +46,7 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
     blip.on_title();
     let now = g.now;
     // A night stage, knocked back so the sign is the brightest thing on it.
-    draw_temple(blip, 0.0, now, Roar::QUIET);
-    draw_floor(blip, 1, 0.0);
+    draw_place(blip, 1, 0.0, now, Roar::QUIET);
     blip.fill_rect(0.0, 0.0, WIN_W as f32, FLOOR_Y, BlipColor { r: 0.02, g: 0.01, b: 0.08, a: 0.70 });
 
     // Rays turning slowly behind the sign, the way a fight poster has them.
@@ -74,27 +73,21 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
 
     let glow = tube(now, 0.0);
     for (r, a) in [(150.0f32, 0.045f32), (96.0, 0.05)] {
-        blip.fill_glow_circle(cx, cy + 6.0, r, with_alpha(sign, a * glow));
+        soft_spot(blip, V(cx, cy + 6.0), r * 1.7, r * 1.7, with_alpha(sign, a * glow));
     }
     blip.draw_logo("BRAWLER", cx, 22.0, 9.0, blip::BLIP_HEART);
-    // Counted off the roster, so the sign is never a fighter behind (it said FIFTEEN after DRAKE joined).
-    const WORDS: [&str; 21] = ["NO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN",
-        "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN", "TWENTY"];
-    let tag = format!("{} FIGHTERS   ONE CHAMPION", WORDS[ROSTER.min(20)]);
+    const WORDS: [&str; 11] = ["NO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN"];
+    let tag = format!("{} FIGHTERS   ONE CHAMPION", WORDS[ROSTER]);
     blip.draw_centered_outlined(&tag, cx, 100.0, 2.0, blip::BLIP_SEA, INK);
 
     // The roster, one face each, with the pair on stage lit.
     let gap = 38.0;
     let x0 = cx - gap * (n as f32 - 1.0) / 2.0;
-    for (i, a) in FIGHTERS[..ROSTER].iter().enumerate() {
-        let head = V(x0 + i as f32 * gap - 2.0, 140.0);
-        if pair.contains(&i) {
-            blip.fill_glow_circle(head.0 + 2.0, head.1, 21.0, rgba(a.trim, 0.55));
-        }
-        let look = Look { bulk: a.bulk.min(1.15), size: 1.0, ..look_of(a, 0.0) };
-        light_from(Some(1.0));
-        draw_head(blip, &look, 1.0, head, V(head.0 - 3.0, head.1 + 15.0), Mood::Calm);
-        light_from(None);
+    for (i, a) in FIGHTERS.iter().enumerate() {
+        let (x, lit) = (x0 + i as f32 * gap - 17.0, pair.contains(&i));
+        blip.fill_rect(x - 1.0, 122.0, 36.0, 36.0, if lit { rgb(a.accent()) } else { INK });
+        blip.fill_rect(x, 123.0, 34.0, 34.0, shade(rgb(a.color), if lit { 0.75 } else { 0.35 }));
+        portrait(blip, i, &PLAIN, (x, 123.0, 34.0, 34.0), 1.5, 1.0, Mood::Calm);
     }
 
     // The controls. Two buttons: punch, then kick; the stick picks the height. A friend plays on their own device with
@@ -143,8 +136,7 @@ pub(crate) fn draw_select(blip: &Blip, g: &Game) {
     // of player two: where that match will be), raised to the preview's floor.
     let ground = 236.0;
     let home = home_of(if versus { g.pick2 } else { g.pick });
-    draw_backdrop(blip, home, ground - FLOOR_Y, g.now, Roar::QUIET, WIN_W as f32 / 2.0);
-    draw_floor(blip, home, ground - FLOOR_Y);
+    draw_place(blip, home, ground - FLOOR_Y, g.now, Roar::QUIET);
     blip.fill_rect(0.0, 0.0, WIN_W as f32, WIN_H as f32, BlipColor { r: 0.02, g: 0.02, b: 0.05, a: 0.48 });
     blip.fill_rect(0.0, 250.0, WIN_W as f32, WIN_H as f32 - 250.0, BlipColor { r: 0.03, g: 0.03, b: 0.06, a: 1.0 });
     stamp(blip, if versus { "CHOOSE YOUR FIGHTERS" } else { "CHOOSE YOUR FIGHTER" },
@@ -189,13 +181,13 @@ pub(crate) fn draw_select(blip: &Blip, g: &Game) {
             let size = select_info_size(name, room);
             blip.draw_text(name, tx + TRICK_KEYS_W + 2.0, ty - 3.5 * size, size, rgb(a.accent()));
         }
-        // Show move speed, reach and damage; Full leads the fair fighters, while the boss fighter exceeds all three.
-        let stats = [("PWR", a.power / 1.45), ("SPD", a.walk / 250.0),
-                     ("HP ", if a.boss { 2.0 } else { a.health as f32 / 130.0 })];
+        // Show move speed, reach and damage; a full bar is the best of them.
+        let stats = [("PWR", a.power / 1.28), ("SPD", a.walk / 202.0),
+                     ("HP ", a.health as f32 / 120.0)];
         for (r, (label, v)) in stats.iter().enumerate() {
             let sy = 190.0 + r as f32 * 16.0;
             blip.draw_text(label, tx, sy, 2.0, grey);
-            blip.fill_rect(tx + 46.0, sy, 60.0 * v.clamp(0.0, 1.25), 8.0, rgb(a.accent()));
+            blip.fill_rect(tx + 46.0, sy, 60.0 * v.clamp(0.0, 1.0), 8.0, rgb(a.accent()));
             blip.draw_rect(tx + 46.0, sy, 60.0, 8.0, BlipColor { r: 0.3, g: 0.3, b: 0.36, a: 1.0 });
             let value = match r {
                 0 => format!("{:.1}X", a.power),
@@ -206,29 +198,23 @@ pub(crate) fn draw_select(blip: &Blip, g: &Game) {
         }
     }
 
-    // Two rows, however many there are: 17 at 74 px wide ran into a third row over the help text.
+    // Two rows, however many there are.
     let columns = ROSTER.div_ceil(2);
     let cw = ((WIN_W as f32 - 8.0) / columns as f32 - 4.0).min(74.0).floor();
     let (ch, gap) = (44.0, 4.0);
     let x0 = (WIN_W as f32 - columns as f32 * (cw + gap) + gap) / 2.0;
-    for (i, a) in FIGHTERS[..ROSTER].iter().enumerate() {
+    for (i, a) in FIGHTERS.iter().enumerate() {
         let x = x0 + (i % columns) as f32 * (cw + gap);
         let y0 = 250.0 + (i / columns) as f32 * (ch + gap);
         let on1 = g.pick == i;
         let on2 = versus && g.pick2 == i;
-        blip.fill_rect(x, y0, cw, ch, BlipColor { r: 0.12, g: 0.12, b: 0.17, a: 1.0 });
         let cx = x + cw / 2.0;
-        // Faces all one size here, whatever the fighter's.
-        let look = Look { bulk: a.bulk, size: 1.0, ..look_of(a, 0.0) };
-        let head = V(cx - 2.0, y0 + 14.0);
-        light_from(Some(1.0));
-        draw_head(blip, &look, 1.0, head, V(head.0 - 3.0, head.1 + 16.0), Mood::Calm);
-        light_from(None);
+        blip.fill_rect(x, y0, cw, ch, shade(rgb(a.color), if on1 || on2 { 0.7 } else { 0.35 }));
+        portrait(blip, i, &PLAIN, (x, y0, cw, ch), 2.0, 1.0, Mood::Calm);
         blip.fill_rect(x, y0 + ch - 16.0, cw, 16.0, BlipColor { r: 0.07, g: 0.07, b: 0.10, a: 1.0 });
         let name_size = select_info_size(a.name, cw - 4.0);
         blip.draw_text(a.name, cx - text_w(a.name, name_size) / 2.0, y0 + ch - 15.0, name_size,
             if on1 || on2 { BLIP_WHITE } else { BlipColor { r: 0.6, g: 0.6, b: 0.66, a: 1.0 } });
-        if !versus && g.barred(0, i) { blip.fill_rect(x, y0, cw, ch, BlipColor { r: 0.03, g: 0.03, b: 0.06, a: 0.72 }); }
         let frame = if on1 && on2 { BLIP_WHITE }
             else if on1 { if versus { p1c } else { rgb(a.accent()) } }
             else if on2 { p2c }
@@ -279,30 +265,13 @@ pub(crate) fn draw_poster(blip: &Blip, g: &Game) {
 
 /// A framed head and shoulders, `pw` square with its top-left at
 /// (`cx - pw / 2`, `py`), looking away from `side`.
-pub(crate) fn draw_bust(blip: &Blip, a: &Archetype, cx: f32, py: f32, pw: f32, side: f32, back: BlipColor, mood: Mood) {
-    let z = pw / 128.0;
-    blip.fill_rect(cx - pw / 2.0 - 4.0, py - 4.0, pw + 8.0, pw + 8.0, INK);
-    blip.fill_rect(cx - pw / 2.0, py, pw, pw, back);
-    // No wind in the frame: a headband's tails would fly out of it.
-    let look = Look { bulk: a.bulk * 3.0 * z, size: 3.0 * z, wind: (0.0, 1.0), whip: (0.0, 1.0), ..look_of(a, 0.0) };
-    // (DRAKE's head sits lower in the frame: his neck is short and thick.)
-    let head = V(cx - side * 8.0 * z, py + if a.build == Build::Track { 58.0 } else { 50.0 } * z);
-    let neck = V(head.0 + side * 8.0 * z, py + pw - 22.0 * z);
-    // Shoulders across the foot of the frame, under the head.
-    let (l, r) = (V(cx - 34.0 * z, py + pw + 4.0 * z), V(cx + 34.0 * z, py + pw + 4.0 * z));
-    let bare = matches!(a.build, Build::Bare | Build::Giant | Build::Turtle | Build::Duelist);
-    // Lit as the fighters in the ring are, and the shoulders last: the neck goes down into them.
-    light_from(Some(-side));
-    draw_head(blip, &look, -side, head, neck, mood);
-    let top = look.c(if bare { look.skin } else { look.cloth });
-    stroke(blip, l, r, 30.0 * z + LINE, 30.0 * z + LINE, INK);
-    stroke(blip, l, r, 30.0 * z, 30.0 * z, top);
-    cel(blip, &[(l, r, 30.0 * z, 30.0 * z)], top);
-    light_from(None);
-    // The shoulders run out of the frame; the sill squares them off.
-    blip.fill_rect(cx - pw / 2.0 - 4.0, py + pw, pw + 8.0, 36.0 * z, INK);
-    blip.draw_rect(cx - pw / 2.0, py, pw, pw, rgb(a.accent()));
-    blip.draw_rect(cx - pw / 2.0 - 1.0, py - 1.0, pw + 2.0, pw + 2.0, rgb(a.accent()));
+pub(crate) fn draw_bust(blip: &Blip, who: usize, cx: f32, py: f32, pw: f32, side: f32, back: BlipColor, mood: Mood) {
+    let (a, x) = (&FIGHTERS[who], cx - pw / 2.0);
+    blip.fill_rect(x - 4.0, py - 4.0, pw + 8.0, pw + 8.0, INK);
+    blip.fill_rect(x, py, pw, pw, back);
+    portrait(blip, who, &PLAIN, (x, py, pw, pw), 1.9, -side, mood);
+    blip.draw_rect(x, py, pw, pw, rgb(a.accent()));
+    blip.draw_rect(x - 1.0, py - 1.0, pw + 2.0, pw + 2.0, rgb(a.accent()));
 }
 
 /// What each fighter has to say over a beaten opponent, in two lines.
@@ -310,10 +279,6 @@ pub(crate) const QUOTES: [[&str; 2]; ROSTER] = [
     ["A GOOD FIGHT.", "TRAIN HARD AND FIND ME AGAIN."],
     ["I CRUSH ROCKS FOR BREAKFAST.", "YOU WERE DESSERT."],
     ["TOO SLOW.", "THE WIND WAS ON MY SIDE."],
-    ["A LEADER WATCHES FIRST", "AND STRIKES SECOND."],
-    ["STUCK FOR AN ANSWER.", "IT HAPPENS."],
-    ["GAMMA STRONGEST.", "GROUND AGREES."],
-    ["STAY DOWN.", "I WOULD RATHER NOT DO THAT TWICE."],
     ["KEEP UP.", "THE NEXT KICK IS ALREADY COMING."],
     ["YOUR DEFEAT WAS INEVITABLE.", "I MERELY CHOSE THE HOUR."],
     ["MISSION COMPLETE.", "YOU NEVER SAW ME COMING."],
@@ -323,7 +288,7 @@ pub(crate) const QUOTES: [[&str; 2]; ROSTER] = [
     ["KICK FIRST.", "THE QUESTIONS CAN WAIT."],
 ];
 
-/// DRAKE's word over a beaten opponent: one of five, by who it was, and his own for the boss.
+/// DRAKE's word over a beaten opponent: one of five, by who it was.
 fn drake_quote(loser: usize) -> [&'static str; 2] {
     const SAYS: [[&str; 2]; 5] = [
         ["NO STYLE IS THE STYLE.", "YOU FOUGHT A SHAPE. I WAS WATER."],
@@ -332,7 +297,6 @@ fn drake_quote(loser: usize) -> [&'static str; 2] {
         ["I POINTED AT THE MOON.", "YOU WATCHED MY FINGER."],
         ["EMPTY YOUR CUP", "BEFORE YOU ASK FOR MORE."],
     ];
-    if FIGHTERS[loser].boss { return ["A CAPE IS FOR SHOW.", "SKILL IS FOR WINNING."]; }
     SAYS[loser % SAYS.len()]
 }
 
@@ -347,7 +311,7 @@ pub(crate) fn draw_quote(blip: &Blip, g: &Game) {
     blip.fill_rect(0.0, top - 8.0, WIN_W as f32, WIN_H as f32 - top + 8.0,
         BlipColor { r: 0.02, g: 0.02, b: 0.05, a: 0.90 });
     blip.fill_rect(0.0, top - 8.0, WIN_W as f32, 2.0, rgb(arch.accent()));
-    draw_bust(blip, arch, 52.0, top, pw, -1.0, shade(rgb(arch.accent()), 0.4), Mood::Happy);
+    draw_bust(blip, who, 52.0, top, pw, -1.0, shade(rgb(arch.accent()), 0.4), Mood::Happy);
     blip.draw_text(arch.name, 96.0, top - 1.0, 1.0, rgb(arch.accent()));
     // DRAKE has a word for each opponent, not one line for all of them.
     let loser = g.p[if a > b { 1 } else { 0 }].who;
@@ -360,99 +324,7 @@ pub(crate) fn draw_quote(blip: &Blip, g: &Game) {
 /// The bonus round: the fighter, the barrels, the clock and the count.
 pub(crate) fn draw_bonus(blip: &Blip, g: &Game) {
     draw_stage(blip, g);
-    let shake = g.shake_px();
-    let c = |r: f32, g: f32, b: f32| BlipColor { r, g, b, a: 1.0 };
-    let (wood, dark, hoop) = (c(0.66, 0.42, 0.22), c(0.44, 0.26, 0.13), c(0.30, 0.31, 0.36));
-    let floor = FLOOR_Y + shake;
-    if g.wrecking() { draw_car(blip, g, shake); }
-    for (i, b) in g.barrels.iter().enumerate().filter(|_| !g.wrecking()) {
-        if b.hp <= 0 && b.broke_t < 0.0 { continue; }
-        if b.hp <= 0 {
-            // Staves thrown up and out, and gone before they land twice.
-            let t = b.broke_t;
-            if t > 0.9 { continue; }
-            for j in 0..8 {
-                let (vx, vy) = ((scatter(i * 8 + j, 0xd1) - 0.5) * 260.0, 120.0 + scatter(i * 8 + j, 0xd2) * 170.0);
-                let (x, y) = (b.x + vx * t, b.y + shake - 26.0 - vy * t + 420.0 * t * t);
-                if y > floor { continue; }
-                let tall = j % 2 == 0;
-                blip.fill_rect(x - 3.0, y - 9.0, if tall { 6.0 } else { 16.0 }, if tall { 18.0 } else { 5.0 }, INK);
-                // (Boards break into wood alone; a barrel has its hoops.)
-                let metal = j % 3 == 0 && !formless(g.p[0].who);
-                blip.fill_rect(x - 2.0, y - 8.0, if tall { 4.0 } else { 14.0 }, if tall { 16.0 } else { 3.0 },
-                    if metal { hoop } else { wood });
-            }
-            continue;
-        }
-        if b.wait > 0.0 { continue; }
-        // For DRAKE a thick plank tumbling end over end.
-        if b.rolls && formless(g.p[0].who) {
-            let c = V(b.x, b.y - 20.0 + shake);
-            let ang = b.x * 0.06;
-            let (dx, dy) = (ang.cos() * 18.0, ang.sin() * 18.0);
-            shape(blip, &[(V(c.0 - dx, c.1 - dy), V(c.0 + dx, c.1 + dy), 5.0, 5.0)], wood, INK);
-            stroke(blip, V(c.0 - dx * 0.8, c.1 - dy * 0.8), V(c.0 + dx * 0.8, c.1 + dy * 0.8), 0.8, 0.8, dark);
-            continue;
-        }
-        // One that fell is seen end on: a hooped round, turning as it rolls.
-        if b.rolls {
-            let c = V(b.x, b.y - 20.0 + shake);
-            blip.fill_circle(c.0, c.1, 21.0, INK);
-            blip.fill_circle(c.0, c.1, 19.0, hoop);
-            blip.fill_circle(c.0, c.1, 15.5, wood);
-            let turn = b.x * 0.05;
-            for j in 0..3 {
-                let ang = turn + j as f32 * std::f32::consts::PI / 3.0;
-                let (dx, dy) = (ang.cos() * 15.0, ang.sin() * 15.0);
-                stroke(blip, V(c.0 - dx, c.1 - dy), V(c.0 + dx, c.1 + dy), 0.8, 0.8, dark);
-            }
-            blip.fill_circle(c.0, c.1, 3.0, dark);
-            continue;
-        }
-        // It rocks when it is struck.
-        let rock = if b.hit_t < 0.22 { (b.hit_t * 60.0).sin() * 3.0 * (1.0 - b.hit_t / 0.22) } else { 0.0 };
-        // For DRAKE they are boards to break, a stack of them across two blocks, as a demonstration has it; each
-        // blow splits another board.
-        if formless(g.p[0].who) {
-            let x = b.x + rock;
-            let block = c(0.56, 0.54, 0.52);
-            for side in [-1.0f32, 1.0] {
-                let bx = x + side * (BARREL_W / 2.0 - 4.0);
-                blip.fill_rect(bx - 7.0, floor - 30.0, 14.0, 30.0, INK);
-                blip.fill_rect(bx - 6.0, floor - 29.0, 12.0, 29.0, block);
-                blip.fill_rect(bx - 6.0, floor - 29.0, 12.0, 3.0, blend(block, BLIP_WHITE, 0.3));
-            }
-            let split = (BARREL_HP - b.hp) as usize;
-            for k in 0..6usize {
-                let y = floor - 34.0 - k as f32 * 6.0;
-                let w = BARREL_W + 18.0;
-                blip.fill_rect(x - w / 2.0 - 1.0, y - 1.0, w + 2.0, 6.0, INK);
-                let plank = if k % 2 == 0 { wood } else { shade(wood, 0.9) };
-                blip.fill_rect(x - w / 2.0, y, w, 4.0, plank);
-                blip.fill_rect(x - w / 2.0, y, w, 1.0, blend(plank, BLIP_WHITE, 0.3));
-                // The boards a blow has split, from the top down: a crack through the middle.
-                if k >= 6 - split.min(6) {
-                    blip.fill_rect(x - 1.0, y - 1.0, 2.0, 6.0, INK);
-                }
-            }
-            continue;
-        }
-        let (x, w, h) = (b.x + rock, BARREL_W, 62.0);
-        blip.fill_rect(x - w / 2.0 - 2.0, floor - h - 2.0, w + 4.0, h + 2.0, INK);
-        blip.fill_rect(x - w / 2.0 + 2.0, floor - h, w - 4.0, h, wood);
-        // The belly: a little wider through the middle.
-        blip.fill_rect(x - w / 2.0 - 4.0, floor - h + 12.0, w + 8.0, h - 24.0, INK);
-        blip.fill_rect(x - w / 2.0 - 2.0, floor - h + 14.0, w + 4.0, h - 28.0, wood);
-        blip.fill_rect(x - w / 2.0, floor - h + 2.0, 5.0, h - 4.0, blend(wood, BLIP_WHITE, 0.25));
-        for sx in [-7.0f32, 1.0, 9.0] { blip.fill_rect(x + sx, floor - h, 1.5, h, dark); }
-        for hy in [12.0f32, 46.0] { blip.fill_rect(x - w / 2.0 - 2.0, floor - h + hy, w + 4.0, 4.0, hoop); }
-        // Cracks for every blow it has taken.
-        for k in 0..(BARREL_HP - b.hp) {
-            let cx = x - 8.0 + k as f32 * 11.0;
-            stroke(blip, V(cx, floor - h + 4.0), V(cx + 5.0, floor - h + 20.0), 1.0, 1.0, INK);
-            stroke(blip, V(cx + 5.0, floor - h + 20.0), V(cx - 1.0, floor - h + 34.0), 1.0, 1.0, INK);
-        }
-    }
+    draw_targets(blip, g, g.shake_px());
     draw_fighter(blip, g, 0);
     for s in g.hitspark.iter().filter(|s| s.ttl > 0.0) { draw_splash(blip, s); }
 
@@ -499,10 +371,6 @@ const ENDINGS: [&str; ROSTER] = [
     "THE ROAD GOES ON. THERE IS ALWAYS SOMEBODY STRONGER.",
     "THE BELT COMES HOME TO THE DOCKS.",
     "GROUNDED NO LONGER. SHE FLIES AT DAWN.",
-    "HE WALKS HIS BROTHERS HOME. NOBODY SPEAKS OF IT.",
-    "BACK ON THE ROOF BEFORE THE STREETLIGHTS.",
-    "GAMMA SLEEPS. THE VILLAGE DOES NOT.",
-    "HE HANGS UP THE CAPE FOR ONE EVENING.",
     "SHE TAKES THE NIGHT TRAIN HOME. JUSTICE NEVER RESTS.",
     "THE GENERAL SALUTES. FOR ONCE, THE CROWD DOES NOT.",
     "THE BERET IS ON THE HOOK BEFORE ANYBODY NOTICES.",
@@ -519,8 +387,7 @@ pub(crate) fn draw_ending(blip: &Blip, g: &Game) {
     let home = home_of(g.pick);
     // The crowd going up again and again, a new roar every 2.6 s.
     let roar = Roar { at: g.now - g.now.rem_euclid(2.6), loud: 0.3, n: (g.now / 2.6) as u32 };
-    draw_backdrop(blip, home, 0.0, g.now, roar, WIN_W as f32 / 2.0);
-    draw_floor(blip, home, 0.0);
+    draw_place(blip, home, 0.0, g.now, roar);
 
     // The others in two lines either side of the champion, facing in, spaced to fit however many there
     // are. (Nine fixed places ran out when the roster grew past ten, and the ending panicked.)
@@ -602,8 +469,7 @@ pub(crate) fn draw_vs(blip: &Blip, g: &Game) {
     let tint = [blend(rgb(who[0].accent()), warm, 0.6), blend(rgb(who[1].accent()), cold, 0.6)];
     // Under the colours, where they are about to meet: the stage itself,
     // its floor under the two of them.
-    draw_backdrop(blip, g.stage, 302.0 - FLOOR_Y, g.now, Roar::QUIET, WIN_W as f32 / 2.0);
-    draw_floor(blip, g.stage, 302.0 - FLOOR_Y);
+    draw_place(blip, g.stage, 302.0 - FLOOR_Y, g.now, Roar::QUIET);
     let slant = 0.24;
     let edge = |y: f32| w / 2.0 + (h / 2.0 - y) * slant;
     for row in 0..(h as i32 / 2) {
@@ -624,7 +490,7 @@ pub(crate) fn draw_vs(blip: &Blip, g: &Game) {
         let side = if i == 0 { -1.0 } else { 1.0 };
         let a = &who[i];
         let cx = w / 2.0 + side * (218.0 + off);
-        draw_bust(blip, a, cx, py, pw, side, shade(tint[i], 0.75), Mood::Calm);
+        draw_bust(blip, g.p[i].who, cx, py, pw, side, shade(tint[i], 0.75), Mood::Calm);
         let shadow = i == 1 && g.shadow.is_some();
         if shadow { blip.fill_rect(cx - pw / 2.0, py, pw, pw, with_alpha(INK, 0.7)); }
         blip.fill_rect(cx - pw / 2.0 - 4.0, py + pw, pw + 8.0, 34.0, INK);
@@ -650,12 +516,8 @@ pub(crate) fn draw_vs(blip: &Blip, g: &Game) {
     if age > 0.35 {
         let sz = if age < 0.45 { 11.0 } else { 8.0 };
         stamp_at(blip, "VS", w / 2.0, 62.0 - (sz - 8.0) * 4.0, sz, BLIP_YELLOW);
-        // DRAKE meeting the boss is billed as what it is.
         let (a, b) = (g.p[0].who, g.p[1].who);
-        if (formless(a) && FIGHTERS[b].boss) || (formless(b) && FIGHTERS[a].boss) {
-            stamp_at(blip, "SKILL VS POWER", w / 2.0, 140.0, 2.0, BLIP_WHITE);
-        }
-        // And meeting LANCER: a kicker against a fighter of no style.
+        // DRAKE meeting LANCER: a kicker against a fighter of no style.
         let duelist = |w: usize| FIGHTERS[w].build == Build::Duelist;
         if (formless(a) && duelist(b)) || (formless(b) && duelist(a)) {
             stamp_at(blip, "STYLE VS STYLE", w / 2.0, 140.0, 2.0, BLIP_WHITE);
@@ -676,14 +538,7 @@ pub(crate) fn draw_vs(blip: &Blip, g: &Game) {
         let (beaten, next) = (rung < g.opponent_index, rung == g.opponent_index);
         blip.fill_rect(x - 2.0, y0 - 2.0, cw + 4.0, cw + 4.0, INK);
         blip.fill_rect(x, y0, cw, cw, shade(rgb(a.color), 0.4));
-        // No wind in the frame: a headband's tails would fly out of it, and a long braid is drawn up short.
-        let hang = if matches!(a.build, Build::Tunic | Build::Commando) { -0.7 } else { 1.0 };
-        let look = Look { bulk: a.bulk * 0.9, size: 0.9, wind: (0.0, hang), whip: (0.0, hang), ..look_of(a, 0.0) };
-        let head = V(x + cw / 2.0 - 1.0, y0 + 18.0);
-        light_from(Some(-1.0));
-        draw_head(blip, &look, -1.0, head, V(head.0 + 3.0, head.1 + 15.0),
-            if beaten { Mood::Hurt } else { Mood::Calm });
-        light_from(None);
+        portrait(blip, foe, &PLAIN, (x, y0, cw, cw), 1.5, -1.0, if beaten { Mood::Hurt } else { Mood::Calm });
         blip.fill_rect(x - 2.0, y0 + cw, cw + 4.0, 4.0, INK);
         if beaten {
             blip.fill_rect(x, y0, cw, cw, with_alpha(INK, 0.55));

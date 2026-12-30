@@ -7,9 +7,10 @@ mod stage;
 mod parts;
 mod pose;
 mod body;
+mod figure;
+mod effects;
 mod hud;
 mod screens;
-mod car;
 mod lesson;
 #[cfg(feature = "gallery")]
 mod gallery;
@@ -18,9 +19,10 @@ pub(crate) use stage::*;
 pub(crate) use parts::*;
 pub(crate) use pose::*;
 pub(crate) use body::*;
+pub(crate) use figure::*;
+pub(crate) use effects::*;
 pub(crate) use hud::*;
 pub(crate) use screens::*;
-pub(crate) use car::*;
 pub(crate) use lesson::*;
 #[cfg(feature = "gallery")]
 pub(crate) use gallery::*;
@@ -74,6 +76,7 @@ pub(crate) fn draw_screen(blip: &Blip, g: &Game) {
             draw_fight(blip, g);
             tint_light(None);
             blip.set_offset(0.0, 0.0);
+            blip.smooth_edges();
             draw_words(blip, g);
             draw_super(blip, g);
             if g.state == State::Training { return draw_lesson(blip, g); }

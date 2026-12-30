@@ -18,7 +18,7 @@ use std::f32::consts::TAU;
 
 impl Blip {
     /// Fill the canvas with a solid colour. Call this at the start of your draw pass.
-    pub fn clear(&self, c: Color) { clear_background(c); }
+    pub fn clear(&self, c: Color) { clear_background(c); crate::lit::cleared(); }
 
     /// Draw a solid filled rectangle.
     pub fn fill_rect(&self, x: f32, y: f32, w: f32, h: f32, c: Color) { draw_rectangle(x, y, w, h, c); }
@@ -112,6 +112,24 @@ impl Blip {
         }
         let indices = (1..vertices.len() as u16 - 1).flat_map(|i| [0, i, i + 1]).collect();
         draw_mesh(&Mesh { vertices, indices, texture: None });
+    }
+
+    /// A sheet of points, `rows` to a column, each with its own colour and the colours blended between them: a rounded,
+    /// lit surface. Later columns lie over earlier ones.
+    pub fn fill_sheet(&self, rows: usize, points: &[((f32, f32), Color)]) {
+        if rows < 2 { return; }
+        // (A draw call holds 5000 indices; a longer sheet goes in pieces that share a column.)
+        let step = (4900 / (6 * (rows - 1))).max(1);
+        let cols = points.len() / rows;
+        for from in (0..cols.saturating_sub(1)).step_by(step) {
+            let to = (from + step).min(cols - 1);
+            let vertices = points[from * rows..(to + 1) * rows].iter()
+                .map(|&((x, y), c)| Vertex::new(x, y, 0.0, 0.0, 0.0, c)).collect();
+            let r = rows as u16;
+            let mut indices = Vec::with_capacity(6 * (to - from) * (rows - 1));
+            for a in (0..(to - from) as u16).flat_map(|c| c * r..(c + 1) * r - 1) { indices.extend([a, a + r, a + 1, a + r, a + r + 1, a + 1]); }
+            draw_mesh(&Mesh { vertices, indices, texture: None });
+        }
     }
 
     /// Fill the triangle `a`, `b`, `c`.
@@ -285,5 +303,16 @@ pub fn load_png(bytes: &[u8]) -> Texture2D {
 pub fn load_png_smooth(bytes: &[u8]) -> Texture2D {
     let tex = load_png(bytes);
     tex.set_filter(macroquad::texture::FilterMode::Linear);
+    tex
+}
+
+/// The same for a picture drawn much smaller than it is, as on a solid (`draw_solid`): its sides are powers of two.
+pub fn load_png_shrunk(bytes: &[u8]) -> Texture2D {
+    use macroquad::miniquad::{FilterMode, MipmapFilterMode};
+    let tex = load_png_smooth(bytes);
+    // SAFETY: the context lives as long as the window, and nothing else holds it here.
+    let gl = unsafe { macroquad::window::get_internal_gl() }.quad_context;
+    gl.texture_generate_mipmaps(tex.raw_miniquad_id());
+    gl.texture_set_min_filter(tex.raw_miniquad_id(), FilterMode::Linear, MipmapFilterMode::Linear);
     tex
 }

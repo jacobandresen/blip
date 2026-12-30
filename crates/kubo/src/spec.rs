@@ -1,4 +1,4 @@
-//! Kubo's rules (blip-spec's `kubo.spec`) played on the game.
+//! Kubo's rules (blip-spec's `games/kubo`) played on the game.
 
 use super::*;
 use blip::spec::yes;

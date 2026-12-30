@@ -8,7 +8,7 @@ use super::*;
 /// pushed along the ball's travel.
 pub(super) fn shatter(bx: f32, by: f32, hit: (f32, f32), push: (f32, f32), base: BlipColor, rng: &mut ShardRng) -> Vec<Shard> {
     let (w, h) = (BRICK_W as f32, BRICK_H as f32);
-    // 3 to 5 pieces, drifting rather than flung: 3 to 7 flung at up to 140 px/s, spinning, read as too busy (user, 2026-11-27).
+    // 3 to 5 pieces, drifting rather than flung: 3 to 7 flung at up to 140 px/s, spinning, read as too busy.
     let n = 3 + (rng.next_f32() * 3.0) as usize;
     // Cuts jitter within the middle of their share of the circle: wider jitter left slivers that read as lines.
     let mut cuts: Vec<f32> = (0..n).map(|k| (k as f32 + 0.35 + rng.next_f32() * 0.3) / n as f32 * std::f32::consts::TAU).collect();

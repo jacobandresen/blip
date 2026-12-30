@@ -231,121 +231,6 @@ pub(crate) fn nobody_gets_stuck_in_a_state_they_cannot_leave() {
 // ---- the real round loop ------------------------------------------------------
 // `step_fight` is the game's own frame, driven here by scripted inputs.
 
-/// A round under way between `a` and `b`, a body-length and a half apart.
-pub(crate) fn round(a: usize, b: usize) -> Game {
-    let mut g = Game::new();
-    g.mode = Mode::Versus;
-    g.state = State::Fight;
-    g.p = [at(a, 200.0, 1.0), at(b, 380.0, -1.0)];
-    g.fruit_due = false;
-    g
-}
-
-/// Run `frames` of it, each side pressing what its script says for the frame.
-pub(crate) fn play(g: &mut Game, frames: usize, mut keys: impl FnMut(usize, &Game) -> [Input; 2]) {
-    for frame in 0..frames {
-        if g.state != State::Fight { break; }
-        let [a, b] = keys(frame, g);
-        step_fight(g, F, a, b);
-    }
-}
-
-pub(crate) fn special() -> Input { Input { special: true, ..Input::default() } }
-
-/// A round with ZENITH hovering `up` over `x`, staring from the first frame;
-/// RYUKA presses `keys` for three frames from frame `delay`. Returns what
-/// health that left.
-pub(crate) fn under_the_stare(x: f32, up: f32, delay: usize, keys: Input) -> i32 {
-    let zenith = FIGHTERS.iter().position(|a| a.boss).unwrap();
-    let mut g = round(zenith, 0);
-    g.p[0].x = x;
-    g.p[0].y = FLOOR_Y - up;
-    g.p[0].act = Act::Air;
-    play(&mut g, 150, |f, _| [if f == 0 { special() } else { Input::default() },
-        if (delay..delay + 3).contains(&f) { keys } else { Input::default() }]);
-    g.p[1].health
-}
-
-#[test]
-pub(crate) fn the_laser_from_the_air_burns_where_he_looked_and_a_jump_gets_clear() {
-    let full = FIGHTERS[0].health;
-    let up = Input { up: true, ..Input::default() };
-    // RYUKA faces left, so away is right.
-    let back = Input { up: true, right: true, ..Input::default() };
-    assert_eq!(under_the_stare(200.0, 140.0, 0, Input::default()), 0, "standing in it did not end the round");
-    // Jumping in place a moment after the eyes light, up to as it fires: it does not follow. (Sooner, and the
-    // jump comes back down into it.)
-    for delay in [10, 20, 30] {
-        assert_eq!(under_the_stare(200.0, 140.0, delay, up), full, "a jump {delay} frames in was followed");
-    }
-    // The level laser, from 180px: a jump any time before it arrives goes over it (ducking is tested with the laser itself).
-    for delay in [0, 20, 40] {
-        assert_eq!(under_the_stare(200.0, 0.0, delay, up), full, "a jump {delay} frames in did not clear the level laser");
-    }
-    // Jumping away works later still, and with him low and 80px off, where
-    // the beam lands on frame 30.
-    for (x, h, latest) in [(200.0, 140.0, 36), (300.0, 60.0, 24)] {
-        for delay in (0..=latest).step_by(6) {
-            assert_eq!(under_the_stare(x, h, delay, back), full,
-                "a jump back {delay} frames in, from under ({x}, {h} up), was caught");
-        }
-    }
-}
-
-#[test]
-pub(crate) fn a_called_turtle_gang_plays_out_in_the_real_round() {
-    let turtle = FIGHTERS.iter().position(|a| a.build == Build::Turtle).unwrap();
-    let mut g = round(turtle, 0);
-    play(&mut g, 400, |f, _| [if f == 0 { special() } else { Input::default() }, Input::default()]);
-    assert!(g.sounds.iter().any(|&(s, _)| s == Sfx::Whistle), "nobody whistled");
-    assert!(g.helpers.iter().all(Option::is_none), "a helper is still on the stage");
-    assert!(g.p[1].health < FIGHTERS[0].health, "three turtles and not a mark on him");
-    assert_eq!(g.p[0].health, FIGHTERS[turtle].health);
-
-    // And all of it is stopped by sitting behind a low guard.
-    let mut g = round(turtle, 0);
-    let low = back_input(g.p[1].facing, true);
-    play(&mut g, 400, |f, _| [if f == 0 { special() } else { Input::default() }, low]);
-    assert_eq!(g.p[1].health, FIGHTERS[0].health);
-}
-
-// ---- the attract mode ---------------------------------------------------------
-
-#[test]
-pub(crate) fn the_demo_is_a_round_between_two_different_fair_fighters_and_both_of_them_fight() {
-    let _sim = simulating(0xD3A0);
-    for _ in 0..20 {
-        let mut g = Game::new();
-        g.start_demo();
-        assert!(g.demo && g.state == State::RoundIntro);
-        let (a, b) = (g.p[0].who, g.p[1].who);
-        assert_ne!(a, b, "a fighter was drawn against themselves");
-        assert!(!FIGHTERS[a].boss && !FIGHTERS[b].boss);
-        assert_eq!(g.stage, home_of(b));
-    }
-
-    let mut g = Game::new();
-    g.start_demo();
-    g.state = State::Fight;
-    let (a, b) = (g.p[0].who, g.p[1].who);
-    let mut pressed = [false; 2];
-    for _ in 0..(ROUND_SECS / F) as usize + 600 {
-        if g.state != State::Fight { break; }
-        let ins = [cpu_turn(&mut g, 0, F), cpu_turn(&mut g, 1, F)];
-        // Thinking for the first fighter leaves the two where they were.
-        assert_eq!((g.p[0].who, g.p[1].who), (a, b));
-        for side in 0..2 {
-            let i = ins[side];
-            pressed[side] |= i.punch_low || i.punch_high || i.kick_low || i.kick_high || i.special || i.trick.is_some();
-        }
-        step_fight(&mut g, F, ins[0], ins[1]);
-    }
-    assert!(pressed[0] && pressed[1], "one side of the demo never threw anything: {pressed:?}");
-    assert_eq!(g.state, State::RoundEnd, "the demo round never ended");
-    assert!(g.p[0].health < FIGHTERS[a].health || g.p[1].health < FIGHTERS[b].health,
-        "a whole round and nobody was touched");
-}
-
 /// One CPU-against-CPU round on the real loop. Returns the health each has
 /// left, as a share of full, and how long it took.
 pub(crate) fn cpu_round(a: usize, b: usize, difficulty: f32) -> ([f32; 2], f32) {
@@ -366,42 +251,21 @@ pub(crate) fn cpu_round(a: usize, b: usize, difficulty: f32) -> ([f32; 2], f32) 
 
 #[test]
 pub(crate) fn nobody_on_the_roster_is_hopeless_or_unbeatable() {
-    // CPU against CPU on the real loop, everyone against everyone. The giant
-    // is the ladder's second-to-last fight and is meant to be the strongest;
-    // even he has to lose sometimes.
+    // CPU against CPU on the real loop, everyone against everyone.
     let _sim = simulating(0xBA1A);
-    let fair: Vec<usize> = (0..ROSTER).filter(|&w| !FIGHTERS[w].boss).collect();
     // (Thirty times each: at ten, DRAKE's 63% came out at 72%.)
     const N: usize = 30;
-    for &a in &fair {
+    for (a, f) in FIGHTERS.iter().enumerate() {
         let mut won = 0.0;
-        for &b in fair.iter().filter(|&&b| b != a) {
+        for b in (0..ROSTER).filter(|&b| b != a) {
             for k in 0..N {
                 let h = if k % 2 == 0 { cpu_round(a, b, 0.4).0 } else { let h = cpu_round(b, a, 0.4).0; [h[1], h[0]] };
                 won += if h[0] > h[1] { 1.0 } else if h[0] == h[1] { 0.5 } else { 0.0 };
             }
         }
-        let share = won / (N * (fair.len() - 1)) as f32;
-        let top = if FIGHTERS[a].build == Build::Giant { 0.92 } else { 0.70 };
-        assert!((0.24..=top).contains(&share), "{} wins {:.0}% of its rounds", FIGHTERS[a].name, share * 100.0);
+        let share = won / (N * (ROSTER - 1)) as f32;
+        assert!((0.24..=0.70).contains(&share), "{} wins {:.0}% of its rounds", f.name, share * 100.0);
     }
-}
-
-#[test]
-pub(crate) fn drake_has_no_trouble_with_zenith() {
-    // The user's rule: DRAKE is so plainly skilled that the boss is no problem for him.
-    let _sim = simulating(0xD2A4);
-    let who = |n: &str| FIGHTERS.iter().position(|a| a.name == n).unwrap();
-    let (drake, zenith) = (who("DRAKE"), who("ZENITH"));
-    const N: usize = 20;
-    let mut won = 0.0;
-    for k in 0..N {
-        let h = if k % 2 == 0 { cpu_round(drake, zenith, 0.4).0 } else { let h = cpu_round(zenith, drake, 0.4).0; [h[1], h[0]] };
-        won += if h[0] > h[1] { 1.0 } else if h[0] == h[1] { 0.5 } else { 0.0 };
-    }
-    let share = won / N as f32;
-    eprintln!("DRAKE against ZENITH: {:.0}% of rounds", share * 100.0);
-    assert!(share >= 0.75, "DRAKE wins only {:.0}% of his rounds against ZENITH", share * 100.0);
 }
 
 #[test]
@@ -416,11 +280,6 @@ pub(crate) fn the_announcer_calls_a_perfect_and_a_great() {
     assert_eq!(round_call(&g), "GREAT");
     g.result = RoundResult::Draw;
     assert_eq!(round_call(&g), "");
-    // Zenith is still a fighter, even when selected as the boss.
-    let z = FIGHTERS.iter().position(|a| a.boss).unwrap();
-    g.p[1] = at(z, 440.0, -1.0);
-    g.result = RoundResult::P2;
-    assert_eq!(round_call(&g), "PERFECT");
 }
 
 #[test]
@@ -502,7 +361,7 @@ fn foe_strength() {
         }
         won as f32 / fought as f32
     };
-    for (foe, fighter) in FIGHTERS[..ROSTER].iter().enumerate() {
+    for (foe, fighter) in FIGHTERS.iter().enumerate() {
         let (mut lo, mut hi) = (-1.5f32, 1.5f32);
         for _ in 0..6 {
             let mid = (lo + hi) / 2.0;
@@ -601,7 +460,7 @@ fn mashing_through_survival() {
     const RUNS: usize = 20;
     for style in [None, Some(Masher::Frantic), Some(Masher::Child)] {
         let mut by = [0u32; ROSTER];
-        for n in (0..RUNS * ROSTER).filter(|n| !FIGHTERS[n % ROSTER].boss) {
+        for n in 0..RUNS * ROSTER {
             let mut g = Game { survival: Some(0), pick: n % ROSTER, ..Game::new() };
             g.start_match(0);
             let mut was = Input::default();

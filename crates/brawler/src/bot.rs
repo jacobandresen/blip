@@ -190,8 +190,7 @@ pub fn turn(g: &mut Game, dt: f32) -> Input {
 pub fn fight(g: &Game, dt: f32) -> Input {
     let inp = remember(|b: &mut Bot| think(b, g, dt));
     blip::bot::at(g.p[0].x, g.p[0].y - 40.0);
-    blip::bot::in_play(1 + g.bolts.iter().filter(|b| b.active && b.owner == 1).count() + g.drivebys.iter().filter(|d| d.active).count()
-        + g.helpers.iter().flatten().filter(|h| h.side == 1).count() + usize::from(g.fruit.ttl > 0.0));
+    blip::bot::in_play(1 + g.bolts.iter().filter(|b| b.active && b.owner == 1).count() + g.drivebys.iter().filter(|d| d.active).count() + usize::from(g.fruit.ttl > 0.0));
     // The fight reads `inp`, not the keys; holding the keys it stands for lets the fun meter see the play.
     let mut pad = Pad::new();
     for (on, key) in [(inp.left, BLIP_KEY_LEFT), (inp.right, BLIP_KEY_RIGHT), (inp.up, BLIP_KEY_UP), (inp.down, BLIP_KEY_DOWN),
@@ -213,10 +212,9 @@ fn think(b: &mut Bot, g: &Game, dt: f32) -> Input {
         .or_else(|| super_blow(&me, &foe))
         .or_else(|| combo(&me))
         .or_else(|| punish(b, &me, &foe))
-        .or_else(|| duck_laser(&me, &foe))
         .or_else(|| jump_bolt(g, &me))
         .or_else(|| block(b, &me, &foe))
-        .or_else(|| style(b, &me, &foe))
+        .or_else(|| style(&me, &foe))
         .or_else(|| uppercut(b, &me, &foe))
         .or_else(|| switch_stance(b, &me, &foe))
         .unwrap_or_else(|| match b.plan {
@@ -247,10 +245,10 @@ fn choose_plan(b: &mut Bot, g: &Game, me: &Fighter, foe: &Fighter, dt: f32) {
     (b.plan_round, b.plan_t) = (round, 0.0);
 }
 
-/// A ball of chi (or a web, or a pizza) coming at it along the ground: jump it, toward the thrower.
+/// A ball of chi coming at it along the ground: jump it, toward the thrower.
 fn jump_bolt(g: &Game, me: &Fighter) -> Option<Input> {
     if !me.free() || me.airborne() || blip::bot::is("STYLE", "simple") { return None; }
-    let coming = g.bolts.iter().any(|t| t.active && t.owner == 1 && g.p[1].arch().special != Special::LaserVision
+    let coming = g.bolts.iter().any(|t| t.active && t.owner == 1
         && (t.vx > 0.0) == (me.x > t.x) && (40.0..150.0).contains(&(me.x - t.x).abs()));
     if !coming { return None; }
     let mut inp = Input { up: true, ..Input::default() };
@@ -380,16 +378,6 @@ fn punish(b: &mut Bot, me: &Fighter, foe: &Fighter) -> Option<Input> {
     Some(inp)
 }
 
-/// The laser's stare is the tell (it fires where the eyes looked): sit under one from the ground, guard one from the
-/// air, as a player who has met it once does. Without this the bot lost every round to it within a second.
-fn duck_laser(me: &Fighter, foe: &Fighter) -> Option<Input> {
-    let staring = foe.arch().special == Special::LaserVision && foe.act == Act::Attack && foe.mv == MoveId::Special;
-    if !staring || !me.free() || blip::bot::is("STYLE", "simple") { return None; }
-    let mut inp = Input::default();
-    walk(&mut inp, me, false);
-    inp.down = !foe.airborne();
-    Some(inp)
-}
 
 /// Seeing an attack start: about a fifth of a second to react, and not
 /// always; then hold back (and down against a sweep) for a moment.
@@ -406,12 +394,11 @@ fn block(b: &mut Bot, me: &Fighter, foe: &Fighter) -> Option<Input> {
     Some(inp)
 }
 
-/// The playtest styles, `BLIP_BOT_STYLE`: survive, fly or stomp.
-fn style(b: &mut Bot, me: &Fighter, foe: &Fighter) -> Option<Input> {
+/// The playtest style `BLIP_BOT_STYLE=survive`: last the round out. Stand up to guard what comes from above or from close,
+/// sit under the rest, and jump clear of a grab.
+fn style(me: &Fighter, foe: &Fighter) -> Option<Input> {
     let mut inp = Input::default();
     let dist = (foe.x - me.x).abs();
-    // survive: last the round out. Sit under the ground laser, stand up to
-    // guard what comes from above or from close, and jump clear of a grab.
     if blip::bot::is("STYLE", "survive") {
         let overhead = foe.airborne() || (foe.act == Act::Attack
             && matches!(foe.mv, MoveId::LowPunch | MoveId::HighPunch | MoveId::JumpPunch));
@@ -419,18 +406,6 @@ fn style(b: &mut Bot, me: &Fighter, foe: &Fighter) -> Option<Input> {
         if grab && me.free() { inp.up = true; walk(&mut inp, me, false); return Some(inp); }
         walk(&mut inp, me, false);
         inp.down = !overhead;
-        return Some(inp);
-    }
-    // fly: a flier climbs and fires down from up there.
-    if me.flies() && blip::bot::is("STYLE", "fly") {
-        if FLOOR_Y - me.y < 110.0 { inp.up = true; }
-        else if b.next_attack <= 0.0 { inp.kick_low = true; b.next_attack = 1.2; }
-        return Some(inp);
-    }
-    // stomp: jump on the spot and kick on the way down.
-    if blip::bot::is("STYLE", "stomp") {
-        if me.airborne() { inp.kick_low = me.act == Act::Air && me.vy > 0.0; }
-        else if b.next_attack <= 0.0 && me.free() { inp.up = true; b.next_attack = 2.0; }
         return Some(inp);
     }
     None

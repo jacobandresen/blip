@@ -134,7 +134,6 @@ pub(crate) fn draw_gallery(blip: &Blip, now: f32) {
         }
         if act == Act::Air {
             f.y = FLOOR_Y - 70.0;
-            f.soar = k as f32 / 4.0;
         }
         if label == "SWEPT" { f.downed_by = MoveId::Sweep; f.t = [0.0, 0.05, 0.10, 0.16, 0.24][k]; }
         if label == "THROWN" { f.downed_by = MoveId::Throw; f.t = [0.0, 0.05, 0.10, 0.16, 0.24][k]; }

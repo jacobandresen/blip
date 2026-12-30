@@ -77,7 +77,7 @@ pub const STAR_SECS: f32 = 7.0;
 /// A lamp's light reaches the next cube in its chain this long after the last.
 pub const CHAIN_STEP: f32 = 0.09;
 pub const INTRO_SECS: f32 = 2.0;
-/// Game over offers a continue this long (as Rounds and Warlock): a press plays on in the same stage.
+/// Game over offers a continue this long (as Warlock): a press plays on in the same stage.
 pub const CONTINUE_SECS: f32 = 9.0;
 /// A hop ends the stage card early, after this long.
 pub const INTRO_SKIP: f32 = 0.4;
@@ -139,7 +139,7 @@ impl Default for Game {
 
 impl Game {
     pub fn new() -> Self {
-        Self { state: State::Title, state_t: 0.0, board: Board::parse(STAGES[0].map), p: [Hero::new(), Hero::new()],
+        Self { state: State::Title, state_t: 0.0, board: Board::parse(&BOARDS[0].rows), p: [Hero::new(), Hero::new()],
             two_up: false, level: 1, stage: 0, speed: 1.0, enemies: Vec::new(), spawn_t: Vec::new(), chain: Vec::new(),
             fx: Fx::new(), shake: Shake::new(0.3, 4.0), over_wait: Timer::default(), clear_from: (0, 0), tally: [Vec::new(), Vec::new()],
             streak: [blip::Streak::new(STREAK_PER, STREAK_MAX); 2], star: None, stars: 0, stage_t: 0.0, five_t: 9.0,
@@ -164,7 +164,7 @@ impl Game {
         let (i, lap) = stage_at(self.level);
         self.stage = i;
         self.speed = 1.0 + (lap as f32 + blip::ai_level().pick(-1.0, 0.0, 1.0)) * LAP_SPEEDUP;
-        self.board = Board::parse(STAGES[i].map);
+        self.board = Board::parse(&BOARDS[i].rows);
         self.enemies.clear();
         self.chain.clear();
         self.fx.clear();

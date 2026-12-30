@@ -3,7 +3,7 @@
 var BlipAisle = (function () {
   var W = 6;        // the settling spring, after the lead below: a tap from rest arrives in about 1.9 s, never overshooting
   var LEAD = 0.25;  // a tap's goal eases to the next machine over this (s), so the walk sets off gently: top speed at
-                    // 0.38 s instead of 0.22 s and 17% lower than the bare spring (W 4.5), which read as a lurch (user, 2026-11-27)
+                    // 0.38 s instead of 0.22 s and 17% lower than the bare spring (W 4.5), which read as a lurch
   var RAMP = 0.13;  // a held key reaches walking speed in about 0.4 s
   var HOLD = 0.2;   // a press held this long (s) walks; a shorter one is a tap
   var STEP = 1 / 120, MAX_DT = 0.25;

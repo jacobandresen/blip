@@ -10,7 +10,7 @@ const GAMES = GAME_SLUGS.map((slug) => [slug.toUpperCase(), slug]);
 const MOVE_KEY = {
   ADDER: 'ArrowLeft', BOUNCER: 'ArrowLeft', BRAWLER: 'd', BUBBLER: 'ArrowRight',
   DEFENDER: 'ArrowLeft', METEORS: 'ArrowLeft', RALLY: 'ArrowUp',
-  SERPENT: 'ArrowUp', RAIDER: 'ArrowUp', WARLOCK: 'ArrowDown', ROUNDS: 'ArrowLeft', KUBO: 'ArrowDown', COAST: 'ArrowLeft',
+  SERPENT: 'ArrowUp', RAIDER: 'ArrowUp', WARLOCK: 'ArrowDown', KUBO: 'ArrowDown', COAST: 'ArrowLeft',
   ORBIT: 'ArrowLeft',
 };
 const START_CHANGE_MIN = { METEORS: .02, RALLY: .01, SERPENT: .03 };

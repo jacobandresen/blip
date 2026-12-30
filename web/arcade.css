@@ -86,7 +86,6 @@ header {
 .card-bubbler    { --c: #78d2ff;        }
 .card-adder      { --c: #e0a034;        }
 .card-warlock    { --c: #9a46d6;        }
-.card-rounds     { --c: #f07896;        }
 .card-kubo       { --c: #fac43c;        }
 .card-coast      { --c: #28b496;        }
 .card-orbit      { --c: #ec4894;        }
@@ -330,7 +329,7 @@ body.konami-shake { animation: konami-shake 0.55s ease; }
 /* In the games' message box (.blip-box's look, scaled to the small screen). */
 .machine-attract b {padding:8px 10px 7px;background:var(--blip-ink);box-shadow:inset 0 0 0 1px var(--blip-ink),inset 0 0 0 3px var(--blip-cream);border-radius:2px;
   color:var(--blip-cream);font:400 11px/1 var(--blip-pixel);letter-spacing:.04em;white-space:nowrap}
-/* A slow glow rather than an on-off blink: easier on the eye (user, 2026-11-27). */
+/* A slow glow rather than an on-off blink: easier on the eye. */
 .card-focused .machine-attract b {animation:machine-blink 1.8s ease-in-out infinite}
 @keyframes machine-blink {50% {opacity:.35}}
 .machine-meta {display:flex;align-items:center;justify-content:center;gap:6px}

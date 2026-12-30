@@ -1,241 +1,109 @@
-//! The docks: the harbour at sunset, from the sky to the quay, hazier with distance.
+//! The docks: the harbour at sunset, a freighter tied up at the far wharf.
 
 use super::*;
 
-/// Docks layers run from sky to quay with distance haze; keep the fighter band low-detail.
-pub(crate) fn draw_dock(blip: &Blip, shake: f32, t: f32, roar: Roar) {
-    const HORIZON: f32 = 250.0;
-    let sky_at = |k: f32| BlipColor {
-        r: 0.99 - 0.76 * k, g: 0.52 - 0.40 * k, b: 0.34 + 0.06 * k, a: 1.0,
-    };
-    blip.fill_bands(0.0, shake, WIN_W as f32, HORIZON, 16, |k| sky_at(1.0 - k));
-    let low = sky_at(0.0);
-    // Everything below the gradient, before the near layers cover it.
-    // Without this the strip between the horizon and the quay is
-    // whatever the frame was cleared to, which is black.
-    blip.fill_rect(0.0, HORIZON + shake, WIN_W as f32, FLOOR_Y - HORIZON, low);
+const SEA: f32 = 258.0;
+const LOW: Paint = [1.0, 0.60, 0.34];
 
-    // Sun, with the haze around it and soft crepuscular rays fanning across the dusk sky.
-    let (sun_x, sun_y) = (486.0, 196.0 + shake);
-    for ray in [-0.75f32, -0.40, -0.10, 0.25, 0.55] {
-        let tx = sun_x + ray * 260.0;
-        stroke(blip, V(sun_x, sun_y), V(tx, 10.0 + shake), 6.0, 24.0,
-            BlipColor { r: 1.0, g: 0.80, b: 0.46, a: 0.055 });
+pub(super) fn paint(s: &mut Set) {
+    let sun = Sun { at: V(468.0, 214.0), r: 20.0, col: [1.0, 0.82, 0.50], glare: 0.55 };
+    sky(&mut s.back, SEA, [[0.19, 0.17, 0.34], [0.66, 0.34, 0.38], LOW], &sun, &Clouds { much: 0.56, lit: [1.0, 0.62, 0.40], dark: [0.40, 0.25, 0.36] });
+    let back = &mut s.back;
+    back.lay(ridge(&[(0.0, 238.0), (90.0, 228.0), (210.0, 244.0), (340.0, 236.0), (500.0, 246.0), (640.0, 230.0)], SEA, 3.0, 3), |_, y| mix([0.42, 0.25, 0.34], LOW, 0.30 + 0.25 * ease(230.0, SEA, y)));
+    // Sheds along the far shore.
+    for (x, w, h) in [(-10.0, 84.0, 22.0), (150.0, 54.0, 16.0), (520.0, 62.0, 24.0), (588.0, 70.0, 18.0)] {
+        back.lay(hull(&[(x, SEA - h, SEA), (x + w * 0.5, SEA - h - 8.0, SEA), (x + w, SEA - h, SEA)]), |x, y| mix(times([0.34, 0.21, 0.28], 0.9 + 0.2 * noise(x * 0.4, 0.0, 5)), LOW, 0.24 + 0.2 * ease(230.0, SEA, y)));
     }
-    for r in [74.0f32, 58.0, 46.0] {
-        blip.fill_circle(sun_x, sun_y, r,
-            BlipColor { r: 1.0, g: 0.78, b: 0.42, a: 0.16 });
-    }
-    blip.fill_circle(sun_x, sun_y, 38.0, BlipColor { r: 1.0, g: 0.88, b: 0.55, a: 1.0 });
-
-    // Cloud, in flat lit bars. Anything softer at this palette turns to
-    // mud against the gradient behind it.
-    for i in 0..7 {
-        let sx = scatter(i, 0x10c);
-        let y = 74.0 + sx * 120.0 + shake;
-        let w = 90.0 + scatter(i, 0x20c) * 150.0;
-        let x = (t * (3.0 + sx * 4.0) + sx * 900.0) % (WIN_W as f32 + 260.0) - 130.0;
-        let lit = 1.0 - ((y - shake) / 200.0).clamp(0.0, 1.0);
-        let c = blend(BlipColor { r: 0.62, g: 0.34, b: 0.42, a: 0.85 },
-                      BlipColor { r: 1.0, g: 0.80, b: 0.58, a: 0.85 }, lit);
-        blip.fill_rect(x, y, w, 7.0, c);
-        blip.fill_rect(x + 22.0, y + 7.0, w * 0.6, 5.0, shade(c, 0.9));
+    // Two cranes against the light: a gantry on four legs, latticed, and a jib held by stays.
+    let steel = |_: f32, y: f32| mix([0.13, 0.08, 0.14], LOW, 0.10 + 0.22 * ease(150.0, SEA, y));
+    for (x, dir) in [(112.0f32, 1.0f32), (590.0, -1.0)] {
+        let (jib, top) = (150.0, 118.0);
+        for leg in [-17.0f32, 17.0] {
+            for k in [0.0, 5.0] { back.lay(bar(V(x + leg * 0.35 + k, jib), V(x + leg + k, SEA + 4.0), 1.4), steel); }
+        }
+        for i in 0..5 {
+            let at = |i: f32| (jib + (SEA - jib) * i / 5.0, 6.0 + 11.0 * i / 5.0);
+            let ((y0, w0), (y1, w1)) = (at(i as f32), at(i as f32 + 1.0));
+            back.lay(bar(V(x - w0, y0), V(x + w1 + 3.0, y1), 0.6), steel);
+            back.lay(bar(V(x + w0 + 4.0, y0), V(x - w1, y1), 0.6), steel);
+        }
+        for k in [0.0, 6.0] { back.lay(bar(V(x - dir * 26.0, jib - k), V(x + dir * 92.0, jib - k * 0.4), 1.1), steel); }
+        for i in 0..14 { back.lay(bar(V(x + dir * (i as f32 * 8.0 - 22.0), jib), V(x + dir * (i as f32 * 8.0 - 18.0), jib - 5.0), 0.5), steel); }
+        back.lay(bar(V(x, top), V(x, jib), 1.6), steel);
+        for end in [dir * 84.0, dir * 44.0, dir * -24.0] { back.lay(bar(V(x, top), V(x + end, jib - 3.0), 0.6), steel); }
+        back.lay(rect(x - 6.0 + dir * 9.0, jib + 1.0, 11.0, 11.0), |x, y| times(steel(x, y), 1.25));
+        back.lay(rect(x - dir * 22.0 - 7.0, jib - 1.0, 14.0, 9.0), steel);
     }
 
-    // Far skyline: warehouses and gantries, well hazed.
-    let far = hazed(BlipColor { r: 0.26, g: 0.16, b: 0.22, a: 1.0 }, low, 0.55);
-    for i in 0..9 {
-        let sx = scatter(i, 0x31);
-        let w = 34.0 + sx * 56.0;
-        let x = i as f32 * 74.0 - 20.0;
-        let hh = 20.0 + scatter(i, 0x32) * 34.0;
-        blip.fill_rect(x, HORIZON - hh + shake, w, hh, far);
-        // Sawtooth warehouse roofs.
-        for j in 0..(w as usize / 14) {
-            let rx = x + j as f32 * 14.0;
-            blip.fill_rect(rx, HORIZON - hh - 5.0 + shake, 8.0, 5.0, far);
-        }
-        // The sun catches the edge that faces it, and a few windows are lit already.
-        let toward_sun = if x + w * 0.5 < sun_x { x + w - 2.0 } else { x };
-        blip.fill_rect(toward_sun, HORIZON - hh + shake, 2.0, hh, blend(far, BlipColor { r: 1.0, g: 0.74, b: 0.45, a: 1.0 }, 0.35));
-        for row in 0..((hh - 8.0) / 9.0) as usize {
-            for col in 0..((w - 8.0) / 9.0) as usize {
-                if scatter(i * 97 + row * 13 + col, 0x33) > 0.72 {
-                    blip.fill_rect(x + 5.0 + col as f32 * 9.0, HORIZON - hh + 6.0 + row as f32 * 9.0 + shake, 3.0, 3.0,
-                        hazed(BlipColor { r: 1.0, g: 0.80, b: 0.42, a: 1.0 }, low, 0.35));
-                }
-            }
-        }
+    // The freighter: boxes on the deck, the bridge and its funnel aft, a long plated side with rust under the hawse.
+    let hazed = |c: Paint| mix(c, LOW, 0.16);
+    for i in 0..15 {
+        let (x, tier) = (226.0 + (i % 6) as f32 * 21.5 + f32::from(i > 11) * 10.0, (i / 6) as f32);
+        let col = [[0.50, 0.20, 0.14], [0.16, 0.33, 0.36], [0.56, 0.42, 0.18], [0.34, 0.35, 0.38]][(dice(i as f32, 1.0, 4) * 4.0) as usize % 4];
+        back.lay(rect(x, 221.0 - tier * 11.5, 20.5, 11.0), |px, y| hazed(times(col, (0.72 + 0.16 * ((px - x) * 2.6).sin()) * (1.12 - 0.35 * (y - 221.0 + tier * 11.5) / 11.0) * (0.7 + 0.6 * fbm(px / 9.0, y / 6.0, 8)))));
     }
-    // Gantry cranes: a tower, a jib out over the water, and the cable
-    // under it. Three legs and a bar read as a pylon; the jib is what
-    // makes it a crane.
-    let crane = hazed(BlipColor { r: 0.17, g: 0.10, b: 0.15, a: 1.0 }, low, 0.30);
-    for (n, (x, hgt, dir)) in [(96.0f32, 118.0f32, 1.0f32), (238.0, 92.0, 1.0), (566.0, 106.0, -1.0)].into_iter().enumerate() {
-        let base = HORIZON + 4.0 + shake;
-        let top = base - hgt;
-        // A lattice tower, not a pole: two chords and the bracing zigzagging between them.
-        blip.fill_rect(x - 4.0, top, 1.5, hgt, crane);
-        blip.fill_rect(x + 2.5, top, 1.5, hgt, crane);
-        let mut y = top;
-        let mut flip = false;
-        while y < base - 8.0 {
-            let (a, b) = if flip { (x - 3.5, x + 3.5) } else { (x + 3.5, x - 3.5) };
-            blip.draw_line(a, y, b, y + 7.0, crane);
-            y += 7.0;
-            flip = !flip;
-        }
-        // A warning lamp on top, blinking.
-        if (t * 1.3 + n as f32 * 0.7).fract() < 0.45 {
-            blip.fill_circle(x, top - 2.0, 1.8, BlipColor { r: 1.0, g: 0.20, b: 0.12, a: 1.0 });
-            blip.fill_glow_circle(x, top - 2.0, 6.0, BlipColor { r: 1.0, g: 0.25, b: 0.15, a: 0.35 });
-        }
-        blip.fill_rect(x - 16.0, base - 8.0, 32.0, 8.0, crane);
-        blip.draw_line(x, base, x - dir * 16.0, top + 14.0, crane);
-        // Jib and the hook hanging off it.
-        // The jib, a truss too.
-        let jx = x.min(x + dir * 62.0);
-        blip.fill_rect(jx, top, 62.0, 1.5, crane);
-        blip.fill_rect(jx, top + 4.0, 62.0, 1.5, crane);
-        for k in 0..9 {
-            let a = jx + k as f32 * 7.0;
-            blip.draw_line(a, top + 1.0, a + 7.0, top + 4.5, crane);
-        }
-        blip.draw_line(x + dir * 54.0, top + 5.0, x + dir * 54.0, top + 30.0, crane);
-        blip.fill_rect(x + dir * 50.0, top + 30.0, 9.0, 6.0, crane);
-        blip.draw_line(x, top, x + dir * 24.0, top - 16.0, crane);
-        blip.draw_line(x + dir * 24.0, top - 16.0, x + dir * 60.0, top, crane);
+    back.lay(rect(364.0, 190.0, 34.0, 46.0), |x, y| hazed(times([0.78, 0.72, 0.68], (0.62 + 0.40 * ease(364.0, 398.0, x)) * (0.86 + 0.28 * fbm(x / 12.0, y / 20.0, 9)))));
+    for row in 0..4 { for k in 0..6 {
+        let lit = dice(k as f32, row as f32, 12) > 0.45;
+        back.lay(rect(367.0 + k as f32 * 5.0, 201.0 + row as f32 * 8.5, 2.6, 3.0), |_, _| if lit { [1.0, 0.80, 0.46] } else { [0.20, 0.17, 0.24] });
+    } }
+    back.lay(rect(359.0, 193.0, 41.0, 4.6), |x, _| mix([0.10, 0.12, 0.18], LOW, 0.20 + 0.5 * ease(380.0, 400.0, x)));
+    back.lay(rect(357.0, 188.0, 45.0, 3.0), |_, _| hazed([0.66, 0.60, 0.58]));
+    back.lay(rect(378.0, 170.0, 13.0, 19.0), |x, y| hazed(times(if (176.0..181.0).contains(&y) { [0.80, 0.76, 0.70] } else { [0.52, 0.14, 0.11] }, rolled(1.0 - (x - 378.0) / 13.0))));
+    back.lay(bar(V(370.0, 162.0), V(370.0, 190.0), 0.8), steel);
+    let side = [(196.0, 220.0, 224.0), (208.0, 230.0, 252.0), (222.0, 232.0, SEA + 2.0), (406.0, 235.0, SEA + 2.0), (426.0, 230.0, 254.0)];
+    back.lay(hull(&side), |x, y| {
+        let plate = 0.90 + 0.10 * f32::from(laid(x, y, 17.0, 7.0, 0.5).2 > 0.5);
+        let rust = ease(0.56, 0.72, fbm(x / 7.0, y / 26.0, 14));
+        let c = if y > 252.0 { [0.40, 0.12, 0.10] } else { [0.13, 0.16, 0.25] };
+        mix(hazed(times(mix(c, [0.38, 0.19, 0.11], rust * 0.6), plate * (0.80 + 0.35 * ease(232.0, SEA, y)))), LOW, 0.26 * ease(400.0, 426.0, x))
+    });
+    // The far wharf, and the water: the sky upside down in ripples that open toward the viewer, the sun's road down it.
+    back.lay(rect(-2.0, SEA, W + 4.0, 9.0), |x, y| mix(times([0.24, 0.15, 0.17], 0.8 + 0.4 * noise(x / 3.0, y, 15)), LOW, 0.12 + 0.4 * ease(SEA + 2.0, SEA, y)));
+    s.front.lay(rect(-2.0, SEA + 9.0, W + 4.0, 40.0), |x, y| {
+        let far = 34.0 / (y - SEA + 1.0);
+        let ripple = fbm((x - 320.0) * far * 0.11, far * 9.0, 16);
+        let deep = mix([0.62, 0.36, 0.34], [0.12, 0.13, 0.24], ease(SEA + 6.0, GROUND, y));
+        let c = mix(deep, [0.86, 0.48, 0.36], ease(0.50, 0.70, ripple) * 0.55);
+        let road = (-((x - 468.0) / (9.0 + 0.7 * (y - SEA))).powi(2)).exp() * ease(0.40, 0.62, ripple);
+        mix(c, [1.0, 0.82, 0.52], road * 0.95)
+    });
+    // The quay's edge, two iron bollards on it, and crates at the end.
+    s.front.lay(rect(-2.0, 291.0, W + 4.0, 12.0), |x, y| times(masonry(x, y - 291.0, (46.0, 13.0), [0.42, 0.33, 0.29], [0.12, 0.09, 0.10], 17), 1.25 - 0.6 * ease(291.0, 303.0, y)));
+    for x in [206.0f32, 428.0] {
+        let iron = move |px: f32, w: f32| times([0.30, 0.24, 0.28], rolled(1.0 - (px - x + w) / (2.0 * w)));
+        s.front.lay(rect(x - 5.0, 280.0, 10.0, 17.0), |px, _| iron(px, 5.0));
+        s.front.lay(oval(x, 280.0, 8.5, 4.0), |px, y| times(iron(px, 8.5), 1.2 - 0.12 * (y - 277.0)));
+        s.front.lay(oval(x, 297.0, 9.0, 2.6), |px, _| iron(px, 9.0));
     }
+    for (x, y) in [(598.0f32, 214.0f32), (604.0, 257.0)] {
+        s.front.lay(rect(x, y, 48.0, 44.0), |px, py| {
+            let (i, j) = (((px - x) / 8.0).floor(), 0.0);
+            let grain = fbm(px * 0.35, py * 0.05, 18 + i as u32);
+            let frame = (px - x).min(x + 48.0 - px).min(py - y).min(y + 44.0 - py) < 5.0;
+            let gap = if frame { 1.0 } else { ease(0.2, 0.9, ((px - x) / 8.0).fract().min(1.0 - ((px - x) / 8.0).fract()) * 8.0) };
+            times([0.52, 0.34, 0.20], (0.55 + 0.7 * grain) * (0.8 + 0.3 * dice(i, j, 19)) * (0.4 + 0.6 * gap) * if frame { 1.18 } else { 0.86 } * (1.15 - 0.4 * (py - y) / 44.0))
+        });
+    }
+    // Planks out over the water, wet here and there with the last of the light.
+    ground(&mut s.floor, |u, v, s| {
+        let (i, j, edge, _) = laid(v, u, 190.0, 23.0, 0.37);
+        let grain = 0.62 + 0.76 * fbm(v * 0.045, u * 0.75, 20);
+        let gap = 1.0 / s.max(0.3);
+        let wood = times([0.42, 0.28, 0.20], (0.78 + 0.34 * dice(i, j, 21)) * grain * (0.42 + 0.58 * ease(gap * 0.5, gap * 1.9, edge)));
+        mix(wood, times([1.0, 0.56, 0.36], 0.62 + 0.3 * noise(u / 30.0, v / 9.0, 22)), puddle(u, v, 23) * 0.42)
+    });
+}
 
-    // A moored ship, because a dock with nothing tied up at it is a
-    // sea wall.
-    let hull = hazed(BlipColor { r: 0.22, g: 0.24, b: 0.34, a: 1.0 }, low, 0.22);
-    blip.fill_rect(300.0, HORIZON - 26.0 + shake, 186.0, 26.0, hull);
-    blip.fill_rect(300.0, HORIZON - 30.0 + shake, 186.0, 5.0,
-        blend(hull, BLIP_WHITE, 0.25));
-    blip.fill_rect(352.0, HORIZON - 54.0 + shake, 58.0, 24.0, shade(hull, 1.15));
-    // Glowing bridge windows and radar mast on the ship's superstructure.
-    for w in 0..4 {
-        blip.fill_rect(358.0 + w as f32 * 11.0, HORIZON - 49.0 + shake, 7.0, 5.0,
-            hazed(BlipColor { r: 1.0, g: 0.84, b: 0.48, a: 1.0 }, low, 0.25));
-    }
-    blip.fill_rect(374.0, HORIZON - 69.0 + shake, 2.0, 15.0, shade(hull, 0.75));
-    let rad = (t * 2.4).cos() * 7.0;
-    blip.draw_line(375.0 - rad, HORIZON - 66.0 + shake, 375.0 + rad, HORIZON - 66.0 + shake, shade(hull, 1.3));
-    blip.fill_rect(392.0, HORIZON - 72.0 + shake, 7.0, 20.0, shade(hull, 0.8));
-    blip.fill_rect(392.0, HORIZON - 66.0 + shake, 7.0, 4.0, hazed(BlipColor { r: 0.78, g: 0.24, b: 0.18, a: 1.0 }, low, 0.25));
-    // Containers stacked two high, ribbed.
-    for i in 0..6 {
-        for tier in 0..2 {
-            let c = [BlipColor { r: 0.55, g: 0.30, b: 0.22, a: 1.0 }, BlipColor { r: 0.26, g: 0.42, b: 0.40, a: 1.0 },
-                     BlipColor { r: 0.62, g: 0.52, b: 0.24, a: 1.0 }][(i + tier * 2) % 3];
-            if tier == 1 && i % 3 == 2 { continue; }
-            let (cx, cy) = (414.0 + i as f32 * 12.0, HORIZON - 42.0 - tier as f32 * 12.0 + shake);
-            let c = hazed(c, low, 0.3);
-            blip.fill_rect(cx, cy, 11.0, 12.0, c);
-            for r in 0..3 { blip.fill_rect(cx + 2.0 + r as f32 * 3.0, cy + 1.0, 1.0, 10.0, shade(c, 0.8)); }
-        }
-    }
-    // Portholes along the hull, a red waterline, a rail along the deck.
-    for i in 0..12 {
-        blip.fill_circle(312.0 + i as f32 * 14.0, HORIZON - 17.0 + shake, 1.6, hazed(BlipColor { r: 1.0, g: 0.82, b: 0.5, a: 1.0 }, low, 0.4));
-    }
-    blip.fill_rect(300.0, HORIZON - 4.0 + shake, 186.0, 4.0, hazed(BlipColor { r: 0.58, g: 0.16, b: 0.14, a: 1.0 }, low, 0.3));
-    for i in 0..24 { blip.fill_rect(302.0 + i as f32 * 8.0, HORIZON - 35.0 + shake, 1.0, 5.0, shade(hull, 0.8)); }
-    blip.fill_rect(300.0, HORIZON - 35.0 + shake, 186.0, 1.0, shade(hull, 0.8));
-    // Smoke off the funnel, drifting away from the sun and thinning.
-    for k in 0..6 {
-        let age = (t * 0.35 + k as f32 / 6.0).fract();
-        let (px, py) = (395.0 - age * 70.0, HORIZON - 76.0 - age * 34.0 + shake);
-        blip.fill_circle(px, py, 3.0 + age * 9.0, BlipColor { r: 0.55, g: 0.42, b: 0.46, a: 0.45 * (1.0 - age) });
-    }
-
-    // The far wharf, and the dockers watching from it.
-    let wharf = hazed(BlipColor { r: 0.30, g: 0.20, b: 0.20, a: 1.0 }, low, 0.18);
-    draw_crowd(blip, HORIZON + 8.0 + shake, 29.0,
-        hazed(BlipColor { r: 0.15, g: 0.09, b: 0.13, a: 1.0 }, low, 0.16),
-        t, 0x9e3, 34, roar);
-    blip.fill_rect(0.0, HORIZON + 4.0 + shake, WIN_W as f32, 10.0, wharf);
-    draw_chase(blip, HORIZON + 9.0 + shake, t, wharf);
-
-    // Water: flat, dark, and the quietest thing on screen, because it
-    // is what sits directly behind the fighters.
-    let sea = BlipColor { r: 0.17, g: 0.22, b: 0.36, a: 1.0 };
-    blip.fill_rect(0.0, HORIZON + 14.0 + shake, WIN_W as f32, 72.0, sea);
-    // The sun's road on the water, and ripples crossing it.
-    for i in 0..13 {
-        let k = i as f32 / 12.0;
-        let y = HORIZON + 18.0 + k * 62.0 + shake;
-        let w = 16.0 + k * 54.0 + (t * 2.0 + i as f32).sin() * 5.0;
-        blip.fill_rect(sun_x - w * 0.5, y, w, 2.5,
-            BlipColor { r: 1.0, g: 0.80, b: 0.52, a: 0.30 - 0.16 * k });
-    }
-    // The ship and the cranes upside down in it, broken up by the swell.
-    for row in 0..14 {
-        let y = HORIZON + 14.0 + row as f32 * 2.0 + shake;
-        let wob = (t * 2.2 + row as f32 * 0.9).sin() * (1.0 + row as f32 * 0.25);
-        let fade = 0.30 * (1.0 - row as f32 / 14.0);
-        blip.fill_rect(300.0 + wob, y, 186.0, 1.0, BlipColor { r: 0.08, g: 0.08, b: 0.14, a: fade });
-        for x in [96.0f32, 238.0, 566.0] {
-            blip.fill_rect(x - 4.0 + wob, y, 8.0, 1.0, BlipColor { r: 0.08, g: 0.06, b: 0.12, a: fade });
-        }
-    }
-    // Glitter on the sun's road: points that wink on and off.
-    for i in 0..26 {
-        let k = scatter(i, 0x5eb);
-        let y = HORIZON + 18.0 + k * 62.0 + shake;
-        let x = sun_x + (scatter(i, 0x5ec) - 0.5) * (16.0 + k * 54.0);
-        if (t * 3.0 + scatter(i, 0x5ed) * 9.0).sin() > 0.6 {
-            blip.fill_rect(x, y, 2.0, 1.0, BlipColor { r: 1.0, g: 0.95, b: 0.75, a: 0.9 });
-        }
-    }
-    for i in 0..22 {
-        let sx = scatter(i, 0x5ea);
-        let y = HORIZON + 20.0 + sx * 58.0 + shake;
-        let x = ((i as f32 * 61.0) + t * (7.0 + sx * 9.0)) % (WIN_W as f32 + 60.0) - 30.0;
-        blip.fill_rect(x, y, 14.0 + sx * 20.0, 1.5,
-            BlipColor { r: 0.62, g: 0.74, b: 0.92, a: 0.16 });
-    }
-
-    // The quay wall the fighters stand on top of, with its bollards and
-    // the tyres hung over the edge.
-    let quay = BlipColor { r: 0.31, g: 0.22, b: 0.16, a: 1.0 };
-    blip.fill_rect(0.0, FLOOR_Y - 30.0 + shake, WIN_W as f32, 30.0, quay);
-    blip.fill_rect(0.0, FLOOR_Y - 32.0 + shake, WIN_W as f32, 3.0, blend(quay, BLIP_WHITE, 0.22));
-    // Dressed stone in courses, each block a shade of its own, the joints staggered.
-    for course in 0..3 {
-        let y = FLOOR_Y - 29.0 + course as f32 * 10.0 + shake;
-        let stagger = if course % 2 == 0 { 0.0 } else { 15.0 };
-        for i in 0..23 {
-            let x = i as f32 * 30.0 - stagger;
-            blip.fill_rect(x + 1.0, y + 1.0, 28.0, 8.0, shade(quay, 0.90 + 0.18 * scatter(i + course * 31, 0x9a)));
-        }
-        blip.fill_rect(0.0, y + 9.0, WIN_W as f32, 1.0, shade(quay, 0.65));
-    }
-    // Wet and weedy along the bottom, where the tide reaches.
-    blip.fill_rect(0.0, FLOOR_Y - 6.0 + shake, WIN_W as f32, 6.0, BlipColor { r: 0.14, g: 0.20, b: 0.12, a: 0.55 });
-    // Bollards with coiled mooring rope and fenders hung over the quay wall.
-    for i in 0..5 {
-        let x = 54.0 + i as f32 * 136.0;
-        // Cast-iron bollard on top of the quay edge.
-        blip.fill_rect(x - 5.0, FLOOR_Y - 38.0 + shake, 10.0, 7.0, BlipColor { r: 0.16, g: 0.15, b: 0.18, a: 1.0 });
-        blip.fill_rect(x - 7.0, FLOOR_Y - 40.0 + shake, 14.0, 3.0, BlipColor { r: 0.24, g: 0.22, b: 0.26, a: 1.0 });
-        if i % 2 == 0 {
-            // Coiled hemp rope wrapped around the bollard.
-            stroke(blip, V(x - 5.0, FLOOR_Y - 34.0 + shake), V(x + 5.0, FLOOR_Y - 33.0 + shake), 1.4, 1.4, BlipColor { r: 0.72, g: 0.58, b: 0.36, a: 1.0 });
-        }
-        blip.fill_circle(x, FLOOR_Y - 14.0 + shake, 7.0, shade(quay, 0.55));
-        blip.fill_circle(x, FLOOR_Y - 14.0 + shake, 3.5, sea);
-    }
-    for (x, n) in [(2.0f32, 2), (598.0, 3)] {
-        for i in 0..n {
-            let y = FLOOR_Y - 26.0 * (i + 1) as f32 + shake;
-            let c = BlipColor { r: 0.44, g: 0.30, b: 0.17, a: 1.0 };
-            blip.fill_rect(x, y, 38.0, 26.0, c);
-            blip.fill_rect(x, y, 38.0, 4.0, blend(c, BLIP_WHITE, 0.2));
-            blip.draw_line(x + 3.0, y + 4.0, x + 35.0, y + 23.0, shade(c, 0.70));
-            blip.draw_line(x + 35.0, y + 4.0, x + 3.0, y + 23.0, shade(c, 0.70));
-            blip.draw_rect(x, y, 38.0, 26.0, shade(c, 0.5));
-        }
+pub(super) fn draw(blip: &Blip, show: Show, set: &Stills) {
+    set.back.draw(blip, 0.0, 0.0);
+    draw_far(blip, 0, SEA + 9.0, 40.0, LOW, show);
+    set.front.draw(blip, 0.0, 0.0);
+    // The sun on the water, never still.
+    for i in 0..16 {
+        let y = SEA + 11.0 + 21.0 * scatter(i, 0x5e1);
+        let x = 468.0 + (scatter(i, 0x5e2) - 0.5) * (24.0 + 1.6 * (y - SEA));
+        let k = (show.now * (1.4 + scatter(i, 0x5e3)) + i as f32 * 2.4).sin();
+        if k > 0.0 { blip.fill_ellipse(x, y, 1.5 + 4.0 * k, 0.7, 0.0, BlipColor { r: 1.0, g: 0.90, b: 0.66, a: 0.8 * k }); }
     }
 }

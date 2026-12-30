@@ -160,15 +160,6 @@ var BLIP_GAMES = {
                                    { key: 'g', code: 'KeyG', label: 'REVEAL' }],
                          keys: TWO_PLAYER_KEYS,
                          stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } },
-  // A paper round in the spirit of Paperboy: houses on both sides, A throws left and B right. The stick steers
-  // (a damped, handlebar-like pull) and pedals. A second player climbs on the back of the tandem: the front seat
-  // steers and throws left, the back seat pedals and throws right.
-  rounds:             { name: 'ROUNDS', medals: [500, 2000, 6000], legend: 'STEER · THROW LEFT · RIGHT', accent: '240, 120, 150', net: true, touchControls: [['STEER AND PEDAL',['DRAG']],['THROW LEFT',['TOUCH LEFT']],['THROW RIGHT',['TOUCH RIGHT']]], controls: [['STEER',['A','D'],['←','→']],['FASTER · SLOWER',['W','S'],['↑','↓']],['THROW LEFT',['F'],['SPACE']],['THROW RIGHT',['G'],['Z']]],
-                         touch: { kind: 'action', hint: 'Drag to steer and pedal', actions: ['LEFT', 'RIGHT'] },
-                         buttons: [{ key: 'f', code: 'KeyF', label: 'LEFT' },
-                                   { key: 'g', code: 'KeyG', label: 'RIGHT' }],
-                         keys: TWO_PLAYER_KEYS,
-                         stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } },
   // A cube-hopper in the spirit of Q*bert: four diagonal hops and a stomp. A straight push hops the diagonal a
   // quarter turn clockwise (up hops up-right), so arrows work; a swipe snaps to the nearest diagonal.
   kubo:               { name: 'KUBO', medals: [1500, 10000, 25000], legend: 'HOP · STOMP', accent: '250, 196, 60', net: true, touchControls: [['HOP',['SWIPE']],['STOMP',['TAP']]], controls: [['HOP',['↑','→','↓','←'],['W','D','S','A']],['STOMP',['SPACE'],['F']]],

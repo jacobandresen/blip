@@ -123,9 +123,8 @@ var BlipRoom = (function () {
   // ---- Neon ---- Letters as a glass bender makes them: one stroke each on a 4 x 6 grid.
   var TUBE = {
     A: 'M0 6V2L2 0L4 2V6M0 4H4', C: 'M4 1L3 0H1L0 1V5L1 6H3L4 5', D: 'M0 0V6H2L4 4V2L2 0Z',
-    E: 'M4 0H0V6H4M0 3H3', G: 'M4 1L3 0H1L0 1V5L1 6H3L4 5V3H2.5', H: 'M0 0V6M4 0V6M0 3H4', L: 'M0 0V6H4', N: 'M0 6V0L4 6V0',
-    O: 'M1 0H3L4 1V5L3 6H1L0 5V1Z', P: 'M0 6V0H3L4 1V2L3 3H0', R: 'M0 6V0H3L4 1V2L3 3H0M2 3L4 6',
-    T: 'M0 0H4M2 0V6'
+    E: 'M4 0H0V6H4M0 3H3', G: 'M4 1L3 0H1L0 1V5L1 6H3L4 5V3H2.5', H: 'M0 0V6M4 0V6M0 3H4', N: 'M0 6V0L4 6V0',
+    R: 'M0 6V0H3L4 1V2L3 3H0M2 3L4 6'
   };
   function word(text, x, y, size) {
     return text.split('').map(function (c) {
@@ -158,9 +157,6 @@ var BlipRoom = (function () {
     rocket: function () {
       return neon(300, 120, [[CYAN, "<path d='M116 76L130 44C146 34 168 28 190 28C186 50 176 70 162 82L134 92Z'/><path d='M160 48A7 7 0 1 0 160.1 48Z'/>"],
         [PINK, "<path d='M122 60L104 64L98 82L116 76M148 88L142 106L126 112L134 92'/>"], [AMBER, "<path d='M114 88L84 112M106 82L72 100M122 96L104 114'/><path d='M226 26V42M218 34H234M76 30V42M70 36H82M250 74V84M245 79H255'/>"]]);
-    },
-    open: function () {
-      return neon(300, 110, [[CYAN, word('OPEN', 34, 36, 5.6)], [PINK, word('LATE', 176, 40, 4.4)], [VIOLET, "<path d='M16 18H284V88H16Z'/>"]]);
     }
   };
 

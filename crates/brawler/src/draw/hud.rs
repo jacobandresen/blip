@@ -24,22 +24,12 @@ pub(crate) fn draw_hud(blip: &Blip, g: &Game) {
         blip.fill_rect(px - 2.0, py - 2.0, face + 4.0, face + 4.0, INK);
         // (The second of a mirror match in their alternate colours, as on the stage.)
         let mirror = (i == 1 && g.p[0].who == g.p[1].who) || ((g.mode == Mode::Versus || i == 0) && !g.demo && g.costume[i]);
-        let back = if mirror { second_look(look_of(&a, 0.0)).cloth } else { rgb(a.color) };
-        blip.fill_rect(px, py, face, face, shade(back, 0.45));
+        let look = if mirror { second_look(f.who, PLAIN) } else { PLAIN };
+        blip.fill_rect(px, py, face, face, shade(rgb(a.color), if mirror { 0.25 } else { 0.45 }));
         let fw = if i == 0 { 1.0 } else { -1.0 };
         // Wincing while the last blow is still draining off the bar.
         let mood = if f.health == 0 || g.ghost[i] > f.health as f32 + 0.5 { Mood::Hurt } else { Mood::Calm };
-        let look = Look { bulk: a.bulk * 0.82, size: 0.82, wind: (0.0, 0.5), whip: (0.0, 0.5), ..look_of(&a, 0.0) };
-        let head = V(px + face / 2.0 + fw * 2.0, py + 13.0);
-        light_from(Some(fw));
-        draw_head(blip, &look, fw, head, V(head.0 - fw * 2.0, head.1 + 13.0), mood);
-        light_from(None);
-        // Battered under 30%: a bruise swelling under the eye and a cut on the cheek.
-        if frac < 0.3 && f.health > 0 && a.build != Build::Spider {
-            blip.fill_circle(head.0 + fw * 5.0, head.1 + 2.0, 2.2, BlipColor { r: 0.46, g: 0.22, b: 0.42, a: 0.75 });
-            blip.fill_rect(head.0 + fw * 2.0 - 1.0, head.1 + 5.0, 3.0, 1.0, BlipColor { r: 0.80, g: 0.10, b: 0.10, a: 1.0 });
-        }
-        // The neck runs out of the frame; the name plate squares it off.
+        portrait(blip, f.who, &look, (px, py, face, face), 1.4, fw, mood);
         blip.fill_rect(px - 2.0, py + face, face + 4.0, 3.0, INK);
         blip.draw_rect(px, py, face, face, rgb(a.accent()));
         blip.fill_rect(x - 2.0, y - 2.0, bar_w + 4.0, bar_h + 4.0, INK);
@@ -105,10 +95,9 @@ pub(crate) fn draw_hud(blip: &Blip, g: &Game) {
 }
 
 /// The spirit gauge: a thin blue bar hung under the health, filling away from the clock's side as the health does, in
-/// four notches; gold and beating when it is full. The boss has none.
+/// four notches; gold and beating when it is full.
 fn draw_spirit(blip: &Blip, g: &Game, i: usize, x: f32, y: f32, w: f32) {
     let f = &g.p[i];
-    if !f.has_spirit() { return; }
     // A little shorter than the health bar, at the clock's end.
     let (w, h) = (w * 0.72, 5.0);
     let x = if i == 0 { x + w * (1.0 / 0.72 - 1.0) } else { x };

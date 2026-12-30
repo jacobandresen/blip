@@ -7,8 +7,9 @@ const UP_RIGHT: [bool; 4] = [true, true, false, false];
 
 #[test]
 fn every_stage_map_is_a_board() {
-    for s in STAGES {
-        let b = Board::parse(s.map);
+    assert_eq!(BOARDS.len(), STAGES.len());
+    for s in BOARDS.iter() {
+        let b = Board::parse(&s.rows);
         assert!(b.solid(b.start), "{}: the start is a cube", s.name);
         let parity = (b.start.0 + b.start.1).rem_euclid(2);
         for c in b.cells() { assert_eq!((c.0 + c.1).rem_euclid(2), parity, "{}: cube {c:?} off the hop grid", s.name); }
@@ -18,7 +19,7 @@ fn every_stage_map_is_a_board() {
             assert_eq!((bl.cell.0 + bl.cell.1).rem_euclid(2), parity, "{}: balloon {:?} off the grid", s.name, bl.cell);
             assert!(b.neighbours(bl.cell).next().is_some(), "{}: balloon {:?} beside a cube", s.name, bl.cell);
         }
-        assert!(s.map.len() <= 9 && s.map.iter().all(|r| r.len() <= 17), "{}: fits the screen", s.name);
+        assert!(s.rows.len() <= 9 && s.rows.iter().all(|r| r.len() <= 17), "{}: fits the screen", s.name);
         let top = b.cells().map(|c| c.0).min().unwrap_or(0);
         assert_eq!(b.start.0, top, "{}: the start is on the top row, where balloons land", s.name);
     }
@@ -27,7 +28,7 @@ fn every_stage_map_is_a_board() {
 #[test]
 fn stages_bring_one_new_cube_each_before_the_mixes() {
     let kinds = |i: usize| -> Vec<Top> {
-        let b = Board::parse(STAGES[i].map);
+        let b = Board::parse(&BOARDS[i].rows);
         let mut k: Vec<Top> = b.cells().filter_map(|c| b.top(c)).filter(|t| *t != Top::Plain).collect();
         k.dedup();
         k.sort_by_key(|t| *t as u8);

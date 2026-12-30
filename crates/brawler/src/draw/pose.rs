@@ -155,12 +155,6 @@ pub(crate) enum Art {
     Wrestling,
     /// Up on the toes, hands low, kicks high with the body laid well back.
     Taekwondo,
-    /// Swinging hooks, the shoulders rolling into them.
-    Brawling,
-    /// Narrow and upright, both hands on the centre line, vertical-fist chain punches.
-    WingChun,
-    /// The ginga: rocking a foot back and forward, the arms crossing in front of the face.
-    Capoeira,
     /// Southern tiger-crane: a low horse stance, clawed hands, palm strikes.
     HungGar,
     /// Tall and square, a high guard, the lead foot light; the shin kick with the arm swung down.
@@ -177,10 +171,8 @@ pub(crate) enum Art {
 /// One per fighter, in roster order.
 pub(crate) const ARTS: [Art; FIGHTERS.len()] = {
     use Art::*;
-    // RYUKA BRUTUS KESTREL GIOTTO WEBBER GAMMA ZENITH JADE REGENT KITE AURELIA MACK DRAKE LANCER, then the called turtles
-    // TITIAN VERMEER BOSCH
-    [Karate, Wrestling, Taekwondo, Karate, Own, Own, Own, HungGar, Own,
-     MuayThai, Own, Boxing, JeetKuneDo, Karate, Brawling, WingChun, Capoeira]
+    // RYUKA BRUTUS KESTREL JADE REGENT KITE AURELIA MACK DRAKE LANCER
+    [Karate, Wrestling, Taekwondo, HungGar, Own, MuayThai, Own, Boxing, JeetKuneDo, Karate]
 };
 
 /// One per fighter, in roster order.
@@ -190,37 +182,23 @@ pub(crate) const STYLES: [Style; FIGHTERS.len()] = [
     // BRUTUS: a wrestler, wide and low, open hands ready to grab.
     style(3.0, 0.8, 3.0, 4.0, 2.0, p(-4.0, -8.0), p(-4.0, -13.0), true, Win::Flex),
     // KESTREL: taekwondo, light on the toes and side-on, the hands carried low.
-    style(6.5, 1.6, 0.0, -3.0, -2.0, p(4.0, -10.0), p(-4.0, -13.0), false, Win::Hop),
-    // GIOTTO: the disciplined one, rear fist by the chin.
-    style(4.0, 0.9, 1.0, 0.0, 0.0, p(2.0, -2.0), p(3.0, -4.0), false, Win::Fist),
-    // WEBBER: low to the floor, fingers spread.
-    style(5.5, 1.2, 7.0, 8.0, 8.0, p(-2.0, -18.0), p(8.0, -32.0), true, Win::Hop),
-    // GAMMA: hunched, the arms hanging heavy.
-    style(2.6, 1.2, 4.0, 6.0, 9.0, p(-8.0, -14.0), p(-4.0, -20.0), false, Win::Flex),
-    // ZENITH: upright and unbothered, the fists low.
-    style(3.2, 0.7, 0.0, -3.0, -3.0, p(-8.0, -14.0), p(-5.0, -22.0), false, Win::Fist),
+    style(6.5, 1.6, 0.0, -3.0, -2.0, p(-3.0, -10.0), p(-4.0, -13.0), false, Win::Hop),
     // JADE: Hung Gar, sat low in a wide horse stance, the clawed hands out in front.
-    style(2.6, 0.6, 6.0, 5.0, 0.0, p(6.0, 0.0), p(2.0, -4.0), true, Win::Salute),
+    style(2.6, 0.6, 6.0, 5.0, 0.0, p(-1.0, 4.0), p(2.0, -4.0), true, Win::Salute),
     style(2.8, 0.5, 2.0, 5.0, 3.0, p(-5.0, -2.0), p(-4.0, -10.0), false, Win::Both),
     // KITE: Muay Thai, tall and square, the guard high by the brow, the lead foot light.
-    style(3.6, 0.8, -1.0, -6.0, -3.0, p(6.0, 12.0), p(-2.0, 14.0), false, Win::Wai),
+    style(3.6, 0.8, -1.0, -6.0, -3.0, p(-4.0, 13.0), p(-2.0, 14.0), false, Win::Wai),
     style(2.7, 0.7, 4.0, 5.0, 1.0, p(-1.0, -3.0), p(-4.0, -9.0), true, Win::Flex),
     // MACK: a boxer, chin down behind both fists, elbows in; the head slips side to side (see `stance`).
-    style(4.8, 1.1, 2.0, 0.0, 3.0, p(2.0, 6.0), p(-6.0, 8.0), false, Win::Pump),
+    style(4.8, 1.1, 2.0, 0.0, 3.0, p(-1.0, 7.0), p(-6.0, 8.0), false, Win::Pump),
     // DRAKE: the on-guard of jeet kune do, light and bouncing, the lead hand low, the rear by the chin.
     // (The lead hand at chest height, from Way of the Dragon's on-guard; it was carried low.)
-    style(7.0, 1.4, 2.0, -2.0, 2.0, p(8.0, 4.0), p(-6.0, 12.0), false, Win::Thumb),
+    style(7.0, 1.4, 2.0, -2.0, 2.0, p(0.0, 2.0), p(-6.0, 12.0), false, Win::Thumb),
     // LANCER: the American karate champion's on-guard from Way of the Dragon: upright and side-on, light on his feet,
     // both fists carried high in front.
     // (Hips level with RYUKA's and feet 3 nearer: higher, the knees locked straight.)
-    // (The lead arm reaching well out at shoulder height, the rear fist at the chest, as in the film's stills.)
-    style(5.0, 1.2, 0.0, -3.0, -2.0, p(14.0, 8.0), p(0.0, 0.0), false, Win::Rei),
-    // TITIAN: the hothead, hunched with the fists low.
-    style(3.6, 1.0, 4.0, 3.0, 7.0, p(-6.0, -6.0), p(-2.0, -10.0), false, Win::Pump),
-    // VERMEER: wing chun, narrow and upright; the far hand out on the centre line, the near one behind its elbow.
-    style(3.4, 0.6, 2.0, -9.0, -4.0, p(10.0, 2.0), p(10.0, 4.0), true, Win::Salute),
-    // BOSCH: capoeira, never still: the ginga's rocking step (see `stance`).
-    style(3.0, 1.0, 7.0, 0.0, 3.0, p(-2.0, 6.0), p(2.0, 4.0), true, Win::Hop),
+    // (The lead fist at shoulder height, the elbow bent; the rear one at the chest.)
+    style(5.0, 1.2, 0.0, -3.0, -2.0, p(-3.0, 9.0), p(0.0, 0.0), false, Win::Rei),
 ];
 
 /// The stance: weight back, knees bent, both hands up, side on. Everything
@@ -262,14 +240,6 @@ fn stance_by(bob: f32, who: usize, own: f32) -> Pose {
                 q.lead_hand.f -= 1.5 * bob;
                 q.rear_heel = (0.38 + 0.18 * bob).max(0.0);
             }
-            // GIOTTO: disciplined ninja guard, tight weight shift and subtle probing lead hand.
-            Build::Turtle => {
-                q.hip.f += 1.8 * bob;
-                q.rear_hand.f += 3.0 * bob;
-                q.rear_hand.u += 2.0 * (bob * bob - 0.5);
-                q.lead_hand.f -= 1.4 * bob;
-                q.twist = 0.08 * bob.max(0.0);
-            }
             // RYUKA: textbook karate breathing — chest settles and fists tighten/rotate on each breath.
             _ => {
                 q.hip.f += 1.4 * bob;
@@ -289,22 +259,6 @@ fn stance_by(bob: f32, who: usize, own: f32) -> Pose {
             q.lead_heel = 0.42 * bob.max(0.0);
             q.rear_heel = 0.32 + 0.30 * (-bob).max(0.0);
         }
-        // Brawling (TITIAN): impatient swagger, hunched shoulders rolling and fists pumping cleanly apart.
-        Art::Brawling => {
-            q.head.f += 1.8 * bob;
-            q.lead_hand.f += 1.8 * bob;
-            q.lead_hand.u -= 2.2 * bob.abs();
-            q.rear_hand.f += 2.4 * bob;
-            q.rear_hand.u += 2.4 * bob;
-            q.twist = 0.16 * bob.max(0.0);
-        }
-        // Wing Chun (VERMEER): torso calm on the centreline while open hands trace tight trapping arcs.
-        Art::WingChun => {
-            q.rear_hand.f += 2.8 * bob;
-            q.rear_hand.u += 3.2 * (1.0 - bob * bob);
-            q.lead_hand.f -= 2.0 * bob;
-            q.lead_hand.u -= 2.2 * bob;
-        }
         // Hung Gar (JADE): deep horse-stance breath with clawed hands circling in opposition.
         Art::HungGar => {
             q.hip.u -= 1.4 * bob.abs();
@@ -313,16 +267,6 @@ fn stance_by(bob: f32, who: usize, own: f32) -> Pose {
             q.lead_hand.f -= 2.8 * bob;
             q.lead_hand.u += 2.5 * bob;
             q.twist = 0.12 * bob.max(0.0);
-        }
-        // The ginga: the back foot rocks back and forward under a body that sways with it, the arms crossing
-        // in front of the face in turn.
-        Art::Capoeira => {
-            q.rear_foot.f -= 8.0 * bob;
-            q.hip.f -= 4.5 * bob;
-            q.head.f -= 5.5 * bob;
-            q.rear_hand = p(q.rear_hand.f - 7.0 * bob, q.rear_hand.u + 9.0 * bob);
-            q.lead_hand = p(q.lead_hand.f + 3.0 * bob, q.lead_hand.u - 6.5 * bob);
-            q.rear_heel = (0.35 + 0.25 * bob).max(0.0);
         }
         // In and out on the bounce: jeet kune do's footwork, the whole body rocking toward range and away.
         Art::JeetKuneDo => {
@@ -366,35 +310,6 @@ fn stance_by(bob: f32, who: usize, own: f32) -> Pose {
         }
         // Fighters with their own style: each gets an unmistakable idle rhythm.
         Art::Own => match build {
-            // WEBBER: predatory low spider sway, open hands flexing low to the boards.
-            Build::Spider => {
-                q.hip.f -= 2.2 * bob.max(0.0);
-                q.hip.u -= 1.2 * bob.abs();
-                q.head.f -= 2.4 * bob.max(0.0);
-                q.head.u -= 1.6 * bob.abs();
-                q.lead_hand.f += 2.6 * bob;
-                q.lead_hand.u += 2.5 * bob.abs();
-                q.rear_hand.f += 3.6 * bob;
-                q.rear_hand.u += 3.5 * bob.abs();
-                q.lead_heel = 0.28 * bob.max(0.0);
-            }
-            // GAMMA: massive slow chest heave, heavy head nod and swaying fists.
-            Build::Giant => {
-                q.head.u += 2.2 * bob;
-                q.head.f += 2.5 * (-bob);
-                q.lead_hand.f += 3.5 * bob;
-                q.lead_hand.u -= 2.0 * bob;
-                q.rear_hand.f -= 3.0 * bob;
-                q.rear_hand.u += 1.5 * bob;
-            }
-            // ZENITH: imperious calm hover-poise, chest lifted and chin proud.
-            Build::Caped => {
-                q.hip.u -= 0.8 * (1.0 - bob);
-                q.head.u += 1.4 * bob;
-                q.head.f -= 1.5 * bob;
-                q.rear_heel = 0.36 + 0.16 * bob;
-                q.lead_heel = 0.14 * bob.max(0.0);
-            }
             // REGENT: cold authoritarian poise, measured shoulder-turn and clenched power.
             Build::Uniform => {
                 q.head.f -= 1.5 * bob;
@@ -419,8 +334,9 @@ fn stance_by(bob: f32, who: usize, own: f32) -> Pose {
 }
 
 /// Each fighter's own shape at rest, so that they could be told apart as shadows: how high they carry the hips, where
-/// the trunk leans, how wide the feet are and where the hands wait. (Before, all fourteen stood in RYUKA's bent-kneed
-/// karate stance with the hands moved a little.) RYUKA and the called turtles keep theirs.
+/// the trunk leans, how wide the feet are and where the hands wait. (Before, all of them stood in RYUKA's bent-kneed
+/// karate stance with the hands moved a little.) RYUKA keeps his. The hands wait about 30 px from the shoulders, the elbows
+/// bent to a right angle or a little more: farther out the arms went straight and read as sticks.
 fn silhouette(q: &mut Pose, bob: f32, who: usize) {
     let up = bob.clamp(0.0, 1.0);
     let set = |q: &mut Pose, hip: P, head: P, near: P, far: P, feet: (f32, f32)| {
@@ -444,60 +360,43 @@ fn silhouette(q: &mut Pose, bob: f32, who: usize) {
         // Upright and narrow on the back leg, the front foot skipping, the hands down.
         "KESTREL" => {
             set(q, p(-5.0 + 2.0 * bob, 55.0 + 1.5 * bob), p(-6.0 + 2.5 * bob, 108.0 + 2.0 * bob),
-                p(12.0 - 2.0 * bob, 60.0), p(27.0 + 3.0 * bob, 66.0 + 2.0 * bob), (14.0, -13.0));
+                p(12.0 - 2.0 * bob, 60.0), p(24.0 + 3.0 * bob, 67.0 + 2.0 * bob), (14.0, -13.0));
             q.lead_foot.u = 3.0 * up;
             q.lead_heel = 0.55;
-        }
-        // Low on both legs, the near hand feeling ahead, the far fist up in front: his mask stays in sight.
-        "GIOTTO" => set(q, p(-9.0 + 2.0 * bob, 42.0 + bob), p(4.0 + 2.0 * bob, 91.0 + 1.5 * bob),
-            p(36.0 + 3.0 * bob, 67.0 + 2.0 * bob), p(35.0 - 2.0 * bob, 88.0 - 2.0 * bob), (24.0, -12.0)),
-        // Nearly on all fours, one hand to the boards.
-        "WEBBER" => set(q, p(-18.0 - 2.0 * bob, 33.0 + 2.0 * bob), p(22.0 + 2.0 * bob, 67.0 - 2.0 * bob),
-            p(34.0, 14.0), p(46.0 + 3.0 * bob, 38.0 + 4.0 * bob), (20.0, -10.0)),
-        // An ape's hunch: the shoulders over the knees and the knuckles hanging, heaving with each breath.
-        "GAMMA" => {
-            set(q, p(-11.0, 46.0 + bob), p(20.0 - 2.0 * bob, 88.0 + 2.5 * bob),
-                p(24.0 + 2.0 * bob, 31.0 + 3.0 * bob), p(38.0 - 2.0 * bob, 36.0 + 3.0 * bob), (22.0, -13.0));
-            q.rear_heel = 0.05;
-        }
-        // At his full height, chest out, fists at his sides: he does not think he needs a guard.
-        "ZENITH" => {
-            set(q, p(0.0, 55.5 + 0.8 * bob), p(-3.0, 109.0 + 1.4 * bob), p(4.0, 54.0 + bob), p(24.0, 58.0 + bob), (13.0, -11.0));
-            q.rear_heel = 0.10;
         }
         // A long bow stance, the back leg driven straight, one claw high and one low, changing places slowly.
         "JADE" => {
             set(q, p(0.0, 45.0 - bob.abs()), p(1.0, 97.0 - bob.abs()),
-                p(30.0 - 2.0 * bob, 58.0 + 4.0 * bob), p(36.0 + 2.0 * bob, 105.0 - 4.0 * bob), (34.0, -34.0));
+                p(24.0 - 2.0 * bob, 61.0 + 4.0 * bob), p(28.0 + 2.0 * bob, 97.0 - 4.0 * bob), (34.0, -34.0));
             q.rear_heel = 0.1;
         }
         // Erect, one arm behind the back, the other hand held out as if to be kissed.
         "REGENT" => {
-            set(q, p(0.0, 55.5), p(-2.0 - bob, 109.0 + 0.6 * bob), p(-15.0, 58.0), p(37.0, 80.0 + 2.5 * bob), (12.0, -12.0));
+            set(q, p(0.0, 55.5), p(-2.0 - bob, 109.0 + 0.6 * bob), p(-15.0, 60.0), p(33.0, 83.0 + 2.5 * bob), (12.0, -12.0));
             q.open = true;
             q.rear_heel = 0.05;
         }
         // Tall and square, the guard at the brow, the lead knee beating time.
         "KITE" => {
-            set(q, p(-4.0, 55.0 + bob), p(-3.0, 107.0 + 1.2 * bob), p(20.0 - bob, 95.0 + bob), p(29.0 + bob, 101.0 - bob), (14.0, -12.0));
+            set(q, p(-4.0, 55.0 + bob), p(-3.0, 107.0 + 1.2 * bob), p(17.0 - bob, 93.0 + bob), p(27.0 + bob, 99.0 - bob), (14.0, -12.0));
             q.lead_foot.u = 4.0 * up;
             q.lead_heel = 0.4;
         }
         // Behind the bracer as behind a shield, the other hand drawn back to the ribs.
         "AURELIA" => set(q, p(-2.0 + 1.5 * bob, 50.0 + bob), p(1.0 + 1.5 * bob, 102.0 + bob),
-            p(4.0 - 2.0 * bob, 71.0 + bob), p(36.0 + 2.0 * bob, 91.5 + 2.0 * bob), (30.0, -26.0)),
+            p(4.0 - 2.0 * bob, 71.0 + bob), p(32.0 + 2.0 * bob, 89.0 + 2.0 * bob), (30.0, -26.0)),
         // Peek-a-boo: folded small behind both gloves, the head never where it was.
         "MACK" => set(q, p(-4.0 + 3.0 * bob, 49.5 - 2.0 * bob.abs()), p(9.0 + 7.0 * bob, 95.0 - 4.0 * bob.abs()),
-            p(26.0 + 5.0 * bob, 80.0 - 3.0 * bob.abs()), p(36.0 + 5.0 * bob, 91.0 - 3.0 * bob.abs()), (18.0, -16.0)),
+            p(26.0 + 5.0 * bob, 79.0 - 3.0 * bob.abs()), p(32.0 + 5.0 * bob, 90.0 - 3.0 * bob.abs()), (18.0, -16.0)),
         // Side on and springing, the lead hand low and loose, the rear one by the chin.
         "DRAKE" => {
             set(q, p(-2.0 + 4.0 * bob, 50.0 + 3.5 * up), p(-1.0 + 4.5 * bob, 101.0 + 4.0 * up),
-                p(17.0 + 4.0 * bob, 86.0 + 3.0 * up), p(41.0 + 6.0 * bob, 59.0 - 3.0 * bob), (24.0 + 2.5 * bob, -20.0 + 2.0 * bob));
+                p(17.0 + 4.0 * bob, 86.0 + 3.0 * up), p(34.0 + 6.0 * bob, 65.0 - 3.0 * bob), (24.0 + 2.5 * bob, -20.0 + 2.0 * bob));
             (q.lead_heel, q.rear_heel) = (0.45 * up, 0.55);
         }
-        // Upright and side on, a long lead arm held out at the shoulder to measure with.
+        // Upright and side on, the lead fist held out at the height of the shoulder, the other before the chest.
         "LANCER" => set(q, p(-3.0 + 2.5 * bob, 51.0 + 1.2 * bob), p(-6.0 + 2.5 * bob, 102.5 + 1.6 * bob),
-            p(15.0, 71.0 + bob), p(42.0 + 3.0 * bob, 90.0 + 2.0 * bob), (22.0, -22.0)),
+            p(13.0, 71.0 + bob), p(31.0 + 3.0 * bob, 87.0 + 2.0 * bob), (22.0, -22.0)),
         _ => {}
     }
 }
@@ -527,12 +426,6 @@ pub(crate) fn crouched_for(bob: f32, who: usize) -> Pose {
         "BRUTUS" => ((-4.0, 1.0), (10.0, -4.0), 3.0, -4.0),
         // On her toes, narrow and upright.
         "KESTREL" => ((-1.0, 2.0), (-3.0, 4.0), -4.0, 5.0),
-        "GIOTTO" => ((-2.0, 0.0), (4.0, -4.0), 2.0, -3.0),
-        // Flat along the boards.
-        "WEBBER" => ((-8.0, 1.0), (14.0, -11.0), 3.0, -13.0),
-        "GAMMA" => ((-5.0, 2.0), (9.0, -3.0), 2.0, -4.0),
-        // Down on one knee, no more than that.
-        "ZENITH" => ((0.0, 2.0), (-2.0, 5.0), -1.0, -8.0),
         "REGENT" => ((1.0, 2.0), (-3.0, 5.0), -5.0, -6.0),
         // Pu bu: sat on the back leg, the front one long along the floor.
         "JADE" => ((-8.0, 0.0), (-5.0, 1.0), 14.0, 5.0),
@@ -586,23 +479,6 @@ fn crouch_guard(bob: f32, who: usize) -> Pose {
             c.lead_hand = p(16.0, 38.0 + bob * 0.6);
             c.rear_hand = p(34.0 + bob * 0.8, 44.0 + bob * 0.8);
         }
-        Art::WingChun => {
-            // Compact centreline crouch, open palms stacked ahead of the chest.
-            c.open = true;
-            c.head = p(0.0, C_HEAD + 0.5 + bob * 0.5);
-            c.lead_hand = p(18.0, 43.0 + bob * 0.5);
-            c.rear_hand = p(32.0, 47.0 + bob * 0.6);
-            c.lead_foot.f = 15.0;
-            c.rear_foot.f = -16.0;
-        }
-        Art::Capoeira => {
-            // Cocorinha: tucked dodge crouch, far arm shielding high and near hand braced low.
-            c.open = true;
-            c.hip = p(-4.0 - bob * 0.6, C_HIP - 1.0 + bob * 0.5);
-            c.head = p(0.0 - bob * 0.8, C_HEAD - 2.0 + bob * 0.6);
-            c.lead_hand = p(14.0, 26.0 + bob * 0.5);
-            c.rear_hand = p(26.0, 48.0 + bob * 0.7);
-        }
         Art::Taekwondo => {
             // Coiled low sparring squat, light on the toes.
             c.lead_hand = p(16.0, 36.0 + bob * 0.6);
@@ -619,24 +495,12 @@ fn crouch_guard(bob: f32, who: usize) -> Pose {
             c.lead_hand = p(16.0, 30.0 + bob * 0.6);
             c.rear_hand = p(33.0, 35.0 + bob * 0.8);
         }
-        Art::Brawling => {
-            // Hunched street-brawler's duck, chin forward behind heavy fists.
-            c.head = p(5.0, C_HEAD - 2.0 + bob * 0.6);
-            c.lead_hand = p(13.0, 38.0 + bob * 0.6);
-            c.rear_hand = p(28.0, 43.0 + bob * 0.8);
-        }
         Art::Karate => match build {
             // LANCER: poised duelist crouch with high probing lead hand.
             Build::Duelist => {
                 c.lead_hand = p(15.0, 40.0 + bob * 0.6);
                 c.rear_hand = p(33.0, 47.0 + bob * 0.8);
                 c.rear_heel = 0.60;
-            }
-            // GIOTTO: compact ninja crouch, alert and springy.
-            Build::Turtle => {
-                c.head = p(4.0, C_HEAD - 1.0 + bob * 0.6);
-                c.lead_hand = p(14.0, 36.0 + bob * 0.6);
-                c.rear_hand = p(30.0, 44.0 + bob * 0.8);
             }
             // RYUKA: disciplined karate low stance, near fist cocked near hip/ribs.
             _ => {
@@ -645,27 +509,8 @@ fn crouch_guard(bob: f32, who: usize) -> Pose {
             }
         },
         Art::Own => match build {
-            // WEBBER: ultra-low spider perch, wide spread fingers close to the boards.
-            Build::Spider => {
-                c.open = true;
-                c.hip = p(-2.0 + bob * 0.6, C_HIP + bob * 0.5);
-                c.head = p(3.5 + bob * 0.6, C_HEAD - 2.0 + bob * 0.5);
-                c.lead_foot.f = 21.0;
-                c.rear_foot.f = -20.0;
-                c.lead_hand = p(14.0, 24.0 + bob * 0.5);
-                c.rear_hand = p(34.0, 30.0 + bob * 0.6);
-                c.lead_heel = 0.35;
-            }
-            // GAMMA: massive heavy squat, fists braced wide and low.
-            Build::Giant => {
-                c.head = p(6.0, C_HEAD - 2.0 + bob * 0.6);
-                c.lead_foot.f = 22.0;
-                c.rear_foot.f = -22.0;
-                c.lead_hand = p(15.0, 28.0 + bob * 0.6);
-                c.rear_hand = p(33.0, 36.0 + bob * 0.8);
-            }
-            // ZENITH / REGENT: composed upright-torso kneel-crouch, dignified and unhurried.
-            Build::Caped | Build::Uniform => {
+            // REGENT: composed upright-torso kneel-crouch, dignified and unhurried.
+            Build::Uniform => {
                 c.head = p(0.0, C_HEAD + 1.0 + bob * 0.4);
                 c.lead_hand = p(12.0, 36.0 + bob * 0.5);
                 c.rear_hand = p(26.0, 42.0 + bob * 0.6);
@@ -708,35 +553,6 @@ pub(crate) fn airborne_pose(vy: f32) -> Pose {
     }
 }
 
-/// A flier in the air: hanging upright with the fists on the hips, or laid
-/// out level behind one fist, `level` of the way between.
-pub(crate) fn flying_pose(level: f32) -> Pose {
-    let hover = Pose {
-        hip: p(0.0, 54.0),
-        head: p(2.0, 106.0),
-        lead_hand: p(11.0, 50.0),
-        rear_hand: p(22.0, 57.0),
-        lead_foot: p(12.0, 12.0),
-        rear_foot: p(-8.0, 0.0),
-        open: false,
-        lead_heel: 0.5,
-        rear_heel: 0.6,
-        twist: 0.0,
-    };
-    let fly = Pose {
-        hip: p(-10.0, 56.0),
-        head: p(38.0, 72.0),
-        lead_hand: p(78.0, 76.0),
-        rear_hand: p(8.0, 50.0),
-        lead_foot: p(-66.0, 46.0),
-        rear_foot: p(-62.0, 56.0),
-        open: false,
-        lead_heel: 0.7,
-        rear_heel: 0.7,
-        twist: 1.0,
-    };
-    hover.to(fly, level * level * (3.0 - 2.0 * level))
-}
 
 /// Flat on the floor, head away from whoever put them there.
 pub(crate) fn floored() -> Pose {
@@ -796,6 +612,18 @@ fn off_the_knee(mut q: Pose, lean: f32) -> Pose {
     }
     for j in [&mut q.hip, &mut q.head, &mut q.lead_hand, &mut q.rear_hand] { j.u += raise; }
     q
+}
+
+/// The body brought forward over its feet by as much as the near hand is out of its arm's reach; how far that was.
+fn reached(q: &mut Pose) -> f32 {
+    let k = skeleton(Rig::upright(0.0, 0.0, 1.0, 1.0, 1.0), q);
+    let (df, du) = (q.lead_hand.f - k.sh_lead.0, q.lead_hand.u + k.sh_lead.1);
+    const ARM: f32 = UARM + FARM - 1.0;
+    let short = (df - (ARM * ARM - du * du).max(0.0).sqrt()).clamp(0.0, 20.0);
+    // (The shoulders are three quarters up from hip to head: they come forward by `short`.)
+    q.hip.f += 0.2 * short;
+    q.head.f += 1.3 * short;
+    short
 }
 
 /// How far through its own animation an attack is: out through startup,
@@ -924,28 +752,25 @@ pub(crate) enum KickStyle {
     /// The spinning back kick: through the chamber the body turns its back on the opponent (the pose mirrored,
     /// `spin_turn`) and comes round to drive the heel out like a side kick.
     Spin,
-    /// High whipping hook kick: chambered across and lashed out high and back onto the mark (WEBBER, KESTREL).
+    /// High whipping hook kick: chambered across and lashed out high and back onto the mark (KESTREL).
     Hook,
     /// Capoeira's meia-lua: torso dips low while the kicking leg sweeps up in a wide high circular arc (BOSCH).
     MeiaLua,
-    /// Crushing heavyweight stomp-kick: knee raised high then driven straight through (GAMMA, AURELIA).
+    /// Crushing heavyweight stomp-kick: knee raised high then driven straight through (AURELIA).
     Stomp,
 }
 
 /// Each fighter's own high kick, in roster order.
 pub(crate) const KICKS: [KickStyle; FIGHTERS.len()] = {
     use KickStyle::*;
-    // RYUKA BRUTUS KESTREL GIOTTO WEBBER GAMMA ZENITH JADE REGENT KITE AURELIA MACK DRAKE LANCER, then the called turtles
-    // TITIAN VERMEER BOSCH
-    [Round, Push, Axe, Snap, Hook, Stomp, Side, Crescent, Side,
-     Thai, Stomp, Snap, Side, Round, Push, Side, MeiaLua]
+    // RYUKA BRUTUS KESTREL JADE REGENT KITE AURELIA MACK DRAKE LANCER
+    [Round, Push, Axe, Crescent, Side, Thai, Stomp, Snap, Side, Round]
 };
 
 /// The high kick each throws off the other leg, so two running are two techniques: in roster order as `KICKS`.
 const OTHER_KICKS: [KickStyle; FIGHTERS.len()] = {
     use KickStyle::*;
-    [Side, Stomp, Hook, Crescent, Round, Push, Side, Axe, Axe, Push, Round, Round, Side, Crescent,
-     Round, Snap, Round]
+    [Side, Stomp, Hook, Axe, Axe, Push, Round, Round, Side, Crescent]
 };
 
 /// Jeet kune do has no fixed technique: which one this attack is comes from the fighter's own per-attack
@@ -999,12 +824,11 @@ pub(crate) fn kick_style(f: &Fighter) -> KickStyle {
         // The teep / stomp: heavies and Muay Thai push with heel or ball of the foot.
         MoveId::LowKick if matches!(own, KickStyle::Push | KickStyle::Thai | KickStyle::Stomp) => KickStyle::Push,
         // The low kick by art: taekwondo whips a low round kick, wing chun stamps a side kick at the knee,
-        // Hung Gar and capoeira push with the heel, spider whips a low hook.
+        // Hung Gar and capoeira push with the heel.
         MoveId::LowKick => match ARTS[f.who] {
             Art::Taekwondo => KickStyle::Round,
-            Art::WingChun | Art::JeetKuneDo => KickStyle::Side,
-            Art::HungGar | Art::Capoeira => KickStyle::Push,
-            Art::Own if f.arch().build == Build::Spider => KickStyle::Hook,
+            Art::JeetKuneDo => KickStyle::Side,
+            Art::HungGar => KickStyle::Push,
             _ => KickStyle::Snap,
         },
         MoveId::Roundhouse if matches!(own, KickStyle::Push | KickStyle::Thai | KickStyle::Stomp | KickStyle::MeiaLua) => own,
@@ -1015,28 +839,25 @@ pub(crate) fn kick_style(f: &Fighter) -> KickStyle {
 }
 
 /// How each fighter strikes with the hands: straight karate thrust, slipping boxer jab, Wing Chun palm,
-/// overhand brawler hammer, martial backfist, wrestling chop, ninja knife-hand (shuto), Hung Gar tiger claw,
-/// spider lash (whip), dictator backhand, Muay Thai slashing elbow, or gladiator shield-bash.
+/// overhand brawler hammer, martial backfist, wrestling chop, knife-hand (shuto), Hung Gar tiger claw,
+/// dictator backhand, Muay Thai slashing elbow, or gladiator shield-bash.
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub(crate) enum PunchStyle {
     Straight, Boxer, Palm, Hammer, Backfist,
-    Chop, Shuto, Claw, Whip, Backhand, Elbow, ShieldBash,
+    Chop, Shuto, Claw, Backhand, Elbow, ShieldBash,
 }
 
 /// Each fighter's own punch, in roster order.
 pub(crate) const PUNCHES: [PunchStyle; FIGHTERS.len()] = {
     use PunchStyle::*;
-    // RYUKA BRUTUS KESTREL GIOTTO WEBBER GAMMA ZENITH JADE REGENT KITE AURELIA MACK DRAKE LANCER, then the called turtles
-    // TITIAN VERMEER BOSCH
-    [Straight, Chop, Backfist, Shuto, Whip, Hammer, Straight, Claw, Backhand,
-     Elbow, ShieldBash, Boxer, Straight, Backfist, Hammer, Palm, Boxer]
+    // RYUKA BRUTUS KESTREL JADE REGENT KITE AURELIA MACK DRAKE LANCER
+    [Straight, Chop, Backfist, Claw, Backhand, Elbow, ShieldBash, Boxer, Straight, Backfist]
 };
 
 /// The high punch each brings down over a low guard, in roster order.
 const HIGH_PUNCHES: [PunchStyle; FIGHTERS.len()] = {
     use PunchStyle::*;
-    [Shuto, Hammer, Backfist, Chop, Whip, Hammer, Straight, Claw, Chop, Elbow, Hammer, Hammer, Straight, Chop,
-     Hammer, Palm, Boxer]
+    [Shuto, Hammer, Backfist, Claw, Chop, Elbow, Hammer, Hammer, Straight, Straight]
 };
 
 /// The punch `f` is throwing: the fighter's own, or for DRAKE whichever of the straight lead, the backfist and
@@ -1092,7 +913,7 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
     let tip = p(end.f - FIST * bulk, end.u);
     let toe_tip = p(end.f - FOOT * bulk, end.u);
 
-    enum Shape { Punch(bool), Kick(bool, f32), Upper, Fly, Sweep, Throw, Bolt, Laser, Rush, Call, Sticks, Stance, Slam, Flurry }
+    enum Shape { Punch(bool), Kick(bool, f32), Upper, Fly, Sweep, Throw, Bolt, Rush, Sticks, Stance, Slam, Flurry }
     let shape = match f.mv {
         MoveId::LowPunch | MoveId::HighPunch | MoveId::Hook | MoveId::Haymaker => Shape::Punch(false),
         MoveId::JumpPunch => Shape::Punch(true),
@@ -1106,7 +927,6 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
         MoveId::Sweep => Shape::Sweep,
         MoveId::Throw => Shape::Throw,
         MoveId::Special | MoveId::Trick(_) => match f.special() {
-            Special::Call => Shape::Call,
             Special::Rise => Shape::Upper,
             Special::Counter => Shape::Stance,
             Special::Grab => Shape::Throw,
@@ -1115,7 +935,6 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
             Special::Slide => Shape::Sweep,
             Special::Step => Shape::Punch(false),
             Special::ChiBolt => Shape::Bolt,
-            Special::LaserVision => Shape::Laser,
             Special::BullRush => Shape::Rush,
             Special::TalonKick if f.arch().build == Build::Commando => Shape::Fly,
             // DRAKE's is the classic flying side kick: leaned back along the straight leg, the other knee tucked.
@@ -1128,22 +947,6 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
     };
 
     match shape {
-        // The epic punch: the fist drawn right back, then the whole body
-        // thrown after it, back foot off the floor.
-        Shape::Punch(air) if f.flies() => {
-            let reach = if ext < 0.0 { ext * 5.0 } else { ext };
-            let drive = ext.max(0.0);
-            q.hip.f += 14.0 * drive;
-            q.head.f += 30.0 * drive - 6.0 * (reach.min(0.0)).abs();
-            if !air {
-                q.lead_foot.f += 8.0 * drive;
-                q.rear_foot = p(q.rear_foot.f - 12.0 * drive, 9.0 * drive);
-            }
-            q.rear_hand = q.rear_hand.to(p(q.head.f + 6.0, q.head.u - 30.0), drive);
-            q.lead_hand = q.lead_hand.to(tip, reach);
-            q.rear_heel = 0.9 * drive;
-            q.twist = drive;
-        }
         Shape::Punch(true) => {
             let e = ext.max(0.0);
             let build = f.arch().build;
@@ -1153,12 +956,12 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
             q.rear_foot = p(q.hip.f - 10.0, q.rear_foot.u.min(24.0));
             match build {
                 // Heavies throw a downward clubbing air hammer.
-                Build::Bare | Build::Giant | Build::Gladiator => {
+                Build::Bare | Build::Gladiator => {
                     q.rear_hand = q.rear_hand.to(p(q.head.f + 8.0, q.head.u - 22.0), e);
                     q.lead_hand = bend(q.lead_hand, p(q.head.f + 14.0, q.head.u + 12.0), tip, e);
                 }
-                // Kung fu & Spider lash out open-handed in mid-air.
-                Build::Tunic | Build::Spider => {
+                // Kung fu lashes out open-handed in mid-air.
+                Build::Tunic => {
                     q.open = e > 0.35;
                     q.rear_hand = q.rear_hand.to(p(q.head.f + 12.0, q.head.u - 24.0), e);
                     q.lead_hand = q.lead_hand.to(tip, ext);
@@ -1174,6 +977,7 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
                 }
             }
             q.twist = e;
+            q.rear_hand.f += reached(q);
         }
         Shape::Punch(false) => punch_pose(q, f, tip, ext),
         Shape::Kick(air, lift) => kick_pose(q, f, toe_tip, ext, air, lift),
@@ -1244,6 +1048,8 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
         }
         Shape::Sweep => {
             let e = ext.max(0.0);
+            // (The blow is as high as a shin; the foot itself skims the floor.)
+            let toe_tip = p(toe_tip.f, toe_tip.u - 7.0);
             // A slide is thrown from standing: down here the hands belong to the crouch, or they come back over the face.
             if f.mv == MoveId::Special {
                 let low = crouched_for(0.0, f.who);
@@ -1258,7 +1064,6 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
             let horiz = (leg * leg - dy * dy).sqrt();
             let hip_f = (toe_tip.f - horiz - 4.5).clamp(2.0, 18.0);
             let art = ARTS[f.who];
-            let build = f.arch().build;
             q.hip = p(hip_f * ext, hip_u);
             // Counter-lean torso back over the planted support foot so the sweep carries real martial leverage.
             q.head = p(q.head.f + (hip_f * 0.65 - 6.0) * ext, C_HEAD - 7.0 * ext);
@@ -1268,26 +1073,12 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
             q.lead_heel = -0.55 * e;
             // Each fighting style sweeps with its own upper-body balance and guard.
             match art {
-                // Capoeira Rasteira: near hand braces low near the boards, far arm guards forward.
-                Art::Capoeira => {
-                    q.open = true;
-                    q.head.u -= 3.5 * e;
-                    q.lead_hand = q.lead_hand.to(p(q.hip.f + 8.0, 12.0), ext);
-                    q.rear_hand = q.rear_hand.to(p(q.hip.f + 28.0, 44.0), ext);
-                }
                 // Muay Thai: crisp low shin-chop, near arm swung back behind hip and far glove high.
                 Art::MuayThai => {
                     q.head.u += 2.0 * e;
                     q.lead_hand = q.lead_hand.to(p(q.hip.f + 8.0, 18.0), ext);
                     q.rear_hand = q.rear_hand.to(p(q.hip.f + 26.0, 48.0), ext);
                     q.twist = 0.85 * e;
-                }
-                // Wing Chun: compact upright centreline stamp with open wu-sau palms.
-                Art::WingChun => {
-                    q.open = true;
-                    q.head.u += 2.5 * e;
-                    q.lead_hand = q.lead_hand.to(p(q.hip.f + 12.0, 26.0), ext);
-                    q.rear_hand = q.rear_hand.to(p(q.hip.f + 28.0, 46.0), ext);
                 }
                 // Hung Gar: iron-broom low sweep, tiger-claw hands sweeping open.
                 Art::HungGar => {
@@ -1300,13 +1091,6 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
                 Art::Boxing => {
                     q.lead_hand = q.lead_hand.to(p(q.hip.f + 10.0, 26.0), ext);
                     q.rear_hand = q.rear_hand.to(p(q.hip.f + 28.0, 44.0), ext);
-                }
-                // Spider: ultra-low open-handed slide-sweep close to the boards.
-                Art::Own if build == Build::Spider => {
-                    q.open = true;
-                    q.head.u -= 3.5 * e;
-                    q.lead_hand = q.lead_hand.to(p(q.hip.f + 8.0, 12.0), ext);
-                    q.rear_hand = q.rear_hand.to(p(q.hip.f + 26.0, 38.0), ext);
                 }
                 _ => {
                     q.lead_hand = q.lead_hand.to(p(q.hip.f + 14.0, 24.0), ext);
@@ -1321,7 +1105,6 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
         }
         Shape::Throw => {
             let e = ext.max(0.0);
-            let art = ARTS[f.who];
             let build = f.arch().build;
             q.open = true;
             q.hip.f += 4.0 * ext;
@@ -1339,7 +1122,7 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
                 let (hip_u, head_u) = (q.hip.u.max(HIP_U - 4.0), q.head.u.max(HEAD_U - 4.0));
                 match build {
                     // Off the boards with them, hugged to the chest, knees drawn up.
-                    Build::Bare | Build::Giant if f.airborne() => {
+                    Build::Bare if f.airborne() => {
                         q.lead_hand = p(26.0, 62.0);
                         q.rear_hand = p(30.0, 74.0);
                         q.hip = p(0.0, 50.0);
@@ -1347,16 +1130,16 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
                         q.lead_foot = p(20.0, 14.0);
                         q.rear_foot = p(-14.0, 8.0);
                     }
-                    // BRUTUS / GAMMA: deep wrestling/giant dip then towering high overhead slam-hurl.
-                    Build::Bare | Build::Giant => {
+                    // BRUTUS: deep wrestling dip then towering high overhead slam-hurl.
+                    Build::Bare => {
                         let top = p(tip.f + 4.0, 118.0);
                         q.rear_hand = p(tip.f, tip.u + 6.0).to(top, hurl);
-                        q.lead_hand = p(tip.f - 6.0, tip.u - 8.0).to(p(top.f - 12.0, top.u - 12.0), hurl);
+                        q.lead_hand = p(tip.f - 8.0, tip.u - 14.0).to(p(top.f - 4.0, top.u - 34.0), hurl);
                         q.hip = p(3.0 + 4.0 * hurl, hip_u - 12.0 * dip + 4.0 * hurl);
                         q.head = p(q.head.f + 6.0 - 8.0 * hurl, head_u - 10.0 * dip + 5.0 * hurl);
                     }
-                    // ZENITH / REGENT: imperious upright toss — lead arm flings high while off-arm stays composed.
-                    Build::Caped | Build::Uniform => {
+                    // REGENT: imperious upright toss — lead arm flings high while off-arm stays composed.
+                    Build::Uniform => {
                         let top = p(tip.f + 8.0, 112.0);
                         q.lead_hand = p(tip.f - 6.0, tip.u - 8.0).to(top, hurl);
                         q.rear_hand = p(tip.f, tip.u + 6.0).to(p(q.hip.f + 16.0, hip_u + 16.0), hurl);
@@ -1378,14 +1161,6 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
                         q.hip = p(5.0 + 4.0 * hurl, hip_u - 7.0 * dip + 3.0 * hurl);
                         q.head = p(q.head.f + 8.0 - 5.0 * hurl, head_u - 6.0 * dip + 3.0 * hurl);
                     }
-                    // WEBBER / BOSCH: agile low squat-and-catapult toss.
-                    _ if build == Build::Spider || art == Art::Capoeira => {
-                        let top = p(tip.f + 8.0, 108.0);
-                        q.rear_hand = p(tip.f, tip.u + 6.0).to(top, hurl);
-                        q.lead_hand = p(tip.f - 6.0, tip.u - 8.0).to(p(top.f - 16.0, top.u - 18.0), hurl);
-                        q.hip = p(2.0 + 4.0 * hurl, hip_u - 11.0 * dip + 5.0 * hurl);
-                        q.head = p(q.head.f + 9.0 - 7.0 * hurl, head_u - 9.0 * dip + 5.0 * hurl);
-                    }
                     _ => {
                         let top = p(tip.f + 6.0, 112.0);
                         q.rear_hand = p(tip.f, tip.u + 6.0).to(top, hurl);
@@ -1398,6 +1173,7 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
                 q.rear_heel = 0.3 + 0.5 * hurl;
                 q.twist = 0.5 + 0.5 * hurl;
             }
+            reached(q);
         }
         Shape::Bolt => {
             // Once it is thrown the arms come straight home: run back through the wind-up, MACK pointed, waved and only
@@ -1406,8 +1182,6 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
             let thrown = f.t > m.startup * F;
             let ext = if thrown { 1.0 } else { ext };
             let e = ext.max(0.0);
-            let build = f.arch().build;
-            let sp_name = f.arch().special_name;
             if f.special() == Special::DriveBy {
                 // MACK ("YO! HOMIES!"): waves his arm high to hail the lowrider, then points straight at the foe.
                 q.open = ext < 0.55;
@@ -1427,68 +1201,6 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
                     q.rear_hand = p(16.0, 62.0).to(p(14.0, 56.0), k);
                     q.rear_heel = 0.5 * k;
                     q.twist = 0.25 + 0.65 * k;
-                }
-            } else if build == Build::Spider {
-                // WEBBER (WEB SHOT): crouched spider wrist-flick, lead arm whipped straight out open-handed.
-                q.open = true;
-                if ext < 0.50 {
-                    let k = (e / 0.50).clamp(0.0, 1.0);
-                    q.hip = q.hip.to(p(-4.0, HIP_U - 11.0), k);
-                    q.head = q.head.to(p(6.0, HEAD_U - 14.0), k);
-                    q.lead_foot.f += 6.0 * k;
-                    q.rear_foot.f -= 4.0 * k;
-                    q.lead_hand = q.lead_hand.to(p(12.0, 52.0), k);
-                    q.rear_hand = q.rear_hand.to(p(28.0, 44.0), k);
-                } else {
-                    let k = ((e - 0.50) / 0.50).clamp(0.0, 1.0);
-                    q.hip = p(-4.0 + 12.0 * k, HIP_U - 11.0 + 3.0 * k);
-                    q.head = p(6.0 + 14.0 * k, HEAD_U - 14.0 + 2.0 * k);
-                    q.lead_foot.f += 6.0 + 6.0 * k;
-                    q.rear_foot.f -= 4.0 + 4.0 * k;
-                    q.lead_hand = p(12.0, 52.0).to(p(62.0, 63.0), k);
-                    q.rear_hand = p(28.0, 44.0).to(p(14.0, 50.0), k);
-                    q.rear_heel = 0.65 * k;
-                    q.twist = k;
-                }
-            } else if sp_name == "SHURIKEN" {
-                // GIOTTO (SHURIKEN): crisp ninja sidearm whip — coiled at the shoulder, snapped out open-handed.
-                q.open = ext >= 0.45;
-                if ext < 0.50 {
-                    let k = (e / 0.50).clamp(0.0, 1.0);
-                    q.hip = q.hip.to(p(-3.0, HIP_U - 3.0), k);
-                    q.head = q.head.to(p(-2.0, HEAD_U - 2.0), k);
-                    q.lead_hand = q.lead_hand.to(p(6.0, 86.0), k);
-                    q.rear_hand = q.rear_hand.to(p(32.0, 76.0), k);
-                } else {
-                    let k = ((e - 0.50) / 0.50).clamp(0.0, 1.0);
-                    q.hip = p(-3.0 + 10.0 * k, HIP_U - 3.0 - 2.0 * k);
-                    q.head = p(-2.0 + 15.0 * k, HEAD_U - 2.0 - 2.0 * k);
-                    q.lead_foot.f += 8.0 * k;
-                    q.rear_foot.f -= 5.0 * k;
-                    q.lead_hand = p(6.0, 86.0).to(p(60.0, 78.0), k);
-                    q.rear_hand = p(32.0, 76.0).to(p(16.0, 62.0), k);
-                    q.rear_heel = 0.55 * k;
-                    q.twist = k;
-                }
-            } else if sp_name == "PIZZA TOSS" {
-                // BOSCH (PIZZA TOSS): playful capoeira frisbee spin-toss — dips across the chest and whips out flat.
-                q.open = true;
-                if ext < 0.50 {
-                    let k = (e / 0.50).clamp(0.0, 1.0);
-                    q.hip = q.hip.to(p(-5.0, HIP_U - 8.0), k);
-                    q.head = q.head.to(p(0.0, HEAD_U - 9.0), k);
-                    q.lead_hand = q.lead_hand.to(p(8.0, 58.0), k);
-                    q.rear_hand = q.rear_hand.to(p(24.0, 78.0), k);
-                } else {
-                    let k = ((e - 0.50) / 0.50).clamp(0.0, 1.0);
-                    q.hip = p(-5.0 + 12.0 * k, HIP_U - 8.0 + 4.0 * k);
-                    q.head = p(12.0 * k, HEAD_U - 9.0 + 4.0 * k);
-                    q.lead_foot.f += 7.0 * k;
-                    q.rear_foot.f -= 4.0 * k;
-                    q.lead_hand = p(8.0, 58.0).to(p(60.0, 74.0), k);
-                    q.rear_hand = p(24.0, 78.0).to(p(14.0, 68.0), k);
-                    q.rear_heel = 0.6 * k;
-                    q.twist = k;
                 }
             } else {
                 // RYUKA (CHI BOLT): classic double-palm hadouken, sunk deep into a martial charge then thrust forward.
@@ -1531,17 +1243,6 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
                 q.hip.f -= 2.0 * r;
             }
         }
-        // ZENITH (LASER VISION): fists on hips, chest proud, chin dipping slightly as the beam locks on.
-        Shape::Laser => {
-            let e = ext.max(0.0);
-            let sweep = ((f.t - m.startup * F) / (m.active * F).max(0.01)).clamp(0.0, 1.0);
-            q.hip = q.hip.to(p(-1.0, HIP_U + 2.5), e);
-            q.head = q.head.to(p(8.0 + 3.0 * sweep, HEAD_U - 1.0 - 2.5 * sweep), e);
-            q.lead_hand = q.lead_hand.to(p(11.0, 49.0), e);
-            q.rear_hand = q.rear_hand.to(p(23.0, 56.0), e);
-            q.lead_heel = 0.25 * e;
-            q.rear_heel = 0.45 * e;
-        }
         // The uppercut: each martial art rises into it their own way — karate drives the front knee and pulls
         // hikite, boxers roll tight behind the chin guard, kung fu drives an open rising palm, heavies coil deep.
         Shape::Upper => {
@@ -1552,9 +1253,9 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
             let rise = e * e;
             let art = ARTS[f.who];
             let build = f.arch().build;
-            let heavy = matches!(build, Build::Bare | Build::Giant | Build::Gladiator);
+            let heavy = matches!(build, Build::Bare | Build::Gladiator);
             let dip = if heavy { 15.0 } else { 12.0 };
-            let lift = if matches!(art, Art::Taekwondo | Art::Capoeira | Art::JeetKuneDo) || build == Build::Spider {
+            let lift = if matches!(art, Art::Taekwondo | Art::JeetKuneDo) {
                 11.0
             } else {
                 9.0
@@ -1574,7 +1275,7 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
                 // Boxing & Muay Thai glue the off-glove tight to the jaw/brow.
                 Art::Boxing | Art::MuayThai => p(q.head.f + 10.0, q.head.u - 16.0),
                 // Kung fu guards the sternum with an open palm.
-                Art::HungGar | Art::WingChun => {
+                Art::HungGar => {
                     q.open = e > 0.35;
                     p(q.head.f + 14.0, q.head.u - 26.0)
                 }
@@ -1584,18 +1285,6 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
             q.twist = e;
             q.lead_heel = (if art == Art::Karate { 0.35 } else { 0.55 }) * rise;
             q.rear_heel = 0.3 + 0.6 * rise;
-        }
-        // A fist in the air and a shout over the shoulder: the others are
-        // coming.
-        Shape::Call => {
-            let e = ext.max(0.0);
-            q.head = p(q.head.f - 4.0 * e, q.head.u + 2.0 * e);
-            // Up over the head at once, and waving them in.
-            let up = (e * 3.0).min(1.0);
-            let wave = (f.t * 16.0).sin() * up;
-            q.lead_hand = q.lead_hand.to(p(q.head.f + 13.0 + 9.0 * wave, 134.0 - 3.0 * wave.abs()), up);
-            q.rear_hand = q.rear_hand.to(p(10.0, 46.0), up);
-            q.twist = e;
         }
         // Down on the haunches a little, both palms out in front, waiting.
         Shape::Stance => {
@@ -1671,17 +1360,6 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
                     q.rear_heel = 0.85 * e;
                     q.twist = e;
                 }
-                // GAMMA (RAMPAGE): feral two-fisted giant plough — massive forward hunch, both arms hammering ahead.
-                Build::Giant => {
-                    q.hip = p(9.0 * ext, HIP_U - 8.0 * e);
-                    q.head = p(q.head.f + 24.0 * ext, q.head.u - 9.0 * e);
-                    q.lead_foot = p(16.0 + 18.0 * ext, 6.0 * e);
-                    q.rear_foot.f -= 12.0 * ext;
-                    q.lead_hand = q.lead_hand.to(p(tip.f, tip.u - 4.0), ext);
-                    q.rear_hand = q.rear_hand.to(p(tip.f - 8.0, tip.u + 10.0), ext);
-                    q.rear_heel = 0.85 * e;
-                    q.twist = 0.65 * e;
-                }
                 // AURELIA (BRONZE BREAKER): gladiator armoured shield-bash — tucked tight behind her bronze forearm, driving up.
                 Build::Gladiator => {
                     q.hip = p(8.0 * ext, HIP_U - 7.0 * e);
@@ -1693,7 +1371,7 @@ pub(crate) fn attack_pose(q: &mut Pose, f: &Fighter, m: &MoveData, ext: f32) {
                     q.rear_heel = 0.8 * e;
                     q.twist = 0.85 * e;
                 }
-                // TITIAN (SHELL RAM startup): coils low before snapping into the spinning shell.
+                // Coils low before snapping into the spinning shell.
                 _ => {
                     q.hip = p(6.0 * ext, HIP_U - 8.0 * e);
                     q.head = p(q.head.f + 16.0 * ext, q.head.u - 9.0 * e);
@@ -1715,13 +1393,10 @@ pub(crate) struct Supple { pub(crate) chain: f32, pub(crate) pace: f32, pub(crat
 
 pub(crate) fn supple(who: usize) -> Supple {
     let (chain, pace, slack) = match FIGHTERS[who].name {
-        // Weight: the body goes, and the arm comes along after it.
-        "GAMMA" => (1.25, 0.70, 1.3),
         "BRUTUS" => (0.95, 0.78, 1.2),
         "AURELIA" => (1.1, 0.90, 1.0),
         // Quick and loose.
         "KESTREL" => (0.9, 1.10, 1.1),
-        "WEBBER" => (0.9, 1.05, 1.35),
         "JADE" => (1.0, 1.10, 0.9),
         "LANCER" => (0.9, 1.05, 0.9),
         // Tight: nothing moves that need not.
@@ -1729,7 +1404,6 @@ pub(crate) fn supple(who: usize) -> Supple {
         "KITE" => (0.8, 1.25, 0.6),
         "MACK" => (1.1, 1.25, 0.7),
         "DRAKE" => (0.9, 1.45, 0.6),
-        "ZENITH" => (0.5, 1.20, 0.4),
         "REGENT" => (0.4, 1.30, 0.35),
         _ => (1.0, 1.0, 1.0),
     };
@@ -1789,8 +1463,7 @@ fn punch_pose(q: &mut Pose, f: &Fighter, tip: P, ext: f32) {
     // Karate lunges into a long front stance, the back leg driven straight; Hung Gar drops into its horse.
     let (step, brace, sit) = match art {
         Art::Karate => (14.0, 9.0, 4.0),
-        Art::HungGar => (6.0, 4.0, 4.0),
-        Art::WingChun => (6.0, 1.0, 0.0),
+        Art::HungGar => (6.0, 4.0, 2.0),
         _ => (8.0, 3.0, 0.0),
     };
     q.hip = p(q.hip.f + 4.0 * ext, q.hip.u - 2.0 * e - 9.0 * low - sit * e);
@@ -1844,12 +1517,6 @@ fn punch_pose(q: &mut Pose, f: &Fighter, tip: P, ext: f32) {
                 q.hip.u -= 3.0 * e;
                 bend(start, p(tip.f - 14.0, tip.u + 12.0), tip, e)
             }
-            // Spider lash: low-coiled springing upward whip from near the hip, fingers spread.
-            PunchStyle::Whip if !swung => {
-                q.open = e > 0.35;
-                q.hip.u -= 3.5 * (1.0 - e) * e;
-                bend(start, p(tip.f - 18.0, (tip.u - 12.0).max(24.0)), tip, e)
-            }
             // Dictator backhand/psycho-palm: cool upright thrust flicked out disdainfully.
             PunchStyle::Backhand if !swung => {
                 q.open = e > 0.45;
@@ -1889,11 +1556,6 @@ fn punch_pose(q: &mut Pose, f: &Fighter, tip: P, ext: f32) {
     match art {
         // Hikite: the other fist pulled back to the hip, knuckles down, as the punch goes out.
         Art::Karate => guard(q, p(q.hip.f + 7.0, q.hip.u + 15.0), false),
-        // The other hand stays out on the centre line behind the punch, open (wu sau); the body stays square.
-        Art::WingChun => {
-            guard(q, p(tip.f - 24.0, tip.u - 3.0), true);
-            if far { q.twist = q.twist.min(0.35); }
-        }
         // A tiger claw strike, the other hand clawed back to the chest.
         Art::HungGar => guard(q, p(q.head.f + 10.0, q.head.u - 30.0), true),
         // The guard never drops: the other glove stays at the brow.
@@ -1904,8 +1566,6 @@ fn punch_pose(q: &mut Pose, f: &Fighter, tip: P, ext: f32) {
         Art::Boxing => guard(q, p(q.head.f + 11.0, q.head.u - 18.0), false),
         // Wrestling: opposite open hand cocked ready to clinch/grab.
         Art::Wrestling => guard(q, p(q.hip.f + 14.0, q.hip.u + 20.0), true),
-        // Capoeira: opposite arm sweeps high for counterbalance.
-        Art::Capoeira => guard(q, p(q.head.f + 8.0, q.head.u - 16.0), true),
         // Dictator: off-hand held coolly at the waist; Gladiator: off-fist braced tight at the ribs.
         Art::Own if f.arch().build == Build::Uniform => guard(q, p(q.hip.f + 10.0, q.hip.u + 12.0), false),
         Art::Own if f.arch().build == Build::Gladiator => guard(q, p(q.hip.f + 12.0, q.hip.u + 22.0), false),
@@ -1927,12 +1587,12 @@ fn punch_pose(q: &mut Pose, f: &Fighter, tip: P, ext: f32) {
     }
     // (Below the swing: the two fists met at the end of it.)
     if f.mv == MoveId::Haymaker { q.rear_hand = p(q.rear_hand.f - 5.0 * e, q.rear_hand.u - 9.0 * e); }
-    if matches!(f.mv, MoveId::Hook | MoveId::Haymaker) || ((art == Art::Brawling || jkd_hook(f)) && !f.alt_punch) {
+    if matches!(f.mv, MoveId::Hook | MoveId::Haymaker) || (jkd_hook(f) && !f.alt_punch) {
         // A hook comes round, not straight: the fist swings out and
         // up on its way in, and the body turns hard behind it.
         let swing = (std::f32::consts::PI * e).sin() * if f.mv == MoveId::Haymaker { 1.5 } else { 1.0 };
         q.lead_hand.u += 10.0 * swing;
-        q.lead_hand.f -= 6.0 * swing;
+        q.lead_hand.f -= 3.0 * swing;
         q.hip.f += 3.0 * e;
         q.twist = 1.0f32.min(q.twist + 0.4 * e);
     }
@@ -1952,7 +1612,7 @@ fn punch_pose(q: &mut Pose, f: &Fighter, tip: P, ext: f32) {
     }
     // The back foot turns over onto its ball as the hip comes through.
     q.rear_heel += 0.5 * e;
-    if !f.flies() && !inch {
+    if !inch {
         let by = PUNCH_CARRY[f.who];
         // (A haymaker has a body of its own, and those who punch out of a crouch are down there already.)
         let k = match f.mv { MoveId::Haymaker => 0.0, MoveId::LowPunch if by.1 < -6.0 => 0.0, MoveId::LowPunch => 0.7, _ => 1.0 } * e;
@@ -1970,10 +1630,6 @@ const PUNCH_CARRY: [Carry; FIGHTERS.len()] = [
     (0.0, -3.0, 0.0, -3.0, 4.0),    // RYUKA: down into the long front stance
     (3.0, -5.0, 11.0, -8.0, 4.0),   // BRUTUS: his whole weight falling on the arm
     (2.0, 4.0, -3.0, 5.0, -10.0),   // KESTREL: tall and narrow, off the toes
-    (0.0, -8.0, 2.0, -9.0, 4.0),    // GIOTTO: from underneath
-    (-3.0, -11.0, 3.0, -14.0, 6.0), // WEBBER: out of the crouch, no higher than he must
-    (-9.0, -3.0, -12.0, -3.0, 8.0), // GAMMA: rooted, all of it in the arm (nearer, the fist came up over his mouth)
-    (0.0, 0.0, 0.0, 0.0, 0.0),      // ZENITH (flies)
     (0.0, -7.0, 0.0, -7.0, 8.0),    // JADE: the horse stance sinks, the back stays straight
     (-2.0, 4.0, -7.0, 5.0, -12.0),  // REGENT: hardly moves: the arm does it
     (2.0, 4.0, 1.0, 4.0, -9.0),     // KITE: up on the ball of the foot, the hip turned over
@@ -1981,16 +1637,11 @@ const PUNCH_CARRY: [Carry; FIGHTERS.len()] = [
     (3.0, -8.0, 3.0, -10.0, -2.0),  // MACK: ducked under and turned in
     (2.0, -3.0, -5.0, -3.0, 5.0),   // DRAKE: long and side on, the head kept back from the answer
     (0.0, 3.0, -5.0, 3.0, -4.0),    // LANCER: upright, the point fighter's reach
-    (2.0, -3.0, 1.0, -3.0, 0.0), (0.0, 2.0, -3.0, 2.0, -8.0), (-2.0, -7.0, -4.0, -8.0, 6.0), // the called turtles
 ];
 const KICK_CARRY: [Carry; FIGHTERS.len()] = [
     (0.0, 0.0, 0.0, 0.0, 0.0),      // RYUKA
     (0.0, -2.0, 13.0, 2.0, 0.0),    // BRUTUS: a boot in the chest, the trunk upright behind it
     (0.0, 3.0, -9.0, -9.0, 0.0),    // KESTREL: laid right back from the hip
-    (0.0, -4.0, -4.0, -8.0, 0.0),   // GIOTTO
-    (0.0, -7.0, -1.0, -15.0, 0.0),  // WEBBER: folded low under the leg
-    (0.0, 0.0, 15.0, 1.0, 0.0),     // GAMMA: a stamp, leaning into it
-    (0.0, 2.0, 12.0, 5.0, 0.0),     // ZENITH: bolt upright, as if it cost nothing
     (0.0, -3.0, 6.0, 1.0, 0.0),     // JADE: the back straight, the leg swung round it
     (0.0, 3.0, 13.0, 6.0, 0.0),     // REGENT: erect
     (0.0, 4.0, -5.0, -2.0, 0.0),    // KITE: up on the toes, the whole hip in it
@@ -1998,7 +1649,6 @@ const KICK_CARRY: [Carry; FIGHTERS.len()] = [
     (0.0, -4.0, 8.0, -7.0, 0.0),    // MACK: a boxer's kick, hunched over it
     (0.0, 0.0, -11.0, -10.0, 0.0),  // DRAKE: one line from the heel to the shoulder
     (0.0, 2.0, -7.0, -6.0, 0.0),    // LANCER: tilted away as the leg goes high
-    (0.0, 0.0, 6.0, 0.0, 0.0), (0.0, 0.0, 9.0, 3.0, 0.0), (0.0, -4.0, -8.0, -12.0, 0.0), // the called turtles
 ];
 
 /// The body behind a standing guard.
@@ -2006,10 +1656,6 @@ const BLOCK_CARRY: [Carry; FIGHTERS.len()] = [
     (0.0, -4.0, 0.0, -4.0, 6.0),    // RYUKA: rooted
     (0.0, -7.0, 10.0, -12.0, 4.0),  // BRUTUS: the shoulder put into it
     (0.0, 3.0, -4.0, 3.0, -12.0),   // KESTREL: tall, ready to be gone
-    (0.0, -8.0, 2.0, -9.0, 4.0),    // GIOTTO: down behind his arms
-    (0.0, -10.0, 8.0, -16.0, 6.0),  // WEBBER: folded up small
-    (2.0, -2.0, 10.0, -8.0, 0.0),   // GAMMA: hunched, taking it on the arms
-    (2.0, 4.0, 6.0, 6.0, -14.0),    // ZENITH: at his full height
     (0.0, -9.0, 5.0, -8.0, 10.0),   // JADE: the horse stance
     (2.0, 4.0, 5.0, 6.0, -14.0),    // REGENT: heels together
     (0.0, 3.0, 3.0, 1.0, -10.0),    // KITE: light on the front foot
@@ -2017,7 +1663,6 @@ const BLOCK_CARRY: [Carry; FIGHTERS.len()] = [
     (2.0, -6.0, 12.0, -14.0, -6.0), // MACK: chin on his chest
     (0.0, -1.0, -5.0, -2.0, 2.0),   // DRAKE: leaning out of range
     (0.0, 2.0, -2.0, 3.0, -6.0),    // LANCER: upright
-    (0.0, 0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0, 0.0), // the called turtles
 ];
 
 /// A kick in the air: how the head leans (forward, up), and where the other foot goes, from the hips.
@@ -2026,10 +1671,6 @@ const AIR_KICK: [AirKick; FIGHTERS.len()] = [
     (0.0, 0.0, None),                   // RYUKA: the other leg tucked, SF2's own
     (2.0, 0.0, Some((26.0, -26.0))),    // BRUTUS: a dropkick, both boots
     (-3.0, 0.0, Some((-8.0, -46.0))),   // KESTREL: split wide, the other leg long
-    (4.0, -4.0, None),                  // GIOTTO
-    (4.0, -8.0, Some((26.0, -25.0))),   // WEBBER: both feet, swung in on a line
-    (14.0, 5.0, Some((4.0, -30.0))),    // GAMMA: stamping down
-    (12.0, 6.0, Some((-6.0, -46.0))),   // ZENITH: standing on the air
     (8.0, 4.0, Some((13.0, -27.0))),    // JADE: the back straight, the knee drawn up in front
     (12.0, 7.0, Some((2.0, -44.0))),    // REGENT: upright, legs together
     (6.0, 2.0, Some((-9.0, -40.0))),    // KITE: driven down through the hip
@@ -2037,7 +1678,6 @@ const AIR_KICK: [AirKick; FIGHTERS.len()] = [
     (14.0, -6.0, None),                 // MACK: hunched over it
     (-5.0, -3.0, None),                 // DRAKE: one line, head to heel
     (2.0, 4.0, Some((-4.0, -40.0))),    // LANCER
-    (8.0, 0.0, None), (6.0, 3.0, None), (-3.0, -4.0, None), // the called turtles
 ];
 
 /// `by` laid over the pose, `k` of the way in.
@@ -2250,62 +1890,56 @@ fn kick_pose(q: &mut Pose, f: &Fighter, toe_tip: P, ext: f32, air: bool, lift: f
         if let Some((rf, ru)) = rear { q.rear_foot = q.rear_foot.to(p(q.hip.f + rf, (q.hip.u + ru).max(3.0)), e); }
     }
 
-    if air && f.stomp {
-        // The rage jump: both fists over the head on the way down.
-        q.lead_hand = q.lead_hand.to(p(20.0, 128.0), ext);
-        q.rear_hand = q.rear_hand.to(p(-12.0, 124.0), ext);
-    } else {
-        // Counterbalance arms: stay coiled tight in guard during the chamber, then whip decisively on the snap
-        // to generate rotational torque while staying clearly forward of the spine and clear of the face.
-        let front = q.hip.f.max(q.head.f);
-        let chin = p(front + 22.0, (q.hip.u + 34.0).min(q.head.u - 16.0));
-        let guard_tuck = p(q.hip.f + 12.0, q.hip.u + 18.0);
-        let (rear, lead) = match style {
-            // Karate/kickboxing roundhouse: near fist snaps tightly down-back to the hip/ribs, far fist at chin.
-            KickStyle::Round => (chin, p(q.hip.f + 6.0, q.hip.u + 10.0)),
-            // High hook kick: near arm whips sharply low for rotational torque, far guard high at chin.
-            KickStyle::Hook => (chin, p(q.hip.f + 6.0, q.hip.u + 4.0)),
-            // Capoeira meia-lua: open near hand reaches low toward the floor for counterbalance, far hand guards face.
-            KickStyle::MeiaLua => {
-                q.open = snap > 0.25;
-                (p(front + 24.0, (q.hip.u + 32.0).min(q.head.u - 14.0)), p(q.hip.f + 6.0, (q.hip.u - 18.0).max(16.0)))
-            }
-            // Heavyweight stomp / teep: far fist framing high, near fist braced low-forward behind the driving heel.
-            KickStyle::Stomp => (p(front + 25.0, (q.hip.u + 38.0).min(q.head.u - 14.0)), p(q.hip.f + 12.0, q.hip.u + 14.0)),
-            // Side / spinning back kick: tight martial-arts shell, near arm pulled down along the hip for balance.
-            KickStyle::Side | KickStyle::Spin => (chin, p(q.hip.f + 11.0, q.hip.u + 5.0)),
-            // Crescent kick: compact kung-fu guard framing the high arc.
-            KickStyle::Crescent => (chin, p(q.hip.f + 8.0, q.hip.u + 14.0)),
-            // Teep / push kick: far hand guards chin while near arm whips down along the side for forward thrust.
-            KickStyle::Push => (p(front + 24.0, (q.hip.u + 36.0).min(q.head.u - 15.0)), p(q.hip.f + 9.0, q.hip.u + 12.0)),
-            // Taekwondo axe kick: both fists snap sharply down to the ribs as the heel chops down.
-            KickStyle::Axe => (chin, p(q.hip.f + 8.0, q.hip.u + 12.0)),
-            // Muay Thai round kick: signature high long-guard far glove + violent downward near-arm slash past the hip!
-            KickStyle::Thai => (p(front + 28.0, (q.hip.u + 40.0).min(q.head.u - 10.0)), p(q.hip.f + 3.0, q.hip.u - 4.0)),
-            KickStyle::Snap if air => (p(front + 25.0, (q.hip.u + 30.0).min(q.head.u - 16.0)), p(q.hip.f + 8.0, q.hip.u - 2.0)),
-            KickStyle::Snap => (chin, p(q.hip.f + 9.0, q.hip.u + 10.0)),
-        };
-        if air {
-            q.rear_hand = q.rear_hand.to(rear, e);
-            q.lead_hand = q.lead_hand.to(lead, e);
-        } else {
-            let prep_rear = q.rear_hand.to(chin, load);
-            let prep_lead = q.lead_hand.to(guard_tuck, load);
-            q.rear_hand = prep_rear.to(rear, snap.min(1.0));
-            q.lead_hand = prep_lead.to(lead, snap.min(1.0));
+    // Counterbalance arms: stay coiled tight in guard during the chamber, then whip decisively on the snap
+    // to generate rotational torque while staying clearly forward of the spine and clear of the face.
+    let front = q.hip.f.max(q.head.f);
+    let chin = p(front + 22.0, (q.hip.u + 34.0).min(q.head.u - 16.0));
+    let guard_tuck = p(q.hip.f + 12.0, q.hip.u + 18.0);
+    let (rear, lead) = match style {
+        // Karate/kickboxing roundhouse: near fist snaps tightly down-back to the hip/ribs, far fist at chin.
+        KickStyle::Round => (chin, p(q.hip.f + 6.0, q.hip.u + 10.0)),
+        // High hook kick: near arm whips sharply low for rotational torque, far guard high at chin.
+        KickStyle::Hook => (chin, p(q.hip.f + 6.0, q.hip.u + 4.0)),
+        // Half-moon kick: open near hand reaches low toward the floor for counterbalance, far hand guards face.
+        KickStyle::MeiaLua => {
+            q.open = snap > 0.25;
+            (p(front + 24.0, (q.hip.u + 32.0).min(q.head.u - 14.0)), p(q.hip.f + 6.0, (q.hip.u - 18.0).max(16.0)))
         }
-        // Hip and shoulder turnover snaps cleanly on Phase 2 rather than turning early during the chamber.
-        q.twist = match style {
-            KickStyle::Thai => (0.15 * load + 0.85 * snap).clamp(0.0, 1.0),
-            KickStyle::Round | KickStyle::Hook | KickStyle::MeiaLua => (0.10 * load + 0.90 * snap).clamp(0.0, 1.0),
-            KickStyle::Side | KickStyle::Spin => 0.45 * snap.min(1.0),
-            _ => 0.25 * snap.min(1.0),
-        };
-        if matches!(style, KickStyle::Push | KickStyle::Stomp) { q.hip.f += 4.0 * snap.min(1.0); }
+        // Heavyweight stomp / teep: far fist framing high, near fist braced low-forward behind the driving heel.
+        KickStyle::Stomp => (p(front + 25.0, (q.hip.u + 38.0).min(q.head.u - 14.0)), p(q.hip.f + 12.0, q.hip.u + 14.0)),
+        // Side / spinning back kick: tight martial-arts shell, near arm pulled down along the hip for balance.
+        KickStyle::Side | KickStyle::Spin => (chin, p(q.hip.f + 11.0, q.hip.u + 5.0)),
+        // Crescent kick: compact kung-fu guard framing the high arc.
+        KickStyle::Crescent => (chin, p(q.hip.f + 8.0, q.hip.u + 14.0)),
+        // Teep / push kick: far hand guards chin while near arm whips down along the side for forward thrust.
+        KickStyle::Push => (p(front + 24.0, (q.hip.u + 36.0).min(q.head.u - 15.0)), p(q.hip.f + 9.0, q.hip.u + 12.0)),
+        // Taekwondo axe kick: both fists snap sharply down to the ribs as the heel chops down.
+        KickStyle::Axe => (chin, p(q.hip.f + 8.0, q.hip.u + 12.0)),
+        // Muay Thai round kick: signature high long-guard far glove + violent downward near-arm slash past the hip!
+        KickStyle::Thai => (p(front + 28.0, (q.hip.u + 40.0).min(q.head.u - 10.0)), p(q.hip.f + 3.0, q.hip.u - 4.0)),
+        KickStyle::Snap if air => (p(front + 25.0, (q.hip.u + 30.0).min(q.head.u - 16.0)), p(q.hip.f + 8.0, q.hip.u - 2.0)),
+        KickStyle::Snap => (chin, p(q.hip.f + 9.0, q.hip.u + 10.0)),
+    };
+    if air {
+        q.rear_hand = q.rear_hand.to(rear, e);
+        q.lead_hand = q.lead_hand.to(lead, e);
+    } else {
+        let prep_rear = q.rear_hand.to(chin, load);
+        let prep_lead = q.lead_hand.to(guard_tuck, load);
+        q.rear_hand = prep_rear.to(rear, snap.min(1.0));
+        q.lead_hand = prep_lead.to(lead, snap.min(1.0));
     }
+    // Hip and shoulder turnover snaps cleanly on Phase 2 rather than turning early during the chamber.
+    q.twist = match style {
+        KickStyle::Thai => (0.15 * load + 0.85 * snap).clamp(0.0, 1.0),
+        KickStyle::Round | KickStyle::Hook | KickStyle::MeiaLua => (0.10 * load + 0.90 * snap).clamp(0.0, 1.0),
+        KickStyle::Side | KickStyle::Spin => 0.45 * snap.min(1.0),
+        _ => 0.25 * snap.min(1.0),
+    };
+    if matches!(style, KickStyle::Push | KickStyle::Stomp) { q.hip.f += 4.0 * snap.min(1.0); }
     if !air {
         let by = KICK_CARRY[f.who];
-        let k = if f.mv == MoveId::LowKick && f.arch().build == Build::Spider { 0.0 } else { snap.min(1.0) };
+        let k = snap.min(1.0);
         carry(q, (by.0, 0.0, by.2, by.3 + by.1 * 0.5, 0.0), k);
         // (The hands go with the shoulders, not with the hips.)
         for h in [&mut q.lead_hand, &mut q.rear_hand] { *h = p(h.f + by.2 * 0.6 * k, h.u + by.3 * 0.7 * k); }
@@ -2334,13 +1968,6 @@ fn kick_pose(q: &mut Pose, f: &Fighter, toe_tip: P, ext: f32, air: bool, lift: f
                 q.rear_hand = q.rear_hand.to(p(q.head.f + 24.0, q.head.u - 12.0), snap.min(1.0));
                 q.lead_hand = q.lead_hand.to(p(q.hip.f + 6.0, q.hip.u + 10.0), snap.min(1.0));
                 9.0 * snap.min(1.0)
-            }
-            // VERMEER's Rising Kick: Wing Chun upright vertical snap, open wu-sau hands.
-            Build::Turtle if ARTS[f.who] == Art::WingChun => {
-                q.open = true;
-                q.rear_hand = q.rear_hand.to(p(q.head.f + 22.0, q.head.u - 16.0), snap.min(1.0));
-                q.lead_hand = q.lead_hand.to(p(q.hip.f + 12.0, q.hip.u + 20.0), snap.min(1.0));
-                7.0 * snap.min(1.0)
             }
             _ => 0.0,
         };
@@ -2432,16 +2059,12 @@ pub(crate) enum Gait {
     Shuffle,
     /// The heavyweight's: long, slow, knees up, the arms swinging wide.
     Stomp,
-    /// Low to the floor, head first, hands near the boards.
-    Prowl,
     /// Hardly a step at all: the feet skim.
     Glide,
     /// Up off every step, knees high.
     Skip,
     /// On parade: the leg swung up straight, the arms with it, the back like a post.
     March,
-    /// Short quick steps, the body still above them.
-    Scurry,
 }
 
 impl Gait {
@@ -2451,8 +2074,6 @@ impl Gait {
         match self {
             Self::Shuffle => 9.0,
             Self::Stomp => 22.0,
-            Self::Prowl => 14.0,
-            Self::Scurry => 11.0,
             Self::Stride | Self::Glide | Self::Skip | Self::March => STEP,
         }
     }
@@ -2461,11 +2082,8 @@ impl Gait {
 /// One per fighter, in roster order.
 pub(crate) const GAITS: [Gait; FIGHTERS.len()] = {
     use Gait::*;
-    // RYUKA BRUTUS KESTREL GIOTTO WEBBER GAMMA ZENITH JADE REGENT KITE AURELIA MACK DRAKE LANCER, then the called turtles
-    // TITIAN VERMEER BOSCH
-    // (VERMEER's is wing chun's shuffle, the front foot always leading.)
-    [Stride, Stomp, Skip, Scurry, Prowl, Stomp, Glide, Glide, March,
-     Shuffle, Stomp, Shuffle, Shuffle, Shuffle, Stride, Shuffle, Skip]
+    // RYUKA BRUTUS KESTREL JADE REGENT KITE AURELIA MACK DRAKE LANCER
+    [Stride, Stomp, Skip, Glide, March, Shuffle, Stomp, Shuffle, Shuffle, Shuffle]
 };
 
 /// Where `f` is in its walk cycle, in radians: two feet down per turn.
@@ -2512,12 +2130,8 @@ fn jump_pose(q: Pose, f: &Fighter) -> Pose {
         "BRUTUS" => Pose { open: true, ..to(p(6.0, 97.0), p(24.0, 62.0), p(42.0, 86.0), p(24.0, 22.0), p(-24.0, 20.0)) },
         // One knee up, the other leg long under her.
         "KESTREL" => to(p(-3.0, 103.0), p(9.0, 64.0), p(33.0, 82.0), p(12.0, 32.0), p(-14.0, 2.0)),
-        // Folded, knees and hands out wide.
-        "WEBBER" => Pose { open: true, ..to(p(9.0, 92.0), p(29.0, 54.0), p(40.0, 92.0), p(26.0, 32.0), p(-22.0, 30.0)) },
-        // Both fists over his head, to bring down.
-        "GAMMA" => to(p(0.0, 100.0), p(32.0, 112.0), p(38.0, 100.0), p(18.0, 20.0), p(-22.0, 16.0)),
         // The crane: a knee high, the claws spread.
-        "JADE" => Pose { open: true, ..to(p(-1.0, 102.0), p(17.0, 70.0), p(38.0, 92.0), p(18.0, 38.0), p(-16.0, 8.0)) },
+        "JADE" => Pose { open: true, ..to(p(-1.0, 102.0), p(17.0, 70.0), p(33.0, 91.0), p(18.0, 38.0), p(-16.0, 8.0)) },
         // Arms folded and legs together, as if lifted.
         "REGENT" => to(p(-3.0, 103.0), p(13.0, 72.0), p(24.0, 64.0), p(7.0, 3.0), p(-6.0, 5.0)),
         // Behind the knee, the guard kept up.
@@ -2529,7 +2143,7 @@ fn jump_pose(q: Pose, f: &Fighter) -> Pose {
         // The front leg half out already.
         "DRAKE" => to(p(-6.0, 100.0), p(14.0, 80.0), p(34.0, 68.0), p(34.0, 34.0), p(-6.0, 22.0)),
         // Long and upright, the lead arm out.
-        "LANCER" => to(p(-4.0, 103.0), p(16.0, 72.0), p(39.0, 89.0), p(12.0, 10.0), p(-13.0, 5.0)),
+        "LANCER" => to(p(-4.0, 103.0), p(14.0, 72.0), p(32.0, 87.0), p(12.0, 10.0), p(-13.0, 5.0)),
         _ => q,
     };
     q.to(own, k)
@@ -2545,9 +2159,7 @@ pub(crate) fn pose_now(now: f32, f: &Fighter, idx: usize) -> Pose {
         || (f.act == Act::Hitstun && f.prev_act == Act::Attack
             && matches!(f.prev_mv, MoveId::Sweep))
         || (f.act == Act::Hitstun && f.prev_act == Act::Block && f.crouch_block);
-    let mut q = if f.soaring() {
-        flying_pose(f.soar)
-    } else if f.airborne() {
+    let mut q = if f.airborne() {
         airborne_pose(f.vy)
     } else if low {
         crouched_for(bob, f.who)
@@ -2556,7 +2168,7 @@ pub(crate) fn pose_now(now: f32, f: &Fighter, idx: usize) -> Pose {
             _ if f.stumble > 0.0 => 0.15,
             Act::Idle => 1.0,
             // (More of it on the move put a raised hand through the head and straightened the tall ones' knees.)
-            Act::Walk => match f.arch().build { Build::Bare | Build::Spider => 0.35, Build::Turtle | Build::Caped | Build::Uniform | Build::Gladiator => 0.2, _ => 0.5 },
+            Act::Walk => match f.arch().build { Build::Bare => 0.35, Build::Uniform | Build::Gladiator => 0.2, _ => 0.5 },
             Act::Attack => 0.0,
             _ => 0.2,
         })
@@ -2570,14 +2182,14 @@ pub(crate) fn pose_now(now: f32, f: &Fighter, idx: usize) -> Pose {
             let m = f.scaled(move_data(f.mv));
             let ext = extension(f, &m);
             if in_turn(f) { blow_in_turn(&mut q, f, &m, ext); } else { attack_pose(&mut q, f, &m, ext); }
-            // A punch on the way down keeps the legs of the jump it came out of (WEBBER's and JADE's folded too far under it).
-            if f.mv == MoveId::JumpPunch && !f.flies() && !matches!(f.arch().build, Build::Spider | Build::Tunic) {
+            // A punch on the way down keeps the legs of the jump it came out of (JADE's folded too far under it).
+            if f.mv == MoveId::JumpPunch && f.arch().build != Build::Tunic {
                 let own = jump_pose(q, f);
                 (q.lead_foot, q.rear_foot) = (own.lead_foot, own.rear_foot);
             }
             q
         }
-        Act::Air if !f.soaring() => jump_pose(q, f),
+        Act::Air => jump_pose(q, f),
         Act::Victory => victory_pose(q, f),
         Act::Bow if intro_of(f.who) != Intro::Bow && !f.bows => intro_pose(q, f),
         Act::Bow => bow_pose(f),
@@ -2728,11 +2340,9 @@ fn walk_pose(mut q: Pose, f: &Fighter) -> Pose {
         // Boxers keep the stance and slide it: front foot first, the back one after.
         Gait::Shuffle => (4.0, q.lead_foot.f, q.rear_foot.f),
         Gait::Stomp => (15.0, WALK_MID + 2.0, WALK_MID - 2.0),
-        Gait::Prowl => (9.0, WALK_MID + 3.0, WALK_MID + 3.0),
-        Gait::Glide => (8.0, WALK_MID + 1.0, WALK_MID - 1.0),
+        Gait::Glide => (9.5, WALK_MID + 1.0, WALK_MID - 1.0),
         Gait::Skip => (14.0, WALK_MID, WALK_MID),
         Gait::March => (17.0, WALK_MID + 1.0, WALK_MID + 1.0),
-        Gait::Scurry => (6.0, WALK_MID, WALK_MID),
         Gait::Stride => (9.0, WALK_MID, WALK_MID),
     };
     let (lf, ll) = gait_foot(gait, ph, lift);
@@ -2754,17 +2364,17 @@ fn walk_pose(mut q: Pose, f: &Fighter) -> Pose {
     let ride = match gait {
         Gait::Glide => 0.2,
         Gait::Skip => 2.6,
-        Gait::March | Gait::Scurry => 0.5,
+        Gait::March => 0.5,
         Gait::Shuffle => 0.8,
         Gait::Stomp => 2.4 + 1.2 * tread,
         _ => 0.9 + 1.6 * tread,
     };
-    let rise = match gait { Gait::Shuffle => 0.0, Gait::Prowl => -6.0, _ => WALK_RISE };
+    let rise = match gait { Gait::Shuffle => 0.0, _ => WALK_RISE };
     let sink = ride + ride * (2.0 * ph).cos() - rise - 0.8 * STYLES[f.who].sink;
     q.hip.u -= sink;
     q.head.u -= sink * 0.7;
     // The arms swing against the legs; a heavy swings them wide, a boxer hardly at all.
-    let swing = match gait { Gait::Stomp => 2.0, Gait::March => 3.2, Gait::Skip => 1.6, Gait::Shuffle => 0.3, Gait::Glide | Gait::Scurry => 0.5, _ => 1.0 };
+    let swing = match gait { Gait::Stomp => 2.0, Gait::March => 3.2, Gait::Skip => 1.6, Gait::Shuffle => 0.3, Gait::Glide => 0.5, _ => 1.0 };
     q.hip.f += 1.4 * s;
     q.head.f -= 1.0 * s * swing;
     q.lead_hand.f -= 2.6 * s * swing;
@@ -2773,13 +2383,6 @@ fn walk_pose(mut q: Pose, f: &Fighter) -> Pose {
     q.rear_hand.u -= sink * 0.7;
     // Into the advance, chin first. (Walking back is the guard, below.)
     match gait {
-        // Low to the floor, head out and the hands down near the boards.
-        Gait::Prowl => {
-            q.head.f += 9.0;
-            q.head.u -= 4.0;
-            q.lead_hand = p(q.lead_hand.f + 2.0, q.lead_hand.u - 8.0);
-            q.rear_hand = p(q.rear_hand.f + 10.0, q.rear_hand.u - 18.0);
-        }
         // Chest out, upright, as if the floor were optional.
         Gait::Glide | Gait::March => q.head.f -= 1.0,
         _ => q.head.f += 4.0,
@@ -2790,16 +2393,6 @@ fn walk_pose(mut q: Pose, f: &Fighter) -> Pose {
         Art::MuayThai => {
             q.lead_foot.u *= 1.35;
             q.rear_hand.u += 1.5 * s;
-        }
-        // Capoeira: fluid rhythmic shoulder sway while striding.
-        Art::Capoeira => {
-            q.head.f += 1.6 * s;
-            q.lead_hand.u += 2.5 * s;
-            q.rear_hand.u -= 2.5 * s;
-        }
-        // Wing Chun: calm upright head gliding over crisp footwork.
-        Art::WingChun => {
-            q.head.f -= 1.5;
         }
         // Boxing: tight guard rolling gently with each shuffle step.
         Art::Boxing => {
@@ -2812,19 +2405,15 @@ fn walk_pose(mut q: Pose, f: &Fighter) -> Pose {
     // and how far each swings along with the step.
     let carriage = match FIGHTERS[f.who].name {
         // A wrestler's reach, both hands out to take hold.
-        "BRUTUS" => Some((p(-1.0, -1.0), p(25.0, 68.0), p(41.0, 82.0), 1.5)),
+        "BRUTUS" => Some((p(-1.0, -1.0), p(23.0, 68.0), p(37.0, 81.0), 1.5)),
         // Loose arms, swung low.
         "KESTREL" => Some((p(-2.0, 1.0), p(4.0, 50.0), p(24.0, 62.0), 5.0)),
-        // The knuckles hanging by his knees.
-        "GAMMA" => Some((p(4.0, -3.0), p(12.0, 35.0), p(37.0, 45.0), 6.0)),
-        // Chest out, the fists down at his sides: nothing here can hurt him.
-        "ZENITH" => Some((p(-4.0, 1.0), p(2.0, 46.0), p(21.0, 55.0), 2.0)),
         // On parade, upright, the arms swinging to the step.
         "REGENT" => Some((p(-4.0, 1.0), p(8.0, 55.0), p(28.0, 66.0), 5.0)),
         // Squared up, the arms wide of her.
-        "AURELIA" => Some((p(-2.0, 1.0), p(17.0, 60.0), p(37.0, 74.0), 4.0)),
+        "AURELIA" => Some((p(-2.0, 1.0), p(15.0, 61.0), p(32.0, 76.0), 4.0)),
         // Upright behind a long measuring hand.
-        "LANCER" => Some((p(-4.0, 1.0), p(15.0, 70.0), p(42.0, 86.0), 0.8)),
+        "LANCER" => Some((p(-4.0, 1.0), p(13.0, 70.0), p(32.0, 85.0), 0.8)),
         _ => None,
     };
     if let Some((head, near, far, swung)) = carriage {
@@ -2868,25 +2457,12 @@ fn block_pose(mut q: Pose, f: &Fighter, bob: f32) -> Pose {
             Art::Boxing => (p(9.0, 86.0), p(25.0, 96.0), false),
             // Forearms up like a wall either side of the head.
             Art::MuayThai => (p(11.0, 90.0), p(29.0, 101.0), false),
-            // Bong sau: the far forearm out flat across the chest, elbow up; the near hand behind it.
-            Art::WingChun => (p(20.0, 80.0), p(31.0, 85.0), true),
             // The bridge: the far arm thrown out to meet the blow, the near claw at the chest.
             Art::HungGar => (p(16.0, 84.0), p(35.0, 81.0), true),
             // Taekwondo: double forearm parry — far arm high, near fist angled low to sweep kicks.
             Art::Taekwondo => (p(18.0, 68.0), p(28.0, 94.0), false),
             // Wrestling (BRUTUS): heavy shoulder-shell and open collar-block bracing low and wide.
             Art::Wrestling => (p(16.0, 74.0), p(31.0, 86.0), true),
-            // Brawling (TITIAN): hunched tight forearm brace, fists jammed up in front of the nose.
-            Art::Brawling => {
-                q.head.f += 2.0;
-                (p(14.0, 82.0), p(26.0, 92.0), false)
-            }
-            // Capoeira (BOSCH): esquiva-guard, dipping slightly back with the far arm shielding high.
-            Art::Capoeira => {
-                q.hip.u -= 3.0;
-                q.head.u -= 4.0;
-                (p(14.0, 66.0), p(26.0, 90.0), true)
-            }
             // Pak sao: the far hand out slapping the blow aside, the near one cocked at the chin to answer;
             // or (his roll) the blow slipped, leaning back out of it with both hands up.
             Art::JeetKuneDo if f.stumble_roll % 2 == 1 => {
@@ -2896,22 +2472,6 @@ fn block_pose(mut q: Pose, f: &Fighter, bob: f32) -> Pose {
             }
             Art::JeetKuneDo => (p(14.0, 90.0), p(34.0, 86.0), true),
             Art::Own => match build {
-                // WEBBER: crouched agile spider-cross guard, open hands ready to catch and spring.
-                Build::Spider => {
-                    q.hip.u -= 4.0;
-                    q.head.u -= 4.0;
-                    (p(18.0, 72.0), p(32.0, 82.0), true)
-                }
-                // GAMMA: massive boulder-wall guard, thick forearms crossed high in front of the chest.
-                Build::Giant => {
-                    q.head.u -= 2.0;
-                    (p(16.0, 80.0), p(30.0, 92.0), false)
-                }
-                // ZENITH: contemptuous superhero block — upright torso, one forearm raised effortlessly.
-                Build::Caped => {
-                    q.head.f += 3.0;
-                    (p(20.0, 86.0), p(12.0, 62.0), false)
-                }
                 // REGENT: imperious military cross-arm brace, cape sweeping behind.
                 Build::Uniform => (p(18.0, 88.0), p(30.0, 78.0), false),
                 // AURELIA: gladiator bronze-arm shield wall braced diagonally across brow and ribs.
@@ -2951,17 +2511,14 @@ fn block_pose(mut q: Pose, f: &Fighter, bob: f32) -> Pose {
 /// How far a blow moves a fighter's body, and how far it throws the arms (drawing only: the stun is the same for all).
 fn give_of(who: usize) -> (f32, f32) {
     match FIGHTERS[who].name {
-        "GAMMA" => (0.30, 0.25),
-        "ZENITH" => (0.35, 0.20),
         "BRUTUS" => (0.50, 0.60),
         // (Annoyed, not hurt: the arms stay down.)
         "REGENT" => (0.65, 0.30),
         "AURELIA" => (0.70, 0.80),
         // The gloves stay up whatever happens to the head.
         "MACK" => (1.00, 0.20),
-        "GIOTTO" => (1.10, 1.20),
         "KITE" | "DRAKE" => (1.15, 1.00),
-        "KESTREL" | "WEBBER" => (1.30, 1.40),
+        "KESTREL" => (1.30, 1.40),
         _ => (1.0, 1.0),
     }
 }
@@ -3000,8 +2557,9 @@ fn hitstun_pose(mut q: Pose, f: &Fighter, low: bool, now: f32) -> Pose {
         q.hip = p(q.hip.f - 6.0 * k * force, q.hip.u - 3.0 * k * give);
         q.head = p(q.head.f - (24.0 + 8.0 * fling) * k * drop * force, q.head.u - 1.6 + 3.0 * fling * (force - 1.0).max(0.0));
         // The arms are thrown up and out by it, and drop back in.
-        q.lead_hand = p(q.lead_hand.f - 9.0 * give - 4.0 * fling * force, q.lead_hand.u - 5.0 * loose + 9.0 * fling * force);
-        q.rear_hand = p(q.rear_hand.f - 7.0 * give + 6.0 * fling, q.rear_hand.u - 9.0 * loose + 12.0 * fling * force);
+        q.lead_hand = p(q.lead_hand.f - 11.0 * give - 4.0 * fling * force, q.lead_hand.u - 5.0 * loose + 9.0 * fling * force);
+        // (No farther out than a bent arm reaches from the shoulder thrown back.)
+        q.rear_hand = p(q.rear_hand.f - 15.0 * give + 3.0 * fling, q.rear_hand.u - 4.0 * loose + 12.0 * fling * force);
     }
     q.lead_foot = p(q.lead_foot.f - 10.0, 0.0);
     q.rear_foot = p(q.rear_foot.f - 6.0 * force, 0.0);
@@ -3026,18 +2584,10 @@ fn victory_pose(mut q: Pose, f: &Fighter) -> Pose {
     let on = (t / 0.45).clamp(0.0, 1.0);
     let on = on * on * (3.0 - 2.0 * on);
     let own = match FIGHTERS[f.who].name {
-        // Down on his haunches, one hand to the boards, the other up as if on a line.
-        "WEBBER" => Some((p(-9.0, 33.0), p(12.0, 74.0), p(27.0, 16.0), p(40.0, 98.0), (20.0, -28.0), true)),
         // Head back and laughing, one hand on his hip, the world crushed in the other fist.
         "REGENT" => {
             let laugh = (t * 17.0).sin() * ((t - 0.45) / 0.3).clamp(0.0, 1.0);
             Some((p(0.0, HIP_U + 2.0), p(-5.0, HEAD_U + 2.5 + 1.3 * laugh), p(5.0, 53.0), p(33.0, 95.0 + 1.5 * laugh), (13.0, -13.0), false))
-        }
-        // Feet apart, head back and roaring, a fist shaken at the sky and one at whoever is left.
-        // (The near one below the chin: any higher and that arm hid his face.)
-        "GAMMA" => {
-            let roar = (t * 21.0).sin() * ((t - 0.45) / 0.3).clamp(0.0, 1.0);
-            Some((p(-2.0, 49.0), p(-3.0, 100.0 + roar), p(39.0 + 1.5 * roar, 84.0 + 2.0 * roar), p(24.0 - 1.5 * roar, 126.0 - 2.0 * roar), (25.0, -25.0), false))
         }
         // Still boxing: one glove and then the other into the air, weaving, with nobody left to hit.
         "MACK" => {
@@ -3049,10 +2599,6 @@ fn victory_pose(mut q: Pose, f: &Fighter) -> Pose {
         }
         // To attention, heels together, the far hand to the beret.
         "KITE" => Some((p(0.0, HIP_U + 4.0), p(-1.0, HEAD_U + 4.0), p(3.0, 47.0), p(21.0, 113.0), (7.0, -7.0), true)),
-        // Drawn up to his full height, a fist on his hip and the other to the sky, as if about to leave.
-        "ZENITH" => Some((p(0.0, HIP_U + 3.0), p(-2.0, HEAD_U + 3.5), p(4.0, 56.0), p(23.0, 134.0), (10.0, -10.0), false)),
-        // The shinobi's sign: one hand over the other before the chest, low and quite still.
-        "GIOTTO" => Some((p(-1.0, 44.0), p(3.0, 95.0), p(22.0, 68.0), p(26.0, 82.0), (24.0, -24.0), true)),
         _ => None,
     };
     if let Some((hip, head, near, far, feet, open)) = own {
@@ -3188,13 +2734,12 @@ fn victory_pose(mut q: Pose, f: &Fighter) -> Pose {
         q.twist = 0.6 * lift;
         q.open = false;
     } else if win == Win::Flex {
-        // The crunch (BRUTUS / GAMMA): hunched forward over both fists, knuckles together in front of the belly,
+        // The crunch (BRUTUS): hunched forward over both fists, knuckles together in front of the belly,
         // head pushed out roaring, and squeezed again and again.
         let lift = ease(0.0, 0.4);
         let squeeze = ((t - 0.6).max(0.0) * 6.0).sin().abs() * lift;
-        let big = if f.arch().build == Build::Giant { 1.25 } else { 1.0 };
-        q.hip = p(q.hip.f - 3.0 * lift, q.hip.u - 7.0 * lift - 2.0 * squeeze * big);
-        q.head = p(q.head.f + 12.0 * lift, q.head.u - 12.0 * lift - 3.0 * squeeze * big);
+        q.hip = p(q.hip.f - 3.0 * lift, q.hip.u - 7.0 * lift - 2.0 * squeeze);
+        q.head = p(q.head.f + 12.0 * lift, q.head.u - 12.0 * lift - 3.0 * squeeze);
         q.lead_hand = q.lead_hand.to(p(22.0 - 3.0 * squeeze, 48.0), lift);
         q.rear_hand = q.rear_hand.to(p(36.0 - 2.0 * squeeze, 64.0), ease(0.06, 0.4));
         q.lead_foot.f += 6.0 * lift;
@@ -3213,12 +2758,10 @@ fn victory_pose(mut q: Pose, f: &Fighter) -> Pose {
         q.twist = 0.5 * pump;
     } else if matches!(win, Win::Both | Win::Hop) {
         // Both arms up, the far one first so the near one comes up outside it.
-        let open_hands = matches!(f.arch().build, Build::Spider) || ARTS[f.who] == Art::Capoeira;
         q.rear_hand = q.rear_hand.to(p(20.0, 126.0 - bob), ease(0.0, 0.35));
         let lift = ease(0.12, 0.45);
         q.lead_hand = q.lead_hand.to(p(38.0, 118.0 + bob), lift);
         q.twist = lift;
-        if open_hands { q.open = true; }
         if win == Win::Hop {
             // Bouncing on the toes, the knees giving at the bottom of each.
             let ph = ((t - 0.4).max(0.0) * 7.0).sin();
@@ -3231,17 +2774,8 @@ fn victory_pose(mut q: Pose, f: &Fighter) -> Pose {
             q.lead_heel = 0.7 * up;
             q.rear_heel = 0.7 * up;
         }
-    } else if f.arch().build == Build::Caped {
-        // ZENITH: proud hands-on-hips superhero triumph, chest out and cape streaming.
-        let on = ease(0.0, 0.42);
-        q.hip = q.hip.to(p(-1.0, HIP_U + 2.0), on);
-        q.head = q.head.to(p(-2.5, HEAD_U + 2.5 + bob * 0.3), on);
-        q.lead_hand = q.lead_hand.to(p(11.0, 50.0), on);
-        q.rear_hand = q.rear_hand.to(p(22.0, 56.0), on);
-        q.twist = 0.0;
-        q.open = false;
     } else {
-        // One fist straight up (RYUKA / GIOTTO), the shoulder coming round under it;
+        // One fist straight up (RYUKA), the shoulder coming round under it;
         // the other waits for it to pass, then comes down to the hip.
         let lift = ease(0.0, 0.5);
         q.lead_hand = q.lead_hand.to(p(36.0, 120.0 + bob), lift);
@@ -3277,41 +2811,14 @@ fn intro_pose(mut q: Pose, f: &Fighter) -> Pose {
         (show.lead_foot, show.rear_foot, show.open) = (p(feet.0, 0.0), p(feet.1, 0.0), open);
     };
     let named = match FIGHTERS[f.who].name {
-        // Both fists brought down on the boards, twice.
-        "GAMMA" => {
-            let up = ((f.t - 0.45) * 8.0).sin().max(0.0);
-            own(&mut show, p(-8.0, 44.0 + 4.0 * up), p(18.0 - 8.0 * up, 85.0 + 9.0 * up), p(30.0, 27.0 + 48.0 * up), p(42.0, 32.0 + 50.0 * up),
-                (24.0, -24.0), false);
-            true
-        }
         // The arena's greeting: a fist to the heart, the other arm held out high to the crowd.
         "AURELIA" => {
             own(&mut show, p(0.0, HIP_U + 1.0), p(-1.0, HEAD_U + 2.0), p(17.0, 76.0), p(35.0, 117.0), (15.0, -14.0), true);
             true
         }
-        // Dropped in from above: a hand to the boards, the head tilting as he looks them over.
-        "WEBBER" => {
-            let tilt = ((f.t - 0.4) * 5.0).sin();
-            own(&mut show, p(-8.0, 30.0), p(14.0 + 2.0 * tilt, 68.0 + 2.0 * tilt), p(27.0, 12.0), p(2.0, 40.0), (20.0, -26.0), true);
-            true
-        }
-        // A hand's breadth off the floor, fists at his sides, and set down again.
-        "ZENITH" => {
-            let float = 6.0 + (f.t * 5.0).sin();
-            // (The legs drawn up under him: lifted whole, his head left the box he is hit in.)
-            own(&mut show, p(0.0, HIP_U + 5.0), p(-2.0, HEAD_U + 4.0), p(5.0, 53.0), p(20.0, 56.0), (3.0, -6.0), false);
-            (show.lead_foot.u, show.rear_foot.u) = (float, float + 2.0);
-            (show.lead_heel, show.rear_heel) = (0.5, 0.6);
-            true
-        }
         // One arm flung out at the challenger: that one.
         "REGENT" => {
             own(&mut show, p(0.0, HIP_U + 3.0), p(-3.0, HEAD_U + 3.0), p(5.0, 53.0), p(48.0, 91.0), (14.0, -13.0), false);
-            true
-        }
-        // Down into a long low lunge, one palm held out, the other hand drawn back.
-        "GIOTTO" => {
-            own(&mut show, p(-5.0, 36.0), p(6.0, 85.0), p(-15.0, 62.0), p(43.0, 78.0), (30.0, -30.0), true);
             true
         }
         _ => false,
@@ -3449,14 +2956,6 @@ fn defeat_pose(mut q: Pose, f: &Fighter) -> Pose {
         "BRUTUS" => (p(-6.0, 30.5), p(19.0, 71.0), p(12.0, 34.0), p(26.0, 34.0), (22.0, -36.0), true),
         // An arm across the ribs, the other hand to the boards.
         "KESTREL" => (p(-4.0, 30.0), p(20.0, 75.0), p(16.0, 46.0), p(36.0, 7.0), (18.0, -34.0), true),
-        // Cross-legged low, palms on his knees: beaten, and calm about it.
-        "GIOTTO" => (p(-4.0, 30.5), p(5.0, 80.0), p(10.0, 38.0), p(24.0, 40.0), (20.0, -28.0), true),
-        // Folded up small, holding his head.
-        "WEBBER" => (p(-8.0, 29.0), p(18.0, 66.0), p(30.0, 48.0), p(37.0, 60.0), (20.0, -34.0), true),
-        // Down on both knuckles.
-        "GAMMA" => (p(-10.0, 34.0), p(27.0, 68.0), p(27.0, 9.0), p(42.0, 9.0), (20.0, -36.0), false),
-        // One knee, one fist to the boards, the head still up.
-        "ZENITH" => (p(-4.0, 31.0), p(9.0, 81.0), p(20.0, 40.0), p(34.0, 8.0), (20.0, -34.0), false),
         // Kneeling upright, the hands folded, the eyes down.
         "JADE" => (p(-4.0, 30.0), p(5.0, 80.0), p(11.0, 41.0), p(25.0, 47.0), (18.0, -32.0), true),
         // A hand still held out for what he has lost.
@@ -3496,7 +2995,7 @@ fn finishing_touches(mut q: Pose, f: &Fighter, now: f32, idx: usize, low: bool) 
         && matches!(f.act, Act::Idle | Act::Walk | Act::Crouch | Act::Block) {
         let k = 1.0 - (f.land / LAND_ABSORB).clamp(0.0, 1.0);
         let room = if low { 0.3 } else { 1.0 };
-        // (The heavy sink deeper: BRUTUS and GAMMA half as far again as the light ones.)
+        // (The heavy sink deeper: BRUTUS half as far again as the light ones.)
         let weight = if low { 1.0 } else { (f.arch().bulk * f.size()).clamp(0.85, 1.3) };
         let dip = (std::f32::consts::PI * k).sin() * (1.0 - k) * f.land_force * room * weight;
         q.hip.u -= 9.0 * dip;
@@ -3513,7 +3012,7 @@ fn finishing_touches(mut q: Pose, f: &Fighter, now: f32, idx: usize, low: bool) 
     // which come up and in, and the shoulders heaving with each breath.
     if f.enraged() && f.health > 0 && matches!(f.act, Act::Idle | Act::Walk | Act::Block) && !f.airborne() && !low {
         let breath = (now * 3.6 + idx as f32).sin();
-        // (Less of a lean on the move: walking, the crouching spider's weight went past his toes.)
+        // (Less of a lean on the move: walking, a croucher's weight went past the toes.)
         let glare = if f.act == Act::Walk { 1.0 } else { 5.0 };
         q.head = p(q.head.f + glare, q.head.u - 4.0 + 1.6 * breath);
         q.lead_hand = p(q.lead_hand.f + 3.0, q.lead_hand.u + 3.0 + 1.2 * breath);
@@ -3707,26 +3206,19 @@ fn fidget(q: &mut Pose, f: &Fighter) {
             q.lead_foot = q.lead_foot.to(p(hip.f + 16.0, hip.u - 24.0 + 4.0 * beat), on);
         }
         // Waving the other on.
-        Build::Turtle | Build::Ganger => {
+        Build::Ganger => {
             hands(p(head.f + 11.0, head.u - 30.0), p(head.f + 34.0 - 5.0 * beat.max(0.0), head.u - 22.0 + 5.0 * beat));
             q.open = on > 0.5;
         }
-        // Beating the chest.
-        Build::Giant => hands(p(head.f + 10.0 + 4.0 * beat, head.u - 38.0), p(head.f + 25.0 - 4.0 * beat, head.u - 23.0)),
         // The tiger's claws drawn round one another.
         Build::Tunic => hands(p(head.f + 17.0 + 8.0 * beat, head.u - 31.0), p(head.f + 31.0 - 6.0 * beat, head.u - 16.0)),
         // Dust flicked off the shoulder.
-        Build::Uniform | Build::Caped => {
+        Build::Uniform => {
             hands(p(hip.f + 9.0, hip.u + 12.0), p(head.f + 19.0 + 4.0 * beat, head.u - 22.0));
             q.head.f -= 2.0 * on;
         }
         // Shaking out the wrists.
         Build::Duelist => hands(p(hip.f + 15.0, hip.u + 14.0 + 4.0 * beat), p(hip.f + 30.0, hip.u + 16.0 - 4.0 * beat)),
-        // Right down by the boards and up.
-        Build::Spider => {
-            q.hip.u -= 7.0 * on;
-            q.head.u -= 8.0 * on;
-        }
         _ => {}
     }
 }
@@ -3738,7 +3230,7 @@ pub(crate) enum Intro {
     Bow,
     /// The heavyweights beat their chests.
     Pound,
-    /// The officer and the boss stand with their fists on their hips and nod.
+    /// The officer stands with their fists on the hips and nods.
     Hips,
     /// Everyone else shakes it out on their toes.
     Limber,
@@ -3756,7 +3248,7 @@ pub(crate) enum Intro {
 
 pub(crate) fn intro_of(who: usize) -> Intro {
     match ARTS[who] {
-        Art::HungGar | Art::WingChun => return Intro::Salute,
+        Art::HungGar => return Intro::Salute,
         Art::MuayThai => return Intro::Wai,
         Art::Boxing => return Intro::Gloves,
         Art::JeetKuneDo => return Intro::Beckon,
@@ -3768,16 +3260,16 @@ pub(crate) fn intro_of(who: usize) -> Intro {
         Build::Gi | Build::Tunic => Intro::Bow,
         // (Limbering up before the duel, as both men do in the Colosseum.)
         Build::Duelist => Intro::WarmUp,
-        Build::Bare | Build::Giant | Build::Gladiator => Intro::Pound,
-        Build::Uniform | Build::Caped => Intro::Hips,
+        Build::Bare | Build::Gladiator => Intro::Pound,
+        Build::Uniform => Intro::Hips,
         _ => Intro::Limber,
     }
 }
 
-/// The acrobats: everyone but the chargers, the giant and the flier.
+/// The acrobats: everyone but the chargers.
 pub(crate) fn nimble(f: &Fighter) -> bool {
     let a = f.arch();
-    !f.flies() && a.special != Special::BullRush && a.build != Build::Giant
+    a.special != Special::BullRush
 }
 
 /// How far round a jump has turned the fighter, in radians (back, below zero): the light ones somersault through it,
@@ -3881,14 +3373,14 @@ pub(crate) fn skeleton(rig: Rig, q: &Pose) -> Skeleton {
     let t = q.twist.clamp(0.0, 1.0);
     let (sh_lead, _) = socket(neck, (-7.0 + 15.6 * t) * z, -8.5 * z);
     let (sh_rear, _) = socket(neck, (8.0 - 10.0 * t) * z, -8.5 * z);
-    // Both legs hang from one pelvis: the far hip is just behind the near
-    // one, not out at the back of the body.
-    let (hip_lead, _) = socket(hip, 4.5 * z, 0.0);
-    let (_, hip_rear) = socket(hip, 1.5 * z, 0.0);
+    // The leading leg is on the far side, as the leading arm is: hips and chest are turned one way, and a punch from
+    // the near shoulder takes the hips round with it.
+    let (hip_lead, _) = socket(hip, (4.5 - 4.0 * t) * z, 0.0);
+    let (hip_rear, _) = socket(hip, (-3.5 + 5.0 * t) * z, 0.0);
 
-    // Apply parallax to far-limb targets to preserve bone lengths; far feet rise toward the horizon.
+    // Apply parallax to far-limb targets to preserve bone lengths; the far foot stands a little nearer the horizon.
     let hand_back = |v: V| V(v.0 - rig.fwd * 3.0 * z, v.1 + z);
-    let foot_back = |v: V| V(v.0 - rig.fwd * 3.5 * z, v.1 - 1.5 * z);
+    let foot_back = |v: V, u: f32| V(v.0, v.1 - 2.0 * z * (1.0 - u / 12.0).clamp(0.0, 1.0));
 
     let leg_at = |root: V, want: V| {
         // Derive the knee bend side from the thigh direction; a fixed forward vector inverted high kicks.
@@ -3906,8 +3398,8 @@ pub(crate) fn skeleton(rig: Rig, q: &Pose) -> Skeleton {
         solve(root, want, UARM * z, FARM * z, ELBOW_SHUT, posterior)
     };
 
-    let (knee_lead, ankle_lead) = leg_at(hip_lead, rig.at(q.lead_foot));
-    let (knee_rear, ankle_rear) = leg_at(hip_rear, foot_back(rig.at(q.rear_foot)));
+    let (knee_lead, ankle_lead) = leg_at(hip_lead, foot_back(rig.at(q.lead_foot), q.lead_foot.u));
+    let (knee_rear, ankle_rear) = leg_at(hip_rear, rig.at(q.rear_foot));
     let (elbow_lead, hand_lead) = arm_at(sh_lead, rig.at(q.lead_hand));
     let (elbow_rear, hand_rear) = arm_at(sh_rear, hand_back(rig.at(q.rear_hand)));
 

@@ -1,176 +1,157 @@
-//! The hood: a warm dusk block, fire escapes, murals, streetlamps and lowrider lights.
+//! The hood: four houses on a warm block at dusk, a shop still open, a lowrider at the kerb.
 
 use super::*;
 
-/// THE HOOD: a warm dusk block, fire escapes, murals, streetlamps and lowrider lights.
-pub(super) fn draw_hood(blip: &Blip, shift: f32, now: f32, roar: Roar) {
-    const HORIZON: f32 = 232.0;
-    let low = c(0.68, 0.34, 0.28);
-    draw_sky(blip, shift, HORIZON, c(0.10, 0.08, 0.18), low);
+const LOW: Paint = [0.84, 0.44, 0.34];
+const STREET: f32 = 286.0;
 
-    // Setting sun low over the avenue with warm dusk halos.
-    let (sun_x, sun_y) = (504.0, 114.0 + shift);
-    for (r, a) in [(76.0f32, 0.10f32), (56.0, 0.16), (44.0, 0.22)] {
-        blip.fill_circle(sun_x, sun_y, r, BlipColor { r: 1.0, g: 0.56, b: 0.30, a });
+pub(super) fn paint(s: &mut Set) {
+    let sun = Sun { at: V(330.0, 196.0), r: 20.0, col: [1.0, 0.66, 0.38], glare: 0.55 };
+    let back = &mut s.back;
+    sky(back, 262.0, [[0.13, 0.11, 0.25], [0.46, 0.24, 0.36], LOW], &sun, &Clouds { much: 0.55, lit: [0.98, 0.50, 0.38], dark: [0.28, 0.17, 0.30] });
+    for (i, (x, w, h)) in [(232.0, 34.0, 96.0), (262.0, 28.0, 68.0), (352.0, 36.0, 118.0), (384.0, 48.0, 84.0), (300.0, 40.0, 40.0)].into_iter().enumerate() {
+        back.lay(rect(x, STREET - h, w, h), |px, y| {
+            let (i, j, edge, _) = laid(px - x, y, 5.0, 7.0, i as f32);
+            let c = if edge > 1.2 && dice(i + x, j, 100) > 0.78 { [1.0, 0.74, 0.40] } else { times([0.28, 0.16, 0.24], if edge > 1.2 { 0.7 } else { 1.0 }) };
+            mix(c, LOW, 0.34 + 0.30 * ease(STREET - h, STREET, y))
+        });
     }
-    blip.fill_circle(sun_x, sun_y, 34.0, c(0.98, 0.62, 0.34));
-
-    // Drifting dusk clouds, violet on top and warm peach underneath.
-    draw_dusk_clouds(blip, shift, now, 5, 0x7a1, 52.0, 68.0, 86.0, 110.0,
-        BlipColor { r: 0.34, g: 0.20, b: 0.32, a: 0.85 }, BlipColor { r: 0.94, g: 0.54, b: 0.34, a: 0.72 });
-
-    // Far city towers hazed into the sunset behind the block.
-    let far = hazed(c(0.16, 0.12, 0.22), low, 0.48);
-    for i in 0..10 {
-        let x = i as f32 * 68.0 - 12.0;
-        let w = 36.0 + scatter(i, 0x7b1) * 34.0;
-        let h = 64.0 + scatter(i, 0x7b2) * 90.0;
-        blip.fill_rect(x, HORIZON - h + shift, w, h, far);
-    }
-
-    // Brick tenements along the block, with cornices, lit windows, and a rooftop water tower.
-    for i in 0..8 {
-        let x = i as f32 * 84.0 - 12.0;
-        let h = 112.0 + scatter(i, 0x2f) * 86.0;
-        let w = 74.0 + scatter(i, 0x31) * 18.0;
-        let y = FLOOR_Y - h + shift;
-        let brick = c(0.18 + 0.04 * scatter(i, 0x7c1), 0.13 + 0.02 * scatter(i, 0x7c2), 0.19);
-        blip.fill_rect(x, y, w, h, brick);
-        // Sun-catching side edge + heavy cornice ledge.
-        let lit_side = if x + w * 0.5 < sun_x { x + w - 3.0 } else { x };
-        blip.fill_rect(lit_side, y, 3.0, h, blend(brick, c(0.95, 0.55, 0.32), 0.28));
-        blip.fill_rect(x - 2.0, y, w + 4.0, 5.0, shade(brick, 0.68));
-        blip.fill_rect(x + 3.0, y + 6.0, w - 6.0, 3.0, c(0.36, 0.21, 0.22));
-        // Rooftop water tower on building 1.
-        if i == 1 {
-            let tx = x + 22.0;
-            for lx in [4.0f32, 18.0] { blip.draw_line_ex(tx + lx, y - 16.0, tx + lx, y, 2.0, c(0.10, 0.09, 0.14)); }
-            blip.fill_rect(tx, y - 34.0, 22.0, 18.0, c(0.24, 0.17, 0.18));
-            stroke(blip, V(tx - 2.0, y - 34.0), V(tx + 11.0, y - 43.0), 2.5, 1.5, c(0.14, 0.11, 0.16));
-            stroke(blip, V(tx + 24.0, y - 34.0), V(tx + 11.0, y - 43.0), 2.5, 1.5, c(0.14, 0.11, 0.16));
+    // The houses: brick to the street, a cornice on brackets, three windows to a floor in stone frames.
+    let stone = [0.60, 0.46, 0.40];
+    for (n, (x, w, top, brick)) in [(-14.0f32, 124.0f32, 98.0f32, [0.46, 0.21, 0.18]), (110.0, 118.0, 130.0, [0.38, 0.24, 0.24]),
+                                    (428.0, 112.0, 118.0, [0.44, 0.23, 0.18]), (540.0, 114.0, 90.0, [0.36, 0.22, 0.24])].into_iter().enumerate() {
+        // (The sun is behind and between them: the ends toward it are warm.)
+        let warm = |px: f32| if x < 320.0 { ease(x + w - 26.0, x + w, px) } else { ease(x + 26.0, x, px) };
+        back.lay(rect(x, top, w, STREET - top), |px, y| {
+            let c = masonry(px, y, (9.0, 3.9), brick, [0.20, 0.13, 0.14], 101 + n as u32);
+            let k = 0.80 + 0.35 * ease(STREET, top, y) + 0.55 * warm(px);
+            [c[0] * k * 1.05, c[1] * k * 0.94, c[2] * k * 0.94]
+        });
+        for k in 0..9 {
+            let (wx, wy) = (x + 15.0 + (k % 3) as f32 * (w - 48.0) / 2.0, top + 19.0 + (k / 3) as f32 * 41.0);
+            if wy > 216.0 { continue; }
+            let lit = dice(k as f32, n as f32, 0x7d1) > 0.60;
+            back.lay(rect(wx - 3.0, wy - 5.0, 24.0, 33.0), |px, y| {
+                let sill = y > wy + 24.0;
+                let c = times(stone, (0.62 + 0.4 * fbm(px / 5.0, y / 5.0, 104)) * if sill { 1.35 } else if y < wy { 1.1 } else { 0.7 });
+                if (wx..wx + 18.0).contains(&px) && (wy..wy + 24.0).contains(&y) {
+                    let (u, v) = ((px - wx) / 18.0, (y - wy) / 24.0);
+                    if (v - 0.48).abs() < 0.035 || (u - 0.5).abs() < 0.035 || !(0.06..0.94).contains(&u) { return times(stone, 0.55); }
+                    let curtain = (0.20 - (u - 0.5).abs() * 0.4).max(0.0) * 3.0 * (0.8 + 0.2 * (u * 40.0).sin());
+                    let c = if lit { mix([1.0, 0.70, 0.34], [0.72, 0.38, 0.20], (1.0 - curtain * 1.8).max(0.0)) }
+                        else { mix([0.07, 0.06, 0.11], [0.42, 0.28, 0.36], ease(0.9, 0.0, v + u * 0.5) * 0.8) };
+                    return times(c, 1.0 - 0.5 * ease(0.10, 0.0, v));
+                }
+                c
+            });
+            if lit { back.glow(wx + 9.0, wy + 12.0, 30.0, [1.0, 0.62, 0.30], 0.22); }
         }
-        // Apartment windows: warm lamps, occasional cool TV flicker, sills.
-        for row in 0..4 {
-            for col in 0..3 {
-                let wx = x + 11.0 + col as f32 * 18.0;
-                let wy = y + 18.0 + row as f32 * 22.0;
-                let seed = i * 17 + row * 7 + col;
-                let lit = scatter(seed, 0x7d1) > 0.38;
-                let tv = scatter(seed, 0x7d2) > 0.86;
-                let wcol = if tv {
-                    let fl = 0.75 + 0.25 * (now * 6.0 + seed as f32).sin();
-                    c(0.45 * fl, 0.68 * fl, 0.92 * fl)
-                } else if lit {
-                    c(0.92, 0.64, 0.32)
-                } else {
-                    c(0.08, 0.08, 0.13)
-                };
-                blip.fill_rect(wx, wy, 8.0, 11.0, wcol);
-                blip.fill_rect(wx - 1.0, wy + 11.0, 10.0, 2.0, shade(brick, 1.35));
-            }
+        back.lay(rect(x - 3.0, top - 9.0, w + 6.0, 11.0), |px, y| {
+            let bracket = y > top - 4.0 && (px / 9.0).fract() < 0.45;
+            times(stone, (1.12 - 0.075 * (y - top + 9.0)) * if y > top - 4.0 && !bracket { 0.45 } else { 1.0 } * (0.75 + 0.4 * noise(px / 4.0, y, 105)) * (1.0 + 0.5 * warm(px)))
+        });
+    }
+    // A door up its steps in the first; the shop's window, full of things, and its striped awning in the second.
+    back.lay(rect(20.0, 232.0, 30.0, 54.0), |x, y| times(stone, 0.5 + 0.4 * fbm(x / 5.0, y / 7.0, 106)));
+    back.lay(rect(24.0, 238.0, 22.0, 48.0), |x, y| {
+        let panel = laid(x - 24.0, y - 238.0, 11.0, 16.0, 0.0).2 > 1.8;
+        if y < 247.0 { [0.92, 0.62, 0.32] } else { times([0.16, 0.24, 0.24], if panel { 1.0 } else { 1.45 } * (0.8 + 0.4 * noise(x / 2.0, y / 9.0, 107))) }
+    });
+    for k in 0..3 { let k = k as f32; back.lay(rect(16.0 - k * 5.0, 274.0 + k * 4.0, 38.0 + k * 10.0, 4.4), |x, y| times(stone, (1.25 - 0.17 * (y - 274.0 - k * 4.0)) * (0.7 + 0.4 * noise(x / 4.0, y, 108)))); }
+    back.lay(rect(116.0, 238.0, 106.0, 48.0), |x, y| times([0.16, 0.11, 0.13], 0.8 + 0.4 * noise(x / 3.0, y / 9.0, 109)));
+    back.lay(rect(122.0, 243.0, 62.0, 34.0), |x, y| {
+        let shelf = (y - 243.0) / 11.4;
+        let thing = noise((x - 122.0) / 4.2, shelf.floor() * 9.0, 110);
+        let tall = shelf.fract() > 0.25 + 0.4 * dice(((x - 122.0) / 4.6).floor(), shelf.floor(), 111);
+        let c = if tall && shelf.fract() < 0.92 { mix([0.62, 0.26, 0.14], [0.40, 0.46, 0.26], thing) } else { [1.0, 0.78, 0.46] };
+        times(c, 0.72 + 0.4 * ease(279.0, 243.0, y))
+    });
+    back.lay(rect(191.0, 243.0, 24.0, 43.0), |x, y| if (195.0..211.0).contains(&x) && y < 272.0 { times([1.0, 0.76, 0.46], 0.75 + 0.3 * ease(272.0, 243.0, y)) } else { [0.30, 0.17, 0.13] });
+    back.lay(hull(&[(111.0, 236.0, 246.0), (114.0, 226.0, 247.0), (224.0, 226.0, 247.0), (227.0, 236.0, 246.0)]), |x, y| {
+        let red = ((x - 169.0) / (1.0 + (y - 226.0) * 0.012) / 15.0 + 100.0).fract() < 0.5;
+        times(if red { [0.62, 0.15, 0.14] } else { [0.80, 0.72, 0.62] }, (1.05 - 0.022 * (y - 226.0)) * (0.8 + 0.3 * fbm(x / 9.0, y / 9.0, 112)) + if y > 243.0 { 0.12 } else { 0.0 })
+    });
+    back.glow(160.0, 268.0, 74.0, [1.0, 0.70, 0.36], 0.55);
+    // The fire escape down the third house: landings, rails, and the ladders between them, with their shadow on the brick.
+    for (dx, dy, dark) in [(5.0, 5.0, true), (0.0, 0.0, false)] {
+        let col = move |x: f32, y: f32| if dark { [0.15, 0.08, 0.09] } else { times([0.13, 0.09, 0.12], 0.8 + 0.6 * noise(x / 2.0, y / 2.0, 113)) };
+        for y in [172.0f32, 213.0] {
+            back.lay(rect(450.0 + dx, y + dy, 70.0, 2.6), col);
+            if dark { continue; }
+            back.lay(rect(450.0, y - 13.0, 70.0, 1.3), col);
+            for k in 0..12 { back.lay(rect(450.0 + k as f32 * 6.3, y - 13.0, 0.9, 13.0), col); }
         }
+        for y in [172.0f32, 213.0] { for k in [0.0, 6.0] { back.lay(bar(V(458.0 + k + dx, y + dy), V(500.0 + k + dx, y + 40.0 + dy), 0.8), col); } }
     }
+    // The pavement: flags, and the kerb.
+    back.lay(rect(-2.0, STREET, W + 4.0, 44.0), |x, y| {
+        let far = 26.0 / (y - STREET + 9.0);
+        let (i, j, edge, _) = laid((x - 320.0) * far * 0.62, far * 34.0, 34.0, 13.0, 0.5);
+        times([0.46, 0.36, 0.38], (0.80 + 0.25 * dice(i, j, 114)) * (0.72 + 0.28 * ease(0.2, 0.9, edge)) * (0.8 + 0.4 * fbm(x / 20.0, y / 6.0, 115)))
+    });
+    back.glow(170.0, 292.0, 64.0, [1.0, 0.64, 0.32], 1.1);
+    let front = &mut s.front;
+    // The streetlamp.
+    let iron = |x: f32, k: f32| times([0.20, 0.16, 0.20], rolled((x - k) / 5.0));
+    front.lay(rect(242.0, 142.0, 4.4, 158.0), |x, _| iron(x, 242.0));
+    front.lay(rect(239.0, 280.0, 10.4, 20.0), |x, _| times([0.20, 0.16, 0.20], rolled((x - 239.0) / 10.4)));
+    front.lay(bar(V(244.0, 144.0), V(270.0, 137.0), 1.6), |_, y| iron(242.0 + (y - 137.0) * 0.6, 242.0));
+    front.lay(hull(&[(258.0, 141.0, 143.0), (264.0, 136.0, 143.5), (276.0, 135.0, 143.5), (282.0, 141.0, 143.0)]), |_, y| times([0.24, 0.20, 0.24], 1.6 - 0.12 * (y - 135.0)));
+    front.lay(oval(270.0, 144.0, 9.0, 2.6), |_, _| [1.0, 0.92, 0.70]);
+    car(front);
+    // The road: worn asphalt with a mended patch, a line of shine down it from the low sun.
+    ground(&mut s.floor, |u, v, s| {
+        let kerb = v < -215.0;
+        if kerb { return times([0.56, 0.48, 0.48], (0.80 + 0.35 * noise(u / 9.0, v, 116)) * if v > -222.0 { 0.35 } else { 1.0 }); }
+        let grit = 0.66 + 0.68 * noise(u * 0.8, v * 0.45, 117) * (0.5 + noise(u / 2.6, v / 2.6, 118));
+        let mended = laid(u + 40.0, v + 90.0, 230.0, 120.0, 0.6);
+        let patch = if dice(mended.0, mended.1, 119) > 0.6 { 0.80 } else { 1.0 };
+        let seam = 0.6 + 0.4 * ease(0.8 / s, 2.6 / s, mended.2);
+        let sheen = (-((u - 330.0) / 150.0).powi(2)).exp() * 0.30 * noise(u / 14.0, v / 30.0, 120);
+        let c = times([0.32, 0.26, 0.29], grit * patch * seam * (0.82 + 0.36 * fbm(u / 70.0, v / 50.0, 121)));
+        [c[0] + sheen, c[1] + sheen * 0.52, c[2] + sheen * 0.40]
+    });
+}
 
-    // Iron fire escape balconies and diagonal stairs on the left tenements.
-    let iron = c(0.08, 0.07, 0.11);
-    for (fx, fy) in [(48.0f32, 134.0f32), (48.0, 166.0), (144.0, 146.0), (144.0, 178.0)] {
-        let y = fy + shift;
-        blip.fill_rect(fx, y, 56.0, 2.5, iron);
-        blip.fill_rect(fx, y - 10.0, 56.0, 1.5, iron);
-        for p in 0..7 { blip.fill_rect(fx + p as f32 * 9.0, y - 10.0, 1.5, 10.0, iron); }
-        blip.draw_line_ex(fx + 10.0, y, fx + 44.0, y + 32.0, 1.8, iron);
+/// The lowrider: long and low, whitewall tyres, plum paint deep enough to show the sky in.
+pub(super) fn car(cv: &mut Canvas) {
+    cv.lay(veil(376.0, 288.0, 206.0, 14.0, |x, y| 0.80 * ease(1.0, 0.6, ((x - 479.0) / 100.0).hypot((y - 299.0) / 6.0))), |_, _| [0.05, 0.03, 0.06]);
+    // Paint: the sky along the top, a dark band where the houses opposite are, the road's glow low down.
+    let coat = |x: f32, k: f32| {
+        let sky = ease(0.30, 0.06, k) * (0.75 + 0.25 * noise(x / 30.0, 0.0, 122));
+        let c = mix([0.26, 0.07, 0.25], [0.94, 0.56, 0.56], sky * 0.75);
+        times(mix(c, [0.44, 0.18, 0.32], ease(0.70, 0.95, k) * 0.6), 1.0 - 0.45 * ease(0.86, 1.0, k))
+    };
+    let roof = [(430.0, 280.0, 282.0), (440.0, 270.0, 282.0), (454.0, 262.0, 282.0), (474.0, 260.0, 282.0), (498.0, 262.0, 282.0), (514.0, 272.0, 282.0), (524.0, 281.0, 282.0)];
+    cv.lay(hull(&roof), |x, y| coat(x, (y - 260.0) / 40.0));
+    let glass = [(438.0, 278.0, 280.0), (446.0, 270.0, 280.0), (457.0, 265.0, 280.0), (496.0, 265.0, 280.0), (508.0, 273.0, 280.0), (515.0, 279.0, 280.0)];
+    cv.lay(hull(&glass), |x, y| if (x - 474.0).abs() < 1.6 { coat(x, 0.5) } else { mix([0.09, 0.08, 0.13], [0.90, 0.60, 0.56], ease(0.42, 0.66, noise((x + y * 1.4) / 17.0, 0.3, 123)) * 0.7) });
+    let body = [(382.0, 287.0, 298.0), (386.0, 283.0, 303.0), (424.0, 280.0, 304.0), (480.0, 280.5, 304.0), (540.0, 281.0, 304.0), (572.0, 283.0, 303.0), (576.0, 286.0, 298.0)];
+    cv.lay(hull(&body), |x, y| {
+        let (t, b) = between(&body, x);
+        let door = [447.0f32, 508.0].iter().any(|d| (x - d).abs() < 0.5);
+        times(coat(x, (y - t) / (b - t)), if door { 0.4 } else { 1.0 })
+    });
+    let chrome = |y: f32, top: f32, h: f32| mix([0.95, 0.80, 0.76], [0.22, 0.18, 0.24], ease(0.35, 0.60, (y - top) / h) * ease(1.1, 0.75, (y - top) / h));
+    cv.lay(rect(386.0, 290.5, 188.0, 1.8), |_, y| chrome(y, 290.5, 1.8));
+    for x in [379.0f32, 562.0] { cv.lay(rect(x, 295.0, 18.0, 4.8), |_, y| chrome(y, 295.0, 4.8)); }
+    cv.lay(oval(385.5, 288.0, 2.4, 2.8), |_, _| [1.0, 0.92, 0.72]);
+    cv.lay(rect(572.5, 285.0, 3.0, 5.0), |_, _| [0.80, 0.12, 0.10]);
+    for x in [418.0f32, 540.0] {
+        cv.lay(oval(x, 294.0, 14.5, 13.0), |_, _| [0.04, 0.03, 0.05]);
+        cv.lay(oval(x, 296.0, 11.5, 11.5), |px, y| {
+            let (dx, dy) = (px - x, y - 296.0);
+            let d = dx.hypot(dy) / 11.5;
+            let spoke = 0.5 + 0.5 * (dy.atan2(dx) * 14.0).sin();
+            let c = if d > 0.80 { [0.09, 0.08, 0.10] } else if d > 0.60 { [0.84, 0.76, 0.72] } else if d > 0.18 { mix([0.20, 0.17, 0.22], [0.94, 0.82, 0.78], spoke) } else { [0.90, 0.80, 0.76] };
+            times(c, 1.12 - 0.030 * (dy + 11.5))
+        });
     }
+}
 
-    // Overhead power lines sagging gently between utility poles.
-    let wire = BlipColor { r: 0.08, g: 0.07, b: 0.12, a: 0.70 };
-    for y0 in [106.0f32, 114.0] {
-        for s in 0..8 {
-            let x0 = s as f32 * 80.0;
-            let x1 = x0 + 80.0;
-            let sag0 = ((x0 / WIN_W as f32) * std::f32::consts::PI).sin() * 14.0;
-            let sag1 = ((x1 / WIN_W as f32) * std::f32::consts::PI).sin() * 14.0;
-            blip.draw_line(x0, y0 + sag0 + shift, x1, y0 + sag1 + shift, wire);
-        }
-    }
-
-    // Streetlamps with sodium-vapour halos and soft pools of light.
-    for lx in [112.0f32, 404.0] {
-        let top = 122.0 + shift;
-        blip.fill_rect(lx - 2.0, top, 4.0, FLOOR_Y + shift - top, c(0.11, 0.10, 0.14));
-        blip.draw_line_ex(lx, top + 2.0, lx + 18.0, top - 4.0, 2.5, c(0.11, 0.10, 0.14));
-        let bulb = V(lx + 19.0, top - 2.0);
-        let hum = 0.90 + 0.10 * (now * 7.0 + lx).sin();
-        blip.fill_glow_circle(bulb.0, bulb.1, 34.0, BlipColor { r: 1.0, g: 0.72, b: 0.34, a: 0.18 * hum });
-        blip.fill_circle(bulb.0, bulb.1, 3.5, c(1.0, 0.88, 0.62));
-        // Soft downward light cone.
-        for step in 0..6 {
-            let k = step as f32 / 6.0;
-            let cw = 12.0 + k * 42.0;
-            blip.fill_rect(bulb.0 - cw * 0.5, bulb.1 + 8.0 + k * 100.0, cw, 18.0,
-                BlipColor { r: 1.0, g: 0.74, b: 0.36, a: 0.035 * (1.0 - k) });
-        }
-    }
-
-    // Crowd from the block watching behind the painted courtyard wall.
-    draw_crowd(blip, 240.0 + shift, 28.0, hazed(c(0.18, 0.12, 0.20), low, 0.18), now, 0x7c0, 26, roar);
-
-    // Painted brick courtyard wall (quiet dark band behind the fighters) with chain-link fence above.
-    let wall_y = 228.0 + shift;
-    let wall = c(0.22, 0.17, 0.22);
-    // Chain-link fence strip along the left half.
-    for i in 0..18 {
-        let fx = i as f32 * 16.0;
-        blip.draw_line(fx, wall_y - 26.0, fx + 16.0, wall_y, BlipColor { r: 0.36, g: 0.32, b: 0.40, a: 0.35 });
-        blip.draw_line(fx + 16.0, wall_y - 26.0, fx, wall_y, BlipColor { r: 0.36, g: 0.32, b: 0.40, a: 0.35 });
-    }
-    blip.fill_rect(0.0, wall_y - 27.0, 290.0, 2.0, c(0.32, 0.28, 0.36));
-    blip.fill_rect(0.0, wall_y, WIN_W as f32, FLOOR_Y + shift - wall_y, wall);
-    blip.fill_rect(0.0, wall_y, WIN_W as f32, 3.0, shade(wall, 1.3));
-    for row in 0..6 {
-        let ry = wall_y + 10.0 + row as f32 * 10.0;
-        if ry > FLOOR_Y + shift { break; }
-        blip.fill_rect(0.0, ry, WIN_W as f32, 1.0, shade(wall, 0.80));
-    }
-    // Bold street-art mural along the wall (layered drop shadow + vibrant fill + highlight).
-    for (idx, (mx, col)) in [
-        (0, c(0.92, 0.28, 0.32)), (1, c(0.98, 0.68, 0.22)), (2, c(0.24, 0.78, 0.74)),
-        (3, c(0.86, 0.36, 0.72)), (4, c(0.96, 0.84, 0.28)),
-    ].into_iter().enumerate() {
-        let bx = 252.0 + mx as f32 * 30.0;
-        let by = wall_y + 14.0 + (idx % 2) as f32 * 4.0;
-        blip.fill_rect(bx + 2.0, by + 2.0, 22.0, 26.0, INK);
-        blip.fill_rect(bx, by, 22.0, 26.0, col);
-        blip.fill_rect(bx + 3.0, by + 3.0, 16.0, 5.0, blend(col, BLIP_WHITE, 0.35));
-        blip.fill_rect(bx + 6.0, by + 12.0, 10.0, 8.0, shade(col, 0.65));
-    }
-
-    // Parked classic lowrider on the right, gently bouncing with glowing headlights and tail lamps.
-    let bob = (now * 1.6).sin() * 1.1;
-    let cy = 266.0 + shift + bob;
-    let body = c(0.24, 0.10, 0.22);
-    let chrome = c(0.76, 0.78, 0.82);
-    // Ground shadow under the car.
-    blip.fill_rect(426.0, 286.0 + shift, 148.0, 7.0, BlipColor { r: 0.0, g: 0.0, b: 0.0, a: 0.36 });
-    // Cabin & windows.
-    blip.fill_rect(456.0, cy - 14.0, 72.0, 15.0, shade(body, 1.15));
-    blip.fill_rect(464.0, cy - 12.0, 24.0, 10.0, c(0.36, 0.50, 0.60));
-    blip.fill_rect(493.0, cy - 12.0, 27.0, 10.0, c(0.36, 0.50, 0.60));
-    blip.draw_line(467.0, cy - 11.0, 474.0, cy - 3.0, BlipColor { r: 1.0, g: 0.90, b: 0.78, a: 0.35 });
-    // Main chassis, chrome trim strip, and bumpers.
-    blip.fill_rect(430.0, cy, 140.0, 19.0, body);
-    blip.fill_rect(430.0, cy + 7.0, 140.0, 2.0, chrome);
-    blip.fill_rect(426.0, cy + 12.0, 8.0, 5.0, chrome);
-    blip.fill_rect(566.0, cy + 12.0, 8.0, 5.0, chrome);
-    // Wheels with whitewall rims.
-    for wx in [456.0f32, 540.0] {
-        blip.fill_circle(wx, 285.0 + shift, 10.5, c(0.06, 0.06, 0.08));
-        blip.fill_circle(wx, 285.0 + shift, 6.8, c(0.84, 0.84, 0.82));
-        blip.fill_circle(wx, 285.0 + shift, 4.6, chrome);
-    }
-    // Pulsing tail lamp & soft headlight glow.
-    let pulse = 0.85 + 0.15 * (now * 4.0).sin();
-    blip.fill_glow_circle(566.0, cy + 7.0, 16.0, BlipColor { r: 1.0, g: 0.18, b: 0.14, a: 0.32 * pulse });
-    blip.fill_rect(563.0, cy + 4.0, 6.0, 5.0, c(0.98, 0.22, 0.16));
-    blip.fill_glow_circle(430.0, cy + 6.0, 18.0, BlipColor { r: 1.0, g: 0.88, b: 0.58, a: 0.24 });
-    blip.fill_rect(429.0, cy + 4.0, 4.0, 5.0, c(1.0, 0.92, 0.68));
+pub(super) fn draw(blip: &Blip, show: Show, set: &Stills) {
+    set.back.draw(blip, 0.0, 0.0);
+    draw_far(blip, 4, 294.0, 58.0, LOW, show);
+    set.front.draw(blip, 0.0, 0.0);
+    soft_spot(blip, V(270.0, 146.0), 78.0, 78.0, BlipColor { r: 1.0, g: 0.76, b: 0.40, a: 0.28 });
 }

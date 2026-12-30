@@ -17,16 +17,11 @@ const NONE: Input = Input { left: false, right: false, up: false, down: false, p
     kick_high: false, special: false, trick: None };
 
 #[test]
-fn the_first_opponents_have_no_spirit_and_neither_has_the_boss() {
+fn the_first_opponents_have_no_spirit() {
     let mut g = bout(70.0);
     g.start_match(0);
     g.gain_spirit(1, 50.0);
     assert_eq!(g.p[1].spirit, 0.0);
-    let mut g = bout(70.0);
-    g.p[0] = at(6, 250.0, 1.0);
-    assert!(FIGHTERS[6].boss);
-    g.gain_spirit(0, 50.0);
-    assert_eq!(g.p[0].spirit, 0.0);
 }
 
 #[test]

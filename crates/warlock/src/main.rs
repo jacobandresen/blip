@@ -463,7 +463,7 @@ impl Game {
         }
         if matches!(self.state, State::Play | State::Dead) && self.warlock.is_some() {
             1
-        } else if self.sess.level > ROOMS.len() as i32 {
+        } else if self.sess.level > wing() {
             3
         } else {
             0
@@ -475,7 +475,7 @@ impl Game {
     /// Sets up the level's chamber.
     fn load_room(&mut self) {
         let room = room_for(self.sess.level);
-        self.walls = walls_for(room);
+        self.walls = room.walls.clone();
         self.player_spawn = Cell { c: room.player.0, r: room.player.1 };
         self.exit = Cell { c: room.exit.0, r: room.exit.1 };
         self.exit_open = false;
@@ -492,7 +492,7 @@ impl Game {
         self.gates = room.gates.iter()
             .map(|&((ac, ar), (bc, br))| Gate { a: Cell { c: ac, r: ar }, b: Cell { c: bc, r: br }, cooldown: 0.0 })
             .collect();
-        self.warlock = room.warlock.then(|| warlock_for(room));
+        self.warlock = (!room.circles.is_empty()).then(|| warlock_for(room));
         self.bolts.clear();
         self.fires.clear();
         self.sightings.clear();
@@ -532,10 +532,10 @@ impl Game {
         // Away from the wizard: an imp four tiles off that came straight on was there in two seconds.
         let away = if self.player_spawn.c < COLS as i32 / 2 { Dir::Right } else { Dir::Left };
         let mut enemies = Vec::new();
-        for &(c, r) in room.imps { enemies.push(mk(c, r, EnemyKind::Imp, away)); }
-        for &(c, r) in room.wraiths { enemies.push(mk(c, r, EnemyKind::Wraith, away)); }
-        for &(c, r) in room.hounds { enemies.push(mk(c, r, EnemyKind::Spellhound, Dir::Up)); }
-        for &(c, r) in room.gargoyles { enemies.push(mk(c, r, EnemyKind::Gargoyle, Dir::Down)); }
+        for &(c, r) in &room.imps { enemies.push(mk(c, r, EnemyKind::Imp, away)); }
+        for &(c, r) in &room.wraiths { enemies.push(mk(c, r, EnemyKind::Wraith, away)); }
+        for &(c, r) in &room.hounds { enemies.push(mk(c, r, EnemyKind::Spellhound, Dir::Up)); }
+        for &(c, r) in &room.gargoyles { enemies.push(mk(c, r, EnemyKind::Gargoyle, Dir::Down)); }
         let extra = (self.sess.level - 6).clamp(0, 5) as usize;
         for _ in 0..extra {
             // Eight steps off, where nobody stands: one that began beside the wizard was there in a third of a second.
@@ -596,7 +596,7 @@ impl Game {
         // A playtest can start with fewer lives (BLIP_BOT_LIVES), to reach game over soon.
         let lives = blip::bot::num("LIVES").map_or(LIVES_START, |n| n as i32);
         self.sess.reset(lives);
-        blip::bot::levels(ROOMS.len());
+        blip::bot::levels(wing() as usize);
         self.lives = [lives, LIVES_START];
         self.active = [true, false];
         self.two_player = false;
@@ -803,7 +803,7 @@ impl Game {
             }
         }
         self.sfx(Sfx::Chamber);
-        let was_warlock = room_for(self.sess.level).warlock;
+        let was_warlock = !room_for(self.sess.level).circles.is_empty();
         if was_warlock {
             self.state = State::Bonus;
             self.start_bonus();
@@ -904,11 +904,11 @@ fn random_open_cell(walls: &Walls, avoid_a: Cell, avoid_b: Cell) -> Option<(i32,
 
 /// The Warlock in the sanctum, materializing in the first of his spell circles, warded.
 fn warlock_for(room: &Room) -> Warlock {
-    let circles: Vec<Cell> = room.warlock_circles.iter().map(|&(c, r)| Cell { c, r }).collect();
+    let circles: Vec<Cell> = room.circles.iter().map(|&(c, r)| Cell { c, r }).collect();
     Warlock {
         sealed: vec![false; circles.len()],
         circle: 0,
-        wards: room.warlock_wards,
+        wards: circles.len() as i32,
         circles,
         state: WState::Materializing,
         timer: 0.7,
@@ -923,14 +923,10 @@ fn distance_lt(a: Cell, b: Cell, tiles: f32) -> bool {
     dc * dc + dr * dr < tiles * tiles
 }
 
-/// Each chamber's name, shown on the panel.
+/// Each chamber's name, shown on the panel; from the second time round it is another's.
 fn room_name(level: i32) -> &'static str {
-    let n = (level - 1).rem_euclid(6);
-    let deep = (level - 1) / 6;
-    if deep > 0 {
-        return ["THE DEEP UNDERCROFT", "THE DROWNED CRYPT", "THE ASH KENNELS", "THE SHIFTING HALL", "THE BURNING GALLERY", "THE LOWER SANCTUM"][n as usize];
-    }
-    ["THE UNDERCROFT", "THE BONE CRYPT", "THE KENNELS", "THE HALL OF GATES", "THE GARGOYLE GALLERY", "THE WARLOCK'S SANCTUM"][n as usize]
+    const DEEP: [&str; 6] = ["THE DEEP UNDERCROFT", "THE DROWNED CRYPT", "THE ASH KENNELS", "THE SHIFTING HALL", "THE BURNING GALLERY", "THE LOWER SANCTUM"];
+    if level > wing() { DEEP[(level - 1).rem_euclid(wing()) as usize % DEEP.len()] } else { &room_for(level).name }
 }
 
 /// A short original line the Warlock drops between chambers; once the

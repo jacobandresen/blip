@@ -1,4 +1,4 @@
-//! Meteors' rules (blip-spec's `meteors.spec`) played on the game.
+//! Meteors' rules (blip-spec's `games/meteors`) played on the game.
 
 use super::*;
 use blip::spec::yes;

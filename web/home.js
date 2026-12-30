@@ -284,7 +284,7 @@ function launch(slug, from, url) {
   tick();
   if (REDUCED || !from || !zoom.animate) { location.href = target; return; }
   var f = launchFrames(slug, from);
-  // Calm: 520 ms easing in and out (380 ms on iOS's sharp curve read as a snap, user 2026-11-27).
+  // Calm: 520 ms easing in and out (380 ms on iOS's sharp curve read as a snap).
   var timing = { duration: 520, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'forwards' };
   zoom.animate([{ clipPath: f.clipIcon }, { clipPath: f.clipFull }], timing);
   f.img.animate([{ transform: f.atIcon }, { transform: f.atMiddle }], timing)

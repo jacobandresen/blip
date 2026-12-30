@@ -186,6 +186,7 @@ pub(super) fn hurt_players(
             blip::sweep_hits(from, (px, py), (tx, ty), (tx, ty), (-rx, -ry, 2.0 * rx, 2.0 * ry))
         });
         if killer.is_some() || hit_shot || hit_skull || hit_trap {
+            if killer.is_some() { gang::hurt(g, pi, sfx); }
             if g.p[pi].hat_takes_it() { hat_flies(g, pi, sfx); } else { knock_out(g, pi, sfx, killer, hit_skull, hit_trap); }
         }
     }

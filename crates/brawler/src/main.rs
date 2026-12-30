@@ -1,4 +1,4 @@
-//! One-on-one fighter with fourteen characters and CPU or local two-player modes.
+//! One-on-one fighter with ten characters and CPU or local two-player modes.
 //! Attack heights, frame data and poses share the same move definitions.
 
 // The pose gallery stands in for the game, so most of the game is unused in it.
@@ -83,6 +83,7 @@ async fn run_game(mut blip: Blip) {
     // Whole lit scenes, not lines on black: at full bloom every fighter
     // wears a halo and the names smear.
     blip.set_bloom(0.15);
+    blip.set_fine(2);
     // And the interlace's rows swap half as far, or the lit scenes twitter.
     blip.set_interlace(0.5);
     #[cfg(not(target_arch = "wasm32"))]
@@ -97,7 +98,7 @@ async fn run_game(mut blip: Blip) {
 
     let sfx = Sounds::load().await;
     let mut music = Jukebox::new("brawler", &[
-        "DOCK", "TEMPLE", "SELECT", "AIRBASE", "BATHHOUSE", "VILLAGE", "FORTRESS", "ROOFTOP", "HOOD", "WALKOUT", "PAGODA", "COLOSSEUM",
+        "DOCK", "TEMPLE", "SELECT", "AIRBASE", "ROOFTOP", "HOOD", "WALKOUT", "PAGODA", "COLOSSEUM",
     ]);
     music.play(SELECT_TRACK);
     let mut room = Room::default();
@@ -175,10 +176,10 @@ async fn run_game(mut blip: Blip) {
 }
 
 /// The theme of each stage, in stage order.
-const STAGE_TRACK: [usize; STAGES] = [0, 1, 3, 4, 5, 6, 7, 8, 10, 0, 11];
+const STAGE_TRACK: [usize; STAGES] = [0, 1, 3, 4, 5, 7, 0, 8];
 /// The title and select screens have a loop of their own: silence in
 /// front of a noisy game reads as not loaded.
-const SELECT_TRACK: usize = 9;
+const SELECT_TRACK: usize = 6;
 
 /// A machine back at its title.
 fn fresh_game() -> Game {
@@ -293,15 +294,15 @@ fn update_bonus_stage(g: &mut Game, dt: f32) {
     if g.state == State::Vs { g.snd(Sfx::Gong); }
 }
 
-/// The room under the fight: a crowd, with crickets behind it by the river and the city under it on the roof (in the
-/// fortress only wind), and a heart when the player is nearly out (in versus, when either of them is).
+/// The room under the fight: a crowd, with the city under it on the roof (only wind at the pagoda), and a heart when the
+/// player is nearly out (in versus, when either of them is).
 #[derive(Default)]
 struct Room { ambient: Option<usize>, alarmed: bool }
 
 impl Room {
     fn update(&mut self, g: &Game, sfx: &Sounds) {
         let ambient = (!g.demo && matches!(g.state, State::Vs | State::RoundIntro | State::Fight | State::RoundEnd | State::Bonus))
-            .then_some(match g.stage { 5 | 8 => 1, 4 => 2, 6 => 3, _ => 0 });
+            .then_some(match g.stage { 5 => 1, 3 => 2, _ => 0 });
         if ambient != self.ambient {
             match ambient {
                 Some(k) => blip::audio::play_ambient(&sfx.ambience[k]),

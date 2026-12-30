@@ -51,8 +51,6 @@ pub(crate) const SURVIVED: i32 = 500;
 pub(crate) fn healed(letter: &str) -> i32 { match letter { "S" => 40, "A" => 28, "B" => 18, _ => 10 } }
 
 impl Fighter {
-    /// The boss has no gauge: his first trick is the laser.
-    pub(crate) fn has_spirit(&self) -> bool { self.arch().special != Special::LaserVision }
     pub(crate) fn spirit_full(&self) -> bool { self.spirit >= SPIRIT_FULL }
     /// In the middle of a super.
     pub(crate) fn supering(&self) -> bool { self.superb && self.act == Act::Attack && self.mv == MoveId::Special }
@@ -75,7 +73,7 @@ impl Game {
     pub(crate) fn gain_spirit(&mut self, i: usize, amount: f32) {
         let novice = i == 1 && self.mode == Mode::Solo && self.difficulty < 0.0;
         let f = &mut self.p[i];
-        if novice || !f.has_spirit() || f.supering() || f.spirit_full() { return; }
+        if novice || f.supering() || f.spirit_full() { return; }
         f.spirit = (f.spirit + amount).min(SPIRIT_FULL);
         if !f.spirit_full() { return; }
         let (x, y) = (f.x, f.y - STAND_H * f.size() - 42.0);

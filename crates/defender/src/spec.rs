@@ -1,4 +1,4 @@
-//! Defender's rules (blip-spec's `defender.spec`) played on the game.
+//! Defender's rules (blip-spec's `games/defender`) played on the game.
 
 use super::*;
 use blip::spec::yes;

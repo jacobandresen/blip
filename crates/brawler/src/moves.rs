@@ -33,9 +33,6 @@ pub(crate) const FLY_HIT_LAG: f32 = 4.0 * F;
 /// the same frame for a human, and up jumps on the frame it is seen. A kick
 /// inside this window levels the jump off into the flying kick.
 pub(crate) const FLY_WINDOW: f32 = 6.0 * F;
-/// A half-size fighter's lunge, in pixels a second at the first frame: about
-/// 30px of ground by the time a kick lands, the reach the size took away.
-pub(crate) const LUNGE: f32 = 520.0;
 /// Points for landing the first blow of a round.
 pub(crate) const FIRST_HIT: i32 = 500;
 /// Points for finishing a fighter's own combo.
@@ -66,38 +63,12 @@ pub(crate) const STAGGER_SECS: f32 = 1.4;
 pub(crate) const STAGGER_PACE: f32 = 0.55;
 /// Down tapped twice within this long changes the leg in front.
 pub(crate) const SWITCH_TAP: f32 = 0.25;
-/// What a guarded laser still costs.
-pub(crate) const LASER_CHIP: i32 = 9;
-/// A web holds for this long, or until this many blows have landed on it;
-/// then no web holds for a while.
-pub(crate) const WEB_SECS: f32 = 5.0;
-pub(crate) const WEB_HITS: u8 = 2;
-pub(crate) const WEB_REST: f32 = 3.0;
-/// The turtles called in: how fast they run, how far apart they arrive, and
-/// what each does when he gets there. All low, so one guard answers the lot.
-pub(crate) const HELPER_RUN: f32 = 340.0;
-pub(crate) const HELPER_GAP: f32 = 0.38;
-pub(crate) const HELPER_MOVES: [MoveId; 3] = [MoveId::LowKick, MoveId::LowPunch, MoveId::Sweep];
 /// How long after a throw the one thrown cannot be thrown again: the time on
 /// the floor and a second on their feet.
 pub(crate) const THROW_REST: f32 = 2.6;
 /// How long after a special another one is tired: half the damage, and it says so. The special over and over won 46
-/// rounds in 100 up the ladder (95 with GAMMA) against the playtest bot's 52; with the rest 26, and the bot 56.
+/// rounds in 100 up the ladder against the playtest bot's 52; with the rest 26, and the bot 56.
 pub(crate) const SPECIAL_REST: f32 = 2.0;
-pub(crate) const LASER_SPEED: f32 = 600.0;
-/// How high the level laser flies, per unit of size, and how tall its beam
-/// is: over a crouch (74), and low and thin enough to jump (a jump peaks at
-/// 120, and clears 91 a fifth of a second after leaving the ground).
-pub(crate) const LASER_HEIGHT: f32 = 88.0;
-pub(crate) const LASER_THICK: f32 = 6.0;
-/// How long the laser's stare lasts before it fires, in frames.
-pub(crate) const LASER_STARE: f32 = 24.0;
-/// The boss does not begin a round with it. (On WICKED whoever stood still had lost after 1.1 seconds.)
-pub(crate) const LASER_AFTER: f32 = 4.0;
-/// How fast a flier moves through the air, and how high the feet may go: the
-/// head stays under the health bars.
-pub(crate) const SOAR: f32 = 170.0;
-pub(crate) const CEILING: f32 = 150.0;
 /// No air control: the direction held at take-off is the commitment; a
 /// steerable jump-in is a guess the defender cannot answer.
 pub(crate) const AIR_DRIFT: f32 = 180.0;

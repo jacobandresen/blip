@@ -159,8 +159,8 @@ pub(crate) fn a_combo_is_three_blows_and_no_more() {
 
 #[test]
 fn each_fighters_own_combo_ends_in_a_roundkick_or_a_haymaker() {
-    for who in (0..ROSTER).filter(|&w| !FIGHTERS[w].boss) {
-        let (keys, name) = FIGHTERS[who].combo;
+    for (who, f) in FIGHTERS.iter().enumerate() {
+        let (keys, name) = f.combo;
         let mut a = at(who, 280.0, 1.0);
         a.foe_size = 1.0;
         for (n, key) in keys.chars().enumerate() {

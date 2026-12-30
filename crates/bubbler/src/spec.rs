@@ -1,4 +1,4 @@
-//! Bubbler's rules (blip-spec's `bubbler.spec`) played on the game.
+//! Bubbler's rules (blip-spec's `games/bubbler`) played on the game.
 
 use super::*;
 use blip::spec::yes;
@@ -67,6 +67,69 @@ impl Room {
         g.enemies.iter().map(|e| (e.x, e.y)).chain(caught).map(away).fold(ROOM, f32::min) as f64 / ROOM as f64
     }
 
+    /// Frames pass until `so`.
+    fn until(&mut self, what: &str, so: impl Fn(&Game) -> bool) {
+        assert!((0..1800).any(|_| { self.frame(&[]); so(&self.g) }), "not in half a minute: {what}");
+    }
+
+    /// Until they have a plan of this kind.
+    fn plan(&mut self, lure: bool) {
+        self.g.gang.worth = [if lure { 0 } else { 255 }, if lure { 255 } else { 0 }];
+        self.until("a plan", |g| g.p[0].on_ground);
+        for _ in 0..60 {
+            self.g.gang.rest = 0.0;
+            self.until("a plan", |g| g.gang.plan.is_some());
+            if self.g.gang.plan.as_ref().is_some_and(|plan| plan.lure == lure) { return; }
+            self.g.gang.plan = None;
+            for e in &mut self.g.enemies { (e.part, e.social) = (gang::Part::None, Social::None); }
+        }
+        panic!("no plan of that kind");
+    }
+
+    fn bait(&self) -> Option<&Enemy> { self.g.enemies.iter().find(|e| e.part == gang::Part::Bait) }
+
+    fn stand(&mut self, (c, k): blip::ai::Cell) {
+        (self.g.p[0].x, self.g.p[0].y) = (c as f32 * TILE + 2.0, HUD + gang::row(k) as f32 * TILE - P_H);
+    }
+
+    /// Where there is a floor to stand on, but for the ends beside the walls.
+    fn floors(&self) -> Vec<blip::ai::Cell> {
+        (0..5).flat_map(|k| (2..COLS as i32 - 2).map(move |c| (c, k))).filter(|&at| gang::floor(&self.g.tiles, at)).collect()
+    }
+
+    fn walker_at(&mut self, (c, k): blip::ai::Cell) -> &mut Enemy {
+        let e = self.put(Kind::Walker, 0.0);
+        (e.x, e.y) = (c as f32 * TILE + 2.0, HUD + gang::row(k) as f32 * TILE - E_H);
+        e
+    }
+
+    /// How many ways between two places of this room, of many, a toy does not find in half a minute.
+    fn ways_lost(round: usize) -> usize {
+        let mut room = Self::new();
+        room.g.load_round(round);
+        let floors = room.floors();
+        // Nobody waits on a trapdoor.
+        let waits = floors.iter().step_by(7).filter(|&&(c, k)| room.g.tiles[gang::row(k) as usize][c as usize] == Tile::Block);
+        waits.map(|&to| {
+            let mut s = Self::new();
+            s.g.load_round(round);
+            s.begin();
+            for &from in floors.iter().step_by(3) { s.walker_at(from).part = gang::Part::Behind; }
+            let way = gang::way(&s.g, to);
+            let lost = |s: &Self| others(&s.g).filter(|e| way.1.steps(gang::of(e)).is_none_or(|n| n > 1)).count();
+            for _ in 0..1800 {
+                let size = s.g.enemies.len() - 1;
+                s.g.gang.plan = Some(gang::Plan { lure: false, stage: gang::Stage::Rush, t: 0.0, who: 0, spot: way.clone(), posts: Vec::new(), size, bored: 0.0 });
+                (s.g.p[0].safe, s.g.p[0].vy, s.g.round_t) = (NEVER, 0.0, 0.0);
+                s.stand(to);
+                s.g.gang.to[0] = Some(way.clone());
+                s.frame(&[]);
+                if lost(&s) == 0 { break; }
+            }
+            lost(&s)
+        }).sum()
+    }
+
     fn playing(&self) -> usize { others(&self.g).filter(|e| matches!(e.social, Social::Play | Social::Squabble)).count() }
 
     fn float(&mut self, x: f32, y: f32, trapped: Option<(Kind, bool)>) {
@@ -115,6 +178,7 @@ impl Played for Room {
             if idles(e) { (e.x, e.y, e.pop_in) = (23.0 * TILE, HUD + TILE, 0.0); }
             else if e.social == Social::None && e.social_cd > 0.0 { e.social_cd = NEVER; }
         }
+        if !self.whole && g.gang.plan.is_none() && g.gang.rest > 0.0 { g.gang.rest = NEVER; }
         g.state_t += DT;
         let inp = [read(if g.two_up { &P1_KEYS } else { &SOLO }), read(&P2_KEYS)];
         let second = blip::two_players_allowed() && key_pressed(BLIP_KEY_J);
@@ -176,6 +240,16 @@ impl blip::spec::Rules for Room {
                 g.shots.push(Shot { x, y, vx: -ROCK_V, vy: 0.0, t: 0.0, spark: false, active: true });
             }
             "clever on the ledge above" => { let e = self.put(Kind::Clever, 1.0); (e.y, e.on_ground) = (HUD + 15.0 * TILE - E_H, true); }
+            "friends about" => {
+                let floors = self.floors();
+                // On a wide floor, with a way up.
+                let along = |(c, k)| (c - 3..=c + 4).all(|c| floors.contains(&(c, k)));
+                let at = *floors.iter().find(|&&at| along(at) && gang::ways_out(&self.g, at, None).len() == 3).expect("three ways out");
+                self.stand(at);
+                let (_, map) = gang::way(&self.g, at);
+                for &at in floors.iter().filter(|&&at| map.steps(at).is_some_and(|n| (7..=14).contains(&n))).step_by(4) { self.walker_at(at); }
+                self.g.p[0].safe = NEVER;
+            }
             "two about to meet" => for tiles in [4.0, 5.5] { let e = self.put(Kind::Walker, tiles); (e.social_cd, e.seed) = (0.0, 0.3); },
             "flock" => {
                 (self.g.p[0].x, self.g.p[0].safe) = (22.0 * TILE, NEVER);
@@ -230,6 +304,25 @@ impl blip::spec::Rules for Room {
                 let e = self.g.enemies.remove(i);
                 self.float(e.x, e.y, Some((e.kind, false)));
             }
+            "they plan to close in" => self.plan(false),
+            "they plan a lure" => self.plan(true),
+            "they whistle" => self.until("the whistle", |g| g.enemies.iter().any(|e| e.social == Social::Whistle)),
+            "catch a sneak" => {
+                let i = self.g.enemies.iter().position(|e| e.part != gang::Part::None).expect("one with a part");
+                let e = self.g.enemies.remove(i);
+                self.float(e.x, e.y, Some((e.kind, false)));
+            }
+            "one of them touches the dragon" => {
+                let e = self.g.enemies.iter().find(|e| e.part != gang::Part::None).expect("one with a part");
+                (self.g.p[0].x, self.g.p[0].y, self.g.p[0].safe) = (e.x, e.y, 0.0);
+                self.frame(&[]);
+            }
+            "the bait teases" => self.until("a bait", |g| g.enemies.iter().any(|e| e.part == gang::Part::Bait && e.social == Social::Tease)),
+            "come near the bait" => {
+                let e = self.bait().expect("a bait");
+                (self.g.p[0].x, self.g.p[0].y) = (e.x - e.dir * -3.0 * TILE, e.y + E_H - P_H);
+            }
+            "go where it leads" => { self.stand(self.g.gang.plan.as_ref().expect("a plan").spot.0); self.hold(&[], 0.1); }
             "clear the room" => { self.crowd = false; self.g.enemies.clear(); self.frame(&[]); }
             "second dragon joins" => self.tap(&[BLIP_KEY_J]),
             _ => return false,
@@ -290,6 +383,24 @@ impl blip::spec::Rules for Room {
             "runs off" => mood(Social::Scamper),
             "sleeps" => mood(Social::Nap),
             "gasps" => mood(Social::Gasp),
+            "whispers" => mood(Social::Whisper),
+            "sneaks" => mood(Social::Sneak),
+            "whistles" => mood(Social::Whistle),
+            "come" => mood(Social::Rush),
+            "cheers" => mood(Social::Cheer),
+            "sulks" => mood(Social::Sulk),
+            "ways out held" => {
+                let post = |e: &Enemy| if let gang::Part::Post(k) = e.part { Some(k) } else { None };
+                (0..3).filter(|k| others(g).any(|e| post(e) == Some(*k))).count() as f64
+            }
+            "ways lost" => Self::ways_lost(g.round) as f64,
+            "rest after a plan" => {
+                let mut s = Self::new();
+                s.given("friends about", 1.0);
+                s.plan(false);
+                gang::hurt(&mut s.g, 0, &s.sfx);
+                s.g.gang.rest as f64
+            }
             "playing" => self.playing() as f64,
             "meetings that end in play, in a hundred" => {
                 let played = (0..TRIES).filter(|_| {
@@ -303,6 +414,9 @@ impl blip::spec::Rules for Room {
             "clever is level with the dragon" => yes((g.enemies.last()?.y - p.y).abs() < TILE),
             "dancers" => others(g).filter(|e| e.social == Social::Dance).count() as f64,
             "angry after" => hurry_at(g.round) as f64,
+            "music hurries" => yes(TRACKS[track_for(g)] == "HURRY"),
+            "tunes" => ROUND_TRACK.iter().collect::<std::collections::HashSet<_>>().len() as f64,
+            "rooms with the tune of the room before" => ROUND_TRACK.windows(2).filter(|two| two[0] == two[1]).count() as f64,
             "skull after" => skull_at(g.round) as f64,
             "skull speed" => tiles(g.skull.speed),
             "skull is at the dragon" => yes(g.skull.active && (g.skull.x - p.cx()).hypot(g.skull.y - p.cy()) < TILE),
@@ -322,6 +436,7 @@ impl blip::spec::Rules for Room {
         let g = &self.g;
         let here = |x: f32, y: f32, h: f32| ((x - 2.0) / TILE).round() as usize == c && ((y + h - HUD) / TILE).round() as usize == r + 1;
         Some(match g.tiles[r][c] {
+            Tile::Block if r == 0 || r == ROWS - 1 || c == 0 || c == COLS - 1 => "wall",
             Tile::Block => "platform",
             Tile::SlopeUp => "slope down to the left",
             Tile::SlopeDown => "slope down to the right",

@@ -84,7 +84,7 @@ pub(crate) struct Fighter {
     /// The blow that put this fighter down, for how they fall: a throw turns the body over in the air, a
     /// sweep takes the legs and drops it where it stood, an uppercut launches it. Drawing state only.
     pub(crate) downed_by: MoveId,
-    /// Carried up and coming down head first under whoever has hold of them (BRUTUS' and GAMMA's grabs).
+    /// Carried up and coming down head first under whoever has hold of them (BRUTUS' grab).
     pub(crate) driven: bool,
     /// Seconds this fall spends in the air, from the arc it was launched on (see `launch`).
     pub(crate) fall: f32,
@@ -100,9 +100,6 @@ pub(crate) struct Fighter {
     /// Drawing state only.
     pub(crate) shown_facing: f32,
     pub(crate) turn: f32,
-    /// How far a flier has tipped over into level flight, 0 to 1, eased so
-    /// the picture does not snap with the stick. Drawing state only.
-    pub(crate) soar: f32,
     /// Seconds left of the guard impact window, and whether toward was held
     /// last frame (the window opens on the press, not the hold).
     pub(crate) parry_t: f32,
@@ -127,11 +124,6 @@ pub(crate) struct Fighter {
     pub(crate) flair: i32,
     /// The blow that just landed met a body in the air.
     pub(crate) juggled: bool,
-    /// Seconds left wrapped in a web, the blows taken in it, and the time
-    /// after it during which another web will not hold.
-    pub(crate) webbed: f32,
-    pub(crate) web_hits: u8,
-    pub(crate) web_rest: f32,
     /// Punches thrown in quick succession change hands: this one is with the
     /// far hand. `since_punch` is the time since the last one started.
     pub(crate) alt_punch: bool,
@@ -164,15 +156,7 @@ pub(crate) struct Fighter {
     pub(crate) daze: f32,
     pub(crate) dizzy: f32,
     pub(crate) dazed: bool,
-    /// This round's call for the other turtles has been made; and whether
-    /// the special now under way is that call.
-    pub(crate) called: bool,
-    pub(crate) calling: bool,
-    /// Where the laser will go: where the opponent stood when the stare began.
-    pub(crate) aim: Option<(f32, f32)>,
     pub(crate) was_toward: bool,
-    /// A rage jump is on its way down: the landing shakes the floor.
-    pub(crate) stomp: bool,
     /// What just happened to this fighter's blow, for `update_fight` to
     /// announce: it landed as a counter, or it was turned by a guard impact.
     pub(crate) countered: bool,
@@ -204,8 +188,7 @@ pub(crate) const RISE_BLEND: f32 = 9.0 * F;
 /// The opening bow (rei), seconds: attention, bow, hold, rise, attention.
 pub(crate) const BOW_TIME: f32 = 1.6;
 
-/// DRAKE's nunchaku (the user asked for a long sequence that steps in, trick after trick, until it is blocked or
-/// the opponent is down): a whirl, then up to six strikes a fifth of a second apart, a step forward with each; a
+/// DRAKE's nunchaku, a long sequence that steps in, trick after trick, until it is blocked or the opponent is down: a whirl, then up to six strikes a fifth of a second apart, a step forward with each; a
 /// blocked one ends it, the sixth knocks down. In frames.
 pub(crate) const STICK_WHIRL: f32 = 12.0;
 pub(crate) const STICK_EVERY: f32 = 12.0;
@@ -246,9 +229,8 @@ impl Fighter {
             prev_act: Act::Idle, prev_mv: MoveId::LowPunch, prev_t: 0.0, blend: 0.0,
             blend_len: POSE_BLEND, land: 0.0, land_force: 0.0, struck_legs: false, struck_body: false, struck_force: 1.0,
             downed_by: MoveId::LowPunch, driven: false, fall: FALL, push: 0.0, bows: false, taunt: 0.0, strikes: 0, shown_facing: facing, turn: 0.0,
-            soar: 0.0, stomp: false, parry_t: 0.0, throw_rest: 0.0, special_rest: 0.0, tired: false, special_worn: false, trick: 0,
+            parry_t: 0.0, throw_rest: 0.0, special_rest: 0.0, tired: false, special_worn: false, trick: 0,
             loft: Loft::Closed, spirit: 0.0, superb: false, last_kind: 0, kinds: 0, flair: 0, juggled: false,
-            webbed: 0.0, web_hits: 0, web_rest: 0.0, called: false, calling: false, aim: None,
             alt_punch: false, alt_kick: false, stumble_roll: 0, stumble: 0.0, slip: Slip::Wobble, walked: 0.0, stagger: 0.0,
             since_punch: 9.0, far_leads: false, punch_run: 0, kick_run: 0, since_kick: 9.0, down_tap: 9.0, was_down: false,
             daze: 0.0, dizzy: 0.0, dazed: false, was_toward: false, countered: false, turned: false,
@@ -267,7 +249,6 @@ impl Fighter {
         self.vx = dir * speed / weight;
         self.push = 0.0;
         self.driven = false;
-        self.stomp = false;
         self.fall = self.air_time();
     }
 
@@ -296,35 +277,16 @@ impl Fighter {
         act == Act::Crouch || (act == Act::Block && crouch_block)
             || (act == Act::Attack && matches!(mv, MoveId::Sweep))
     }
-    /// How big, as a multiple of a grown fighter.
     /// Whether this fighter's clock passed `at` seconds into the current action during the last `dt`.
     pub(crate) fn reached(&self, at: f32, dt: f32) -> bool { self.t >= at && self.t - dt < at }
 
+    /// How big, as a multiple of a grown fighter.
     pub(crate) fn size(&self) -> f32 { self.arch().size }
-    /// How fast a ground attack throws the body forward. Nothing for a
-    /// full-size fighter; a small one has half the reach and has to leap in
-    /// behind every blow, which leaves them in the other's face if it misses.
-    pub(crate) fn lunge(&self) -> f32 { (1.0 - self.size()).max(0.0) * LUNGE }
     /// Down to the last quarter of the bar (see `RAGE`).
     pub(crate) fn enraged(&self) -> bool {
         let a = self.arch();
         self.health > 0 && self.health * 4 <= a.health
     }
-    /// A turtle guarding low is inside its shell, where nothing chips it.
-    pub(crate) fn shelled(&self) -> bool {
-        self.arch().build == Build::Turtle && self.act == Act::Block && self.crouch_block
-    }
-    /// Flies instead of jumping: up rises, down lands, no gravity between.
-    pub(crate) fn flies(&self) -> bool { self.arch().build == Build::Caped }
-    /// In the air under their own power, as opposed to falling.
-    pub(crate) fn soaring(&self) -> bool {
-        self.flies() && self.airborne() && matches!(self.act, Act::Air | Act::Attack)
-    }
-    /// The punch that sends them flying, whatever it hits.
-    pub(crate) fn epic_punch(&self) -> bool {
-        self.flies() && matches!(self.mv, MoveId::HighPunch | MoveId::LowPunch | MoveId::JumpPunch | MoveId::Uppercut)
-    }
-    /// Lose health to a blow; webbing ends after two landed hits.
     /// Remember how a blow landed, for the picture: at `height` px off the floor, for `damage`.
     pub(crate) fn struck(&mut self, height: f32, damage: i32) {
         self.struck_legs = height < self.height() * 0.30;
@@ -335,25 +297,7 @@ impl Fighter {
         self.struck_force = ((0.35 + damage as f32 / 16.0) * run).clamp(0.6, 1.5);
     }
     pub(crate) fn hurt(&mut self, damage: i32) {
-        // A web takes two blows and no more, whatever they cost.
-        if self.webbed > 0.0 && damage > 0 {
-            self.web_hits += 1;
-            if self.web_hits >= WEB_HITS { self.unweb(); }
-        }
         self.health = (self.health - damage).max(0);
-    }
-    /// Wrap this fighter up, unless a web has only just come off.
-    pub(crate) fn web(&mut self) -> bool {
-        if self.webbed > 0.0 || self.web_rest > 0.0 { return false; }
-        self.webbed = WEB_SECS;
-        self.web_hits = 0;
-        self.vx = 0.0;
-        true
-    }
-    /// Out of the web, and safe from another for a while.
-    pub(crate) fn unweb(&mut self) {
-        self.webbed = 0.0;
-        self.web_rest = WEB_REST;
     }
     /// Body width in pixels.
     pub(crate) fn width(&self) -> f32 { BODY_W * self.size() }
@@ -442,13 +386,10 @@ impl Fighter {
         // nobody strikes over the head of a smaller opponent.
         let aim = a.size.min(self.foe_size);
         let rage = if self.enraged() { RAGE } else { 1.0 };
-        // The laser's stare is its tell, and the laser ends the round: it lasts long enough to see and get
-        // out of a blow already thrown. At 11 frames the bot, caught mid-kick, lost both rounds to it in 4 of 4 fights; at 24, one.
-        let startup = if own && self.special() == Special::LaserVision { LASER_STARE } else { m.startup };
         // The one-inch punch: jab's reach, quicker out than the shared special (7 frames against 11). Its
         // danger is its range: only from touching distance.
         let one_inch = own && self.special() == Special::OneInch;
-        let (startup, reach) = if one_inch { (7.0, move_data(MoveId::LowPunch).reach) } else { (startup, m.reach) };
+        let (startup, reach) = if one_inch { (7.0, move_data(MoveId::LowPunch).reach) } else { (m.startup, m.reach) };
         // Economy of motion: DRAKE's blows come out 15% sooner (a frame or two), no wind-up to read.
         // (Not the nunchaku's whirl, which `stick_strike` times.)
         let startup = if formless(self.who) && !sticks { startup * 0.85 } else { startup };
@@ -475,7 +416,7 @@ impl Fighter {
             let x = if self.facing > 0.0 { self.x + half } else { self.x - half - m.reach };
             return Some((x, self.y - m.height - m.thickness / 2.0, m.reach, m.thickness));
         }
-        if self.act != Act::Attack || self.hit_done || self.calling || self.throwing(Special::Counter) { return None; }
+        if self.act != Act::Attack || self.hit_done || self.throwing(Special::Counter) { return None; }
         let m = self.scaled(move_data(self.mv));
         let (start, end) = (m.startup * F, (m.startup + m.active) * F);
         if self.t < start || self.t > end { return None; }
@@ -534,7 +475,7 @@ impl Fighter {
     }
 
     /// Begin move `id`: reset the clocks, and set what depends on how it
-    /// started (the chain hand, the call, the lunge, the flying arc).
+    /// started (the chain hand, the step in, the flying arc).
     pub(crate) fn start_attack(&mut self, id: MoveId) {
         let follows = self.can_cancel();
         self.finishing = self.completes_combo(id);
@@ -548,19 +489,12 @@ impl Fighter {
         // Both buttons throw the first trick at half strength; the stick's own move throws any of the three at full.
         let (id, with_stick) = if let MoveId::Trick(n) = id { self.trick = n; (MoveId::Special, true) }
             else { self.trick = 0; (id, false) };
-        self.calling = false;
-        // (Never the call for help: a super is one blow of the fighter's own.)
-        self.superb = id == MoveId::Special && !with_stick && self.has_spirit() && self.spirit_full();
+        self.superb = id == MoveId::Special && !with_stick && self.spirit_full();
         if self.superb {
             (self.spirit, self.tired, self.special_worn) = (0.0, false, false);
             self.special_rest = SPECIAL_REST;
         } else if id == MoveId::Special {
-            // GIOTTO's first special of the round calls the others in, if it can; after that it is the star.
-            if self.arch().more[0].0 == Special::Call && (self.trick == 1 || !with_stick) { self.trick = !self.called as u8; }
-            self.calling = self.special() == Special::Call;
-            if self.calling { self.called = true; }
-            // (The laser ends the round.)
-            self.tired = (!with_stick || self.special_rest > 0.0) && self.special() != Special::LaserVision;
+            self.tired = !with_stick || self.special_rest > 0.0;
             self.special_worn = self.special_rest > 0.0;
             self.special_rest = SPECIAL_REST;
             blip::bot::add("specials", 1.0);
@@ -575,7 +509,6 @@ impl Fighter {
         if id == MoveId::HighKick {
             self.alt_kick = !self.alt_kick;
         }
-        self.aim = None;
         self.stumble = 0.0;
         self.act = Act::Attack;
         self.mv = id;
@@ -585,16 +518,11 @@ impl Fighter {
         self.countered = false;
         self.juggled = false;
         self.strikes = 0;
-        self.stomp = id == MoveId::JumpKick && self.arch().build == Build::Giant;
         self.cancel_t = 0.0;
         // A blow that follows one that landed steps in after the body it pushed back (18 px a blow): without the step
         // the second punch of a combo fell 9 px short.
         if self.finishing { self.vx = self.facing * 170.0; }
-        else if follows && !self.airborne() && button_of(id).is_some() { self.vx = self.facing * self.lunge().max(130.0); }
-        else if !self.airborne() && matches!(id, MoveId::LowPunch | MoveId::HighPunch
-            | MoveId::LowKick | MoveId::HighKick | MoveId::Sweep | MoveId::Uppercut) {
-            self.vx = self.facing * self.lunge();
-        }
+        else if follows && !self.airborne() && button_of(id).is_some() { self.vx = self.facing * 130.0; }
         // The flying kick sets its own arc, flatter and faster than a jump;
         // thrown early in a jump it levels that jump off.
         if id == MoveId::FlyingKick {

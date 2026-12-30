@@ -3,7 +3,7 @@
 //
 //   node tools/bot_bench.mjs <game> [--seeds 1-6] [--build] [BLIP_BOT_X=value ...]
 //   node tools/bot_bench.mjs raider --seeds 1-4 BLIP_BOT_MAXT=90 BLIP_BOT_LEVEL=3
-//   node tools/bot_bench.mjs rounds "BLIP_BOT_PLAYTHROUGH=it rides the whole week"
+//   node tools/bot_bench.mjs serpent "BLIP_BOT_PLAYTHROUGH=the snake eats food and grows into level 2"
 //
 // Needs cargo and, on Linux without a display, xvfb-run (see test/lib/native-bot.mjs).
 

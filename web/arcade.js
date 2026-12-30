@@ -232,7 +232,7 @@ async function openMachine(card,machineSlug) {
   arcadeWalk(card,walk[0],walk[1],WALK_MS,false).then(function(){window.location.href=gameCardUrl(card);});
 }
 function pictureBox(box,a){var r=containIn({left:box.x,top:box.y,width:box.w,height:box.h},a);return {x:r.left,y:r.top,w:r.width,h:r.height};}
-// 1.8 s: at 1.4 the middle of the walk read as a rush on a phone (user, 2026-11-27).
+// 1.8 s: at 1.4 the middle of the walk read as a rush on a phone.
 var WALK_MS=1800;
 window.addEventListener('pageswap',function(event){
   if(!event.viewTransition)return;
@@ -423,7 +423,7 @@ fitRoom();
   // A few things in the room (web/room.js), each standing in the gap to a machine's right, in its 3D space.
   // Neon hangs over a few of the machines.
   var THINGS={rally:'plant',raider:'change',meteors:'shield',serpent:'sword',kubo:'gumballs'};
-  var SIGNS={rally:'arcade',defender:'rocket',rounds:'open',coast:'palm'};
+  var SIGNS={rally:'arcade',defender:'rocket',coast:'palm'};
   cards.forEach(function(c){
     var slug=c.getAttribute('data-machine');
     if(THINGS[slug])BlipRoom.build(document,c,THINGS[slug]);
@@ -1020,7 +1020,7 @@ function konamiActivate() {
 }
 
 // Reveal the assembled rack once the machines in view have their pictures, or after 2 s without: a first visit on a
-// 4 Mbit/s line was a blank page for 8.5 s while all fourteen came.
+// 4 Mbit/s line was a blank page for 8.5 s while all of them came.
 document.addEventListener('DOMContentLoaded', function () {
   var shots = Array.from(document.querySelectorAll('#game-grid .card-shot')), n = shots.length;
   var at = Math.max(0, shots.findIndex(function (image) { return image.closest('.card-focused'); }));

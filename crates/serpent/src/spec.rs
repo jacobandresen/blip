@@ -1,4 +1,4 @@
-//! Serpent's rules (blip-spec's `serpent.spec`) played on the game.
+//! Serpent's rules (blip-spec's `games/serpent`) played on the game.
 
 use super::*;
 use blip::spec::yes;

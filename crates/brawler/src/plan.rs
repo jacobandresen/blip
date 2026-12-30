@@ -20,9 +20,9 @@ impl Plan {
     pub(crate) fn name(self) -> &'static str {
         match self { Self::Pressure => "pressure", Self::Spacing => "spacing", Self::Zoning => "zoning", Self::JumpIn => "jump_in" }
     }
-    /// Zoning needs a special that is thrown (the laser has rules of its own).
+    /// Zoning needs a special that is thrown .
     pub(crate) fn open_to(f: &Fighter) -> &'static [Self] {
-        if f.arch().special == Special::ChiBolt && !f.flies() {
+        if f.arch().special == Special::ChiBolt {
             &[Self::Pressure, Self::Spacing, Self::Zoning, Self::JumpIn]
         } else {
             &[Self::Pressure, Self::Spacing, Self::JumpIn]

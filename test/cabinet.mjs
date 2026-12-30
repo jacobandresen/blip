@@ -518,8 +518,8 @@ test('only the machines near you fetch and play their attract loops', async (t) 
   assert.ok(fetched.includes('bubbler'), 'walking on fetches the next one');
   assert.ok(!fetched.includes('raider') && !fetched.includes('serpent'), `and only that: ${fetched}`);
   assert.equal(await page.evaluate(() => document.querySelector('.card[data-machine="adder"]').hasAttribute('data-loop')), false, 'the machine left behind stops');
-  // back along the aisle, past Orbit, Coast, Kubo and Rounds to Warlock, which stands two from Brawler
-  for (let k = 0; k < 6; k++) {
+  // back along the aisle, past Orbit, Coast and Kubo to Warlock, which stands two from Brawler
+  for (let k = 0; k < 5; k++) {
     await page.keyboard.press('ArrowLeft');
     await aisleStill(page);
   }

@@ -180,7 +180,7 @@ impl Meter {
     /// way ends as a hit.
     pub(crate) fn hit(&mut self, clock: f32, life_lost: bool) {
         // A life lost with the hit that took it is one hit, also when the game takes the life once its crash or
-        // explosion has played (Rounds: 1.6 s later, which counted every crash twice).
+        // explosion has played (1.6 s later in one game, which counted every crash twice).
         let same = if life_lost { LIFE_AFTER_HIT } else { 0.05 };
         if !self.boxes_seen || (self.hits > 0 && clock - self.last_hit < same) { return; }
         self.last_hit = clock;

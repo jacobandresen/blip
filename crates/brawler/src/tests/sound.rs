@@ -120,7 +120,7 @@ pub(crate) fn building_the_crowd_is_quick_enough_to_do_at_startup() {
 
 #[test]
 pub(crate) fn the_hood_and_walkout_tracks_are_their_own_grooves() {
-    let hood = tunes::theme_wav(8);
+    let hood = tunes::theme_wav(5);
     let walkout = tunes::walkout_wav();
     assert!(wav_seconds(&hood) > ROUND_SECS, "THE HOOD theme ends before the round");
     assert!(wav_seconds(&walkout) > 30.0, "the walkout groove is too short to loop");

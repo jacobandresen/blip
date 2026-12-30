@@ -1,4 +1,4 @@
-//! Coast's rules (blip-spec's `coast.spec`) played on the game.
+//! Coast's rules (blip-spec's `games/coast`) played on the game.
 
 use super::*;
 use blip::spec::yes;

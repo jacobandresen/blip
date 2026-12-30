@@ -28,7 +28,6 @@ const CROPS = {
   bubbler:           { art: 'screenshot.png', cx: 0.50, cy: 0.70, w: 0.56 },
   adder:             { art: 'screenshot.png', cx: 0.50, cy: 0.42, w: 0.98 },
   warlock:           { art: 'screenshot.png', cx: 0.50, cy: 0.42, w: 0.86 },
-  rounds:            { art: 'screenshot.png', cx: 0.50, cy: 0.60, w: 0.70 },
   kubo:              { art: 'screenshot.png', cx: 0.50, cy: 0.44, w: 0.62 },
   coast:             { art: 'screenshot.png', cx: 0.50, cy: 0.60, w: 0.90 },
   orbit:             { art: 'screenshot.png', cx: 0.48, cy: 0.66, w: 0.84 },

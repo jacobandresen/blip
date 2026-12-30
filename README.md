@@ -1,6 +1,6 @@
 # Blip Arcade
 
-An 80s arcade hall with fourteen games in the browser, written in Rust on the small `blip` engine and compiled to WebAssembly.
+An 80s arcade hall with thirteen games in the browser, written in Rust on the small `blip` engine and compiled to WebAssembly.
 
 **[Play →](https://jacobandresen.github.io/blip/)** · [Home Screen](https://jacobandresen.github.io/blip/home.html) · [Play with a friend](https://jacobandresen.github.io/blip/lobby.html) · [Rules](https://github.com/jacobandresen/blip-spec) · **[Contribute](CONTRIBUTING.md)**
 
@@ -17,10 +17,9 @@ An 80s arcade hall with fourteen games in the browser, written in Rust on the sm
 | [Defender](https://jacobandresen.github.io/blip/defender/) | Alien formations and motherships, and a lance for a steady aim |
 | [Meteors](https://jacobandresen.github.io/blip/meteors/) | Thrust and shoot through asteroids, and gather crystals in a row |
 | [Raider](https://jacobandresen.github.io/blip/raider/) | A carrier-launched fighter sweep: aces, bosses, medals and a wingman in formation |
-| [Brawler](https://jacobandresen.github.io/blip/brawler/) | Fourteen fighters with three tricks and a super each, a thirteen-match ladder, survival, training |
+| [Brawler](https://jacobandresen.github.io/blip/brawler/) | Ten fighters with three tricks and a super each, nine fights to the title, survival, training |
 | [Bubbler](https://jacobandresen.github.io/blip/bubbler/) | Trap monsters in bubbles and catch the letters of BLIP, one or two players |
 | [Warlock](https://jacobandresen.github.io/blip/warlock/) | A maze shooter in candlelit cellars |
-| [Rounds](https://jacobandresen.github.io/blip/rounds/) | A paper round on a cargo bike, a week of weather |
 | [Kubo](https://jacobandresen.github.io/blip/kubo/) | Hop a staircase of cubes and light every one |
 | [Coast](https://jacobandresen.github.io/blip/coast/) | Race the clock on a summer road trip, left or right at every fork |
 | [Orbit](https://jacobandresen.github.io/blip/orbit/) | Fly the rim of a tunnel of stars, a hundred light-hours home on one coin, with shooting stars to catch |
@@ -29,7 +28,7 @@ The arcade is a neon-lit hall of cabinets: insert a coin and play. The Home Scre
 
 ## Play with a friend
 
-Nine games (**Adder**, **Brawler**, **Bubbler**, **Kubo**, **Orbit**, **Raider**, **Rally**, **Rounds**, and **Warlock**) can be played with a friend on two devices via [blip-net](https://github.com/jacobandresen/blip-net). Open a game, tap **Play with a friend** → **Start a game** to get a 4-letter code, and your friend enters it in the game or on the [Lobby page](https://jacobandresen.github.io/blip/lobby.html) — works across different networks and guest Wi-Fi over public WebRTC servers, with no account or custom backend. If WebRTC servers aren't reachable, Blip automatically offers **Blip-Beep** (offline audio pairing on the same Wi-Fi).
+Eight games (**Adder**, **Brawler**, **Bubbler**, **Kubo**, **Orbit**, **Raider**, **Rally**, and **Warlock**) can be played with a friend on two devices via [blip-net](https://github.com/jacobandresen/blip-net). Open a game, tap **Play with a friend** → **Start a game** to get a 4-letter code, and your friend enters it in the game or on the [Lobby page](https://jacobandresen.github.io/blip/lobby.html) — works across different networks and guest Wi-Fi over public WebRTC servers, with no account or custom backend. If WebRTC servers aren't reachable, Blip automatically offers **Blip-Beep** (offline audio pairing on the same Wi-Fi).
 
 [![Rally lobby showing a 4-letter code to share with a friend](docs/screenshots/play-with-a-friend.png)](https://jacobandresen.github.io/blip/lobby.html)
 

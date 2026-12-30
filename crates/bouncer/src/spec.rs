@@ -1,4 +1,4 @@
-//! Bouncer's rules (blip-spec's `bouncer.spec`) played on the game.
+//! Bouncer's rules (blip-spec's `games/bouncer`) played on the game.
 
 use super::*;
 use blip::spec::yes;

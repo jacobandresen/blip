@@ -17,7 +17,7 @@ use crate::wav::Rng;
 /// the render pass deletes it at once, then the texture's handle deletes the
 /// same id at frame end, after a new target may have taken it (a resized
 /// canvas went black under the curved glass).
-fn retire(rt: RenderTarget) {
+pub(crate) fn retire(rt: RenderTarget) {
     let pass = rt.render_pass.raw_miniquad_id();
     std::mem::forget(rt);
     let mut gl = unsafe { get_internal_gl() };
@@ -58,7 +58,8 @@ pub(crate) struct Glass {
     chroma_t:  f32,
     chroma_dx: f32, // horizontal shift in virtual pixels
     // ---- interlaced field ----
-    rt_blended: bool, // the frame is being shown shrunk, so sampled linear
+    fine: f32, // canvas texels to a game pixel (see `Blip::set_fine`)
+    rt_blended: bool, // the frame is being shown shrunk, or is a fine one, so sampled linear
     interlace_field: u8, // 0 or 1, flips every frame
     // How bright the fading field's rows stay (the other field's are 0.76).
     field_dim: f32,
@@ -97,6 +98,7 @@ impl Glass {
             tear_cd,  tear_t: 0.0, tear_y: 0.5, tear_dx: 0.0,
             roll_cd,  roll_t: 0.0, roll_dy: 0.0, roll_spd: 0.0,
             chroma_cd, chroma_t: 0.0, chroma_dx: 0.0,
+            fine: 1.0,
             rt_blended: false,
             interlace_field: 0,
             field_dim: 0.25,
@@ -113,6 +115,10 @@ impl Glass {
             fx_frame_ema: 1.0 / 60.0,
         }
     }
+
+    /// The canvas has `k` texels to a game pixel from now on.
+    pub(crate) fn fine(&self) -> bool { self.fine > 1.0 }
+    pub(crate) fn set_fine(&mut self, k: u32) { (self.fine, self.rt_blended) = (k as f32, false); }
 
     /// Set the canvas's alpha to 1 everywhere, so the page behind never shows through.
     pub(crate) fn seal(&self) {
@@ -303,8 +309,9 @@ impl Glass {
         // drops every other pixel and one-pixel lines break up: blend then.
         // Enlarged, pixels stay crisp.
         let tex = canvas.texture.clone();
-        if (scale < 1.0) != self.rt_blended {
-            self.rt_blended = scale < 1.0;
+        let blended = scale < 1.0 || self.fine > 1.0;
+        if blended != self.rt_blended {
+            self.rt_blended = blended;
             let filter = if self.rt_blended { FilterMode::Linear } else { FilterMode::Nearest };
             canvas.texture.set_filter(filter);
         }
@@ -341,6 +348,9 @@ impl Glass {
         if self.fx() < 2 { self.draw_noise(vx, vy, vw, vh, scale); }
     }
 
+    /// A part of the canvas given in game pixels, as texels.
+    fn texels(&self, x: f32, y: f32, w: f32, h: f32) -> Rect { Rect::new(x * self.fine, y * self.fine, w * self.fine, h * self.fine) }
+
     /// The vertical roll: the picture slid up by `roll_dy` game rows, the rows off the top wrapping round below.
     fn draw_rolled(&self, tex: &macroquad::texture::Texture2D, vx: f32, vy: f32, vw: f32, vh: f32) {
         let (lw, lh) = (self.w, self.h);
@@ -349,14 +359,14 @@ impl Glass {
         let top_dst_h = vh * top_src_h / lh;
         draw_texture_ex(tex, vx, vy, WHITE, DrawTextureParams {
             dest_size: Some(vec2(vw, top_dst_h)),
-            source:    Some(Rect::new(0.0, self.roll_dy, lw, top_src_h)),
+            source:    Some(self.texels(0.0, self.roll_dy, lw, top_src_h)),
             ..Default::default()
         });
         // Lower screen strip: game rows [0, roll_dy) (wrapped)
         if self.roll_dy >= 1.0 {
             draw_texture_ex(tex, vx, vy + top_dst_h, WHITE, DrawTextureParams {
                 dest_size: Some(vec2(vw, vh - top_dst_h)),
-                source:    Some(Rect::new(0.0, 0.0, lw, self.roll_dy)),
+                source:    Some(self.texels(0.0, 0.0, lw, self.roll_dy)),
                 ..Default::default()
             });
         }
@@ -372,13 +382,13 @@ impl Glass {
         // Top strip: game rows [0, split_lh)
         draw_texture_ex(tex, vx, vy, WHITE, DrawTextureParams {
             dest_size: Some(vec2(vw, split_vh)),
-            source:    Some(Rect::new(0.0, 0.0, lw, split_lh)),
+            source:    Some(self.texels(0.0, 0.0, lw, split_lh)),
             ..Default::default()
         });
         // Bottom strip: game rows [split_lh, lh), shifted horizontally
         draw_texture_ex(tex, vx + tdx, vy + split_vh, WHITE, DrawTextureParams {
             dest_size: Some(vec2(vw, vh - split_vh)),
-            source:    Some(Rect::new(0.0, split_lh, lw, lh - split_lh)),
+            source:    Some(self.texels(0.0, split_lh, lw, lh - split_lh)),
             ..Default::default()
         });
         // The glitch line is plain colour, not the scanline-shaded texture, so reset first (its own alpha needs

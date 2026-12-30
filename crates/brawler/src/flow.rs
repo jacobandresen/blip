@@ -41,7 +41,7 @@ fn next_free(g: &Game, who: usize, step: usize) -> usize {
     let mut at = g.picked(who);
     for _ in 0..n {
         at = (at + step) % n;
-        if !g.barred(who, at) { break; }
+        if !g.taken_by_other(who, at) { break; }
     }
     at
 }
@@ -106,7 +106,7 @@ fn select_menu(g: &mut Game, m: [MenuIn; 2]) -> Option<Cue> {
             g.set_pick(who, at);
             cue = Some(Cue::Step);
         }
-        if min.fire && !g.barred(who, g.picked(who)) {
+        if min.fire && !g.taken_by_other(who, g.picked(who)) {
             g.locked[who] = true;
             g.costume[who] = min.alt;
             // Move the other player's cursor off a fighter now taken,

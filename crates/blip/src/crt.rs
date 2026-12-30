@@ -248,3 +248,37 @@ pub(crate) fn speed() -> Option<(Material, Material)> {
     .ok()?;
     Some((copy, blur))
 }
+
+/// Steps taken out of edges: where the brightness changes, the picture is averaged along the edge and not across it
+/// (after FXAA; Timothy Lottes, 2009).
+const SMOOTH_FRAGMENT: &str = r"#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying highp vec2 uv;
+uniform sampler2D Texture;
+uniform vec2 Texel;
+float bright(vec2 d) { return dot(texture2D(Texture, uv + d * Texel).rgb, vec3(0.299, 0.587, 0.114)); }
+void main() {
+    vec3 here = texture2D(Texture, uv).rgb;
+    float m = dot(here, vec3(0.299, 0.587, 0.114));
+    float a = bright(vec2(-1.0, -1.0)), b = bright(vec2(1.0, -1.0)), c = bright(vec2(-1.0, 1.0)), d = bright(vec2(1.0, 1.0));
+    float low = min(m, min(min(a, b), min(c, d))), high = max(m, max(max(a, b), max(c, d)));
+    if (high - low < max(0.04, high * 0.12)) { gl_FragColor = vec4(here, 1.0); return; }
+    vec2 along = vec2((c + d) - (a + b), (a + c) - (b + d));
+    float least = max((a + b + c + d) * 0.03, 0.008);
+    along = clamp(along / (min(abs(along.x), abs(along.y)) + least), -6.0, 6.0) * Texel;
+    vec3 near = 0.5 * (texture2D(Texture, uv - along / 6.0).rgb + texture2D(Texture, uv + along / 6.0).rgb);
+    vec3 far = 0.5 * near + 0.25 * (texture2D(Texture, uv - along * 0.5).rgb + texture2D(Texture, uv + along * 0.5).rgb);
+    float f = dot(far, vec3(0.299, 0.587, 0.114));
+    gl_FragColor = vec4(f < low || f > high ? near : far, 1.0);
+}
+";
+
+/// The smoothing of edges (Blip::smooth_edges), or None if it does not compile.
+pub(crate) fn smooth() -> Option<Material> {
+    load_material(ShaderSource::Glsl { vertex: CRT_VERTEX, fragment: SMOOTH_FRAGMENT },
+        MaterialParams { uniforms: vec![UniformDesc::new("Texel", UniformType::Float2)], ..Default::default() }).ok()
+}

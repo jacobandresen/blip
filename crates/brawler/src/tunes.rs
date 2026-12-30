@@ -4,7 +4,7 @@
 use std::f32::consts::{PI, TAU};
 
 use blip::wav::{
-    encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, env, fade_out, fold_tail, lay_n, limit_pcm16,
+    encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, fade_out, fold_tail, lay_n, limit_pcm16,
     low_pass, ms_to_samples, samples, soft_limit_to_pcm16, tame, warm, Rng, MIX_KNEE, SAMPLE_RATE,
 };
 use blip::Asset;
@@ -85,14 +85,11 @@ fn hi_hat(buf: &mut [f32], off: usize, gain: f32, rng: &mut Rng) {
 
 /// Five-note scales in semitones from the root. Hirajoshi's minor second is
 /// what makes it sound Japanese; yo is the bright folk scale without one;
-/// in is the dark one; the minor pentatonic is the one a rock band plays.
+/// the minor pentatonic is the one a rock band plays.
 pub(super) const HIRAJOSHI: [f32; 5] = [0.0, 1.0, 5.0, 7.0, 8.0];
 pub(super) const YO: [f32; 5] = [0.0, 2.0, 5.0, 7.0, 9.0];
-const IN: [f32; 5] = [0.0, 1.0, 5.0, 7.0, 10.0];
 const MINOR: [f32; 5] = [0.0, 3.0, 5.0, 7.0, 10.0];
-/// The major pentatonic, open and heroic; and the minor with its fifth
-/// flattened, which is the blues.
-const MAJOR: [f32; 5] = [0.0, 2.0, 4.0, 7.0, 9.0];
+/// The minor with its fifth flattened, which is the blues.
 const BLUES: [f32; 5] = [0.0, 3.0, 5.0, 6.0, 10.0];
 
 pub(super) fn degree(scale: &[f32; 5], root: f32, step: i32) -> f32 {
@@ -279,10 +276,6 @@ enum Voice {
     Temple,
     /// Heroic military brass lead, marching snare, driving synth bass.
     Brass,
-    /// Heavy tribal taikos, dark organ/string drone, brooding koto.
-    Heavy,
-    /// Crystalline fortress: shimmering chimes, noble brass fanfare, icy pads.
-    Fortress,
     /// NYC rooftop dusk: soulful electric piano chords, wah-guitar chops, blues lead.
     Rooftop,
     /// West Coast G-funk: Rhodes chords, deep synth bass, high whistle lead.
@@ -319,7 +312,6 @@ enum Feel {
     Rim,
     March,
     Push,
-    Chime,
     HipHop,
     /// 1970s kung fu film funk for THE PAGODA: a syncopated break, swung sixteenths, bongos on the off-beats, a
     /// slap bass jumping octaves, choked guitar stabs on the backbeat and a gong at the top of each phrase.
@@ -384,7 +376,7 @@ impl Theme<'_> {
                         _ => pluck(&mut buf, off, f, beat_ms * 0.45, 0.5 * drive, &mut rng),
                     }
                 }
-                if drive > 0.75 && b % 2 == 1 && !lull && !matches!(feel, Feel::Chime) {
+                if drive > 0.75 && b % 2 == 1 && !lull {
                     if modern_drums {
                         hi_hat(&mut buf, off, 0.14, &mut rng);
                     } else {
@@ -398,8 +390,7 @@ impl Theme<'_> {
                 if matches!(feel, Feel::HipHop | Feel::Funk) {
                     kick_drum(&mut buf, off, 56.0, if bar == 0 && !hush { 1.0 } else { 0.85 });
                 } else {
-                    taiko(&mut buf, off, if voice == Voice::Heavy { 78.0 } else { 96.0 },
-                        if bar == 0 && !hush { 1.0 } else { 0.8 }, &mut rng);
+                    taiko(&mut buf, off, 96.0, if bar == 0 && !hush { 1.0 } else { 0.8 }, &mut rng);
                 }
             }
             if b == 8 && !lull && !matches!(feel, Feel::HipHop | Feel::Funk) {
@@ -447,17 +438,6 @@ impl Theme<'_> {
                     if (b == 6 || b == 14) && !lull {
                         let d = line[bar % line.len()];
                         wah_stab(&mut buf, off, degree(scale, root, d + 2) * 2.0, beat_ms * 0.24, 0.42);
-                    }
-                }
-                // Ice fortress: high crystalline chimes answering the pulse, zero harsh sticks.
-                Feel::Chime => {
-                    if b % 8 == 4 {
-                        let d = line[bar % line.len()];
-                        chime(&mut buf, off, degree(scale, root, d + 4) * 2.0, if lull { 0.38 } else { 0.55 });
-                    }
-                    if climax && b == 14 {
-                        let d = line[bar % line.len()];
-                        chime(&mut buf, off, degree(scale, root, d + 5) * 2.0, 0.34);
                     }
                 }
                 // West Coast G-funk groove for THE HOOD: deep kick, crisp snare, swung hats & Rhodes stabs.
@@ -542,13 +522,10 @@ impl Theme<'_> {
             if b == 0 {
                 let d = line[bar % line.len()];
                 match voice {
-                    Voice::Temple | Voice::Fortress | Voice::Colosseum => {
+                    Voice::Temple | Voice::Colosseum => {
                         let pad_gain = if hush { 0.52 } else if climax { 0.44 } else { 0.32 };
                         warm_pad(&mut buf, off, degree(scale, root, d), beat_ms * 3.8, pad_gain);
                         warm_pad(&mut buf, off, degree(scale, root, d + 2), beat_ms * 3.8, pad_gain * 0.75);
-                    }
-                    Voice::Heavy => {
-                        warm_pad(&mut buf, off, degree(scale, root, d) * 0.5, beat_ms * 3.8, if hush { 0.55 } else { 0.40 });
                     }
                     Voice::Rooftop => {
                         for up in [0, 2] {
@@ -573,10 +550,6 @@ impl Theme<'_> {
                         if climax {
                             pluck(&mut buf, off, hz, beat_ms * 0.9, 0.28, &mut rng);
                         }
-                    }
-                    Voice::Fortress => {
-                        brass_lead(&mut buf, off, hz, beat_ms * 1.45, gain * 0.72);
-                        chime(&mut buf, off, hz * 2.0, gain * 0.32);
                     }
                     Voice::Hood => {
                         if climax || order[slot] == 1 {
@@ -605,7 +578,7 @@ impl Theme<'_> {
                 // Octave lift on the last bar of a phrase for a dramatic peak.
                 if last_bar && b == 0 {
                     let top = degree(scale, root, note + 5);
-                    if matches!(voice, Voice::Brass | Voice::Fortress | Voice::Pagoda) {
+                    if matches!(voice, Voice::Brass | Voice::Pagoda) {
                         brass_lead(&mut buf, off, top, beat_ms * 1.1, 0.36);
                     } else {
                         pluck(&mut buf, off, top, beat_ms * 1.2, 0.40, &mut rng);
@@ -624,7 +597,7 @@ impl Theme<'_> {
                     let at = off + j * ms_to_samples(14.0);
                     let f = degree(scale, root, d + up);
                     match voice {
-                        Voice::Brass | Voice::Fortress => brass_lead(&mut buf, at, f, beat_ms * 1.8, 0.24),
+                        Voice::Brass => brass_lead(&mut buf, at, f, beat_ms * 1.8, 0.24),
                         Voice::Hood | Voice::Rooftop => epiano(&mut buf, at, f * 2.0, beat_ms * 2.0, 0.26),
                         _ => pluck(&mut buf, at, f, beat_ms * 2.4, 0.30, &mut rng),
                     }
@@ -650,7 +623,7 @@ impl Theme<'_> {
             if !matches!(feel, Feel::Funk) {
                 if b == 0 {
                     let f = (degree(scale, root, d) * 0.5).max(46.0);
-                    if matches!(voice, Voice::Brass | Voice::Hood | Voice::Rooftop | Voice::Fortress) {
+                    if matches!(voice, Voice::Brass | Voice::Hood | Voice::Rooftop) {
                         synth_bass(&mut buf, off, f, beat_ms * 3.2, 0.62);
                     } else {
                         pluck(&mut buf, off, f, beat_ms * 3.6, 0.56, &mut rng);
@@ -676,7 +649,7 @@ impl Theme<'_> {
     }
 }
 
-/// Device-synthesized themes by stage: docks, temple, select, air base, bath house, river, fortress, rooftop.
+/// Device-synthesized themes by stage: docks, temple, select, air base, rooftop, hood, pagoda, colosseum.
 pub fn theme_wav(which: usize) -> Vec<u8> {
     // The docks, the temple and the select screen are on hirajoshi and differ
     // in pace and density; each later stage has a scale of its own.
@@ -745,60 +718,6 @@ pub fn theme_wav(which: usize) -> Vec<u8> {
     let a_d = [
         0, R, R, R, R, R, R, R, 3, R, R, R, R, R, R, R, 2, R, R, R, R, R, R, R, 0, R, R, R, R, R, R, R, 4, R, R, R, R,
         R, R, R, 3, R, R, R, R, R, R, R, 2, R, R, R, R, R, 3, R, 0, R, R, R, R, R, R, R,
-    ];
-
-    // -- the bath house: bright and easy, on yo --------------------------
-    let h_a = [
-        2, R, R, 3, 4, R, R, R, 3, R, 2, R, 0, R, R, R, 2, R, R, 3, 4, R, 5, R, 4, R, R, R, R, R, 3, R, 2, R, R, 3, 4,
-        R, R, R, 5, R, 4, R, 3, R, R, 2, 3, R, 2, R, 1, R, R, 2, 0, R, R, R, R, R, R, R,
-    ];
-    let h_b = [
-        5, R, R, R, 4, R, 3, R, 4, R, R, R, 2, R, R, R, 3, R, R, R, 2, R, 1, R, 2, R, R, R, R, R, R, R, 5, R, R, R, 4,
-        R, 3, R, 4, R, R, 5, 6, R, R, R, 5, R, 4, R, 3, R, 2, R, 0, R, R, R, R, R, R, R,
-    ];
-    let h_c = [
-        0, R, 2, R, 3, R, 2, R, 0, R, R, R, R, R, 1, R, 0, R, 2, R, 3, R, 4, R, 3, R, R, R, R, R, R, R, 4, R, 3, R, 2,
-        R, 3, R, 4, R, R, R, 5, R, R, R, 4, R, R, 3, R, R, 2, R, 0, R, R, R, R, R, R, R,
-    ];
-    let h_d = [
-        2, R, R, R, R, R, R, R, 3, R, R, R, R, R, R, R, 4, R, R, R, R, R, R, R, 2, R, R, R, R, R, R, R, 3, R, R, R, R,
-        R, R, R, 1, R, R, R, R, R, R, R, 0, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R,
-    ];
-
-    // -- the river village: slow and heavy, on in ------------------------
-    let v_a = [
-        0, R, R, R, 0, R, 1, R, 2, R, R, R, R, R, R, R, 3, R, R, R, 2, R, 1, R, 0, R, R, R, R, R, R, R, 0, R, R, R, 0,
-        R, 1, R, 2, R, R, R, 3, R, R, R, 4, R, R, 3, R, R, 2, R, 0, R, R, R, R, R, R, R,
-    ];
-    let v_b = [
-        4, R, R, R, 3, R, R, R, 4, R, R, R, 5, R, R, R, 4, R, R, 3, R, R, 2, R, 3, R, R, R, R, R, R, R, 2, R, R, R, 3,
-        R, R, R, 4, R, R, R, 6, R, R, R, 5, R, R, 4, R, R, 3, R, 2, R, R, R, R, R, R, R,
-    ];
-    let v_c = [
-        0, R, 2, R, R, R, 3, R, R, R, 2, R, 0, R, R, R, 0, R, 2, R, R, R, 3, R, R, R, 4, R, 3, R, R, R, 5, R, R, R, 4,
-        R, R, R, 3, R, R, R, 2, R, R, R, 1, R, R, R, 0, R, R, R, 0, R, R, R, R, R, R, R,
-    ];
-    let v_d = [
-        0, R, R, R, R, R, R, R, R, R, R, R, 1, R, R, R, 2, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, 3, R, R, R, R,
-        R, R, R, 2, R, R, R, 1, R, R, R, 0, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R,
-    ];
-
-    // -- the crystal fortress: slow and open, on the major pentatonic ------
-    let f_a = [
-        0, R, R, R, 3, R, R, R, R, R, R, R, 4, R, 3, R, 5, R, R, R, R, R, R, R, 4, R, R, R, 3, R, R, R, 0, R, R, R, 3,
-        R, R, R, R, R, R, R, 4, R, 5, R, 6, R, R, R, R, R, 5, R, 5, R, R, R, R, R, R, R,
-    ];
-    let f_b = [
-        5, R, R, R, 4, R, R, R, 3, R, R, R, R, R, 2, R, 3, R, R, R, R, R, R, R, 2, R, R, R, 0, R, R, R, 5, R, R, R, 4,
-        R, R, R, 3, R, R, R, 4, R, 5, R, 6, R, R, R, R, R, R, R, 5, R, R, R, R, R, R, R,
-    ];
-    let f_c = [
-        2, R, R, R, 3, R, R, R, 4, R, R, R, R, R, R, R, 3, R, R, R, 4, R, R, R, 5, R, R, R, R, R, R, R, 4, R, R, R, 5,
-        R, R, R, 6, R, R, R, R, R, 5, R, 4, R, R, R, 3, R, R, R, 0, R, R, R, R, R, R, R,
-    ];
-    let f_d = [
-        0, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, 3, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, 2, R, R, R, R,
-        R, R, R, 4, R, R, R, R, R, R, R, 0, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R,
     ];
 
     // -- the rooftop: pushed off the beat, on the blues -------------------
@@ -890,13 +809,10 @@ pub fn theme_wav(which: usize) -> Vec<u8> {
         0 => stage(148.0, 196.00, &HIRAJOSHI, [&d_a, &d_b, &d_c, &d_d], 1.0, Feel::Rim, Voice::Shamisen),
         1 => stage(128.0, 220.00, &HIRAJOSHI, [&t_a, &t_b, &t_c, &t_d], 0.6, Feel::Rim, Voice::Temple),
         3 => stage(156.0, 174.61, &MINOR, [&a_a, &a_b, &a_c, &a_d], 1.0, Feel::March, Voice::Brass),
-        4 => stage(136.0, 196.00, &YO, [&h_a, &h_b, &h_c, &h_d], 0.7, Feel::Rim, Voice::Shamisen),
-        5 => stage(124.0, 164.81, &IN, [&v_a, &v_b, &v_c, &v_d], 0.8, Feel::Rim, Voice::Heavy),
-        6 => stage(120.0, 196.00, &MAJOR, [&f_a, &f_b, &f_c, &f_d], 0.5, Feel::Chime, Voice::Fortress),
-        7 => stage(142.0, 185.00, &BLUES, [&q_a, &q_b, &q_c, &q_d], 0.9, Feel::Push, Voice::Rooftop),
-        8 => stage(92.0, 110.00, &MINOR, [&g_a, &g_b, &g_c, &g_d], 0.8, Feel::HipHop, Voice::Hood),
-        9 => stage(112.0, 146.83, &BLUES, [&p_a, &p_b, &p_c, &p_d], 1.0, Feel::Funk, Voice::Pagoda),
-        10 => stage(96.0, 130.81, &MINOR, [&c_a, &c_b, &c_c, &c_d], 0.55, Feel::March, Voice::Colosseum),
+        4 => stage(142.0, 185.00, &BLUES, [&q_a, &q_b, &q_c, &q_d], 0.9, Feel::Push, Voice::Rooftop),
+        5 => stage(92.0, 110.00, &MINOR, [&g_a, &g_b, &g_c, &g_d], 0.8, Feel::HipHop, Voice::Hood),
+        6 => stage(112.0, 146.83, &BLUES, [&p_a, &p_b, &p_c, &p_d], 1.0, Feel::Funk, Voice::Pagoda),
+        7 => stage(96.0, 130.81, &MINOR, [&c_a, &c_b, &c_c, &c_d], 0.55, Feel::March, Voice::Colosseum),
         _ => Theme {
             bpm: 118.0,
             root: 207.65,
@@ -912,7 +828,7 @@ pub fn theme_wav(which: usize) -> Vec<u8> {
     })
 }
 
-/// Stage ambience loops: 0 crowd, 1 wind, 2 crowd and crickets, 3 crowd and city hum.
+/// Stage ambience loops: 0 crowd, 1 wind, 2 crowd and city hum.
 pub fn ambience_wav(kind: usize) -> Vec<u8> {
     let body = ms_to_samples(4000.0);
     let fade = ms_to_samples(400.0);
@@ -932,18 +848,8 @@ pub fn ambience_wav(kind: usize) -> Vec<u8> {
             let secs = t * 4.0;
             crowd
                 + match kind {
-                    // Crickets: a high note chopped into chirps, three to a burst.
-                    2 => {
-                        let burst = (secs * 2.5).fract() < 0.45;
-                        let chop = (secs * 31.0).fract() < 0.5;
-                        if burst && chop {
-                            (TAU * 3900.0 * secs).sin() * 420.0
-                        } else {
-                            0.0
-                        }
-                    }
                     // The city: a low drone that beats slowly against itself.
-                    3 => {
+                    2 => {
                         ((TAU * 58.0 * secs).sin() + (TAU * 61.25 * secs).sin())
                             * 800.0
                     }
@@ -1101,12 +1007,12 @@ fn blow(thud: f32, weight: f32, shin: bool, seed: u32) -> Vec<i16> {
 }
 
 /// Who is shouting: the pitch of the voice and how far up its vowels sit
-/// (a shorter throat lifts them). A man, a deep voice, a woman, a turtle, and DRAKE's light tenor.
+/// (a shorter throat lifts them). A man, a deep voice, a woman, and DRAKE's light tenor.
 #[derive(Copy, Clone)]
 pub struct Throat { pub f0: f32, pub size: f32 }
-pub const THROATS: [Throat; 6] = [
+pub const THROATS: [Throat; 5] = [
     Throat { f0: 120.0, size: 1.0 }, Throat { f0: 86.0, size: 0.86 },
-    Throat { f0: 215.0, size: 1.17 }, Throat { f0: 285.0, size: 1.3 },
+    Throat { f0: 215.0, size: 1.17 },
     Throat { f0: 165.0, size: 1.08 },
     // LANCER: a baritone a little under the first man's, fuller in the chest.
     Throat { f0: 105.0, size: 0.94 },
@@ -1402,27 +1308,8 @@ fn projectile() -> Vec<i16> {
     s.render(11_000.0)
 }
 
-/// Eye beams: two tones a hair apart falling fast, so they beat, over a hiss
-/// of scorched air.
-fn laser() -> Vec<i16> {
-    let n = ms_to_samples(380.0);
-    let mut buf = vec![0.0f32; n];
-    let mut rng = Rng(0x1A5E);
-    let (mut a, mut b) = (0.0f32, 0.0f32);
-    for (i, out) in buf.iter_mut().enumerate() {
-        let t = i as f32 / n as f32;
-        let e = env(i, n, ms_to_samples(3.0), ms_to_samples(240.0));
-        let f = 1500.0 * (1.0 - t).powf(1.6) + 260.0;
-        a += 2.0 * PI * f / SR;
-        b += 2.0 * PI * f * 1.035 / SR;
-        let hiss = rng.noise() * 0.18 * (1.0 - t);
-        *out = (a.sin() * 0.5 + b.sin() * 0.4 + hiss) * e * 7000.0;
-    }
-    low_pass(&mut buf, 4200.0);
-    soft_limit_to_pcm16(&buf, MIX_KNEE)
-}
 
-/// The ground giving under a giant: a long low rumble, the boards jumping
+/// The ground giving under a stamp: a long low rumble, the boards jumping
 /// twice, and grit coming down after.
 fn quake() -> Vec<i16> {
     let mut s = Foley::new(1.0, 0x9A4E);
@@ -1492,36 +1379,7 @@ fn run_up(steps: &[i32], root: f32, gap_ms: f32, ring_ms: f32, seed: u32) -> Vec
     Foley { buf, rng }.render(1.0)
 }
 
-/// Fingers in the mouth: two notes, the second higher and held, with the
-/// breath that makes them.
-fn whistle() -> Vec<i16> {
-    let mut rng = Rng(0x3157);
-    let (mut ph, mut air) = (0.0f32, 0.0f32);
-    let buf = samples(0.52, |t, _| {
-        // 0.16 s on the low note, a quick slide, the rest on the high one.
-        let k = ((t - 0.16) / 0.05).clamp(0.0, 1.0);
-        let f = 1250.0 + 650.0 * k * k * (3.0 - 2.0 * k);
-        ph += 2.0 * PI * f / SR;
-        air += (rng.noise() - air) * 0.5;
-        let gap = if (0.13..0.16).contains(&t) { 0.25 } else { 1.0 };
-        let e = (t / 0.015).min(1.0) * ((0.52 - t) / 0.12).clamp(0.0, 1.0) * gap;
-        (ph.sin() + air * 0.35) * e * 3000.0
-    });
-    soft_limit_to_pcm16(&buf, MIX_KNEE)
-}
 
-/// A web leaving the wrist and landing: a spit of air that rises, then the
-/// wet slap of it sticking.
-fn thwip() -> Vec<i16> {
-    let mut s = Foley::new(0.36, 0x7419);
-    for k in 0..8 {
-        let t = k as f32 / 8.0;
-        s.band(0.012 * k as f32, 900.0 + 3200.0 * t, 3.0, 0.7 * (1.0 - 0.4 * t), 0.004, 0.012);
-    }
-    s.band(0.13, 700.0, 1.2, 0.9, 0.001, 0.02);
-    s.band(0.13, 2200.0, 1.5, 0.5, 0.0005, 0.006);
-    s.render(10_000.0)
-}
 
 /// The match decided, on the koto and the flute: a run up to a held chord
 /// for the winner, three notes falling onto the drum for the loser.
@@ -1552,16 +1410,6 @@ fn verdict(won: bool) -> Vec<i16> {
     soft_limit_to_pcm16(&buf, MIX_KNEE)
 }
 
-/// The giant coming down: a roar from the chest, low and long, with the
-/// breath of it.
-fn bellow() -> Vec<i16> {
-    let mut s = Foley::new(0.8, 0x6A44);
-    s.voice(0.0, 0.7, 96.0, 70.0, AH, 0.25, 1.3);
-    s.voice(0.01, 0.66, 49.0, 36.0, OO, 0.15, 0.9);
-    s.band(0.0, 300.0, 0.8, 0.25, 0.05, 0.12);
-    low_pass(&mut s.buf, 2200.0);
-    s.render(13_000.0)
-}
 
 /// A swing with a body's whole weight behind it: lower and longer than the
 /// ordinary one, and it ends in a clap of air.
@@ -1670,8 +1518,8 @@ fn heartbeat() -> Vec<i16> {
 pub fn sounds() -> Vec<Asset> {
     // The fighters' voices: two grunts, a cry, three shouts and a knockout for each throat. DRAKE (the fifth) is the
     // shared shouting voice as a light tenor: his synthesised falsetto read first as a chicken, then, made pure, as a
-    // cat (user, 2026-11-27).
-    const GRUNTS: [[u32; 2]; 6] = [[0, 1], [0, 2], [1, 2], [0, 1], [0, 1], [0, 1]];
+    // cat.
+    const GRUNTS: [[u32; 2]; 5] = [[0, 1], [0, 2], [1, 2], [0, 1], [0, 1]];
     let voices = THROATS.iter().zip(GRUNTS).enumerate().flat_map(|(who, (&t, [a, b]))| {
         let hurts = [hurt(t, a, false), hurt(t, b, false), hurt(t, 0, true)];
         let kiais = [0, 1, 2].map(|take| kiai(t, take));
@@ -1712,7 +1560,6 @@ pub fn sounds() -> Vec<Asset> {
         // Stored at half the rate: everything whose energy above 10 kHz is
         // 33 dB or more under the rest (render() rolls off from 5 kHz). The
         // snaps, whistles and swishes keep the full rate.
-        ("laser", encode_pcm16_half(&laser())),
         ("quake", encode_pcm16_music(&quake())),
         ("parry", encode_pcm16_half(&parry())),
         ("ready", encode_pcm16_half(&ready())),
@@ -1721,15 +1568,12 @@ pub fn sounds() -> Vec<Asset> {
         ("fruit", encode_pcm16_mono(&run_up(&[0, 2, 3, 5], 220.0, 55.0, 420.0, 0xF2))),
         ("tick", encode_pcm16_half(&tick())),
         ("gong", encode_pcm16_music(&gong())),
-        ("bellow", encode_pcm16_music(&bellow())),
         ("swing", encode_pcm16_mono(&heavy_swing())),
         ("drums", encode_pcm16_music(&drum_call())),
         ("smash", encode_pcm16_half(&smash())),
         ("tweet", encode_pcm16_half(&tweet())),
         ("meow", encode_pcm16_half(&trimmed(meow()))),
         ("heart", encode_pcm16_music(&heartbeat())),
-        ("whistle", encode_pcm16_mono(&whistle())),
-        ("thwip", encode_pcm16_mono(&thwip())),
         ("win", encode_pcm16_music(&verdict(true))),
         ("lose", encode_pcm16_music(&verdict(false))),
         // The crowd, and the four stages' ambience under the music.
@@ -1737,8 +1581,7 @@ pub fn sounds() -> Vec<Asset> {
         ("roar", crowd_wav(true)),
         ("ambience_crowd", ambience_wav(0)),
         ("ambience_wind", ambience_wav(1)),
-        ("ambience_crickets", ambience_wav(2)),
-        ("ambience_city", ambience_wav(3)),
+        ("ambience_city", ambience_wav(2)),
     ]));
     all
 }
@@ -1842,13 +1685,10 @@ pub fn music() -> Vec<Asset> {
         ("TEMPLE", theme_wav(1)),
         ("SELECT", theme_wav(2)),
         ("AIRBASE", theme_wav(3)),
-        ("BATHHOUSE", theme_wav(4)),
-        ("VILLAGE", theme_wav(5)),
-        ("FORTRESS", theme_wav(6)),
-        ("ROOFTOP", theme_wav(7)),
-        ("HOOD", theme_wav(8)),
+        ("ROOFTOP", theme_wav(4)),
+        ("HOOD", theme_wav(5)),
         ("WALKOUT", walkout_wav()),
-        ("PAGODA", theme_wav(9)),
-        ("COLOSSEUM", theme_wav(10)),
+        ("PAGODA", theme_wav(6)),
+        ("COLOSSEUM", theme_wav(7)),
     ])
 }

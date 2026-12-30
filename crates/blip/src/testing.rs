@@ -27,16 +27,11 @@ pub fn climbs<I: Copy + Debug, T: PartialOrd + Debug>(what: &str, steps: impl In
     pairs(what, steps, f, |a, b| b > a, "does not climb");
 }
 
-/// Assert `f` never goes up from one of `steps` to the next: a ramp that only eases (or holds).
-pub fn never_rises<I: Copy + Debug, T: PartialOrd + Debug>(what: &str, steps: impl IntoIterator<Item = I>, f: impl Fn(I) -> T) {
-    pairs(what, steps, f, |a, b| b <= a, "rises");
-}
-
 /// Assert an authored map is `rows` rows of `cols` characters each.
-pub fn assert_grid(what: &str, map: &[&str], cols: usize, rows: usize) {
+pub fn assert_grid(what: &str, map: &[impl AsRef<str>], cols: usize, rows: usize) {
     assert_eq!(map.len(), rows, "{what}: {} rows, not {rows}", map.len());
     for (r, row) in map.iter().enumerate() {
-        assert_eq!(row.chars().count(), cols, "{what}: row {r} is not {cols} wide");
+        assert_eq!(row.as_ref().chars().count(), cols, "{what}: row {r} is not {cols} wide");
     }
 }
 
@@ -112,7 +107,6 @@ mod tests {
     #[test]
     fn a_ramp_that_holds_passes_and_one_that_dips_does_not() {
         never_falls("level", 1..=5, |l: i32| l.min(3));
-        never_rises("gap", 1..=5, |l: i32| 10 - l);
         climbs("speed", 1..=5, |l: i32| l * 2);
         assert!(std::panic::catch_unwind(|| climbs("hold", [1, 2], |_: i32| 1)).is_err());
         assert!(std::panic::catch_unwind(|| never_falls("dip", [1, 2, 3], |l: i32| if l == 2 { 0 } else { l })).is_err());

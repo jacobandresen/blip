@@ -7,7 +7,7 @@ use super::*;
 #[test]
 pub(crate) fn every_fight_is_at_the_opponents_home_and_every_stage_is_somebodys() {
     // No ladder has two fights running in one place, whoever climbs it.
-    for (pick, fp) in FIGHTERS[..ROSTER].iter().enumerate() {
+    for (pick, fp) in FIGHTERS.iter().enumerate() {
         let mut g = Game { pick, ..Game::new() };
         let ladder = g.build_ladder();
         let mut seen = vec![];
@@ -139,7 +139,7 @@ fn pressing_a_button_on_the_result_screen_moves_on_and_never_strands_the_game() 
     for press_from in [0usize, 30, 90, 150, 215] {
         for won in [true, false] {
             let mut g = Game { pick: 0, ..Game::new() };
-            g.start_match(1);
+            g.start_match(0);
             g.p[if won { 0 } else { 1 }].rounds = ROUNDS_TO_WIN;
             g.state = State::MatchEnd;
             g.phase.start(MATCH_END);
@@ -214,20 +214,6 @@ fn a_ladder_without_a_continue_brings_the_shadow_and_the_title_is_kept_either_wa
 }
 
 #[test]
-fn in_survival_the_boss_is_met_not_chosen() {
-    let boss = FIGHTERS.iter().position(|a| a.boss).unwrap();
-    for (survival, chosen) in [(None, true), (Some(0), false)] {
-        for step in [MenuIn { fwd: true, ..MenuIn::default() }, MenuIn { back: true, ..MenuIn::default() }] {
-            let mut g = Game { state: State::Select, survival, ..Game::new() };
-            let mut seen = false;
-            for _ in 0..ROSTER { update_menus(&mut g, [step, MenuIn::default()]); seen |= g.pick == boss; }
-            assert_eq!(seen, chosen, "survival {survival:?}");
-        }
-    }
-    assert!(Game::new().build_ladder().contains(&boss));
-}
-
-#[test]
 fn survival_goes_on_with_the_same_bar_until_somebody_wins_it() {
     let mut g = Game { survival: Some(0), ..Game::new() };
     g.start_match(0);
@@ -268,7 +254,7 @@ fn wreck_with(who: usize) -> Result<f32, usize> {
 
 #[test]
 fn everybody_can_wreck_the_car_in_time_and_nobody_at_once() {
-    for (who, fighter) in FIGHTERS.iter().enumerate().take(ROSTER) {
+    for (who, fighter) in FIGHTERS.iter().enumerate() {
         let t = wreck_with(who);
         println!("{:8} {t:?}", fighter.name);
         assert!(t.is_ok_and(|t| (6.0..BONUS_SECS).contains(&t)), "{}: {t:?}", fighter.name);

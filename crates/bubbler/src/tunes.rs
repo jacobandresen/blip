@@ -54,15 +54,19 @@ fn theme(bpm: f32) -> Vec<u8> {
         [f, f], [gch, gch], [em, em], [am, am],
         [f, f], [gch, gch], [c, gch], [c, c],
     ] };
-    tune.render(|buf, rng, Bar { b, b0, eighth, line, chords }| {
-        play_melody(buf, b0, eighth, line, 0.16, Voice::Lead, Some((0.20, Voice::Glock)));
+    tune.render(|buf, rng, Bar { b, b0, eighth, line, chords, calm }| {
+        if calm {
+            play_melody_shifted(buf, b0, eighth, line, 0, 0.20, Voice::Glock);
+        } else {
+            play_melody(buf, b0, eighth, line, 0.16, Voice::Lead, Some((0.20, Voice::Glock)));
+        }
         if b >= 8 {
             play_melody_shifted(buf, b0, eighth, line, -16, 0.10, Voice::Bell);
         }
         for (half, &(root, iv)) in chords.iter().enumerate() {
             let h0 = b0 + half * 4 * eighth;
             // bass: root, octave, fifth, octave
-            for (s, off) in [0, 12, 7, 12].iter().enumerate() {
+            for (s, off) in [0, 12, 7, 12].iter().enumerate().filter(|(s, _)| !calm || s % 2 == 0) {
                 note(buf, h0 + s * eighth, eighth - eighth / 4, root + off, 0.34, Voice::Bass);
             }
             // arpeggio in sixteenths, an octave above middle
@@ -74,10 +78,10 @@ fn theme(bpm: f32) -> Vec<u8> {
         // drums
         for beat in 0..4 {
             let t0 = b0 + beat * 2 * eighth;
-            if beat % 2 == 0 {
-                kick(buf, t0, 0.55);
-            } else {
+            if beat % 2 == 1 {
                 clap(buf, t0, rng, 0.3);
+            } else if !calm {
+                kick(buf, t0, 0.55);
             }
             hat(buf, t0 + eighth, rng, 0.08);
             hat(buf, t0, rng, 0.045);
@@ -133,7 +137,7 @@ pub fn bounce_wav() -> Vec<u8> {
         [bb, bb], [c, f], [am, dm], [gm, c],
         [bb, c], [dm, c], [bb, c], [f, f],
     ] };
-    tune.render(|buf, rng, Bar { b, b0, eighth, line, chords }| {
+    tune.render(|buf, rng, Bar { b, b0, eighth, line, chords, calm }| {
         let step16 = eighth / 2;
         play_melody(buf, b0, eighth, line, 0.25, Voice::Marimba, Some((0.12, Voice::Pluck)));
         if b >= 8 {
@@ -155,6 +159,12 @@ pub fn bounce_wav() -> Vec<u8> {
         // Funky toy-box drum kit: syncopated kick, crisp snare + ghosts, 16th hats, descending tom fills
         for s in 0..16 {
             let at = b0 + s * step16;
+            if calm {
+                // the drummer takes to the rim, and the kick sits out
+                if matches!(s, 0 | 3 | 6 | 10 | 12) { rim_hit(buf, at, 0.26); }
+                hat(buf, at, rng, if s % 4 == 2 { 0.08 } else { 0.03 });
+                continue;
+            }
             if matches!(s, 0 | 6 | 10) {
                 kick(buf, at, if s == 0 { 0.62 } else { 0.46 });
             }
@@ -210,7 +220,7 @@ pub fn cascade_wav() -> Vec<u8> {
         [c, c], [g, g], [am, d], [g, em],
         [c, d], [g, em], [am, d], [g, g],
     ] };
-    tune.render(|buf, rng, Bar { b, b0, eighth, line, chords }| {
+    tune.render(|buf, rng, Bar { b, b0, eighth, line, chords, calm }| {
         let step16 = eighth / 2;
         play_melody(buf, b0, eighth, line, 0.24, Voice::Kalimba, Some((0.12, Voice::Glock)));
         if b >= 8 {
@@ -223,15 +233,20 @@ pub fn cascade_wav() -> Vec<u8> {
                 note(buf, h0 + s * step16, step16 * 2, root + off, 0.34, Voice::Bass);
             }
             // Cascading waterfall glass arpeggio (descending droplets!)
-            for s in 0..4 {
-                let idx = (3 - (s % 3)) % 3;
-                let n = root + 24 + iv[idx];
-                note(buf, h0 + s * eighth, eighth, n, 0.055, Voice::Glass);
+            // where the drums are silent, twice as many
+            for s in 0..if calm { 8 } else { 4 } {
+                let n = root + 24 + iv[(3 - (s % 3)) % 3];
+                let step = if calm { step16 } else { eighth };
+                note(buf, h0 + s * step, step, n, 0.055, Voice::Glass);
             }
         }
         // Calypso percussion: warm kick, woody rimshot clave, 16th shaker hats, bongo-like high/low toms
         for s in 0..16 {
             let at = b0 + s * step16;
+            if calm {
+                if matches!(s, 3 | 6 | 10 | 14) { rim_hit(buf, at, 0.14); }
+                continue;
+            }
             if matches!(s, 0 | 6 | 8) {
                 kick(buf, at, if s == 0 { 0.56 } else { 0.42 });
             }
@@ -287,7 +302,7 @@ pub fn slide_wav() -> Vec<u8> {
         [g, g], [a, a], [fsm, bm], [g, a],
         [g, g], [a, a], [d, a], [d, d],
     ] };
-    tune.render(|buf, rng, Bar { b, b0, eighth, line, chords }| {
+    tune.render(|buf, rng, Bar { b, b0, eighth, line, chords, calm }| {
         let step16 = eighth / 2;
         play_melody(buf, b0, eighth, line, 0.19, Voice::Lead, Some((0.15, Voice::Keys)));
         if b >= 8 {
@@ -306,6 +321,13 @@ pub fn slide_wav() -> Vec<u8> {
         // Zippy breakbeat drums: syncopated double kicks, crispy snare + ghost notes, open/closed hats
         for s in 0..16 {
             let at = b0 + s * step16;
+            if calm {
+                // half time: a long glide
+                if s == 0 { techno_kick(buf, at, 0.54); }
+                if s == 8 { snare_hit(buf, at, rng, 0.42); }
+                if s % 4 == 0 { open_hat(buf, at, rng, 0.10); }
+                continue;
+            }
             if matches!(s, 0 | 6 | 10) || (b % 2 == 1 && s == 3) {
                 techno_kick(buf, at, if s == 0 { 0.54 } else { 0.40 });
             }
@@ -361,7 +383,7 @@ pub fn clever_wav() -> Vec<u8> {
         [f, f], [dm, c], [f, dm], [e, e],
         [am, dm], [am, e], [am, e], [am, am],
     ] };
-    tune.render(|buf, rng, Bar { b, b0, eighth, line, chords }| {
+    tune.render(|buf, rng, Bar { b, b0, eighth, line, chords, calm }| {
         // Subtle swing: delay odd eighths by 18% for a cheeky tip-toe swing feel
         let swing = |k: usize| if k % 2 == 1 { eighth / 6 } else { 0 };
         // Swung cheeky pluck + electric piano keys melody
@@ -375,7 +397,8 @@ pub fn clever_wav() -> Vec<u8> {
         for (half, &(root, iv)) in chords.iter().enumerate() {
             let h0 = b0 + half * 4 * eighth;
             let walk = [0, iv[1], iv[2], iv[2] + 2];
-            for (q, &off) in walk.iter().enumerate() {
+            // (stop time: one note, and the tune is alone)
+            for (q, &off) in walk.iter().enumerate().take(if calm { 1 } else { 4 }) {
                 note(buf, h0 + q * eighth, eighth * 3 / 4, root + off, 0.34, Voice::Bass);
             }
             // Soft off-beat Rhodes/Keys chord stabs
@@ -385,7 +408,7 @@ pub fn clever_wav() -> Vec<u8> {
             }
         }
         // Swinging spy-jazz drum kit: punchy kick, rimshot + snare, swinging ride cymbal!
-        for beat in 0..4 {
+        for beat in 0..if calm { 1 } else { 4 } {
             let t0 = b0 + beat * 2 * eighth;
             if beat % 2 == 0 {
                 kick(buf, t0, 0.52);
@@ -444,7 +467,7 @@ pub fn techno_wav() -> Vec<u8> {
         [ab, ab], [bb, bb], [eb, cm], [gm, g],
         [ab, ab], [bb, bb], [cm, g], [cm, cm],
     ] };
-    let mut buf = tune.mix(|buf, rng, Bar { b, b0, eighth, line, chords }| {
+    let mut buf = tune.mix(|buf, rng, Bar { b, b0, eighth, line, chords, .. }| {
         let step16 = eighth / 2;
         // Detuned supersaw rave lead + high sparkle octave in the chorus
         for (k, len, n) in held(line) {
@@ -507,6 +530,143 @@ pub fn techno_wav() -> Vec<u8> {
     encode_pcm16_music(&limit_pcm16(&buf, 21_500.0))
 }
 
+// ---- Variant 6: CAROUSEL (three-four time, B flat major — A Music-Box Merry-Go-Round) --
+
+/// Each line is two bars of three beats.
+pub fn carousel_wav() -> Vec<u8> {
+    let bb = major(46);
+    let gm = minor(43);
+    let eb = major(39);
+    let f = major(41);
+    let cm = minor(48);
+    let dm = minor(50);
+    let tune = Tune { bpm: 168.0, seed: 0xCA80_5E11, ring: 1.0, echo: 0.18, lead: [
+        [82, H, 77, H, 74, H, 77, H, 81, H, 84, H],
+        [82, H, 79, H, 74, H, 77, H, H, H, 74, 77],
+        [79, H, 75, H, 82, H, 81, 79, 77, H, 74, H],
+        [75, H, 79, H, 84, H, 81, H, H, H, RR, RR],
+        [82, H, 77, H, 74, H, 77, H, 81, H, 84, H],
+        [86, H, 82, H, 79, H, 81, H, 77, H, 74, H],
+        [75, 77, 79, H, 82, H, 84, H, 81, H, 77, H],
+        [82, H, H, H, H, H, RR, RR, 77, 79, 81, 82],
+        // Round the back, where the mirrors are.
+        [86, H, H, 84, 82, H, 81, H, 77, H, 74, H],
+        [79, H, 82, H, 87, H, 86, H, 82, H, H, H],
+        [84, H, 79, H, 75, H, 82, H, 79, H, 74, H],
+        [77, 79, 81, H, 84, H, 87, H, 84, H, 81, H],
+        [86, H, 82, H, 77, H, 84, H, 81, H, 77, H],
+        [82, H, 79, H, 75, H, 79, 82, 87, H, 86, H],
+        [84, H, 82, H, 79, H, 81, H, 84, H, 81, H],
+        [82, H, H, H, H, H, RR, RR, RR, RR, RR, RR],
+    ], chords: [
+        [bb, f], [gm, dm], [eb, bb], [cm, f],
+        [bb, f], [gm, dm], [eb, f], [bb, bb],
+        [gm, dm], [eb, bb], [cm, gm], [f, f],
+        [bb, f], [eb, eb], [cm, f], [bb, bb],
+    ] };
+    tune.render(|buf, rng, Bar { b, b0, eighth, line, chords, calm }| {
+        if calm {
+            // The music box by itself, its comb ringing in sixths.
+            play_melody_shifted(buf, b0, eighth, line, 0, 0.22, Voice::Bell);
+            play_melody_shifted(buf, b0, eighth, line, 12, 0.07, Voice::Glass);
+        } else {
+            play_melody(buf, b0, eighth, line, 0.20, Voice::Keys, Some((0.17, Voice::Glock)));
+        }
+        for (half, &(root, iv)) in chords.iter().enumerate() {
+            let h0 = b0 + half * 6 * eighth;
+            // Oom,
+            note(buf, h0, eighth * 2, root + if half == 1 && b % 2 == 1 { 7 } else { 0 }, 0.34, Voice::Bass);
+            if !calm { kick(buf, h0, 0.5); }
+            // pah, pah.
+            for beat in [1, 2] {
+                let at = h0 + beat * 2 * eighth;
+                for &itv in &iv { note(buf, at, eighth, root + 12 + itv, 0.075, Voice::Marimba); }
+                hat(buf, at, rng, 0.07);
+                if !calm { rim_hit(buf, at, if beat == 2 { 0.18 } else { 0.10 }); }
+            }
+        }
+        if b % 4 == 3 {
+            // The horses come round again: a run down the bars of the organ.
+            for (s, n) in [94, 91, 89, 86, 84, 82].iter().enumerate() {
+                note(buf, b0 + 6 * eighth + s * eighth, eighth, *n, 0.05, Voice::Glass);
+            }
+            if !calm { snare_hit(buf, b0 + 11 * eighth, rng, 0.18); }
+        }
+    })
+}
+
+// ---- Variant 7: TIPTOE (112 BPM, D minor — Plushies Up to Something) -------
+
+pub fn tiptoe_wav() -> Vec<u8> {
+    let dm = minor(38);
+    let a = major(45);
+    let gm = minor(43);
+    let bb = major(46);
+    let f = major(41);
+    let c = major(48);
+    let tune = Tune { bpm: 112.0, seed: 0x71F7_0E55, ring: 1.0, echo: 0.20, lead: [
+        [74, RR, 77, RR, 76, RR, 73, RR],
+        [74, RR, 69, RR, 70, 69, RR, RR],
+        [79, RR, 82, RR, 81, RR, 78, RR],
+        [79, RR, 74, RR, 76, 73, RR, RR],
+        [74, RR, 77, RR, 76, RR, 73, RR],
+        [70, RR, 74, RR, 77, H, 81, RR],
+        [82, 81, 79, 77, 76, H, 73, RR],
+        [74, H, RR, RR, 86, RR, 74, RR],
+        // Nobody is looking: they skip.
+        [81, H, 84, 81, 79, H, 76, RR],
+        [77, H, 82, 77, 81, H, H, RR],
+        [82, H, 86, 82, 84, H, 79, RR],
+        [81, H, 77, H, 76, H, 73, H],
+        [74, RR, 77, RR, 76, RR, 73, RR],
+        [74, RR, 82, RR, 81, RR, 79, RR],
+        [76, 77, 76, 73, 69, H, 73, 76],
+        [74, H, RR, RR, RR, RR, RR, RR],
+    ], chords: [
+        [dm, dm], [dm, a], [gm, gm], [gm, a],
+        [dm, dm], [bb, f], [gm, a], [dm, dm],
+        [f, c], [bb, f], [gm, c], [f, a],
+        [dm, dm], [bb, gm], [a, a], [dm, dm],
+    ] };
+    // Here it is the other way about: they creep, and skip in the third part.
+    tune.render(|buf, rng, Bar { b, b0, eighth, line, chords, calm: skip }| {
+        let swing = |k: usize| if k % 2 == 1 { eighth / 4 } else { 0 };
+        for (k, len, n) in held(line) {
+            let at = b0 + k * eighth + swing(k);
+            if skip {
+                note(buf, at, len * eighth, n - 12, 0.20, Voice::Lead);
+                note(buf, at, len * eighth, n, 0.18, Voice::Kalimba);
+            } else {
+                note(buf, at, eighth / 2, n - 12, 0.30, Voice::Pluck);
+                note(buf, at, eighth / 2, n, 0.14, Voice::Marimba);
+            }
+        }
+        for (half, &(root, iv)) in chords.iter().enumerate() {
+            let h0 = b0 + half * 4 * eighth;
+            // One foot, and the other.
+            note(buf, h0, eighth, root, 0.36, Voice::Bass);
+            note(buf, h0 + 2 * eighth, eighth, root + 7, if skip { 0.32 } else { 0.24 }, Voice::Bass);
+            if skip {
+                for s in [1, 3] {
+                    for &itv in &iv { note(buf, h0 + s * eighth + swing(1), eighth / 2, root + 12 + itv, 0.07, Voice::Pluck); }
+                }
+                kick(buf, h0, 0.5);
+                snare_hit(buf, h0 + 2 * eighth, rng, 0.22);
+            } else {
+                // Snap.
+                rim_hit(buf, h0 + 2 * eighth, 0.30);
+            }
+            for s in 0..4 { hat(buf, h0 + s * eighth + swing(s), rng, if s % 2 == 0 { 0.03 } else { 0.06 }); }
+        }
+        if b % 8 == 7 {
+            // Something falls over, a long way down.
+            for (s, f0) in [320.0, 260.0, 210.0, 165.0].into_iter().enumerate() {
+                tom_hit(buf, b0 + 6 * eighth + s * eighth / 2, f0, f0 * 0.6, 0.30);
+            }
+        }
+    })
+}
+
 fn bright_pass(buf: &mut [f32]) {
     let a = 1.0 - (-2.0 * PI * 7500.0 / SR).exp();
     let mut y = 0.0f32;
@@ -518,22 +678,23 @@ fn bright_pass(buf: &mut [f32]) {
 
 // ---- shared helpers & drum/synth voices ------------------------------------
 
-/// Sixteen bars: a line of melody and two chords for each, an echo a dotted eighth behind, and `ring` seconds past the end
+/// Sixteen lines of melody, `N` eighths and two chords in each, an echo a dotted eighth behind, and `ring` seconds past the end
 /// for the last notes, folded back over the start.
-struct Tune { bpm: f32, seed: u32, ring: f32, echo: f32, lead: [[i32; 8]; 16], chords: [[Chord; 2]; 16] }
+struct Tune<const N: usize = 8> { bpm: f32, seed: u32, ring: f32, echo: f32, lead: [[i32; N]; 16], chords: [[Chord; 2]; 16] }
 
-/// Bar `b` as its instruments get it: it starts at sample `b0`, its eighths are `eighth` samples.
-struct Bar<'a> { b: usize, b0: usize, eighth: usize, line: &'a [i32; 8], chords: [Chord; 2] }
+/// Bar `b` as its instruments get it: it starts at sample `b0`, its eighths are `eighth` samples. The third part is `calm`: every
+/// tune takes something away there, and comes back whole.
+struct Bar<'a> { b: usize, b0: usize, eighth: usize, line: &'a [i32], chords: [Chord; 2], calm: bool }
 
-impl Tune {
+impl<const N: usize> Tune<N> {
     /// `play` each bar into one seamless loop.
     fn mix(&self, mut play: impl FnMut(&mut [f32], &mut Rng, Bar)) -> Vec<f32> {
         let eighth = (60.0 / self.bpm / 2.0 * SR) as usize;
-        let total = eighth * 8 * 16;
+        let total = eighth * N * 16;
         let mut buf = vec![0.0f32; total + (self.ring * SR) as usize];
         let mut rng = Rng(self.seed);
         for (b, (line, &chords)) in self.lead.iter().zip(&self.chords).enumerate() {
-            play(&mut buf, &mut rng, Bar { b, b0: b * eighth * 8, eighth, line, chords });
+            play(&mut buf, &mut rng, Bar { b, b0: b * eighth * N, eighth, line, chords, calm: (8..12).contains(&b) });
         }
         echo(&mut buf, eighth * 3 / 2, self.echo);
         fold_tail(buf, total)
@@ -549,7 +710,7 @@ impl Tune {
 
 /// A bar of the tune, an octave under as written and cut short of the next note; `layer` doubles it as written, held full.
 fn play_melody(
-    buf: &mut [f32], b0: usize, eighth: usize, line: &[i32; 8], vol: f32, voice: Voice,
+    buf: &mut [f32], b0: usize, eighth: usize, line: &[i32], vol: f32, voice: Voice,
     layer: Option<(f32, Voice)>,
 ) {
     for (k, len, n) in held(line) {
@@ -560,7 +721,7 @@ fn play_melody(
 
 /// A bar of the tune, `shift` semitones off as written, every note held full.
 fn play_melody_shifted(
-    buf: &mut [f32], b0: usize, eighth: usize, line: &[i32; 8], shift: i32, vol: f32, voice: Voice,
+    buf: &mut [f32], b0: usize, eighth: usize, line: &[i32], shift: i32, vol: f32, voice: Voice,
 ) {
     for (k, len, n) in held(line) { note(buf, b0 + k * eighth, len * eighth, n + shift, vol, voice); }
 }
@@ -759,6 +920,26 @@ fn huff() -> Vec<f32> {
         |ph, t, k| pulse(ph, 0.35) * (t / 0.01).min(1.0) * (1.0 - k) * 0.4)
 }
 
+/// "Psst, psst!": two breaths and a tiny squeak in each, of plushies with a plan.
+fn whisper() -> Vec<f32> {
+    let mut rng = Rng(0x5EED_0B57);
+    let mut air = 0.0f32;
+    let mut psst = |dur: f32, f0: f32| sweep(dur, |_, k| f0 * (1.0 + 0.2 * k), |ph, t, k| {
+        air += (rng.noise() - air) * 0.6;
+        (air * 0.34 + (2.0 * PI * ph).sin() * 0.10) * (t / 0.015).min(1.0) * (1.0 - k).powf(0.8)
+    });
+    let first = psst(0.16, 900.0);
+    cosy::mix(first, &psst(0.24, 1050.0), 0.2, 1.0)
+}
+
+/// "Fwee-oo-WEET!": the whistle on which they all come.
+fn whistle() -> Vec<f32> {
+    sweep(0.5, |t, k| {
+        let f = if k < 0.3 { 1500.0 + 900.0 * (k / 0.3) } else if k < 0.55 { 2400.0 - 1000.0 * ((k - 0.3) / 0.25) } else { 1400.0 + 1300.0 * ((k - 0.55) / 0.45).powf(0.6) };
+        f + 25.0 * (2.0 * PI * 28.0 * t).sin()
+    }, |ph, t, k| partials(ph, 0.8, 0.12, 0.0) * (t / 0.015).min(1.0) * ((1.0 - k) / 0.12).min(1.0) * 0.5)
+}
+
 /// A bubble blown: a round wet "bloop" rising, with a little air.
 fn blow() -> Vec<f32> {
     let mut rng = Rng(0x5EED_0001);
@@ -807,6 +988,8 @@ pub fn sounds() -> Vec<Asset> {
         ("giggle", cosy::sfx(&giggle())),
         ("grr", cosy::sfx(&grr())),
         ("moan", cosy::sfx(&moan())),
+        ("whisper", cosy::sfx(&whisper())),
+        ("whistle", cosy::sfx(&whistle())),
         ("jingle_round", cosy::jingle(&[72, 76, 79, 84, H, 79, 84, H], 0.09)),
         ("jingle_clear", cosy::jingle(&[79, 84, 88, 91, H, 88, 91, 96, H, H], 0.085)),
         ("jingle_hurry", cosy::jingle(&[84, 83, 84, 83, 84, 83, 84, 83, 91, H], 0.06)),
@@ -815,7 +998,7 @@ pub fn sounds() -> Vec<Asset> {
     ])
 }
 
-/// The music: the classic theme, five varied drum-driven variants (including techno), and HURRY UP.
+/// The music: the classic theme, seven tunes each in its own style, and HURRY UP.
 pub fn music() -> Vec<Asset> {
     blip::assets([
         ("THEME", theme_wav()),
@@ -824,6 +1007,8 @@ pub fn music() -> Vec<Asset> {
         ("SLIDE", slide_wav()),
         ("CLEVER", clever_wav()),
         ("TECHNO", techno_wav()),
+        ("CAROUSEL", carousel_wav()),
+        ("TIPTOE", tiptoe_wav()),
         ("HURRY", hurry_wav()),
     ])
 }
@@ -835,7 +1020,7 @@ mod tests {
     #[test]
     fn all_music_variants_render_cleanly_without_clipping_and_techno_is_brighter() {
         let tracks = music();
-        assert_eq!(tracks.len(), 7);
+        assert_eq!(tracks.len(), 9);
         let mut edges = std::collections::HashMap::new();
         for (name, wav) in &tracks {
             assert!(wav.len() > 44, "{name} empty");
@@ -856,7 +1041,7 @@ mod tests {
     #[test]
     fn plushie_cuddle_and_angry_sfx_render_cleanly_without_clipping() {
         let all = sounds();
-        for name in ["cuddle", "giggle", "grr", "moan"] {
+        for name in ["cuddle", "giggle", "grr", "moan", "whisper", "whistle"] {
             let (_, wav) = all.iter().find(|(p, _)| *p == name).expect(name);
             let samples: Vec<i16> = blip::wav::pcm_samples(wav).collect();
             let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
