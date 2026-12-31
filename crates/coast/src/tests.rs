@@ -278,36 +278,29 @@ fn yaw_trace() {
 #[test]
 #[ignore]
 fn engine_drive() {
-    use crate::tunes::{ENGINE_BANDS, ENGINE_HIGH, ENGINE_LOW};
-    use std::f32::consts::FRAC_PI_2;
     let sounds = tunes::sounds();
-    let bands = |kind: &str| -> Vec<Vec<i16>> {
-        (0..ENGINE_BANDS).map(|k| {
-            let (_, wav) = sounds.iter().find(|(n, _)| *n == format!("{kind}{k}")).unwrap();
-            blip::wav::pcm_samples(wav).collect()
-        }).collect()
-    };
-    let (on, off) = (bands("engine"), bands("overrun"));
+    let pcm = |name: String| -> Vec<f32> { blip::wav::pcm_samples(&sounds.iter().find(|(n, _)| *n == name).unwrap().1).map(f32::from).collect() };
+    let loops = ["overrun", "engine"].map(|kind| (0..mix::ENGINE_BANDS).map(|k| pcm(format!("{kind}{k}"))).collect::<Vec<_>>());
     let road = Road::new(0);
     let mut p = Player::new(start_z());
-    let (mut out, mut at, mut load, mut settled) = (Vec::new(), 0usize, 0.0f32, 0.0f32);
-    for k in 0..(16.0 / STEP) as usize {
+    let (mut out, mut at, mut load, mut settled) = (Vec::new(), [[0.0f32; mix::ENGINE_BANDS]; 2], 0.0f32, 0.0f32);
+    for k in 0..(18.0 / STEP) as usize {
         let t = k as f32 * STEP;
         let lights = t < COUNT_SECS;
-        let c = Controls { gas: t < 11.0, brake: t > 12.0, steer: 0.0 };
+        let c = Controls { gas: t < 12.0, brake: t > 13.0, steer: 0.0 };
         if lights { p.rev(t, STEP); } else { p.step(&road, c, STEP); }
         let open = if lights { p.revving } else if p.shift > 0.0 { p.gear < p.from_gear } else { c.gas && !c.brake };
         load += (open as i32 as f32 - load) * (STEP * 16.0).min(1.0);
         settled += (load - settled) * (STEP * 2.5).min(1.0);
         let level = (0.22 + 0.18 * (p.rpm / RED_RPM).min(1.0)) * (1.0 + 0.5 * (load - settled).max(0.0));
-        let f = ((p.rpm / ENGINE_LOW).ln() / (ENGINE_HIGH / ENGINE_LOW).ln() * (ENGINE_BANDS - 1) as f32).clamp(0.0, ENGINE_BANDS as f32 - 1.001);
-        let (lo, fr) = (f.floor() as usize, f.fract());
+        let voices = mix::engine_at(p.rpm, load);
         for _ in 0..(22_050.0 * STEP) as usize {
             let mut v = 0.0;
-            for (b, w) in [(lo, (fr * FRAC_PI_2).cos()), (lo + 1, (fr * FRAC_PI_2).sin())] {
-                v += w * level * (on[b][at % on[b].len()] as f32 * (0.35 + 0.65 * load) + off[b][at % off[b].len()] as f32 * 0.75 * (1.0 - load));
+            for (band, on, volume, pace) in voices {
+                let (s, i) = (&loops[on as usize][band], &mut at[on as usize][band]);
+                v += level * volume * (s[*i as usize] + (s[(*i as usize + 1) % s.len()] - s[*i as usize]) * i.fract());
+                *i = (*i + pace) % s.len() as f32;
             }
-            at += 1;
             let v = (v * 1.5).clamp(-32_000.0, 32_000.0) as i16;
             out.extend([v, v]);
         }

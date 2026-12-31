@@ -1,4 +1,4 @@
-//! The sound of the drive, mixed live from the loops tunes.rs makes: the engine at one of its bands, the tyres
+//! The sound of the drive, mixed live from the loops tunes.rs makes: the engine at its revs, the tyres
 //! (crying at the edge of their grip, howling past it, screaming through a spin, tearing at gravel or under the brake), the wind rising with the speed, the
 //! sea beside a watery stage, the nearest traffic, and now and then a gull. Silent on the menus but for the sea.
 
@@ -37,24 +37,33 @@ pub struct Mix {
     /// The station last heard, for the static between stations, and the speed a moment ago, for the brakes' squeak.
     radio: usize,
     was_pct: f32,
-    /// The gear a moment ago, for the blat of a shift up.
+    /// The gear a moment ago, for the blat of a shift up; whether the throttle was open, and seconds left in which fuel may go
+    /// off in the exhaust since it shut.
     was_gear: usize,
+    was_open: bool,
+    fuel: f32,
     /// The nearest car and whether it was ahead, for the pass as it goes by.
     passing: Option<(usize, bool)>,
 }
 
-/// The engine's loops, as many as tunes.rs makes (the test below holds them equal).
-pub const ENGINE_BANDS: usize = 24;
+/// The engine's loops and their revs, as tunes.rs makes them (the test below holds them equal).
+pub const ENGINE_BANDS: usize = 9;
+const ENGINE_LOW: f32 = 800.0;
+const ENGINE_HIGH: f32 = 7400.0;
 
-/// The engine bands' revs, as tunes.rs makes them (the test below holds them equal).
-mod tunes_rpm {
-    pub const LOW: f32 = 800.0;
-    pub const HIGH: f32 = 7400.0;
+/// The engine at `rpm`, the throttle open by `load`: the loops it is heard in (its band, on the throttle or off it), how loud and
+/// how fast each plays. Two neighbours at the pace of the revs are at one pitch, so they cross without a beat; each band is
+/// alone for most of its stretch.
+pub fn engine_at(rpm: f32, load: f32) -> [(usize, bool, f32, f32); 4] {
+    let f = ((rpm / ENGINE_LOW).ln() / (ENGINE_HIGH / ENGINE_LOW).ln() * (ENGINE_BANDS - 1) as f32).clamp(0.0, (ENGINE_BANDS - 1) as f32 - 0.001);
+    let (lo, t) = (f.floor() as usize, ((f.fract() - 0.5) * 1.8 + 0.5).clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2);
+    std::array::from_fn(|v| {
+        let (band, on) = (lo + (v % 2 + lo) % 2, v < 2);
+        let w = if band == lo { t.cos() } else { t.sin() };
+        let own = ENGINE_LOW * (ENGINE_HIGH / ENGINE_LOW).powf(band as f32 / (ENGINE_BANDS - 1) as f32);
+        (band, on, w * if on { 0.35 + 0.65 * load } else { 0.75 * (1.0 - load) }, rpm / own)
+    })
 }
-
-/// The near traffic's pitches and their step in semitones, as tunes.rs makes them (the test below holds them equal).
-pub const TRAFFIC_PITCHES: usize = 5;
-const TRAFFIC_STEP: f32 = 1.5;
 
 /// Traffic is heard within this many segments: the near loop close by, the far one beyond.
 const NEAR_SEGS: f32 = 4.0;
@@ -77,9 +86,8 @@ impl Mix {
         if driving && g.push > 0.01 { self.rush.set_late(0, &sfx.rush, 0.12 * g.push + 0.4 * g.rush); } else { self.rush.stop(); }
         if driving && g.rush > 0.3 && g.pulse.floor() > self.beat { play_sfx_volume(&sfx.heart, 0.2 + 0.6 * g.rush); }
         self.beat = g.pulse.floor();
-        // The engine at its revs, crossfaded between the two nearest bands so the pitch glides with them, and between
-        // its sound on the throttle and off it (a shift up closes the throttle for a moment, the revs dropping to the
-        // next gear's; a shift down blips it to bring them up).
+        // The throttle as the engine has it: a shift up closes it for a moment, the revs dropping to the next gear's; a shift
+        // down blips it to bring them up.
         let open = match g.state {
             State::Count => car.revving,
             _ if car.shift > 0.0 => car.gear < car.from_gear,
@@ -89,23 +97,25 @@ impl Mix {
         self.settled += (self.load - self.settled) * (dt * 2.5).min(1.0);
         let bark = (self.load - self.settled).max(0.0);
         if driving {
-            let f = ((car.rpm / tunes_rpm::LOW).ln() / (tunes_rpm::HIGH / tunes_rpm::LOW).ln() * (ENGINE_BANDS - 1) as f32)
-                .clamp(0.0, (ENGINE_BANDS - 1) as f32 - 0.001);
-            let (lo, t) = (f.floor() as usize, f.fract());
             // The V8 up front of the mix, well above the wind at speed, and half as loud again as the throttle opens; a little
-            // back from tyres that slide.
+            // back from tyres that slide. The road never lets its revs stand quite still.
             let level = (0.22 + 0.18 * (car.rpm / RED_RPM).min(1.0)) * (1.0 + 0.5 * bark) * (1.0 - 0.2 * self.sliding.min(1.0)) * dull;
-            for (band, w) in [(lo, (t * std::f32::consts::FRAC_PI_2).cos()), (lo + 1, (t * std::f32::consts::FRAC_PI_2).sin())] {
-                let v = band % 2;
-                self.engine[v].set(band, &sfx.engine[band], level * w * (0.35 + 0.65 * self.load));
-                self.engine[2 + v].set(band, &sfx.overrun[band], level * w * 0.75 * (1.0 - self.load));
+            let rpm = car.rpm * (0.995 + 0.01 * blip::math::value_noise(car.z / 700.0, 3.0, 8));
+            for (voice, (band, on, volume, pace)) in self.engine.iter_mut().zip(engine_at(rpm, self.load)) {
+                voice.set_at(band, if on { &sfx.engine[band] } else { &sfx.overrun[band] }, level * volume, pace);
             }
+            // The throttle shut at high revs: for a second the exhaust cracks and pops, less and less.
+            if self.was_open && !open && car.shift <= 0.0 && car.rpm > RED_RPM * 0.6 { self.fuel = 1.0; }
+            if open { self.fuel = 0.0; }
+            self.fuel = (self.fuel - dt).max(0.0);
+            let dice = |salt: i32| blip::math::hash((g.state_t * 60.0) as i32, salt, 61);
+            if dice(1) < self.fuel * dt * 14.0 { play_sfx_volume(&sfx.backfire[(dice(2) * 3.0) as usize % 3], (0.2 + 0.35 * dice(3)) * (0.5 + 0.5 * self.fuel)); }
             // A shift up with the throttle open: the exhaust's blat as the revs drop.
             if car.gear > self.was_gear && held_gas && car.rpm > RED_RPM * 0.55 { play_sfx_volume(&sfx.shift, 0.35 + 0.25 * pct); }
         } else {
             for e in &mut self.engine { e.stop(); }
         }
-        self.was_gear = car.gear;
+        (self.was_gear, self.was_open) = (car.gear, open);
         // The tyres slide on asphalt: a cry from the first of the slip, a howl under it once the grip is gone. They let go at
         // once and catch again over a tenth of a second or two, so the sound follows the car and never stops dead.
         let fast = car.speed > MAX_SPEED * 0.1;
@@ -157,15 +167,16 @@ impl Mix {
             }
             self.passing = Some((k, ahead));
         }
-        if !driving || near > FAR_SEGS { self.traffic.stop(); }
-        else if near < NEAR_SEGS {
-            let c = nearest.unwrap().1;
-            let closing = if c.z > car.z { car.speed - c.vz() } else { c.vz() - car.speed } * METRES;
-            let semis = 12.0 * (343.0 / (343.0 - closing.clamp(-200.0, 200.0))).log2();
-            let band = ((semis / TRAFFIC_STEP).round() + 2.0).clamp(0.0, 4.0) as usize;
-            self.traffic.set(band, &sfx.traffic[band], 0.28 * (1.0 - near / NEAR_SEGS) + 0.06);
+        match nearest {
+            Some((_, c)) if driving && near < FAR_SEGS => {
+                let closing = if c.z > car.z { car.speed - c.vz() } else { c.vz() - car.speed } * METRES;
+                let loud = if near < NEAR_SEGS { 0.1 + 0.24 * (1.0 - near / NEAR_SEGS) } else { 0.1 * (1.0 - (near - NEAR_SEGS) / (FAR_SEGS - NEAR_SEGS)) };
+                // Its revs go with its speed.
+                let revs = 0.7 + 0.6 * (c.speed / MAX_SPEED).min(1.0) + 0.012 * (c.id % 9) as f32;
+                self.traffic.set_at(0, &sfx.traffic, loud, revs * 343.0 / (343.0 - closing.clamp(-200.0, 200.0)));
+            }
+            _ => self.traffic.stop(),
         }
-        else { self.traffic.set(9, &sfx.traffic_far, 0.1 * (1.0 - (near - NEAR_SEGS) / (FAR_SEGS - NEAR_SEGS))); }
         // Gulls over the water every 5 to 12 seconds, one of three calls, near or far.
         self.gull_t -= dt;
         if self.gull_t <= 0.0 {
@@ -195,7 +206,12 @@ mod tests {
     #[test]
     fn every_engine_band_made_is_loaded() {
         assert_eq!(super::ENGINE_BANDS, crate::tunes::ENGINE_BANDS);
-        assert_eq!((super::TRAFFIC_PITCHES, super::TRAFFIC_STEP), (crate::tunes::TRAFFIC_PITCHES, crate::tunes::TRAFFIC_STEP));
-        assert_eq!((super::tunes_rpm::LOW, super::tunes_rpm::HIGH), (crate::tunes::ENGINE_LOW, crate::tunes::ENGINE_HIGH));
+        assert_eq!((super::ENGINE_LOW, super::ENGINE_HIGH), (crate::tunes::ENGINE_LOW, crate::tunes::ENGINE_HIGH));
+        // Whatever the revs, both loops play at one pitch, neither far from its own.
+        for rpm in [900.0f32, 2300.0, 5120.0, 7000.0] {
+            let v = super::engine_at(rpm, 1.0);
+            for (band, .., pace) in v { assert!((crate::tunes::band_rpm(band) * pace - rpm).abs() < 1.0 && (0.7..1.35).contains(&pace), "{band} at {pace}"); }
+            assert!((v[0].2.powi(2) + v[1].2.powi(2) - 1.0).abs() < 0.01 && v[2].2 + v[3].2 == 0.0);
+        }
     }
 }

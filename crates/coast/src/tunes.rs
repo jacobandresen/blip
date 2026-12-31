@@ -80,171 +80,101 @@ fn loop_wav(mut buf: Vec<f32>) -> Vec<u8> {
 
 // ---- the live loops: engine, tyres, brakes, gravel, wind, surf, traffic ------------------------------------------
 
-/// The engine's recorded speeds, evenly spaced in pitch from idle to past the red line, under 1.7 semitones apart so
-/// the game's crossfade between neighbours (mix.rs) glides; each on the throttle and off it.
-pub const ENGINE_BANDS: usize = 24;
+/// The engine's recorded speeds, evenly spaced in pitch from idle to past the red line, each on the throttle and off it. The game
+/// plays the nearest two at the pace of the revs (mix.rs), so none is ever more than a fourth off its own pitch.
+pub const ENGINE_BANDS: usize = 9;
 pub const ENGINE_LOW: f32 = 800.0;
 pub const ENGINE_HIGH: f32 = 7400.0;
 pub fn band_rpm(k: usize) -> f32 { ENGINE_LOW * (ENGINE_HIGH / ENGINE_LOW).powf(k as f32 / (ENGINE_BANDS - 1) as f32) }
 
-/// A four-cylinder engine at `rpm`: each firing a pulse (the four cylinders a little unequal, which gives the burble)
-/// rung through the exhaust's boom, the body's note and, at high revs, an intake rasp; the firing note and the
-/// half-speed throb under it. The loop is whole engine cycles, played through until the filters settle, so it
-/// loops without a seam; `dull` takes the rasp and the top off (another car heard from outside). `load` 1 is the
-/// throttle open (hard firings, the intake's rasp, driven into saturation); 0 is the overrun: soft uneven firings and
-/// the exhaust's crackle as unburnt fuel pops in it.
-fn engine_wave(rpm: f32, dull: f32) -> Vec<f32> { engine_load(rpm, dull, 1.0) }
+/// An engine as its sound has it: which of two exhausts each cylinder blows into, in firing order, and how much later its blast
+/// gets there through its own header (ms); the exhausts' length (m), and how high they let through (Hz).
+struct Engine { fires: &'static [(usize, f32)], tail: f32, open: f32 }
 
-fn engine_load(rpm: f32, dull: f32, load: f32) -> Vec<f32> {
-    let cycles = (0.25 * rpm / 120.0).round().max(2.0) as usize;
+/// The roadster's V8: a cross-plane crank firing 1-8-4-3-6-5-7-2, so each bank's four cylinders blow into its pipe at uneven
+/// intervals (90, 180, 270 degrees apart), and no two headers are alike: the burble.
+const V8: Engine = Engine { fires: &[(0, 0.0), (1, 0.67), (1, 0.24), (0, 0.48), (1, 0.08), (0, 0.8), (0, 0.35), (1, 0.58)], tail: 3.0, open: 4500.0 };
+/// The others' small fours, heard from outside through the air.
+const FOUR: Engine = Engine { fires: &[(0, 0.0), (0, 0.5), (0, 0.2), (0, 0.65)], tail: 2.1, open: 900.0 };
+
+/// An engine at `rpm`, `long` seconds of it in whole cycles, so it loops without a seam. Every firing sends a blast of gas down its exhaust as
+/// the valve opens, and the piston pushes the rest out after it; the wave runs to the pipe's open end, is thrown back upside
+/// down and meets the next ones; a strong wave steepens on its way. What is heard is the change of the flow at the mouths, and
+/// the intake's gulps. `load` 1 is the throttle open; 0 the overrun: soft uneven firings, and now and then a charge that burns late, in the pipe.
+/// (The lengths and shares are those a listening model, CLAP, most surely called a V8 being revved out of 70 tried, heard full and
+/// as a phone plays it: 0.65 where the engine before it, 96 % of it a hum below 500 Hz, had 0.32 and was called a chainsaw.)
+fn engine(e: &Engine, rpm: f32, load: f32, long: f32) -> Vec<f32> {
+    let cycles = (long * rpm / 120.0).round().max(2.0) as usize;
     let mut n = (cycles as f32 * 120.0 / rpm * SR).round() as usize;
     n += n % 2;
-    let fires = cycles * 4;
-    let amp = [1.0, 0.8, 0.93, 0.86];
-    let jitter = [0.0, 0.03, -0.02, 0.015];
-    let mut rng = Rng(0xE61E);
-    let mut pops = Rng(0xC4AC);
-    let mut ex = vec![0.0f32; n];
-    let w = (0.0012 * SR) as usize;
-    for k in 0..fires {
-        let at = ((k as f32 + jitter[k % 4]) * n as f32 / fires as f32).round() as isize;
-        for j in 0..w * 5 {
-            let idx = (at + j as isize).rem_euclid(n as isize) as usize;
-            let t = j as f32 / w as f32;
-            let pulse = if j < w { (PI * t).sin() } else { 0.0 };
-            ex[idx] += amp[k % 4] * (pulse + rng.noise() * 0.3 * (-t).exp());
-        }
-        // Off the throttle, now and then a firing pops in the exhaust: a short crack of noise.
-        if load < 0.5 && pops.next_f32() < 0.12 {
-            let at = (k as f32 * n as f32 / fires as f32) as isize + (w * 2) as isize;
-            for j in 0..w * 3 {
-                let idx = (at + j as isize).rem_euclid(n as isize) as usize;
-                ex[idx] += rng.noise() * 1.6 * (-(j as f32) / w as f32).exp();
-            }
-        }
-    }
     let hi = rpm / ENGINE_HIGH;
-    let (mut boom, mut body, mut rasp) = (Svf::default(), Svf::default(), Svf::default());
-    let mut parts = [vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n]];
-    for pass in 0..3 {
-        for i in 0..n {
-            let x = ex[i];
-            let a = boom.step(x, 90.0 + 30.0 * hi, 0.35).1;
-            let b = body.step(x, 240.0 + 80.0 * hi, 0.3).1;
-            let c = rasp.step(x, 1000.0 + 600.0 * hi, 0.45).1;
-            let ph = i as f32 / n as f32;
-            let tone = (TAU * ph * fires as f32).sin() + (TAU * ph * (fires / 2) as f32).sin() * 0.45 + (TAU * ph * cycles as f32).sin() * 0.25;
-            if pass == 2 { parts[0][i] = a; parts[1][i] = b; parts[2][i] = c; parts[3][i] = tone; }
-        }
-    }
-    for p in &mut parts { let r = rms(p); if r > 0.0 { for v in p.iter_mut() { *v /= r; } } }
-    let weights = [1.0, 0.55 + 0.2 * load, (0.1 + 0.55 * hi) * (0.3 + 0.7 * load) * (1.0 - dull), 0.3 + 0.3 * load];
-    let mut out: Vec<f32> = (0..n).map(|i| (0..4).map(|k| parts[k][i] * weights[k]).sum::<f32>()).collect();
-    normalize(&mut out, 1.0);
-    let drive = 1.2 + 1.0 * load;
-    for v in &mut out { *v = (*v * drive).tanh(); }
-    if dull > 0.0 {
-        // Heard through the air: the top rolled off, settled over three loops as above.
-        let mut lp = Svf::default();
-        let src = out.clone();
-        for pass in 0..3 { for i in 0..n { let y = lp.step(src[i], 700.0, 0.8).0; if pass == 2 { out[i] = y; } } }
-    }
-    let r = rms(&out);
-    for v in &mut out { *v *= 0.3 / r; }
-    out
-}
-
-/// The roadster's V8 at `rpm`: a cross-plane crank firing 1-8-4-3-6-5-7-2, so each bank's four cylinders fire at
-/// uneven intervals (90, 180, 270 degrees apart) into its own exhaust: two pipes of unevenly spaced pulses whose
-/// beat is the V8's burble, at half the firing rate and the engine cycle's. Each pipe rings at its own length (the
-/// booms a few hertz apart); the crankshaft hums at its turning rate and its second order, the timing chain whines
-/// faintly above, and the valve train ticks sixteen times a cycle. `load` 1 is the throttle open (hard firings, the
-/// intake's roar pulsing with them, driven into saturation); 0 the overrun: soft uneven firings, the ticks and chain
-/// heard over them, and the exhaust popping.
-fn v8(rpm: f32, load: f32) -> Vec<f32> {
-    let cycles = (0.25 * rpm / 120.0).round().max(2.0) as usize;
-    let mut n = (cycles as f32 * 120.0 / rpm * SR).round() as usize;
-    n += n % 2;
-    let fires = cycles * 8;
-    // Banks in the firing order (odd cylinders on the left), and each cylinder a little unlike the others.
-    const BANK: [usize; 8] = [0, 1, 1, 0, 1, 0, 0, 1];
-    const AMP: [f32; 8] = [1.0, 0.84, 0.95, 0.8, 0.92, 0.83, 1.0, 0.87];
-    // At low revs the cylinders are further apart still: the lope of a big cam, smoothing out as it spins up.
-    let lope = 1.0 + 1.6 * (1.0 - rpm / ENGINE_HIGH).powi(3);
-    let mut rng = Rng(0x0E78);
-    let mut pops = Rng(0xC4AD);
+    let per = e.fires.len();
+    let mut rng = Rng(0x0E78 + rpm as u32);
     let mut pipes = [vec![0.0f32; n], vec![0.0f32; n]];
-    let mut ticks = vec![0.0f32; n];
-    let w = (0.0011 * SR) as usize;
-    let hard = 0.45 + 0.55 * load;
-    for k in 0..fires {
-        let at = (k as f32 * n as f32 / fires as f32).round() as isize;
-        let (b, a) = (BANK[k % 8], AMP[k % 8].powf(lope) * hard * if load < 0.5 { 0.75 + 0.5 * rng.next_f32() } else { 1.0 });
-        for j in 0..w * 5 {
-            let idx = (at + j as isize).rem_euclid(n as isize) as usize;
-            let t = j as f32 / w as f32;
-            let pulse = if j < w { (PI * t).sin() } else { 0.0 };
-            pipes[b][idx] += a * (pulse + rng.noise() * 0.35 * (-t).exp());
+    let mut intake = vec![0.0f32; n];
+    // The valve's blast, and the push over some 200 degrees of the crank.
+    let push = (200.0 / 360.0 * 60.0 / rpm * SR) as usize;
+    let blast = (0.00027 * SR * (1.35 - 0.35 * hi)).max(8.0);
+    // At low revs the cylinders are further apart: the lope of a big cam, smoothing out as it spins up.
+    let lope = 0.30 * (1.0 - hi).powi(3);
+    for k in 0..cycles * per {
+        let vary = if load > 0.5 { 0.1 } else { 0.3 };
+        let a = (1.0 - if k % 3 == 1 { lope } else { 0.0 } + vary * rng.noise()) * (0.32 + 0.68 * load);
+        let (bank, late) = e.fires[k % per];
+        let at = (k as f32 * n as f32 / (cycles * per) as f32 + (late + rng.noise() * 0.1) * 0.001 * SR).max(0.0) as usize;
+        for j in 0..push {
+            let t = j as f32;
+            let gas = (t / blast) * (1.0 - t / blast).exp() + 0.16 * (PI * t / push as f32).sin() + rng.noise() * 0.1 * (-t / (blast * 5.0)).exp() * (0.3 + 0.7 * load);
+            pipes[bank][(at + j) % n] += a * gas;
         }
-        if load < 0.5 && pops.next_f32() < 0.12 {
-            let at = at + (w * 2) as isize;
-            for j in 0..w * 3 {
-                let idx = (at + j as isize).rem_euclid(n as isize) as usize;
-                pipes[b][idx] += rng.noise() * 1.5 * (-(j as f32) / w as f32).exp();
-            }
+        if load < 0.5 && rng.next_f32() < 0.03 + 0.05 * hi {
+            let big = 0.8 + 1.4 * rng.next_f32();
+            for j in 0..secs(0.012) { pipes[bank][(at + push / 2 + j) % n] += big * (rng.noise() * 0.7 + 0.5) * (-(j as f32) / (0.0022 * SR)).exp(); }
         }
-        // Two valves close for every firing: a tick each.
-        for v in 0..2 {
-            let at = at + (n as f32 / fires as f32 * (0.3 + 0.4 * v as f32)) as isize;
-            for j in 0..w / 2 {
-                let idx = (at + j as isize).rem_euclid(n as isize) as usize;
-                ticks[idx] += rng.noise() * (-(j as f32) * 6.0 / w as f32).exp();
-            }
-        }
+        let suck = at + n * 11 / (20 * cycles);
+        for j in 0..push { intake[(suck + j) % n] += (PI * j as f32 / push as f32).sin(); }
     }
-    let hi = rpm / ENGINE_HIGH;
-    let mut filters = [[Svf::default(), Svf::default(), Svf::default()], [Svf::default(), Svf::default(), Svf::default()]];
-    let mut click = Svf::default();
-    let mut intake = Svf::default();
-    let mut parts = [vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n]];
-    let mut ir = Rng(0x1A7E);
-    let env: Vec<f32> = (0..n).map(|i| pipes[0][i].abs() + pipes[1][i].abs()).collect();
-    for pass in 0..3 {
-        let mut glow = 0.0f32;
+    let len = [e.tail, e.tail * 0.93].map(|m| (m * 2.0 / 480.0 * SR) as usize);
+    let mut line = len.map(|l| vec![0.0f32; l]);
+    let (mut soft, mut last) = ([0.0f32; 2], [0.0f32; 2]);
+    let (mut mouth, mut gulp, mut cut) = ([Svf::default(); 2], Svf::default(), Svf::default());
+    let (mut out, mut air) = (vec![0.0f32; n], vec![0.0f32; n]);
+    let top = e.open * if load > 0.5 { 1.0 } else { 0.55 } * (0.55 + 0.45 * hi);
+    // Once round for the pipes to fill, once to be heard.
+    for pass in 0..2 {
+        let mut hiss = Rng(0x1A7E);
         for i in 0..n {
-            // The two pipes, the right one a little longer: its boom and body a few hertz lower.
-            let (mut boom, mut body, mut rasp) = (0.0, 0.0, 0.0);
-            for (b, f) in filters.iter_mut().enumerate() {
-                let x = pipes[b][i];
-                let l = 1.0 - 0.09 * b as f32;
-                boom += f[0].step(x, (72.0 + 34.0 * hi) * l, 0.3).1;
-                body += f[1].step(x, (190.0 + 90.0 * hi) * l, 0.32).1;
-                rasp += f[2].step(x, 900.0 + 700.0 * hi, 0.5).1;
+            let t = i + pass * n;
+            let back = [line[0][t % len[0]], line[1][t % len[1]]];
+            for (s, b) in soft.iter_mut().zip(back) { *s += (b - *s) * 0.42; }
+            let mut heard = 0.0;
+            for b in 0..2 {
+                let mut x = pipes[b][i] - 0.55 * (soft[b] * 0.4 + soft[1 - b] * 0.6);
+                let rise = x - last[b];
+                last[b] = x;
+                x += load * (rise * 6.0).tanh() * x.abs().min(1.5) * 0.5;
+                line[b][t % len[b]] = x;
+                let (_, ring, change) = mouth[b].step(x, 160.0 + 60.0 * hi, 0.9);
+                heard += change * 0.75 + ring * 0.55 + rise * 1.25;
             }
-            let tick = click.step(ticks[i], 3200.0, 0.6).2;
-            glow += (env[i] - glow) * 0.02;
-            let roar = intake.step(ir.noise(), 520.0 + 500.0 * hi, 0.5).1 * glow;
-            let ph = i as f32 / n as f32;
-            // The crank turning (once a revolution, and its second order) and the chain's whine 36 teeth round.
-            let revs = (cycles * 2) as f32;
-            let crank = (TAU * ph * revs).sin() * 0.6 + (TAU * ph * revs * 2.0).sin() + (TAU * ph * revs * 36.0).sin() * 0.08;
-            if pass == 2 { parts[0][i] = boom; parts[1][i] = body; parts[2][i] = rasp; parts[3][i] = tick; parts[4][i] = roar; parts[5][i] = crank; }
+            let y = cut.step(heard, top, 1.2).0;
+            let g = gulp.step(hiss.noise() * intake[i] * 0.5 + intake[i] * 0.3, 260.0 + 420.0 * hi, 0.35).1;
+            if pass == 1 { out[i] = y; air[i] = g; }
         }
     }
-    for p in &mut parts { let r = rms(p); if r > 0.0 { for v in p.iter_mut() { *v /= r; } } }
-    // The body well up: a phone's speaker plays nothing of the boom, so the growl has to live in the low middle.
-    let weights = [1.0, 0.75 + 0.35 * load, (0.12 + 0.55 * hi) * (0.3 + 0.7 * load), 0.05 + 0.06 * (1.0 - load), 0.3 * load * (0.3 + hi), 0.14];
-    let mut out: Vec<f32> = (0..n).map(|i| (0..6).map(|k| parts[k][i] * weights[k]).sum::<f32>()).collect();
-    normalize(&mut out, 1.0);
-    // Driven harder one way than the other, as an exhaust is: the even harmonics are the snarl.
-    let drive = 1.6 + 1.8 * load;
-    for v in &mut out { *v = (*v * drive + 0.35 * load).tanh(); }
+    let mean = out.iter().sum::<f32>() / n as f32;
+    for v in &mut out { *v -= mean; }
+    let (r, q) = (rms(&out).max(1e-6), rms(&air).max(1e-6));
+    let drive = 0.35 + 0.35 * load;
+    for (v, g) in out.iter_mut().zip(&air) { *v = ((*v / r + 0.8 * load * (0.4 + 0.6 * hi) * g / q) * drive + 0.12 * load).tanh(); }
     let mean = out.iter().sum::<f32>() / n as f32;
     for v in &mut out { *v -= mean; }
     let r = rms(&out);
     for v in &mut out { *v *= 0.3 / r; }
     out
 }
+/// The roadster's engine in one of its bands.
+fn v8(band: usize, load: f32) -> Vec<f32> { engine(&V8, band_rpm(band), load, 1.2) }
 
 /// A noise loop `secs` long: `shape` maps (time, white noise) to a sample, then the seam is crossfaded away.
 fn noise_loop(secs_long: f32, seed: u32, mut shape: impl FnMut(f32, f32) -> f32) -> Vec<f32> {
@@ -754,11 +684,18 @@ fn horn_sfx() -> Vec<u8> {
 fn tick_sfx() -> Vec<u8> { cosy::sfx(&cosy::glide(0.05, 1500.0, 1400.0, Tone::Pulse(0.25), 1.0, 0.0)) }
 
 
-/// The near traffic's pitches, a semitone and a half apart either side of its own: a car passing at 190 km/h more
-/// or less than the roadster sounds 2.9 semitones up coming and 2.5 down going (sound at 343 m/s).
-pub const TRAFFIC_PITCHES: usize = 5;
-pub const TRAFFIC_STEP: f32 = 1.5;
-fn traffic_ratio(k: usize) -> f32 { 2f32.powf((k as f32 - 2.0) * TRAFFIC_STEP / 12.0) }
+/// The throttle shut at high revs: fuel left in the exhaust goes off, one crack and its echo down the pipe (three of them, each its own).
+fn backfire_sfx(k: u32) -> Vec<u8> {
+    let mut rng = Rng(0xBF + k * 77);
+    let (mut pipe, mut mouth) = (Svf::default(), Svf::default());
+    let note = 150.0 + 35.0 * k as f32;
+    let buf = samples(0.22, |t, _| {
+        let blow = (-t / 0.004).exp() + if t > 0.017 { 0.45 * (-(t - 0.017) / 0.007).exp() } else { 0.0 };
+        let x = blow * (1.0 + rng.noise() * 1.4);
+        ((pipe.step(x, note, 0.35).1 + mouth.step(x, 1100.0 - 150.0 * k as f32, 0.6).1 * 1.1 + x * 0.25) * 1.8).tanh() * ((0.22 - t) / 0.08).min(1.0)
+    });
+    one_shot(buf, 18_000.0)
+}
 
 /// A car going by close: air torn past the open car, a band of noise falling from bright to dull as it swells and
 /// fades.
@@ -860,7 +797,10 @@ pub fn sounds() -> Vec<Asset> {
         ("brake", loop_wav(brake_wave())),
         ("squeak", squeak_sfx()),
         ("gravel", loop_wav(gravel_wave())),
-        ("traffic_far", loop_wav(engine_wave(2700.0, 1.0))),
+        ("traffic", loop_wav(engine(&FOUR, 3300.0, 1.0, 1.0))),
+        ("backfire0", backfire_sfx(0)),
+        ("backfire1", backfire_sfx(1)),
+        ("backfire2", backfire_sfx(2)),
         ("pass", pass_sfx()),
         ("horn", horn_sfx()),
         ("plutt", plutt_sfx()),
@@ -870,11 +810,9 @@ pub fn sounds() -> Vec<Asset> {
         ("heart", heart_sfx()),
     ]);
     for k in 0..ENGINE_BANDS {
-        out.push((format!("engine{k}"), loop_wav(v8(band_rpm(k), 1.0))));
-        out.push((format!("overrun{k}"), loop_wav(v8(band_rpm(k), 0.0))));
+        out.push((format!("engine{k}"), loop_wav(v8(k, 1.0))));
+        out.push((format!("overrun{k}"), loop_wav(v8(k, 0.0))));
     }
-    // A car close by at five pitches, for the Doppler shift as it closes in and falls away (mix.rs).
-    out.extend((0..TRAFFIC_PITCHES).map(|k| (format!("traffic{k}"), loop_wav(engine_wave(3300.0 * traffic_ratio(k), 1.0)))));
     out
 }
 
@@ -948,28 +886,26 @@ mod tests {
     }
 
     #[test]
-    fn the_engine_bands_are_even_in_loudness_and_rise_in_pitch() {
-        let levels: Vec<f32> = (0..ENGINE_BANDS).map(|k| rms(&v8(band_rpm(k), 1.0))).collect();
-        for l in &levels { assert!((l - 0.3).abs() < 0.01, "{levels:?}"); }
-        // The firing note (two firings a revolution) carries the pitch: each band is strongest at its own firing rate
-        // and not at the other's. Zero crossings counted the boom's ring between low-rev firings instead (107 a
-        // second at 1070 rpm, 129 at 2580).
+    fn the_engine_is_even_in_loudness_rises_in_pitch_and_is_heard_on_a_phone() {
         let power = |w: &[f32], hz: f32| {
             let (re, im) = w.iter().enumerate().fold((0.0f32, 0.0f32), |(re, im), (i, v)| {
-                let a = TAU * hz * i as f32 / SR;
+                let a = TAU * (hz * i as f32 / SR).fract();
                 (re + v * a.cos(), im + v * a.sin())
             });
             (re * re + im * im) / (w.len() as f32).powi(2)
         };
-        let firing = |k: usize| band_rpm(k) / 30.0;
-        let (lo, hi) = (engine_wave(band_rpm(2), 1.0), engine_wave(band_rpm(12), 1.0));
-        let p = [power(&lo, firing(2)), power(&lo, firing(12)), power(&hi, firing(2)), power(&hi, firing(12))];
-        assert!(p[0] > p[1] * 2.0 && p[3] > p[2] * 2.0, "{p:?}");
-        // The V8 fires four times a revolution.
-        let firing = |k: usize| band_rpm(k) / 15.0;
-        let (lo, hi) = (v8(band_rpm(2), 1.0), v8(band_rpm(12), 1.0));
-        let p = [power(&lo, firing(2)), power(&lo, firing(12)), power(&hi, firing(2)), power(&hi, firing(12))];
-        assert!(p[0] > p[1] * 2.0 && p[3] > p[2] * 2.0, "{p:?}");
+        let bands: Vec<Vec<f32>> = (0..ENGINE_BANDS).map(|k| v8(k, 1.0)).collect();
+        for (k, w) in bands.iter().enumerate() {
+            assert!((rms(w) - 0.3).abs() < 0.01, "band {k}: {}", rms(w));
+            // Four firings a revolution: a band is stronger at its own firing rate and half of it (a bank's) than two bands on.
+            let own = |k: usize| power(w, band_rpm(k) / 15.0) + power(w, band_rpm(k) / 30.0);
+            assert!(own(k) > 2.0 * own((k + 2) % ENGINE_BANDS), "band {k}: {} {}", own(k), own((k + 2) % ENGINE_BANDS));
+        }
+        // A phone plays little under 400 Hz: at speed a fair part of it is over that.
+        let mut high = Svf::default();
+        let w = &bands[7];
+        let above: Vec<f32> = w.iter().map(|v| high.step(*v, 400.0, 1.0).2).collect();
+        assert!(rms(&above) > 0.3 * rms(w), "{}", rms(&above) / rms(w));
     }
 
     #[test]

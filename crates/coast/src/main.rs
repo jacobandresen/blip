@@ -588,19 +588,15 @@ fn read() -> Input {
 
 blip::sounds!(pub Sounds {
     beep, go, checkpoint, fork, bump, crash, scrape, close, card, nitro, shift, goal, time_up, tick, radio_static = "static",
-    squeal, howl, chirp, spin, brake, squeak, gravel, traffic_far, pass, horn, heart, plutt, prrt, clutch, blast,
-    traffic: [blip::BlipSound; mix::TRAFFIC_PITCHES] = [sound!("traffic0"), sound!("traffic1"), sound!("traffic2"), sound!("traffic3"), sound!("traffic4")],
+    squeal, howl, chirp, spin, brake, squeak, gravel, traffic, pass, horn, heart, plutt, prrt, clutch, blast,
+    backfire: [blip::BlipSound; 3] = [sound!("backfire0"), sound!("backfire1"), sound!("backfire2")],
     engine: [blip::BlipSound; mix::ENGINE_BANDS] = [
         sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"), sound!("engine4"), sound!("engine5"),
-        sound!("engine6"), sound!("engine7"), sound!("engine8"), sound!("engine9"), sound!("engine10"), sound!("engine11"),
-        sound!("engine12"), sound!("engine13"), sound!("engine14"), sound!("engine15"), sound!("engine16"), sound!("engine17"),
-        sound!("engine18"), sound!("engine19"), sound!("engine20"), sound!("engine21"), sound!("engine22"), sound!("engine23"),
+        sound!("engine6"), sound!("engine7"), sound!("engine8"),
     ],
     overrun: [blip::BlipSound; mix::ENGINE_BANDS] = [
         sound!("overrun0"), sound!("overrun1"), sound!("overrun2"), sound!("overrun3"), sound!("overrun4"), sound!("overrun5"),
-        sound!("overrun6"), sound!("overrun7"), sound!("overrun8"), sound!("overrun9"), sound!("overrun10"), sound!("overrun11"),
-        sound!("overrun12"), sound!("overrun13"), sound!("overrun14"), sound!("overrun15"), sound!("overrun16"), sound!("overrun17"),
-        sound!("overrun18"), sound!("overrun19"), sound!("overrun20"), sound!("overrun21"), sound!("overrun22"), sound!("overrun23"),
+        sound!("overrun6"), sound!("overrun7"), sound!("overrun8"),
     ],
     // A quarter of the game's download, and all of it background.
     wind_low: LateSound = LateSound::fetch("coast", "wind_low"),

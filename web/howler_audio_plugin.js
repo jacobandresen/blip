@@ -85,6 +85,13 @@ if (typeof Howler !== 'undefined') {
   function audio_source_set_volume(soundId, volume) {
     var h = sounds.get(soundId);
     if (h) h.volume(volume);
+    lastSet = h;
+  }
+
+  // The sound last given a volume, at `pace` times its own speed and pitch (blip::LoopVoice::set_at).
+  var lastSet = null;
+  function blip_pace(pace) {
+    if (lastSet && lastSet.state() === 'loaded') lastSet.rate(pace);
   }
 
   function audio_source_stop(soundId) {
@@ -123,6 +130,7 @@ if (typeof Howler !== 'undefined') {
       importObject.env.audio_source_delete     = audio_source_delete;
       importObject.env.audio_playback_stop     = audio_playback_stop;
       importObject.env.audio_playback_set_volume = audio_playback_set_volume;
+      importObject.env.blip_pace               = blip_pace;
     }
   });
 }());
