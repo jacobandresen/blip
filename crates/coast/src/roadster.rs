@@ -8,6 +8,7 @@
 //! 278). The car's own frame: x to the right, y up from the road, z forward from the tail.
 
 use crate::car::{Mode, Player, GEARS};
+use crate::coachwork::{curve, SUN};
 use crate::road::{Road, HORIZON, XS, YS};
 use crate::Game;
 use blip::color::from_rgb as rgb;
@@ -22,7 +23,7 @@ use blip::vec3::{add, cross, dot, lerp, mul, norm, sub};
 /// down at the car is then atan(XS / FOCAL) whatever the distance: the road camera's own 100-degree lens would show
 /// the car from 50 degrees above, all deck; 800 px gave 22 degrees and still too much; 1100 px gives 16, the car's
 /// back and side as a chase camera sees them, the nose at 0.75 of the tail's scale.
-pub const FOCAL: f32 = 1100.0;
+pub use crate::coachwork::FOCAL;
 pub const CAM_BACK: f32 = FOCAL * 500.0 / 160.0;
 pub const CAM_UP: f32 = XS * CAM_BACK / FOCAL;
 
@@ -93,19 +94,6 @@ fn sill(z: f32) -> f32 {
         if d.abs() < ARCH_R { return 95.0 + (ARCH_R * ARCH_R - d * d).sqrt().min(ARCH_R - 6.0); }
     }
     58.0
-}
-
-/// The curve through `pts` (Catmull-Rom), `n` steps between each two.
-fn curve(pts: &[(f32, f32)], n: usize) -> Vec<(f32, f32)> {
-    let at = |i: isize| pts[i.clamp(0, pts.len() as isize - 1) as usize];
-    let mut out: Vec<(f32, f32)> = (0..(pts.len() - 1) * n).map(|k| {
-        let (i, t) = ((k / n) as isize, (k % n) as f32 / n as f32);
-        let (a, b, c, d) = (at(i - 1), at(i), at(i + 1), at(i + 2));
-        let f = |a: f32, b: f32, c: f32, d: f32| b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)));
-        (f(a.0, b.0, c.0, d.0), f(a.1, b.1, c.1, d.1))
-    }).collect();
-    out.push(pts[pts.len() - 1]);
-    out
 }
 
 /// How the car sits this frame: its heading, the grade, the body's roll, pitch and lift, the front wheels' steer, the
@@ -183,8 +171,6 @@ pub fn project(p: V3, cx: f32) -> (f32, f32, f32) {
 /// Pixels per unit at distance zc.
 pub fn scale(zc: f32) -> f32 { FOCAL / zc }
 
-/// The sun, high, to the right and a little behind (the scenery's shadows fall left and away, draw.rs).
-const SUN: V3 = [0.42, 0.86, -0.2];
 /// Where the camera is, in the car's frame.
 const EYE: V3 = [0.0, CAM_UP, -CAM_BACK];
 

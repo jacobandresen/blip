@@ -15,7 +15,9 @@ use blip::{play_sfx_volume, sound, web, Blip, Fx, Jukebox, LateSound, Session, S
 mod tunes;
 mod bot;
 mod car;
+mod coachwork;
 mod draw;
+mod fleet;
 mod houses;
 mod legend;
 mod levels;
@@ -628,7 +630,7 @@ fn play_cues(g: &mut Game, sfx: &Sounds) {
 
 /// A screen to look at with BLIP_SCREENSHOT_OUT: COAST_SCENE=title, radio or results (a whole trip driven first),
 /// stage (COAST_STAGE's road, driven COAST_SECS seconds by the autopilot, then COAST_NITRO seconds of a nitrous
-/// shot if set); otherwise the arcade's card.
+/// shot if set, with COAST_CARS on it); otherwise the arcade's card.
 fn scene(g: &mut Game) {
     match std::env::var("COAST_SCENE").as_deref() {
         Ok("title") => {}
@@ -656,6 +658,13 @@ fn scene(g: &mut Game) {
                 g.car.fire_nitro();
                 for _ in 0..(n / STEP) as usize { let c = bot::autopilot(g); g.drive(Controls { gas: true, brake: false, ..c }, STEP); g.cars.clear(); }
             }
+            // COAST_CARS: only these on the road, each model:colour:segments ahead:lane (0, 1, 2 a saloon, a camper, a lorry; lane 0 comes the other way).
+            if let Ok(cars) = std::env::var("COAST_CARS") {
+                g.cars = cars.split(',').enumerate().map(|(k, c)| {
+                    let v: Vec<f32> = c.split(':').filter_map(|n| n.parse().ok()).collect();
+                    Car::new(g.car.z + v[2] * SEG, v[3] as usize, MAX_SPEED * 0.5, [Model::Hatch, Model::Van, Model::Truck][v[0] as usize], v[1] as usize, 900 + k as u32)
+                }).collect();
+            }
             g.fx = Fx::new();
             g.state_t = 9.0;
         }
@@ -682,6 +691,7 @@ blip::game!("COAST", WIN_W, WIN_H, run_game);
 
 async fn run_game(mut blip: Blip) {
     // A bright, filled picture: the interlace and bloom turned down as in the other painted games.
+    blip.set_fine(2);
     blip.set_interlace(0.88);
     blip.set_bloom(0.3);
     let art = draw::Art::load();
@@ -718,7 +728,11 @@ async fn run_game(mut blip: Blip) {
         on_air = if music.playing() == on_air.0 && !tuned { (on_air.0, on_air.1 + dt) } else { (music.playing(), 0.0) };
 
         blip.clear(BLIP_BLACK);
-        if !blip::unseen() { blip.shaken(&g.shake, || draw::draw(&blip, &g, &art, &hair)); }
+        if !blip::unseen() {
+            blip.shaken(&g.shake, || draw::scene(&blip, &g, &art, &hair));
+            blip.smooth_edges();
+            draw::over(&blip, &g, &art);
+        }
         if let (Some(i), false) = (on_air.0, matches!(g.state, State::Title | State::Radio | State::Results)) { draw::on_air(&blip, songs[i], on_air.1); }
         blip.next_frame().await;
     }
