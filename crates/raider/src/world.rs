@@ -29,9 +29,8 @@ pub(super) fn drift_clouds(g: &mut Game, dt: f32) {
     }
 }
 
-/// The world under the fight: sea scroll, cloud drift, boat and island
-/// spawns, shared by the launch and play so it keeps moving on the carrier.
-/// Turrets fire only in play (update_islands()).
+/// The sea, clouds, boats and islands move on, in the launch as in play; only in play do the islands' guns fire
+/// (`update_islands`).
 pub(super) fn update_background(g: &mut Game, dt: f32) {
     let sc = SEA_SCROLL_SPEED * g.scroll_k;
     g.sea_scroll += sc * dt;
@@ -68,7 +67,6 @@ pub(super) fn update_background(g: &mut Game, dt: f32) {
     }
 }
 
-/// Turret AI + shell flight — play-only (see update_background() for why).
 /// Where flak gun `k` of an island stands on screen.
 pub(super) fn flak_gun_pos(isl: &Island, k: usize) -> (f32, f32) {
     let (w, h) = ISLAND_SIZES[isl.size as usize];

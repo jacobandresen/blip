@@ -1248,9 +1248,9 @@ pub fn sounds() -> Vec<Asset> {
         ("boss_warning", halved(&boss_warning_sfx())),
         ("duel", duel_sting()),
         ("powerup2", encode_pcm16_half(&ascending_run(&[880.00, 1318.51], 55.0, 85.0, 0.5))),
-        // The no-damage streak's multiple rising (x2, x3, x4): high, quick and quieter than a pickup, as it comes often.
         // The continue's count: one short high blip a second.
         ("tick", encode_pcm16_half(&ascending_run(&[1046.50], 0.0, 60.0, 0.3))),
+        // The no-damage streak's multiple rising (x2, x3, x4): high, quick and quieter than a pickup, as it comes often.
         ("streak2", encode_pcm16_half(&ascending_run(&[1174.66, 1567.98], 40.0, 70.0, 0.32))),
         ("streak3", encode_pcm16_half(&ascending_run(&[1174.66, 1567.98, 1975.53], 40.0, 70.0, 0.32))),
         ("streak4", encode_pcm16_half(&ascending_run(&[1174.66, 1567.98, 1975.53, 2349.32], 40.0, 70.0, 0.32))),

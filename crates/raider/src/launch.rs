@@ -145,6 +145,7 @@ pub(super) fn playtest_setup(g: &mut Game) {
         g.duel = Duel::Done;
         // the last boss is met inland, as in a full run
         if g.sess.level == MAX_LEVEL {
+            g.boats.iter_mut().for_each(|b| b.active = false);
             g.batteries = land::lay_batteries();
             g.land_dist = land::COAST_DIST + 1400.0;
         }

@@ -79,7 +79,7 @@ pub(super) fn draw_clouds(g: &Game, art: &Art) {
     for (dx, dy, col) in [(PLANE_SHADOW_DX, PLANE_SHADOW_DY, BlipColor::new(0.0, 0.05, 0.14, 0.42)), (0.0, 0.0, BLIP_WHITE)] {
         for (k, c) in g.clouds.iter().enumerate() {
             let size = vec2(c.wide, c.wide * 0.73);
-            draw_texture_ex(&art.clouds[k % 2], c.x - size.x / 2.0 + dx, c.y - size.y / 2.0 + dy, col, DrawTextureParams { dest_size: Some(size), flip_x: k > 1, ..Default::default() });
+            draw_texture_ex(&art.clouds[k % 3], c.x - size.x / 2.0 + dx, c.y - size.y / 2.0 + dy, col, DrawTextureParams { dest_size: Some(size), ..Default::default() });
         }
     }
 }
@@ -357,6 +357,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
     land::draw_land(blip, g, farm, city);
     draw_boats(blip, g, art);
     draw_islands(blip, g, island_tex);
+    draw_splashes(g, art);
     draw_clouds(g, art);
 
     // Tinted by the tier it's about to grant, so the colour is a readable
@@ -393,7 +394,6 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         let a = p.ttl / p.max_ttl;
         billow(art, p.x, p.y, p.r * 1.35, BlipColor::new(0.20, 0.19, 0.18, 0.75 * a));
     }
-    draw_splashes(g, art);
     for w in pool_iter(&g.wrecks) {
         let k = w.t / w.dur;
         // falling faster and faster: the sea comes up slowly, then all at once

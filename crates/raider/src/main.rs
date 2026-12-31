@@ -1109,7 +1109,7 @@ fn update_over(g: &mut Game, dt: f32) {
     }
 }
 
-const CLOUD_PNGS: [&[u8]; 2] = [blip::png!("cloud_1"), blip::png!("cloud_2")];
+const CLOUD_PNGS: [&[u8]; 3] = [blip::png!("cloud_1"), blip::png!("cloud_2"), blip::png!("cloud_3")];
 // One sprite per island size (small/medium/large) — see ISLAND_SIZES above.
 const ISLAND_PNGS: [&[u8]; 3] = [blip::png!("island_small"), blip::png!("island_medium"), blip::png!("island_large")];
 

@@ -444,28 +444,62 @@ fn boat() -> Vec<u8> {
     img.encode_png()
 }
 
-/// A cumulus seen from over it: a heap of noise thinning out from its middle, white where it faces the sun (up and to the
-/// left) and blue-grey where the heap itself keeps the light off, its edges torn.
+/// How big a cloud's picture is, near its size in the fine canvas.
+const CLOUD: (i32, i32) = (320, 232);
+
+/// A cumulus seen from over it: a heap of round puffs, on each of them smaller ones, soft at the rim, lit by the sun up and
+/// to the left; the hollows between them and the side away from it are blue-grey.
 fn cloud(seed: u32) -> Vec<u8> {
-    let (w, h) = (176, 128);
-    let mut img = Image::new(w as u32, h as u32);
-    let heap = |x: f32, y: f32| {
-        let (u, v) = (x / w as f32 * 2.0 - 1.0, y / h as f32 * 2.0 - 1.0);
-        let bent = fbm(x * 0.022, y * 0.022, seed ^ 0x51, 3) - 0.5;
-        0.80 - (u * u + v * v).powf(0.8) * 1.45 + bent * 1.1 + (fbm(x * 0.055, y * 0.055, seed, 5) - 0.5) * 1.3
+    let (w, h) = CLOUD;
+    let r = |k: i32, part: u32| blip::math::hash(k, part as i32, seed);
+    // Puffs as (x, y, radius, height of the middle): seven along the cloud, and on their upper halves two sizes smaller.
+    let mut puffs: Vec<(f32, f32, f32, f32)> = (0..7).map(|k| {
+        let along = (k as f32 - 3.0) / 3.0;
+        let size = 52.0 - 24.0 * along.abs() + 8.0 * r(k, 1);
+        (w as f32 * (0.5 + 0.29 * along), h as f32 * (0.5 + 0.34 * (r(k, 2) - 0.5) * (1.3 - along.abs())), size, 0.0)
+    }).collect();
+    for (part, from, n, share) in [(10, 0..7, 60, 0.48), (20, 7..67, 420, 0.5)] {
+        for k in 0..n {
+            let on = puffs[from.start + (r(k, part) * from.len() as f32) as usize % from.len()];
+            let (turn, out) = (r(k, part + 1) * std::f32::consts::TAU, r(k, part + 2).sqrt() * 0.98);
+            let size = on.2 * share * (0.65 + 0.6 * r(k, part + 3));
+            puffs.push((on.0 + turn.cos() * on.2 * out, on.1 + turn.sin() * on.2 * out, size, on.3 + on.2 * (1.0 - out * out).sqrt() * 0.86));
+        }
+    }
+    let at = |x: i32, y: i32| (y.clamp(0, h - 1) * w + x.clamp(0, w - 1)) as usize;
+    // Their round outlines are bent by noise: no puff is a ball.
+    let bend: Vec<(f32, f32)> = (0..w * h).map(|i| {
+        let (x, y) = ((i % w) as f32, (i / w) as f32);
+        let by = |s: u32| 9.0 * (fbm(x * 0.06, y * 0.06, seed ^ s, 3) - 0.5);
+        (x + by(0x51), y + by(0x52))
+    }).collect();
+    let top: Vec<f32> = bend.iter().map(|&(x, y)| puffs.iter().map(|&(px, py, size, up)| {
+        let d = size * size - (x - px).powi(2) - (y - py).powi(2);
+        if d > 0.0 { up + d.sqrt() } else { 0.0 }
+    }).fold(0.0, f32::max)).collect();
+    let soft = |from: &[f32], by: i32| {
+        let pass = |from: &[f32], (dx, dy): (i32, i32)| -> Vec<f32> {
+            (0..w * h).map(|i| (-by..=by).map(|k| from[at(i % w + dx * k, i / w + dy * k)]).sum::<f32>() / (2 * by + 1) as f32).collect()
+        };
+        pass(&pass(&pass(&pass(from, (1, 0)), (0, 1)), (1, 0)), (0, 1))
     };
+    let there: Vec<f32> = top.iter().map(|&t| if t > 0.0 { 1.0 } else { 0.0 }).collect();
+    let (rim, haze) = (soft(&there, 5), soft(&there, 14));
+    let (skin, mound, hill) = (soft(&top, 2), soft(&top, 6), soft(&top, 18));
+    let mut img = Image::new(w as u32, h as u32);
     for y in 0..h {
         for x in 0..w {
-            let (fx, fy) = (x as f32, y as f32);
-            let (u, v) = (fx / w as f32 * 2.0 - 1.0, fy / h as f32 * 2.0 - 1.0);
-            let here = heap(fx, fy);
-            // nothing may reach the picture's edge
-            let a = blip::math::smoothstep01((here / 0.42).clamp(0.0, 1.0)) * ((1.0 - u.hypot(v)) * 5.0).clamp(0.0, 1.0);
+            let i = at(x, y);
+            let wisp = fbm(x as f32 * 0.05, y as f32 * 0.05, seed, 4);
+            let a = blip::math::smoothstep01((rim[i] * 1.45 - 0.95 * wisp).clamp(0.0, 1.0)).max(haze[i] * (wisp * 2.6 - 0.65).clamp(0.0, 0.9));
             if a <= 0.01 { continue; }
-            let over = [3.0f32, 8.0, 16.0].iter().map(|d| (heap(fx - d, fy - d) - here).max(0.0)).sum::<f32>();
-            let sun = (1.0 - over * 0.95 + 0.30 * (here - heap(fx - 2.0, fy - 2.0)).max(0.0) * 4.0).clamp(0.0, 1.0);
-            let [r, g, b] = [(138.0, 108.0), (158.0, 90.0), (188.0, 60.0)].map(|(dark, more)| (dark + more * sun) as u8);
-            img.set_rgba(x, y, r, g, b, (a * 222.0) as u8);
+            // The light on each puff, on each heap of them and on the whole; and the hollows.
+            let facing = |t: &[f32], d: i32, steep: f32| ((t[at(x + d, y + d)] - t[at(x - d, y - d)]) / d as f32 * steep).clamp(-1.0, 1.0);
+            let light = 0.63 + 0.15 * facing(&skin, 1, 0.5) + 0.17 * facing(&mound, 4, 0.6) + 0.17 * facing(&hill, 10, 0.8)
+                + 0.018 * (skin[i] - mound[i]).clamp(-14.0, 8.0);
+            let light = light.clamp(0.0, 1.0);
+            let [r, g, b] = [(112.0, 143.0), (136.0, 118.0), (176.0, 74.0)].map(|(dark, more)| (dark + more * light) as u8);
+            img.set_rgba(x, y, r, g, b, (a * 240.0) as u8);
         }
     }
     img.encode_png_256()
@@ -604,22 +638,27 @@ fn sea_tile() -> Vec<u8> {
     img.encode_png_256()
 }
 
-/// Its ripples, to be laid over it (draw_sea): waves of many lengths running near one way, white on the side toward the
-/// sun and dark on the other. It repeats both ways.
+/// Its ripples, to be laid over it (draw_sea): waves of many lengths, the longer the nearer to one way, coming in groups;
+/// white on the side toward the sun and dark on the other. It repeats both ways.
 fn ripples() -> Vec<u8> {
     let n = RIPPLES;
     let mut img = Image::new(n as u32, n as u32);
     // each wave: whole numbers across and down the picture, how steep it is and where it starts
-    let waves: Vec<(f32, f32, f32, f32)> = (0..46).map(|k| {
+    let waves: Vec<(f32, f32, f32, f32)> = (0..64).map(|k| {
         let r = |of: i32| blip::math::hash(k, of, 0x5EA7);
-        let (long, way) = (5.0 * 9.0f32.powf(r(0)), 1.2 + (r(1) - 0.5) * 2.1);
+        let long = 7.0 * 7.0f32.powf(r(0));
+        let way = 1.25 + (r(1) + r(4) - 1.0) * (0.35 + 0.9 * r(0));
         ((long * way.cos()).round(), (long * way.sin()).round(), 0.6 + 0.4 * r(2), r(3) * 2.0 * PI)
     }).collect();
+    let noise = |x: i32, y: i32, cells: i32, seed: u32| pnoise(x as f32 * cells as f32 / n as f32, y as f32 * cells as f32 / n as f32, cells, cells, seed) - 0.5;
     for y in 0..n {
         for x in 0..n {
-            let (u, v) = (x as f32 / n as f32 * 2.0 * PI, y as f32 / n as f32 * 2.0 * PI);
-            let slope = waves.iter().map(|(kx, ky, steep, at)| (kx * u + ky * v + at).sin() * steep).sum::<f32>() / 4.0;
-            let a = (slope.abs().powf(1.5) * 58.0).min(200.0) as u8;
+            // no crest runs quite straight
+            let (bx, by) = (0.16 * noise(x, y, 9, 1) + 0.06 * noise(x, y, 23, 2), 0.16 * noise(x, y, 9, 3) + 0.06 * noise(x, y, 23, 4));
+            let (u, v) = (x as f32 / n as f32 * 2.0 * PI + bx, y as f32 / n as f32 * 2.0 * PI + by);
+            let gust = 1.0 + 0.7 * noise(x, y, 5, 5) + 0.4 * noise(x, y, 11, 6);
+            let slope = waves.iter().map(|(kx, ky, steep, at)| (kx * u + ky * v + at).sin() * steep).sum::<f32>() / 4.6 * gust;
+            let a = (170.0 * (1.0 - (-0.36 * slope.abs().powf(1.5)).exp())) as u8;
             if slope > 0.0 { img.set_rgba(x, y, 150, 205, 235, a); } else { img.set_rgba(x, y, 2, 20, 52, a); }
         }
     }
@@ -818,8 +857,9 @@ pub fn generate() -> Vec<Asset> {
         ("farm", painted(farm_tile())),
         ("city", painted(city_tile())),
         ("billow", billow()),
-        ("cloud_1", cloud(0x1DE7_C10D)),
-        ("cloud_2", cloud(0x2ACE_C10D)),
+        ("cloud_1", cloud(23)),
+        ("cloud_2", cloud(19)),
+        ("cloud_3", cloud(25)),
         ("island_small", painted(island_sprite(0, 0x9A17_1DE0))),
         ("island_medium", painted(island_sprite(1, 0x9A17_2DE0))),
         ("island_large", painted(island_sprite(2, 0x9A17_3DE0))),
