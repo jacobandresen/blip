@@ -2,16 +2,16 @@
 //! built once out of panels (coachwork.rs), close up and, with fewer of them, for far away.
 
 use crate::coachwork::{curve, matt, paint, Finish, Mesh, Pose, Skin, CHROME, GLASS};
-use blip::vec3::V3;
+use blip::vec3::{add, len, mul, norm, sub, V3};
 
 const RUBBER: Skin = matt([44, 42, 48]);
-const DARK: Skin = matt([26, 25, 31]);
+pub const DARK: Skin = matt([26, 25, 31]);
 const LINING: Skin = matt([92, 86, 84]);
 const WHITE: [u8; 3] = [240, 238, 228];
 const PLATE: Skin = matt([28, 28, 34]);
-const RED: Skin = Skin { col: [206, 26, 30], finish: Finish::Tail };
-const CLEAR: Skin = Skin { col: [226, 226, 214], finish: Finish::Head };
-const fn amber(finish: Finish) -> Skin { Skin { col: [240, 146, 36], finish } }
+pub const RED: Skin = Skin { col: [206, 26, 30], finish: Finish::Tail };
+pub const CLEAR: Skin = Skin { col: [226, 226, 214], finish: Finish::Head };
+pub const fn amber(finish: Finish) -> Skin { Skin { col: [240, 146, 36], finish } }
 
 /// The saloons' paint and their roofs', the campers', the lorries' bands, the street racers' paint and stripes: raspberry
 /// and mint, and between them Mama Torque's plum and gold (legend.rs).
@@ -58,39 +58,20 @@ impl Fleet {
 pub struct Stance { pub yaw: f32, pub roll: f32, pub pitch: f32, pub hop: f32, pub long: f32 }
 
 impl Stance {
-    fn sprung(&self, n: V3) -> V3 {
-        let (sr, cr) = self.roll.sin_cos();
-        let (x, y) = (n[0] * cr + n[1] * sr, n[1] * cr - n[0] * sr);
-        let (sp, cp) = self.pitch.sin_cos();
-        [x, y * cp - n[2] * sp, n[2] * cp + y * sp]
-    }
-    fn turned(&self, n: V3) -> V3 {
-        let (s, c) = self.yaw.sin_cos();
-        [n[0] * c + n[2] * s, n[1], n[2] * c - n[0] * s]
-    }
     /// The body: it leans and dips about its middle, at the height of its springs.
     pub fn body(&self) -> Pose {
-        let mid = self.long / 2.0;
-        let lean = |p: V3| self.turned(self.sprung(p));
-        let at = lean([0.0, -80.0, -mid]);
-        Pose { axes: AXES.map(lean), at: [at[0], at[1] + 80.0 + self.hop, at[2] + mid] }
+        let mid = [0.0, 80.0, self.long / 2.0];
+        Pose::REST.turned(2, -self.roll, mid).turned(0, self.pitch, mid).moved([0.0, self.hop, 0.0]).turned(1, self.yaw, mid)
     }
-    /// A wheel at `at`: it stays on the ground, rolled round by `spin`.
-    pub fn wheel(&self, at: V3, spin: f32) -> Pose {
-        let (s, c) = spin.sin_cos();
-        let roll = |p: V3| {
-            let q = [p[0], p[1] * c - p[2] * s, p[2] * c + p[1] * s];
-            self.turned(if at[0] < 0.0 { [-q[0], q[1], -q[2]] } else { q })
-        };
-        let mid = self.long / 2.0;
-        let r = self.turned([at[0], 0.0, at[2] - mid]);
-        Pose { axes: AXES.map(roll), at: [r[0], at[1], r[2] + mid] }
-    }
+    /// A wheel at `at`: it stays on the ground, rolled forward by `spin`.
+    pub fn wheel(&self, at: V3, spin: f32) -> Pose { rolled(at, spin).turned(1, self.yaw, [0.0, 0.0, self.long / 2.0]) }
 }
-const AXES: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
+/// A wheel (`wheel` makes a right-hand one) standing at `at`, rolled forward by `spin`.
+pub fn rolled(at: V3, spin: f32) -> Pose { Pose::REST.turned(1, if at[0] < 0.0 { std::f32::consts::PI } else { 0.0 }, [0.0; 3]).turned(0, spin, [0.0; 3]).moved(at) }
 
 /// A wheel: the tyre, a painted rim with its slots, the hub cap.
-fn wheel(r: f32, wide: f32, rim: Skin, white: bool, near: bool) -> Mesh {
+pub fn wheel(r: f32, wide: f32, rim: Skin, white: bool, near: bool) -> Mesh {
     let mut m = Mesh::default();
     let (h, sides) = (wide / 2.0, if near { 20 } else { 8 });
     let x = [1.0, 0.0, 0.0];
@@ -109,16 +90,26 @@ fn wheel(r: f32, wide: f32, rim: Skin, white: bool, near: bool) -> Mesh {
 }
 
 /// A body from the sills to its deck, by its sections along it: how wide and long, its top line, where the wheels cut into it,
-/// and at each end how far in the corners are drawn, how low it reaches and how far its face bows out.
-struct Hull<'a> { w: f32, long: f32, top: &'a [(f32, f32)], axles: [f32; 2], arch: f32, sill: f32, tail: End, nose: End, crown: f32 }
+/// and at each end how far in the corners are drawn, how low it reaches and how far its face bows out. An open car's has wings
+/// that swell over the deck between them (where along, how far, how high) and no deck over the cockpit; a knocked one its dents
+/// (where, how far round).
+pub struct Hull<'a> {
+    pub w: f32, pub long: f32, pub top: &'a [(f32, f32)], pub axles: [f32; 2], pub arch: f32, pub sill: f32, pub tail: End, pub nose: End, pub crown: f32,
+    pub wings: &'a [(f32, f32, f32)], pub cockpit: (f32, f32), pub dents: &'a [(V3, f32)],
+}
 #[derive(Clone, Copy)]
-struct End { r: f32, by: f32, low: f32, bow: f32 }
+pub struct End { pub r: f32, pub by: f32, pub low: f32, pub bow: f32 }
 
 impl Hull<'_> {
-    fn top(&self, z: f32) -> f32 {
-        let w = self.top.windows(2).find(|w| z <= w[1].0).unwrap_or(&self.top[self.top.len() - 2..]);
-        let ((z0, y0), (z1, y1)) = (w[0], w[1]);
-        y0 + (y1 - y0) * blip::math::smoothstep01((z - z0) / (z1 - z0))
+    /// The deck's height along the middle, smooth through its points.
+    pub fn top(&self, z: f32) -> f32 {
+        let (p, last) = (self.top, self.top.len() - 1);
+        let i = (1..last).find(|&i| z <= p[i].0).unwrap_or(last);
+        let slope = |k: usize| { let (a, b) = (p[k.saturating_sub(1)], p[(k + 1).min(last)]); (b.1 - a.1) / (b.0 - a.0) };
+        let ((z0, y0), (z1, y1)) = (p[i - 1], p[i]);
+        let t = ((z - z0) / (z1 - z0)).clamp(0.0, 1.0);
+        let k = blip::math::smoothstep01(t);
+        y0 + (y1 - y0) * k + (z1 - z0) * t * (1.0 - t) * (slope(i - 1) * (1.0 - t) - slope(i) * t)
     }
     fn half(&self, z: f32) -> f32 {
         let end = |d: f32, e: End| if d < e.r { e.by * (1.0 - (1.0 - (1.0 - d / e.r).powi(2)).sqrt()) } else { 0.0 };
@@ -141,40 +132,65 @@ impl Hull<'_> {
     fn section(&self, z: f32) -> Vec<(f32, f32)> {
         let (w, t, low) = (self.half(z), self.top(z), self.low(z));
         let c = self.crown;
+        if !self.wings.is_empty() {
+            let h = self.wings.iter().map(|&(at, r, h)| h * (1.0 - ((z - at) / r).powi(2)).max(0.0).powf(0.8)).fold(0.0, f32::max);
+            let (y, deck) = (t + h, (self.w - 102.0).min(w - 70.0));
+            return vec![(w - 10.0, low), (w, low + (y - 40.0 - low) * 0.45), (w - 3.0, y - 34.0), (w - 12.0, y - 12.0), (w - 34.0, y), (deck, t + h * 0.85 + 2.0), (deck - 26.0, t + 2.0), (deck * 0.45, t + c * 0.8), (0.0, t + c)];
+        }
         vec![(w - 9.0, low), (w, low + (t - 58.0 - low) * 0.5), (w - 1.0, t - 56.0), (w - 7.0, t - 24.0), (w - 22.0, t - 5.0), (w - 52.0, t + c * 0.3), (w * 0.45, t + c * 0.8), (0.0, t + c)]
     }
-    fn mesh(&self, skin: Skin, near: bool) -> Mesh {
+    /// A point of the skin, pressed in where it has been knocked.
+    fn knocked(&self, p: V3) -> V3 {
+        self.dents.iter().fold(p, |p, &(c, r)| {
+            let d = len(sub(p, c)) / r;
+            if d >= 1.0 { return p; }
+            add(p, mul(norm(sub([0.0, 120.0, p[2].clamp(200.0, self.long - 200.0)], p)), r * 0.30 * (1.0 - d * d).powi(2)))
+        })
+    }
+    /// The deck at `x` across.
+    pub fn deck(&self, x: f32, z: f32) -> V3 {
+        let pts = curve(&self.section(z), 4);
+        let y = pts.windows(2).rev().find(|w| (w[1].0..=w[0].0).contains(&x.abs())).map_or(self.top(z), |w| w[0].1 + (w[1].1 - w[0].1) * (w[0].0 - x.abs()) / (w[0].0 - w[1].0).max(0.1));
+        self.knocked([x, y, z])
+    }
+    pub fn mesh(&self, skin: Skin, near: bool) -> Mesh {
         let mut m = Mesh::default();
-        let (steps, smooth) = if near { (8, 2) } else { (4, 1) };
+        let fine = !self.wings.is_empty();
+        let (steps, smooth) = if fine { (8, if self.dents.is_empty() { 2 } else { 3 }) } else if near { (8, 2) } else { (4, 1) };
         let mut zs: Vec<f32> = self.top.iter().map(|p| p.0).collect();
         for (from, way, e) in [(0.0, 1.0, self.tail), (self.long, -1.0, self.nose)] { for k in [0.0, 0.08, 0.25, 0.55, 1.0] { zs.push(from + way * e.r * k); } }
         for a in self.axles { for k in 0..=steps { zs.push(a - self.arch + 2.0 * self.arch * k as f32 / steps as f32); } }
+        let open = self.cockpit;
+        if fine { zs.extend([open.0, open.1]); zs.extend((1..(self.long / 42.0) as usize).map(|k| k as f32 * 42.0)); }
         zs.retain(|z| (0.0..=self.long).contains(z));
         zs.sort_by(f32::total_cmp);
-        zs.dedup_by(|a, b| (*a - *b).abs() < 5.0);
+        zs.dedup_by(|a, b| (*a - *b).abs() < if fine { 14.0 } else { 5.0 });
+        if let Some(last) = zs.last_mut() { *last = self.long; }
         for side in [-1.0f32, 1.0] {
-            let grid: Vec<Vec<V3>> = zs.iter().map(|&z| curve(&self.section(z), smooth).into_iter().map(|(x, y)| [side * x, y, z]).collect()).collect();
-            m.skin(&grid, false, |_, p| [0.0, 120.0, p[2]], 0.0, |_, _| Some(skin));
+            let grid: Vec<Vec<V3>> = zs.iter().map(|&z| curve(&self.section(z), smooth).into_iter().map(|(x, y)| self.knocked([side * x, y, z])).collect()).collect();
+            // Nothing over the cockpit from the top of its doors in.
+            m.skin(&grid, false, |_, p| [0.0, 120.0, p[2]], 0.0, |i, j| (j < 4 * smooth || zs[i] < open.0 - 6.0 || zs[i + 1] > open.1 + 6.0).then_some(skin));
         }
         for (z, e) in [(0.0, self.tail), (self.long, self.nose)] {
             let rim = curve(&self.section(z), smooth);
             let ring: Vec<(f32, f32)> = rim.iter().copied().chain(rim.iter().rev().skip(1).map(|&(x, y)| (-x, y))).chain([(-self.w * 0.4, e.low), (self.w * 0.4, e.low)]).collect();
             let (mid, out) = ((self.top(z) + e.low) / 2.0, if z == 0.0 { -1.0 } else { 1.0 });
-            let face: Vec<Vec<V3>> = [1.0f32, 0.95, 0.82, 0.5, 0.0].iter().map(|s| ring.iter().map(|&(x, y)| [x * s, mid + (y - mid) * s, z + out * e.bow * (1.0 - s * s)]).collect()).collect();
+            let face: Vec<Vec<V3>> = (if fine { &[1.0f32, 0.97, 0.92, 0.84, 0.72, 0.56, 0.36, 0.0][..] } else { &[1.0, 0.95, 0.82, 0.5, 0.0] }).iter()
+                .map(|s| ring.iter().map(|&(x, y)| self.knocked([x * s, mid + (y - mid) * s, z + out * e.bow * (1.0 - s * s)])).collect()).collect();
             m.skin(&face, true, |_, p| [p[0], p[1], z - out * 60.0], 0.0, |_, _| Some(skin));
         }
         // What is dark under and inside it.
-        m.block([-self.w * 0.72, self.sill * 0.9, 60.0], [self.w * 0.72, 190.0, self.long - 60.0], DARK);
+        m.block([-self.w * 0.72, self.sill * 0.9, 60.0], [self.w * 0.72, if fine { 130.0 } else { 190.0 }, self.long - 60.0], DARK);
         m
     }
     /// A strip along the flank between two heights, or a line down it: chrome, shut lines.
-    fn strip(&self, m: &mut Mesh, (z0, z1): (f32, f32), (y0, y1): (f32, f32), skin: Skin) {
+    pub fn strip(&self, m: &mut Mesh, (z0, z1): (f32, f32), (y0, y1): (f32, f32), skin: Skin) {
         let n = (((z1 - z0) / 90.0) as usize).max(1);
         let rows = (((y1 - y0) / 24.0) as usize).max(1);
         for side in [-1.0f32, 1.0] {
             let grid: Vec<Vec<V3>> = (0..=n).map(|i| (0..=rows).map(|j| {
                 let (z, y) = (z0 + (z1 - z0) * i as f32 / n as f32, y0 + (y1 - y0) * j as f32 / rows as f32);
-                [side * (self.side(z, y) + 2.0), y, z]
+                self.knocked([side * (self.side(z, y) + 2.0), y, z])
             }).collect()).collect();
             m.skin(&grid, false, |_, p| [0.0, p[1], p[2]], 20.0, |_, _| Some(skin));
         }
@@ -234,7 +250,7 @@ fn cabin(levels: &[Level], sides: [&[(f32, Part)]; 3], near: bool, skin: impl Fn
     // Its inside, seen through the windows.
     let mut lining = Mesh::default();
     lining.skin(&grid, true, core, -8.0, |i, j| (part(i, j) != Pane && levels[i].y > levels[0].y + 5.0).then_some(LINING));
-    for q in &mut lining.solid { for c in q.iter_mut() { c.n = blip::vec3::mul(c.n, -1.0); } }
+    for q in &mut lining.solid { for c in q.iter_mut() { c.n = mul(c.n, -1.0); } }
     m.join(lining, 0.0);
     m
 }
@@ -256,7 +272,7 @@ fn people(m: &mut Mesh, z: f32, floor: f32, top: f32, apart: f32, shirts: [[u8; 
 }
 
 /// A bumper round an end of the car, its middle at `(y, z)`; `out` is the way it faces along the car.
-fn bumper(m: &mut Mesh, w: f32, y: f32, z: f32, out: f32, near: bool, skin: Skin) {
+pub fn bumper(m: &mut Mesh, w: f32, y: f32, z: f32, out: f32, near: bool, skin: Skin) {
     let bend = curve(&[(-w - 7.0, 86.0), (-w + 2.0, 22.0), (-w * 0.82, -6.0), (0.0, -16.0), (w * 0.82, -6.0), (w - 2.0, 22.0), (w + 7.0, 86.0)], if near { 3 } else { 1 });
     let path: Vec<V3> = bend.iter().map(|&(x, d)| [x, y, z - out * d]).collect();
     m.tube(&path, (7.0, 14.0), if near { 8 } else { 4 }, skin);
@@ -264,7 +280,7 @@ fn bumper(m: &mut Mesh, w: f32, y: f32, z: f32, out: f32, near: bool, skin: Skin
 }
 
 /// The plate: pressed white characters on black.
-fn plate(m: &mut Mesh, y: f32, z: f32, out: f32) {
+pub fn plate(m: &mut Mesh, y: f32, z: f32, out: f32) {
     let rect = |x0: f32, x1: f32, y0: f32, y1: f32, z: f32| [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]];
     let n = [0.0, 0.0, out];
     m.flat(&rect(-52.0, 52.0, y - 14.0, y + 14.0, z), n, PLATE, 12.0);
@@ -272,7 +288,7 @@ fn plate(m: &mut Mesh, y: f32, z: f32, out: f32) {
 }
 
 /// The grille: an oval of chrome round dark bars, on the nose at `z`.
-fn grille(m: &mut Mesh, y: f32, z: f32, rx: f32, ry: f32, bars: i32) {
+pub fn grille(m: &mut Mesh, y: f32, z: f32, rx: f32, ry: f32, bars: i32) {
     let oval = |k: f32, z: f32| (0..20).map(|i| { let (s, c) = (i as f32 / 20.0 * std::f32::consts::TAU).sin_cos(); let e = |v: f32| v.signum() * v.abs().sqrt(); [e(c) * rx * k, y + e(s) * ry * k, z] }).collect::<Vec<V3>>();
     let n = [0.0, 0.0, 1.0];
     m.skin(&[oval(1.0, z - 6.0), oval(0.98, z + 7.0), oval(0.9, z + 4.0)], true, |_, p| [0.0, p[1], z - 30.0], 4.0, |_, _| Some(CHROME));
@@ -280,11 +296,11 @@ fn grille(m: &mut Mesh, y: f32, z: f32, rx: f32, ry: f32, bars: i32) {
     for k in 1..bars { let h = (k as f32 / bars as f32 * 2.0 - 1.0) * ry * 0.86; m.flat(&[[-rx * 0.86, y + h - 2.6, z + 5.0], [rx * 0.86, y + h - 2.6, z + 5.0], [rx * 0.86, y + h + 2.6, z + 5.0], [-rx * 0.86, y + h + 2.6, z + 5.0]], [0.0, 0.5, 0.86], CHROME, 14.0); }
 }
 
-/// Mirrors on stalks, by the front of the doors.
 /// The gap round a door or a lid: the paint in its own shadow.
-fn shut(coat: [u8; 3]) -> Skin { matt(coat.map(|c| (u32::from(c) * 2 / 5) as u8)) }
+pub fn shut(coat: [u8; 3]) -> Skin { matt(coat.map(|c| (u32::from(c) * 2 / 5) as u8)) }
 
-fn mirrors(m: &mut Mesh, x: f32, y: f32, z: f32) {
+/// Mirrors on stalks, by the front of the doors.
+pub fn mirrors(m: &mut Mesh, x: f32, y: f32, z: f32) {
     for s in [-1.0f32, 1.0] {
         m.tube(&[[s * (x - 10.0), y - 26.0, z], [s * (x + 12.0), y, z]], (3.0, 3.0), 4, CHROME);
         m.turned([s * (x + 18.0), y + 6.0, z], [0.0, 0.0, -1.0], 8, &[(-14.0, 0.0), (-8.0, 12.0), (2.0, 16.0), (3.0, 14.0), (3.0, 0.0)], 0.0, |i| if i == 3 { Skin { col: [90, 110, 130], finish: Finish::Chrome } } else { CHROME });
@@ -309,7 +325,7 @@ fn family(near: bool, body: [u8; 3], roof: [u8; 3], estate: bool, race: bool, k:
     let w = 210.0;
     let long = 1130.0;
     let hull = Hull {
-        w, long, axles: [215.0, 885.0], arch: 104.0, sill: 66.0, crown: 9.0,
+        w, long, axles: [215.0, 885.0], arch: 104.0, sill: 66.0, crown: 9.0, wings: &[], cockpit: (0.0, 0.0), dents: &[],
         top: &[(0.0, 206.0), (40.0, 226.0), (150.0, 238.0), (320.0, 244.0), (800.0, 246.0), (900.0, 240.0), (1050.0, 224.0), (long, 200.0)],
         tail: End { r: 90.0, by: 34.0, low: 96.0, bow: 14.0 }, nose: End { r: 130.0, by: 40.0, low: 92.0, bow: 22.0 },
     };
@@ -366,7 +382,7 @@ fn family(near: bool, body: [u8; 3], roof: [u8; 3], estate: bool, race: bool, k:
         let stripe = paint(roof_or(k));
         for x in [-52.0f32, 18.0] {
             let over = |z: f32, y: f32, z1: f32, y1: f32, m: &mut Mesh| {
-                let n = blip::vec3::norm([0.0, z1 - z, y - y1]);
+                let n = norm([0.0, z1 - z, y - y1]);
                 m.flat(&[[x, y, z], [x + 34.0, y, z], [x + 34.0, y1, z1], [x, y1, z1]], n, stripe, 7.0);
             };
             for (z0, z1) in [(6.0, 40.0), (40.0, 100.0), (100.0, 200.0), (200.0, 296.0), (846.0, 930.0), (930.0, 1020.0), (1020.0, 1080.0), (1080.0, 1124.0)] { over(z0, hull.top(z0) + 10.0, z1, hull.top(z1) + 10.0, &mut m); }
@@ -431,7 +447,7 @@ fn camper(k: usize) -> Build {
     let coat = paint(CAMPERS[k]);
     let make = |near: bool| {
         let hull = Hull {
-            w, long, axles: [225.0, 900.0], arch: 108.0, sill: 72.0, crown: 2.0, top: &[(0.0, 288.0), (long, 288.0)],
+            w, long, axles: [225.0, 900.0], arch: 108.0, sill: 72.0, crown: 2.0, wings: &[], cockpit: (0.0, 0.0), dents: &[], top: &[(0.0, 288.0), (long, 288.0)],
             tail: End { r: 110.0, by: 58.0, low: 92.0, bow: 16.0 }, nose: End { r: 120.0, by: 66.0, low: 84.0, bow: 34.0 },
         };
         let mut m = hull.mesh(coat, near);
@@ -506,7 +522,7 @@ fn lorry(k: usize) -> Build {
         // The cab.
         let cab = 430.0;
         let hull = Hull {
-            w: 232.0, long: cab, axles: [215.0, 5000.0], arch: 118.0, sill: 92.0, crown: 2.0, top: &[(0.0, 296.0), (cab, 296.0)],
+            w: 232.0, long: cab, axles: [215.0, 5000.0], arch: 118.0, sill: 92.0, crown: 2.0, wings: &[], cockpit: (0.0, 0.0), dents: &[], top: &[(0.0, 296.0), (cab, 296.0)],
             tail: End { r: 20.0, by: 6.0, low: 92.0, bow: 0.0 }, nose: End { r: 90.0, by: 44.0, low: 88.0, bow: 26.0 },
         };
         let mut c = hull.mesh(band, near);
@@ -571,7 +587,7 @@ mod tests {
                 assert!((high - b.tall).abs() < 90.0, "{name}: {high} tall for {}", b.tall);
                 let wide = all().fold(0.0f32, |a, c| a.max(c.p[0].abs())) * 2.0;
                 assert!((wide - b.wide).abs() < 80.0, "{name}: {wide} wide for {}", b.wide);
-                assert!(all().all(|c| (blip::vec3::len(c.n) - 1.0).abs() < 0.01), "{name}: every corner faces some way");
+                assert!(all().all(|c| (len(c.n) - 1.0).abs() < 0.01), "{name}: every corner faces some way");
             }
             let (near, far) = (b.near.solid.len() + b.near.glass.len(), b.far.solid.len() + b.far.glass.len());
             assert!(near < 3700 && far * 2 < near, "{name}: {near} panels, {far} far off");

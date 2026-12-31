@@ -58,7 +58,7 @@ const SKIES: [([u8; 3], [u8; 3], [u8; 3]); COLUMNS] = [
 const SEA: [[u8; 3]; 2] = [[64, 146, 206], [78, 160, 216]];
 
 /// How much the low sun warms the land, by the trip's column (none by day, a tint toward evening).
-fn warmth(g: &Game) -> f32 {
+pub fn warmth(g: &Game) -> f32 {
     const WARM: [f32; COLUMNS] = [0.0, 0.0, 0.0, 0.05, 0.1];
     let s = g.road.seg(g.car.seg());
     let col = |leg: usize| place(g.road.route[leg.min(g.road.route.len() - 1)]).0;
@@ -1003,14 +1003,14 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, slices: &[Slice], n: usize, car
     }
     if w < 1.0 { return; }
     let alpha = 1.0 - fog * 0.8;
-    car_shadow(blip, &lens, b, 1.0 - fog);
+    car_shadow(blip, &lens, &body, (b.wide, b.long, b.tall), 1.0 - fog);
     if let Some(k) = car.street() {
         // Neon under the sills.
         let neon = rgb([[90, 255, 150], [255, 200, 70], [90, 190, 255]][k]);
         for (r, a) in [(0.62, 0.3), (0.5, 0.45)] { blip.fill_ellipse(x, pt.y, w * r, w * r * 0.16, 0.0, with_alpha(neon, a * alpha)); }
     }
     let near = w > 44.0;
-    let wheel = |at: V3| (&b.wheel[usize::from(!near)], stance.wheel(at, car.z * if car.oncoming { -1.0 } else { 1.0 } * LENS_LONG / at[1] * at[0].signum()));
+    let wheel = |at: V3| (&b.wheel[usize::from(!near)], stance.wheel(at, car.z * if car.oncoming { -1.0 } else { 1.0 } * LENS_LONG / at[1]));
     let [a, c, d, e] = b.wheels.map(wheel);
     let parts: [(&Mesh, Pose); 5] = [a, c, d, e, (if near { &b.near } else { &b.far }, body)];
     let blinks = car.signalling().filter(|_| blip::blink_at(car.signal, 3.0) || car.shift > 0.0 && blip::blink(3.0));
@@ -1034,11 +1034,10 @@ fn traffic_car(blip: &Blip, g: &Game, art: &Art, slices: &[Slice], n: usize, car
 const LENS_LONG: f32 = FOCAL / (DEPTH * XS);
 
 /// A car's shadow: dark under it, and thrown to the left and ahead by the sun, soft at its edges.
-fn car_shadow(blip: &Blip, lens: &Lens, b: &fleet::Build, alpha: f32) {
-    let (w, long) = (b.wide / 2.0, b.long);
-    let reach = b.tall * 0.42;
+fn car_shadow(blip: &Blip, lens: &Lens, car: &Pose, (wide, long, tall): (f32, f32, f32), alpha: f32) {
+    let (w, reach) = (wide / 2.0, tall * 0.42);
     let sheet = |xs: [(f32, f32); 4], zs: [(f32, f32); 4], a: f32| {
-        let v: Vec<_> = xs.iter().flat_map(|&(x, ka)| zs.map(|(z, kb)| { let (px, py, _) = lens.at([x, 0.0, z]); ((px, py), with_alpha(BLIP_INK, a * ka * kb * alpha)) })).collect();
+        let v: Vec<_> = xs.iter().flat_map(|&(x, ka)| zs.map(|(z, kb)| { let p = car.point([x, 0.0, z]); let (px, py, _) = lens.at([p[0], 0.0, p[2]]); ((px, py), with_alpha(BLIP_INK, a * ka * kb * alpha)) })).collect();
         blip.fill_sheet(4, &v);
     };
     sheet([(-w - reach - 60.0, 0.0), (-w - reach + 40.0, 1.0), (w - 30.0, 1.0), (w + 20.0, 0.0)], [(-10.0, 0.0), (50.0, 1.0), (long + reach * 0.4, 1.0), (long + reach * 0.4 + 120.0, 0.0)], 0.34);
@@ -1127,14 +1126,7 @@ fn roadster(blip: &Blip, g: &Game, hair: &roadster::Hair) {
     let cx = SCREEN_W / 2.0;
     let now = blip::now();
     let [l, r] = roadster::rear_wheels(g, cx);
-    let mid_x = (l.0 + r.0) / 2.0;
-    let mid_y = (l.1 + r.1) / 2.0;
-    let span = (r.0 - l.0).abs().max(120.0);
-    // Layered ambient occlusion + soft ground shadow beneath the roadster so it sits firmly on the tarmac.
-    for k in 0..6 {
-        let u = k as f32 / 5.0;
-        blip.fill_ellipse(mid_x - 7.0 * u, mid_y + 3.0 - 2.0 * u, span * (0.70 - 0.16 * u), 17.0 - 10.0 * u, 0.0, with_alpha(BLIP_INK, 0.10 + 0.04 * u));
-    }
+    car_shadow(blip, &roadster::lens(cx), &roadster::footing(g), (2.0 * roadster::W, roadster::LEN, 300.0), 1.0);
     // Steam from under the bonnet of a car past half wrecked, beyond the two in the car.
     if c.damage > 0.5 {
         let (bx, by) = roadster::bonnet(g, cx);
@@ -1142,7 +1134,7 @@ fn roadster(blip: &Blip, g: &Game, hair: &roadster::Hair) {
         for k in 0..5 {
             let t = (now * 1.3 + k as f32 * 0.2).fract();
             let drift = (now * 2.0 + k as f32 * 1.7).sin() * 8.0;
-            blip.fill_circle(bx + drift + (k as f32 - 2.0) * 6.0, by - 6.0 - t * 40.0 * (0.4 + 0.6 * c.pct().max(0.2)), 5.0 + t * 14.0,
+            blip.fill_soft_circle(bx + drift + (k as f32 - 2.0) * 6.0, by - 6.0 - t * 40.0 * (0.4 + 0.6 * c.pct().max(0.2)), 9.0 + t * 24.0,
                 with_alpha(rgb([228, 228, 232]), (0.25 + 0.3 * thick) * (1.0 - t)));
         }
     }
@@ -1160,11 +1152,7 @@ fn roadster(blip: &Blip, g: &Game, hair: &roadster::Hair) {
         }
     }
     let dusk = (warmth(g) * 5.0).min(0.6);
-    let (sky_top, haze, sun) = sky(g);
-    let of = |c: BlipColor| [c.r * 255.0, c.g * 255.0, c.b * 255.0];
-    let s = g.road.look(c.seg()).1.road[0].map(|v| v as f32);
-    let day = roadster::Day { sun: of(sun), sky: of(sky_top), horizon: of(blend(haze, BLIP_WHITE, 0.35)), road: s };
-    roadster::draw(blip, g, cx, &day, &|pose, late| roadster::occupants(blip, g, pose, cx, hair, late));
+    roadster::draw(g, cx, &day(g, c.z, sky(g).1, 0.0), hair);
     // Her tail lamps shed light under the brake, and a little toward evening.
     let shine = if c.braking && c.speed > 1.0 { 0.9 } else { dusk };
     if shine > 0.05 { for (x, y, k) in roadster::tail_lamps(g, cx) { blip.fill_soft_circle(x, y, 70.0 * k, with_alpha(rgb([255, 80, 60]), shine)); } }

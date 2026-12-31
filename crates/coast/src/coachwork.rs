@@ -26,6 +26,8 @@ pub const fn matt(col: [u8; 3]) -> Skin { Skin { col, finish: Finish::Matt } }
 pub const fn paint(col: [u8; 3]) -> Skin { Skin { col, finish: Finish::Paint } }
 pub const CHROME: Skin = Skin { col: [214, 218, 226], finish: Finish::Chrome };
 pub const GLASS: Skin = Skin { col: [26, 34, 38], finish: Finish::Glass };
+/// An open car's windscreen: clearer than the windows of a closed one, dark inside.
+pub const SCREEN: Skin = Skin { col: [150, 176, 180], finish: Finish::Glass };
 
 /// A corner of a panel: its place, the way the surface faces there, its skin and how far it stands over the panel under it.
 #[derive(Clone, Copy, Debug)]
@@ -95,18 +97,45 @@ impl Mesh {
         self.skin(&grid, true, |_, _| add(c, mul(w, back)), over, |i, _| Some(of(i)));
     }
 
-    /// A bar bent along `path`, `rx` thick across it and `ry` up and down.
-    pub fn tube(&mut self, path: &[V3], (rx, ry): (f32, f32), sides: usize, skin: Skin) {
-        let grid: Vec<Vec<V3>> = (0..path.len()).map(|i| {
-            let along = norm(sub(path[(i + 1).min(path.len() - 1)], path[i.saturating_sub(1)]));
-            let side = norm(cross(if along[1].abs() > 0.9 { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] }, along));
-            let up = cross(along, side);
+    /// A body through ellipses along `path`: each its middle and how far it reaches across and, square to that, up.
+    pub fn loft(&mut self, path: &[(V3, f32, f32)], sides: usize, over: f32, of: impl Fn(usize, usize) -> Option<Skin>) {
+        let up = if norm(sub(path[path.len() - 1].0, path[0].0))[1].abs() > 0.9 { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] };
+        let grid: Vec<Vec<V3>> = path.iter().enumerate().map(|(i, &(p, rx, ry))| {
+            let along = norm(sub(path[(i + 1).min(path.len() - 1)].0, path[i.saturating_sub(1)].0));
+            let side = norm(cross(up, along));
+            let rise = cross(along, side);
             (0..sides).map(|k| {
                 let (s, c) = (k as f32 / sides as f32 * std::f32::consts::TAU).sin_cos();
-                add(path[i], add(mul(side, c * rx), mul(up, s * ry)))
+                add(p, add(mul(side, c * rx), mul(rise, s * ry)))
             }).collect()
         }).collect();
-        self.skin(&grid, true, |i, _| path[i], 0.0, |_, _| Some(skin));
+        self.skin(&grid, true, |i, _| path[i].0, over, of);
+    }
+
+    /// A bar bent along `path`, `rx` thick across it and `ry` up and down.
+    pub fn tube(&mut self, path: &[V3], (rx, ry): (f32, f32), sides: usize, skin: Skin) {
+        self.loft(&path.iter().map(|&p| (p, rx, ry)).collect::<Vec<_>>(), sides, 0.0, |_, _| Some(skin));
+    }
+
+    /// An egg round `c`, `r` its half sizes.
+    pub fn egg(&mut self, c: V3, r: V3, (rows, sides): (usize, usize), skin: Skin) {
+        let path: Vec<_> = (0..=rows).map(|k| { let (s, co) = (k as f32 / rows as f32 * std::f32::consts::PI).sin_cos(); (add(c, [0.0, -co * r[1], 0.0]), s * r[0], s * r[2]) }).collect();
+        self.loft(&path, sides, 0.0, |_, _| Some(skin));
+    }
+
+    /// A ribbon along `p`, tapering to a third, that turns its face to the `eye`: a lock of hair, a scarf.
+    pub fn ribbon(&mut self, p: &[V3], wide: f32, eye: V3, over: f32, of: impl Fn(usize) -> Skin) {
+        let n = p.len() - 1;
+        let edge = |j: usize| {
+            let to = norm(sub(eye, p[j]));
+            let half = wide * (0.5 - 0.33 * (j as f32 / n as f32).powi(2));
+            (mul(norm(cross(sub(p[(j + 1).min(n)], p[j.saturating_sub(1)]), to)), half), to)
+        };
+        for j in 0..n {
+            let ((a, na), (b, nb)) = (edge(j), edge(j + 1));
+            let c = |p: V3, n: V3, j: usize| Corner { p, n, skin: of(j), over };
+            self.panel([c(sub(p[j], a), na, j), c(add(p[j], a), na, j), c(add(p[j + 1], b), nb, j + 1), c(sub(p[j + 1], b), nb, j + 1)]);
+        }
     }
 
     /// Another mesh's panels as well, `dz` farther forward.
@@ -305,10 +334,21 @@ fn shader() -> Option<Material> {
 pub struct Pose { pub axes: [V3; 3], pub at: V3 }
 
 impl Pose {
+    pub const REST: Self = Self { axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], at: [0.0; 3] };
+    /// Then turned by `a` about the axis `k` through `c`: 0 tips it forward, 1 heads it to the right, 2 leans it to the left.
+    pub fn turned(self, k: usize, a: f32, c: V3) -> Self {
+        let (s, co) = a.sin_cos();
+        let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+        let spin = |mut v: V3| { (v[i], v[j]) = (v[i] * co - v[j] * s, v[i] * s + v[j] * co); v };
+        Self { axes: self.axes.map(spin), at: add(c, spin(sub(self.at, c))) }
+    }
+    pub fn moved(self, d: V3) -> Self { Self { at: add(self.at, d), ..self } }
+    /// Standing so in something that itself stands as `outer` does.
+    pub fn within(&self, outer: &Self) -> Self { Self { axes: self.axes.map(|a| outer.turn(a)), at: outer.point(self.at) } }
     pub fn turn(&self, n: V3) -> V3 { std::array::from_fn(|k| self.axes[0][k] * n[0] + self.axes[1][k] * n[1] + self.axes[2][k] * n[2]) }
     pub fn point(&self, p: V3) -> V3 { add(self.at, self.turn(p)) }
     /// A place of the car's frame as the mesh has it.
-    fn home(&self, p: V3) -> V3 { let d = sub(p, self.at); self.axes.map(|a| dot(a, d)) }
+    pub fn home(&self, p: V3) -> V3 { let d = sub(p, self.at); self.axes.map(|a| dot(a, d)) }
 }
 
 /// Draw `meshes` as one car seen through `lens`, each posed in its own way, its middle `x` units from the road's. `dust` is the dirt
@@ -329,7 +369,7 @@ pub fn draw(meshes: &[(&Mesh, Pose)], lens: &Lens, x: f32, day: &Day, lamps: Lam
         let glass = c.skin.finish == Finish::Glass;
         let dirt = if glass { 0.0 } else { dust.0 * (0.2 + 0.5 * low) };
         let col: [f32; 3] = std::array::from_fn(|i| (f32::from(c.skin.col[i]) + (f32::from(dust.1[i]) * 0.9 - f32::from(c.skin.col[i])) * dirt) / 255.0);
-        let mut v = Vertex::new(sx, sy, depth(near), p[1], x + p[0], Color::new(col[0], col[1], col[2], if glass { 0.42 } else { 1.0 }));
+        let mut v = Vertex::new(sx, sy, depth(near), p[1], x + p[0], Color::new(col[0], col[1], col[2], if !glass { 1.0 } else if c.skin == SCREEN { 0.10 } else { 0.42 }));
         v.normal = vec4(way[0], way[1], way[2], f32::from(c.skin.finish as u8) + dirt * 0.9);
         (v, dot(way, norm(sub(eye, p))), zc - c.over)
     };
@@ -352,7 +392,8 @@ pub fn draw(meshes: &[(&Mesh, Pose)], lens: &Lens, x: f32, day: &Day, lamps: Lam
             // Only panels near the turn of the body can show a line; the back of it is behind the rest.
             let turned = |c: &Corner| dot(c.n, norm(sub(seen_from, c.p)));
             let lined = ink > 0.0 && q[0].over == 0.0 && q[0].skin.finish != Finish::Glass && turned(&q[0]).max(turned(&q[2])) > -0.5;
-            if !shows && !lined { continue; }
+            // (A line laid on a panel seen edge on is thinner than a texel and would break up into dots.)
+            if !shows && !lined || q[0].over > 0.0 && turned(&q[0]).max(turned(&q[2])) < 0.16 { continue; }
             let v = [&q[0], &q[1], &q[2], &q[3]].map(|c| vertex(c, pose));
             if lined && (!shows || v.iter().any(|v| v.1 < EDGE)) { put(0, 0.0, v.map(outline)); }
             if shows { put(if q[0].skin.finish == Finish::Glass { 2 } else { 1 }, v.iter().map(|v| v.2).sum(), v.map(|v| v.0)); }
