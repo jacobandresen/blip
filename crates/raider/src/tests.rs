@@ -1,23 +1,15 @@
 use super::*;
 
 #[test]
-fn every_fall_style_ends_in_the_sea_near_where_it_began() {
+fn every_fall_ends_in_the_sea_near_where_it_began() {
     // A wreck that flies off the screen or goes NaN is a plane that
     // vanished instead of going in.
     let e = Enemy { x: 200.0, y: 200.0, heading: 0.3, active: true, ..NO_ENEMY };
-    let mut seen = Vec::new();
     for _ in 0..400 {
         let mut w = new_wreck(&e);
-        if !seen.contains(&(w.fall as u8)) { seen.push(w.fall as u8); }
-        while w.t < w.dur {
-            w.t += F;
-            fly_wreck(&mut w, 1.0, F);
-            assert!(w.x.is_finite() && w.y.is_finite() && w.heading.is_finite());
-        }
-        assert!((w.x - e.x).abs() < 260.0 && (w.y - e.y).abs() < 360.0,
-            "a {:?} fall ended at ({:.0}, {:.0})", w.fall as u8, w.x, w.y);
+        while w.t < w.dur { w.t += F; fly_wreck(&mut w, 1.0, F); }
+        assert!((w.x - e.x).abs() < 260.0 && (w.y - e.y).abs() < 360.0, "a fall ended at ({:.0}, {:.0})", w.x, w.y);
     }
-    assert_eq!(seen.len(), 5, "not every fall style turned up");
 }
 
 #[test]
@@ -32,7 +24,7 @@ fn a_wreck_carries_on_the_way_the_plane_was_flying() {
             let moved = (w.y - e.y).atan2(w.x - e.x);
             let flew = heading.cos().atan2(heading.sin());
             let off = (moved - flew + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
-            assert!(off.abs() < 0.25, "a {} fall set off {off:.2} rad from the plane's heading", w.fall as u8);
+            assert!(off.abs() < 0.25, "a fall set off {off:.2} rad from the plane's heading");
             assert!(((w.x - e.x).hypot(w.y - e.y) - ENEMY_SPEED * 6.0 * F).abs() < 3.0, "it did not keep the plane's speed");
         }
     }

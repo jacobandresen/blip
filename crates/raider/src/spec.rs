@@ -210,7 +210,7 @@ impl Played for Sky {
             }
         }
         match g.state {
-            State::Title => update_title(g),
+            State::Title => update_title(g, DT),
             State::Launch => { let k = if lead_fire(g) { LAUNCH_HURRY } else { 1.0 }; update_launch(g, DT * k, &self.sfx); }
             State::Play => update_play(g, DT, &self.sfx),
             State::Dead => update_dead(g, DT),

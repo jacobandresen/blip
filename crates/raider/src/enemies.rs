@@ -31,7 +31,7 @@ pub(super) fn send(g: &mut Game, kind: EnemyKind, places: &[(f32, f32)], (x, y):
         if let Leg::Straight(secs) = &mut plan[0] { *secs += behind / ENEMY_SPEED; }
         pool_spawn(&mut g.enemies, Enemy {
             x: x - cos * right - sin * behind - ENEMY_W as f32 / 2.0, y: y + sin * right - cos * behind - ENEMY_H as f32 / 2.0,
-            heading, legs: plan, kind, flight, gun_t: rand_range_f32(0.8, 2.2), active: true, ..NO_ENEMY
+            heading, legs: plan, kind, flight, gun_t: rand_range_f32(1.1, 2.6), active: true, ..NO_ENEMY
         });
     }
     Some(flight)
@@ -177,7 +177,7 @@ pub(super) fn move_enemies(g: &mut Game, dt: f32, allow_fire: bool, sfx: &Sounds
 /// Seconds until a plane's guns may fire again.
 pub(super) fn gun_rest(kind: EnemyKind, lvl: f32) -> f32 {
     let (mn, mx) = if kind == EnemyKind::Ace { (0.8, 1.5) } else { (1.2, 2.4) };
-    (mn + rand_range_f32(0.0, 1.0) * (mx - mn)) / (1.0 + 0.12 * lvl) * blip::ai_level().pick(1.35, 1.0, 0.75)
+    rand_range_f32(mn, mx) / (1.0 + 0.12 * lvl) * blip::ai_level().pick(1.35, 1.0, 0.75)
 }
 
 /// Plane `i`'s guns fire along the nose: only when it points down the screen and the player is near the line of fire,

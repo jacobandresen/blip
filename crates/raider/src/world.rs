@@ -21,6 +21,14 @@ pub(super) fn spawn_island_sized(g: &mut Game, size: u8) {
     pool_spawn(&mut g.islands, Island { x, y: -(h as f32), size, active: true, hp: ISLAND_HP[size as usize], guns });
 }
 
+/// The clouds run past under the planes; one gone below comes in again above, elsewhere across.
+pub(super) fn drift_clouds(g: &mut Game, dt: f32) {
+    for c in &mut g.clouds {
+        c.y += c.speed * g.scroll_k * dt;
+        if c.y - c.wide / 2.0 > WIN_H as f32 { (c.x, c.y) = ((c.x + 187.0) % WIN_W as f32, -c.wide / 2.0); }
+    }
+}
+
 /// The world under the fight: sea scroll, cloud drift, boat and island
 /// spawns, shared by the launch and play so it keeps moving on the carrier.
 /// Turrets fire only in play (update_islands()).
@@ -29,13 +37,7 @@ pub(super) fn update_background(g: &mut Game, dt: f32) {
     g.sea_scroll += sc * dt;
     if land::is_land_level(g) { g.land_dist += sc * dt; }
 
-    for c in &mut g.clouds {
-        c.y += c.speed * g.scroll_k * dt;
-        if c.y - c.r > WIN_H as f32 {
-            c.y = -c.r;
-            c.x = rand_range_f32(0.0, 1.0) * WIN_W as f32;
-        }
-    }
+    drift_clouds(g, dt);
 
     for b in pool_iter_mut(&mut g.boats) {
         b.y += sc * dt;

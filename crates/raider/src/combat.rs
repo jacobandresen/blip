@@ -15,9 +15,8 @@ pub(super) fn round_hits_rect(from: (f32, f32), round: &Round, x: f32, y: f32, w
 
 /// The player's rounds against the enemies: each one shoots a plane down, or chips at something bigger.
 pub(super) fn hit_with_bullets(g: &mut Game, sfx: &Sounds, bullet_starts: &[(f32, f32); MAX_PLAYER_BULLETS]) {
-    for bi in 0..MAX_PLAYER_BULLETS {
+    for (bi, &start) in bullet_starts.iter().enumerate() {
         if !g.bullets[bi].active { continue; }
-        let start = bullet_starts[bi];
         let bw = g.bullets[bi].r * 2.0 + 2.0;
         let (bx, by) = (g.bullets[bi].x - bw / 2.0, g.bullets[bi].y);
         if hit_planes(g, sfx, bi, start) { g.bullets[bi].active = false; continue; }
@@ -68,7 +67,7 @@ pub(super) fn hit_islands(g: &mut Game, sfx: &Sounds, bi: usize, start: (f32, f3
         if !round_hits_rect(start, &g.bullets[bi], ix, iy, iw as f32, ih as f32) { continue; }
         g.bullets[bi].active = false;
         g.islands[isi].hp -= 1;
-        g.spawn_explosion(bx, by, 0.5, EXPLOSION_ORANGE);
+        g.spawn_explosion(bx, by, SPARK, EXPLOSION_ORANGE);
         if g.islands[isi].hp <= 0 {
             g.islands[isi].active = false;
             blip::bot::add("islands", 1.0);
@@ -131,7 +130,7 @@ pub(super) fn catch_health(g: &mut Game, player_before: (f32, f32), starts: &[Op
 /// the boss's end, which wins the game on the last level.
 pub(super) fn hit_boss(g: &mut Game, bx: f32, by: f32, sfx: &Sounds) {
     g.boss.hp -= 1;
-    g.spawn_explosion(bx, by, 0.6, EXPLOSION_ORANGE);
+    g.spawn_explosion(bx, by, SPARK, EXPLOSION_ORANGE);
     hit_lasers(g, bx, by, sfx);
     hit_turret(g, bx, by, sfx);
     if g.boss.hp <= 0 { boss_down(g, sfx); }

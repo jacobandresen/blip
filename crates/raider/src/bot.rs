@@ -157,8 +157,7 @@ fn plane(g: &Game) -> (f32, f32) {
 }
 
 /// Enemy rounds and the rest of every burst being fired, where each flak
-/// shell will burst and bursts still lethal, every point along a live laser,
-/// and the planes themselves.
+/// shell will burst and bursts still lethal, and every point along a live laser.
 fn threats(g: &Game) -> Vec<Mover> {
     let mut threats: Vec<Mover> = g.enemy_bullets.iter().filter(|b| b.active).map(|b| Mover::moving(b.x, b.y, b.vx, b.vy)).collect();
     for e in g.enemies.iter().filter(|e| e.active) {
@@ -172,7 +171,6 @@ fn threats(g: &Game) -> Vec<Mover> {
                 threats.push(Mover::moving(gx - fy * side, gy + fx * side, fx * ENEMY_BULLET_SPEED, fy * ENEMY_BULLET_SPEED).from(from));
             }
         }
-        threats.push(Mover::moving(cx, cy, fx * ENEMY_SPEED, fy * ENEMY_SPEED));
     }
     for f in g.flak.iter().filter(|f| f.active) {
         let k = f.left / f.vx.hypot(f.vy).max(1.0);
@@ -186,6 +184,15 @@ fn threats(g: &Game) -> Vec<Mover> {
         threats.extend((20..700).step_by(14).map(|d| Mover::still(x + s * d as f32, y + c * d as f32)));
     }
     threats
+}
+
+/// Where every plane will be each 0.05 s for 0.8 s: a player reads its turn from its bank. (Taken to fly straight on, planes
+/// in a turn were rammed twice a minute on level 1.)
+fn planes_ahead(g: &Game) -> Vec<[(f32, f32); 16]> {
+    g.enemies.iter().filter(|e| e.active).map(|e| {
+        let mut e = *e;
+        std::array::from_fn(|_| { fly(&mut e, 0.05, plane(g)); e.centre() })
+    }).collect()
 }
 
 /// Where the plane wants to be: on a pickup, else with its guns under the
@@ -244,7 +251,7 @@ fn fly_ahead(g: &Game, first: Stick, then: Stick) -> [(f32, f32); 16] {
 /// The stick position (-1, 0 or 1 each way; up is -1) that keeps clearest of the threats over the next
 /// 0.8 s and heads for the goal, allowing one change of stick partway (a dodge, then back on course).
 fn best_move(g: &Game) -> (i32, i32) {
-    let threats = threats(g);
+    let (threats, planes) = (threats(g), planes_ahead(g));
     let (tx, ty) = goal(g);
     let medal = medal_near(g).is_some();
     let risk = |(dx, dy): Stick, (dx2, dy2): Stick| {
@@ -252,12 +259,14 @@ fn best_move(g: &Game) -> (i32, i32) {
         let mut cost = 0.0;
         for (k, &(px, py)) in path.iter().enumerate() {
             let s = (k + 1) as f32 * 0.05;
-            for t in &threats {
-                let Some((x, y)) = t.at(s) else { continue };
+            // A round is 2 px each way, a plane the middle 60 % of its box; and a margin.
+            let rounds = threats.iter().filter_map(|t| t.at(s)).map(|at| (at, (8.0, 8.0)));
+            let bodies = planes.iter().map(|p| (p[k], (ENEMY_W as f32 * 0.3 + 4.0, ENEMY_H as f32 * 0.3 + 4.0)));
+            for ((x, y), (w, h)) in rounds.chain(bodies) {
                 let (ex, ey) = (x - px, y - py);
                 cost += (-(ex * ex / (22.0 * 22.0) + ey * ey / (20.0 * 20.0))).exp() * (1.2 - s);
-                // Inside the hit box, with a margin: a hit, not a risk.
-                if ex.abs() < PLAYER_HIT.0 / 2.0 + 8.0 && ey.abs() < PLAYER_HIT.1 / 2.0 + 8.0 { cost += 10.0 * (1.2 - s); }
+                // Inside the hit box: a hit, not a risk.
+                if ex.abs() < PLAYER_HIT.0 / 2.0 + w && ey.abs() < PLAYER_HIT.1 / 2.0 + h { cost += 10.0 * (1.2 - s); }
             }
         }
         let (px, py) = path[5];

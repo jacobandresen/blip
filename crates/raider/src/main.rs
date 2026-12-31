@@ -50,10 +50,9 @@ use world::*;
 use enemies::*;
 use boss::*;
 use draw::*;
-use airframe::{Airframe, Attitude, ENEMY_FIGHTERS, MUSTANG};
+use airframe::{Airframe, Attitude};
 use levels::{
-    BossPattern, BOSS_LASERS, BOSS_SIZES, BOSS_SPECS, BOSS_TURRETS, BOSS_WING_GUNS,
-    BOSS_WINGS, FLIGHT_BONUS, MAX_LASERS, MAX_LEVEL, WAVE_KILL_BASE,
+    BossPattern, BOSS_GUNS, BOSS_LASERS, BOSS_SIZES, BOSS_SPECS, FLIGHT_BONUS, MAX_LASERS, MAX_LEVEL, WAVE_KILL_BASE,
 };
 
 // ---- layout -------------------------------------------------------------
@@ -166,14 +165,14 @@ const STALL_FALL: f32 = 1.5;       // spinning down to the sea
 // The engine loops, slowest (the stall warning) to full throttle,
 // and the airspeed each one belongs to.
 const ENGINE_AT: [f32; 5] = [0.1, 0.45, 1.0, 1.2, 1.4];
-const MAX_CLOUDS: usize = 8;
+const MAX_CLOUDS: usize = 4;
 const BOAT_W: i32 = 34;
 const BOAT_H: i32 = 16;
 const MAX_BOATS: usize = 3;
-// Altitude cue: planes drop a dark, offset copy of their sprite on the sea,
-// lit from the upper left.
-const PLANE_SHADOW_DX: f32 = 6.0;
-const PLANE_SHADOW_DY: f32 = 10.0;
+// How far to the lower right a plane's shadow falls on the sea, the sun standing on the upper left, and how dark.
+const PLANE_SHADOW_DX: f32 = 12.0;
+const PLANE_SHADOW_DY: f32 = 20.0;
+const PLANE_SHADOW: f32 = 0.46;
 
 // At most one island appears every 24–42 seconds; size, health, score and guns scale together.
 // Sizes match `gfx::ISLAND_SIZES`; flak targets the player's position when fired.
@@ -304,19 +303,12 @@ struct Flight {
 #[derive(Copy, Clone)]
 struct Explosion { x: f32, y: f32, ttl: f32, max_ttl: f32, scale: f32, color: BlipColor, active: bool }
 
-/// A shot-down plane falling to the sea: it carries on its way (bent a
-/// little, never back), rolls, shrinks, trails fire and smoke, and splashes.
-/// `heading` turns the sprite; `course` is where it goes.
+/// A shot-down plane falling to the sea, burning (wrecks.rs).
 #[derive(Copy, Clone)]
 struct Wreck {
-    x: f32, y: f32, heading: f32, spin: f32, speed: f32, t: f32, kind: EnemyKind, puff_t: f32, active: bool,
-    /// `course` is the direction it is moving (its momentum, carried over
-    /// from the plane), which `bend` turns; `heading` is where the airframe
-    /// points, which `spin` and `wobble` turn. `dur` is the fall's length.
-    course: f32, bend: f32, wobble: f32, dur: f32,
-    fall: Fall,
-    /// A tumble flips the way it spins when this runs out.
-    flip_t: f32,
+    x: f32, y: f32, heading: f32, t: f32, kind: EnemyKind, puff_t: f32, active: bool,
+    /// How fast it turns (nothing: it falls straight on, rolling at `spin`), and how long its fall takes.
+    turn: f32, spin: f32, dur: f32,
     /// Links in the chain this wreck is: 0 shot down, 1 brought down by a wreck, ...
     chain: u8,
     /// The airframe's roll about its length and its nose-down pitch (rad): seen from above, a rolling plane narrows
@@ -332,23 +324,8 @@ struct Debris { x: f32, y: f32, vx: f32, vy: f32, rot: f32, spin: f32, size: f32
 #[derive(Copy, Clone)]
 struct Splash { x: f32, y: f32, t: f32, size: f32, active: bool }
 
-/// How a shot-down plane goes in.
-#[derive(Copy, Clone, PartialEq)]
-enum Fall {
-    /// Rolling down its course, the roll tightening.
-    Roll,
-    /// A corkscrew: circling down round a point, the circles closing.
-    Spiral,
-    /// Spinning about itself on the spot, dropping fast.
-    FlatSpin,
-    /// Nose down and steady, burning hard, gathering speed.
-    Dive,
-    /// A wing gone: lurching one way then the other.
-    Tumble,
-}
-
-const DEAD_WRECK: Wreck = Wreck { x: 0.0, y: 0.0, heading: 0.0, spin: 0.0, speed: 0.0, t: 0.0, kind: EnemyKind::Fighter,
-    puff_t: 0.0, active: false, course: 0.0, bend: 0.0, wobble: 0.0, dur: 1.0, fall: Fall::Roll, flip_t: 0.0, chain: 0, roll: 0.0, pitch: 0.0 };
+const DEAD_WRECK: Wreck = Wreck { x: 0.0, y: 0.0, heading: 0.0, t: 0.0, kind: EnemyKind::Fighter, puff_t: 0.0, active: false,
+    turn: 0.0, spin: 0.0, dur: 1.0, chain: 0, roll: 0.0, pitch: 0.0 };
 const MAX_DEBRIS: usize = 48;
 const MAX_SPLASHES: usize = 10;
 const SPLASH_SECS: f32 = 2.4;
@@ -357,6 +334,8 @@ const SPLASH_SECS: f32 = 2.4;
 #[derive(Copy, Clone)]
 struct Puff { x: f32, y: f32, r: f32, grow: f32, ttl: f32, max_ttl: f32, fire: bool, top: bool, active: bool }  // top: drawn over the player (its own damage)
 
+/// The size of an explosion that is only a round striking something that stands.
+const SPARK: f32 = 0.3;
 /// Standard fireball orange, the default for combat explosions.
 const EXPLOSION_ORANGE: BlipColor = BlipColor { r: 1.0, g: 0.6, b: 0.15, a: 1.0 };
 const POPUP_GOLD: BlipColor = BlipColor { r: 1.0, g: 0.9, b: 0.45, a: 1.0 };
@@ -368,7 +347,7 @@ struct Powerup { x: f32, y: f32, active: bool }
 struct HealthPickup { x: f32, y: f32, active: bool }
 
 #[derive(Copy, Clone)]
-struct Cloud { x: f32, y: f32, r: f32, speed: f32, variant: u8 }
+struct Cloud { x: f32, y: f32, wide: f32, speed: f32 }
 
 /// An enemy boat on the sea: scrolls with the water plus its own slow cruise;
 /// shootable for a small bonus. `bob_phase` keeps a flotilla out of step.
@@ -560,9 +539,9 @@ struct Game {
     crate_t: f32,
     /// Fire pressed on an empty belt: the dry click's cadence.
     click_t: f32,
-    /// The longest chain so far, and the call on screen: (words, seconds left, planes in the chain).
+    /// The longest chain so far, and the call on screen: (words, seconds left).
     chain_best: u8,
-    chain_banner: (&'static str, f32, u8),
+    chain_banner: (&'static str, f32),
     shake: blip::Shake,
     debris: [Debris; MAX_DEBRIS],
     splashes: [Splash; MAX_SPLASHES],
@@ -626,18 +605,8 @@ impl Game {
         let dead_powerup = Powerup { x: 0.0, y: 0.0, active: false };
         let dead_health_pickup = HealthPickup { x: 0.0, y: 0.0, active: false };
 
-        // Two parallax layers of clouds, seeded at deterministic (not random —
-        // rand() needs macroquad running) spread-out positions; they wrap and
-        // look randomized within a second or two of play.
-        let mut clouds = [Cloud { x: 0.0, y: 0.0, r: 0.0, speed: 0.0, variant: 0 }; MAX_CLOUDS];
-        for (i, c) in clouds.iter_mut().enumerate() {
-            let far = i % 3 != 0;
-            c.x = (i as f32 * 71.0) % WIN_W as f32;
-            c.y = (i as f32 * 53.0) % WIN_H as f32;
-            c.r = if far { 22.0 } else { 36.0 };
-            c.speed = if far { 24.0 } else { 48.0 };
-            c.variant = (i % 3) as u8;
-        }
+        // Spread out, and the nearer they are the wider and the faster by.
+        let clouds = std::array::from_fn(|i| Cloud { x: [90.0, 400.0, 250.0, 30.0][i], y: i as f32 * 185.0 - 100.0, wide: [250.0, 190.0, 300.0, 220.0][i], speed: [92.0, 84.0, 98.0, 88.0][i] });
 
         Self {
             player_x: ((WIN_W - PLAYER_W) / 2) as f32,
@@ -725,21 +694,25 @@ impl Game {
             crate_t: 0.0,
             click_t: 0.0,
             chain_best: 0,
-            chain_banner: ("", 0.0, 0),
+            chain_banner: ("", 0.0),
             shake: blip::Shake::new(0.45, 6.0),
             debris: [Debris { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, rot: 0.0, spin: 0.0, size: 0.0, ttl: 0.0, active: false }; MAX_DEBRIS],
             splashes: [Splash { x: 0.0, y: 0.0, t: 0.0, size: 1.0, active: false }; MAX_SPLASHES],
         }
     }
 
-    /// Score `pts` for something destroyed at (`x`, `y`), shown where it was.
-    fn score_at(&mut self, x: f32, y: f32, pts: i32) {
-        let times = self.streak.hit();
+    /// Score `pts` for something destroyed, at the streak's multiple; what it came to.
+    fn score(&mut self, pts: i32) -> i32 {
         // Flying in formation doubles every kill (see wingman.rs).
-        let pts = pts * times * formation_factor(self);
+        let pts = pts * self.streak.hit() * formation_factor(self);
         self.sess.add_score(pts);
-        let text = if times > 1 { format!("{pts} X{times}") } else { pts.to_string() };
-        self.fx.popup(x, y - 12.0, &text, POPUP_GOLD);
+        pts
+    }
+
+    /// The same for something better than a plane, shown where it was, at (`x`, `y`).
+    fn score_at(&mut self, x: f32, y: f32, pts: i32) {
+        let pts = self.score(pts);
+        self.fx.popup(x, y - 12.0, &format!("+{pts}"), POPUP_GOLD);
     }
 
     fn spawn_explosion(&mut self, x: f32, y: f32, scale: f32, color: BlipColor) {
@@ -909,7 +882,9 @@ blip::sounds!(Sounds {
     engine: [blip::BlipSound; 5] = load_takes(&ENGINE_WAV).await.try_into().unwrap(),
 });
 
-fn update_title(g: &mut Game) {
+fn update_title(g: &mut Game, dt: f32) {
+    g.sea_scroll += SEA_SCROLL_SPEED * dt;
+    drift_clouds(g, dt);
     // In a match, player two's J starts with both planes on the deck.
     if blip::two_players_allowed() && blip::input::key_pressed(blip::input::BLIP_KEY_J) {
         g.start_game();
@@ -1134,22 +1109,9 @@ fn update_over(g: &mut Game, dt: f32) {
     }
 }
 
-const CLOUD_PNGS: [&[u8]; 3] = [blip::png!("cloud_1"), blip::png!("cloud_2"), blip::png!("cloud_3")];
+const CLOUD_PNGS: [&[u8]; 2] = [blip::png!("cloud_1"), blip::png!("cloud_2")];
 // One sprite per island size (small/medium/large) — see ISLAND_SIZES above.
 const ISLAND_PNGS: [&[u8]; 3] = [blip::png!("island_small"), blip::png!("island_medium"), blip::png!("island_large")];
-
-// One sprite per boss tier (levels 1-7) — see BOSS_SPECS / BOSS_SIZES above.
-const BOSS_PNGS: [&[u8]; 7] = [
-    blip::png!("boss_1"), blip::png!("boss_2"), blip::png!("boss_3"), blip::png!("boss_4"), blip::png!("boss_5"),
-    blip::png!("boss_6"), blip::png!("boss_7"),
-];
-
-// The Japanese banner for each boss name — see draw_play()'s WARNING banner.
-const BOSS_NAME_JA_PNGS: [&[u8]; 7] = [
-    blip::png!("boss_name_ja_1"), blip::png!("boss_name_ja_2"), blip::png!("boss_name_ja_3"),
-    blip::png!("boss_name_ja_4"), blip::png!("boss_name_ja_5"), blip::png!("boss_name_ja_6"),
-    blip::png!("boss_name_ja_7"),
-];
 
 const SHOOT_WAV: [[&[u8]; 2]; 5] = [
     [blip::wav!("burst1_1"), blip::wav!("burst1_2")], [blip::wav!("burst2_1"), blip::wav!("burst2_2")],
@@ -1170,6 +1132,8 @@ blip::game!("RAIDER", WIN_W, WIN_H, run_game);
 
 async fn run_game(mut blip: Blip) {
     let mut g = Game::new();
+    // The aeroplanes are shaded solids: twice the pixels, with depth.
+    blip.set_fine(2);
     // A friend may join as wingman, from their own device.
     web::set_players(2);
     let art = Art::load();
@@ -1184,7 +1148,7 @@ async fn run_game(mut blip: Blip) {
         if blip::bot::active() { bot::drive(&g); }
         let prev_state = g.state;
         match g.state {
-            State::Title  => update_title(&mut g),
+            State::Title  => update_title(&mut g, dt),
             // Fire held hurries the take-off: it plays before every level, and a player who has seen it can skip ahead.
             State::Launch => { let k = if lead_fire(&g) { LAUNCH_HURRY } else { 1.0 }; update_launch(&mut g, dt * k, &sfx) }
             State::Play   => update_play(&mut g, dt, &sfx),
@@ -1197,15 +1161,15 @@ async fn run_game(mut blip: Blip) {
 
         blip.clear(BLIP_BLACK);
         match g.state {
-            State::Title  => draw_title(&blip, &art.title_backdrop, &art.player),
-            State::Launch => blip.shaken(&g.shake, || draw_launch(&blip, &g, &art)),
+            State::Title  => draw_title(&blip, &g, &art),
+            State::Launch => { blip.shaken(&g.shake, || draw_launch(&blip, &g, &art)); blip.smooth_edges(); draw_over(&blip, &g); }
             State::Win    => draw_win(&blip, g.sess.level),
             State::Won    => draw_won(&blip, g.sess.score, web::high_score(), g.over_timer.active()),
             State::Over   => {
                 blip.draw_game_over(g.sess.score, web::high_score(), BLIP_RED, BLIP_GREEN, BLIP_YELLOW, false);
                 blip.draw_continue(&g.cont, BLIP_YELLOW);
             }
-            State::Play | State::Dead => blip.shaken(&g.shake, || draw_play(&blip, &g, &art)),
+            State::Play | State::Dead => { blip.shaken(&g.shake, || draw_play(&blip, &g, &art)); blip.smooth_edges(); draw_over(&blip, &g); }
         }
 
         blip.next_frame().await;
@@ -1214,23 +1178,23 @@ async fn run_game(mut blip: Blip) {
 
 /// The game's pictures.
 struct Art {
-    player: Airframe, title_backdrop: Texture2D, enemies: [Airframe; 2], bosses: [Texture2D; BOSS_PNGS.len()],
-    boss_names_ja: [Texture2D; BOSS_NAME_JA_PNGS.len()], powerup: Texture2D, health: Texture2D, carrier: Texture2D,
-    boat: Texture2D, clouds: [Texture2D; CLOUD_PNGS.len()], islands: [Texture2D; ISLAND_PNGS.len()], sea: Texture2D,
+    player: Airframe, enemies: [Airframe; 2], bosses: [Airframe; 7],
+    powerup: Texture2D, health: Texture2D, carrier: Texture2D,
+    boat: Texture2D, clouds: [Texture2D; CLOUD_PNGS.len()], islands: [Texture2D; ISLAND_PNGS.len()], sea: Texture2D, ripples: Texture2D, billow: Texture2D,
     farm: Texture2D, city: Texture2D,
+}
+
+/// A picture that begins again past its edges.
+fn load_png_tile(png: &[u8]) -> Texture2D {
+    let i = macroquad::texture::Image::from_file_with_format(png, None).expect("a picture of our own");
+    blip::load_tile(i.width, i.height, &i.bytes)
 }
 
 impl Art {
     fn load() -> Self {
+        let (player, enemies, bosses) = Airframe::fleet(load_png_smooth(blip::png!("plates")));
         Self {
-            player: Airframe::build(&MUSTANG, load_png_smooth(blip::png!("player_skin"))),
-            title_backdrop: load_png(blip::png!("title_backdrop")),
-            enemies: [
-                Airframe::build(&ENEMY_FIGHTERS[0], load_png_smooth(blip::png!("enemy_fighter"))),
-                Airframe::build(&ENEMY_FIGHTERS[1], load_png_smooth(blip::png!("enemy_ace"))),
-            ],
-            bosses: BOSS_PNGS.map(load_png),
-            boss_names_ja: BOSS_NAME_JA_PNGS.map(load_png),
+            player, enemies, bosses,
             powerup: load_png(blip::png!("powerup")),
             health: load_png(blip::png!("health_pack")),
             carrier: load_png(blip::png!("carrier")),
@@ -1238,6 +1202,8 @@ impl Art {
             clouds: CLOUD_PNGS.map(load_png_smooth),
             islands: ISLAND_PNGS.map(load_png_smooth),
             sea: load_png_smooth(blip::png!("sea")),
+            ripples: load_png_tile(blip::png!("ripples")),
+            billow: load_png_smooth(blip::png!("billow")),
             farm: load_png_smooth(blip::png!("farm")),
             city: load_png_smooth(blip::png!("city")),
         }

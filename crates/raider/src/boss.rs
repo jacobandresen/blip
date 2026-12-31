@@ -12,12 +12,7 @@ pub(super) fn start_boss(g: &mut Game, sfx: &Sounds) {
     let mut turrets = [DEAD_TURRET; MAX_TURRETS];
     let drum = boss_burst_len(tier) * DRUM_BURSTS;
     let mut n = 0;
-    let (rle, rte, tle, tte) = BOSS_WINGS[tier];
-    let mounts = BOSS_TURRETS[tier].iter().copied().chain(BOSS_WING_GUNS[tier].iter().flat_map(|&t| {
-        let mid = (rle + (tle - rle) * t + rte + (tte - rte) * t) / 2.0;
-        [(-t, mid), (t, mid)]
-    }));
-    for (fx, fy) in mounts.take(MAX_TURRETS) {
+    for &(fx, fy) in BOSS_GUNS[tier].iter().take(MAX_TURRETS) {
         // Drums start part-used and the first bursts staggered, so the guns
         // never all fall silent to reload at once.
         let ammo = drum - (n as u8 * 3) % drum;
@@ -50,23 +45,28 @@ pub(super) fn start_boss(g: &mut Game, sfx: &Sounds) {
     play_sfx(&sfx.boss_warning);
 }
 
-/// The boss's bank in the draw (radians): it leans into its patrol.
-pub(super) fn boss_bank(g: &Game) -> f32 { -g.boss.dir * 0.05 }
+/// Where the boss's nose points (as Enemy::heading): a little the way it drifts.
+fn boss_heading(g: &Game) -> f32 { g.boss.dir * 0.05 }
 
-/// A turret's centre on screen: the sprite flies nose-down and is drawn
-/// rotated by boss_bank() about its centre.
+/// How the boss sits in the air: banked back toward the middle at the ends of its curves.
+pub(super) fn boss_attitude(g: &Game) -> Attitude {
+    let off = (g.boss.x + boss_size(g.boss.tier).0 / 2.0) / WIN_W as f32 - 0.5;
+    Attitude::heading(boss_heading(g), -off * 0.5, 0.0)
+}
+
+/// A turret's centre on screen.
 pub(super) fn turret_pos(g: &Game, k: usize) -> (f32, f32) {
     let t = &g.boss.turrets[k];
     mount_pos(g, t.fx, t.fy)
 }
 
-/// Where a mount at (`fx`, `fy`) on the boss is on screen (see BOSS_TURRETS).
+/// Where a mount at (`fx`, `fy`) on the boss is on screen (see BOSS_GUNS).
 pub(super) fn mount_pos(g: &Game, fx: f32, fy: f32) -> (f32, f32) {
     let (bw, bh) = boss_size(g.boss.tier);
     let (cx, cy) = (g.boss.x + bw / 2.0, g.boss.y + bh / 2.0);
     let (dx, dy) = (fx * bw / 2.0, (0.5 - fy) * bh);
-    let (s, c) = boss_bank(g).sin_cos();
-    (cx + dx * c - dy * s, cy + dx * s + dy * c)
+    let (s, c) = boss_heading(g).sin_cos();
+    (cx + dx * c + dy * s, cy - dx * s + dy * c)
 }
 
 pub(super) fn laser_radius(tier: usize) -> f32 { turret_radius(tier) * 1.35 }
