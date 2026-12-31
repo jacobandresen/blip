@@ -7,6 +7,8 @@ mod band;
 pub(crate) mod foley;
 #[path = "tunes/instruments.rs"]
 mod instruments;
+#[path = "tunes/orchestra.rs"]
+mod orchestra;
 #[path = "tunes/songs.rs"]
 mod songs;
 
@@ -20,6 +22,7 @@ use blip::Asset;
 use blip::cosy::{midi_hz, SR};
 use foley::{hall, slapback, trimmed, Foley};
 use instruments::{flute, koto, rim, taiko};
+use orchestra::How;
 
 /// Five-note scales in semitones from the root. Hirajoshi's minor second is
 /// what makes it sound Japanese; yo is the bright folk scale without one;
@@ -216,14 +219,14 @@ fn verdict(won: bool) -> Vec<i16> {
             koto(&mut buf, at(420.0), degree(&YO, root, d), 1.7, g * 1.8, &mut rng);
         }
         taiko(&mut buf, at(420.0), 96.0, 1.0, &mut rng);
-        flute(&mut buf, at(520.0), degree(&YO, root, 5) * 2.0, 1500.0, 0.9, &mut rng);
+        flute(&mut buf, at(520.0), degree(&YO, root, 5) * 2.0, 1.4, 0.9, How::default(), &mut rng);
     } else {
         for (i, d) in [4, 3, 1].into_iter().enumerate() {
             koto(&mut buf, at(330.0 * i as f32), degree(&HIRAJOSHI, root, d), 0.9, 1.4, &mut rng);
         }
         koto(&mut buf, at(990.0), degree(&HIRAJOSHI, root, 0) * 0.5, 1.0, 1.6, &mut rng);
         taiko(&mut buf, at(990.0), 80.0, 0.9, &mut rng);
-        flute(&mut buf, at(990.0), degree(&HIRAJOSHI, root, 0), 1000.0, 0.6, &mut rng);
+        flute(&mut buf, at(990.0), degree(&HIRAJOSHI, root, 0), 0.9, 0.6, How::default(), &mut rng);
     }
     fade_out(&mut buf, ms_to_samples(120.0));
     warm(&mut buf);

@@ -106,9 +106,7 @@ async fn run_game(mut blip: Blip) {
     web::set_players(TITLE_OPEN);
 
     let sfx = Sounds::load().await;
-    let mut music = Jukebox::new("brawler", &[
-        "DOCK", "TEMPLE", "SELECT", "AIRBASE", "ROOFTOP", "HOOD", "WALKOUT", "PAGODA", "COLOSSEUM", "ISLAND",
-    ]);
+    let mut music = Jukebox::new("brawler", &TRACKS);
     music.play(TITLE_TRACK);
     let mut room = Room::default();
     let mut shot_frame: u32 = 0;
@@ -176,10 +174,10 @@ async fn run_game(mut blip: Blip) {
         let quiet = g.demo;
         if !quiet && !matches!(g.state, State::Title | State::Select) { sfx.kit.borrow_mut().follow(g.p.map(|f| f.who), g.stage); }
         if quiet { g.sounds.clear(); }
-        sfx.hear(g.sounds.drain(..), dt);
+        let left = sfx.hear(g.sounds.drain(..), dt);
         if let Some(track) = track(&g) { music.play(track); }
         // The band holds its breath under a knockout, a super and a submachine gun, and comes back in over a third of a second.
-        let hush = if g.slow > 0.0 || g.flash > 0.0 || g.drivebys.iter().any(DriveBy::firing) { 0.3 } else { 1.0 };
+        let hush: f32 = if g.slow > 0.0 || g.flash > 0.0 || g.drivebys.iter().any(DriveBy::firing) { 0.3 } else { left };
         hushed = if hush < hushed { hush } else { (hushed + dt * 2.0).min(hush) };
         music.dip(hushed);
         room.update(&mut g, &sfx, hushed, dt);
@@ -191,6 +189,8 @@ async fn run_game(mut blip: Blip) {
     }
 }
 
+/// The tunes (`tunes/songs.rs`).
+const TRACKS: [&str; 10] = ["DOCK", "TEMPLE", "SELECT", "AIRBASE", "ROOFTOP", "HOOD", "WALKOUT", "PAGODA", "COLOSSEUM", "ISLAND"];
 /// The theme of each stage, in stage order.
 const STAGE_TRACK: [usize; STAGES] = [0, 1, 3, 4, 5, 7, 9, 8];
 /// The title has a song of its own (silence in front of a noisy game reads as not loaded), and so has choosing a fighter.
