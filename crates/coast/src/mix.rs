@@ -114,8 +114,8 @@ impl Mix {
         self.sliding += (past - self.sliding) * (dt * if past > self.sliding { 22.0 } else { 8.0 }).min(1.0);
         let howl = ((self.sliding - 0.7) / 0.8).clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2;
         let heard = self.sliding.min(1.0).sqrt() * dull;
-        self.slide[0].set(0, &sfx.squeal, 0.6 * heard * howl.cos());
-        self.slide[1].set(0, &sfx.howl, 0.72 * heard * howl.sin());
+        self.slide[0].set(0, &sfx.squeal, 0.72 * heard * howl.cos());
+        self.slide[1].set(0, &sfx.howl, 0.84 * heard * howl.sin());
         // The bark of a tyre let go: into a slide, knocked aside by a car, and off the line with the throttle open. A spin
         // has a sound of its own, as long as it is.
         self.hush = (self.hush - dt).max(0.0);

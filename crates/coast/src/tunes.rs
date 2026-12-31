@@ -270,7 +270,8 @@ fn slide(n: usize, seed: u32, tyres: &[(f32, f32)], drag: impl Fn(f32) -> Drag) 
     let mut out = vec![0.0f32; n];
     for (k, &(hz, loud)) in tyres.iter().enumerate() {
         let mut rng = Rng(seed + 97 * k as u32);
-        // Each tyre meets its own road: the wheel hopping on its spring, the asphalt's grain, patches with more grip and less.
+        // Each tyre meets its own road: the wheel hopping on its spring, patches with more grip and less, and the asphalt's
+        // unevenness, up to 80 a second, which roughens the cry: with a third of it a listening model (CLAP) heard a siren.
         let (hop, patch) = (gusts(n, seed + 31 * k as u32 + 1, 13.0), gusts(n, seed + 31 * k as u32 + 2, 5.0));
         // The tread's ways to ring: pitch, damping, share of the push.
         let ways = [(hz, 0.045, 1.0f32), (hz * 1.98, 0.03, 0.6), (hz * 3.04, 0.03, 0.4)].map(|(hz, damp, share)| (TAU * hz, damp, share));
@@ -279,8 +280,8 @@ fn slide(n: usize, seed: u32, tyres: &[(f32, f32)], drag: impl Fn(f32) -> Drag) 
         for (i, o) in out.iter_mut().enumerate() {
             let Drag { slip, load, tear: dry } = drag(i as f32 / SR);
             let white = rng.noise();
-            grain += (white - grain) * 0.03;
-            let press = (load * (0.62 + 0.5 * hop[i] + 0.38 * patch[i] + 1.4 * grain)).max(0.0);
+            grain += (white - grain) * 0.012;
+            let press = (load * (0.62 + 0.5 * hop[i] + 0.38 * patch[i] + 5.0 * grain)).max(0.0);
             let pull = slip * (0.85 + 0.3 * patch[i]);
             // The patch of tread that rings is longer the harder it is pressed, and shorter the faster it is torn away.
             let tune = (1.16 - 0.24 * press + 0.14 * slip + 0.16 * (patch[i] - 0.5)).clamp(0.6, 1.5);
@@ -316,12 +317,12 @@ fn slide_loop(secs_long: f32, seed: u32, tyres: &[(f32, f32)], drag: Drag) -> Ve
     seamless(&buf[lead..], body)
 }
 
-/// The edge of the grip: one outer tyre chirping as it catches and lets go. Past it: both outer ones howling, an inner one over them.
-fn squeal_wave() -> Vec<f32> { slide_loop(3.0, 11, &[(905.0, 1.0), (1120.0, 0.5)], Drag { slip: 0.75, load: 0.55, tear: 0.25 }) }
+/// The edge of the grip: the outer tyres crying as they catch and let go. Past it: both howling, an inner one over them.
+fn squeal_wave() -> Vec<f32> { slide_loop(3.0, 11, &[(960.0, 1.0), (1150.0, 0.8), (1390.0, 0.3)], Drag { slip: 1.3, load: 0.7, tear: 0.4 }) }
 fn howl_wave() -> Vec<f32> { slide_loop(3.2, 23, &[(690.0, 1.0), (815.0, 0.9), (1080.0, 0.45)], Drag { slip: 1.7, load: 0.95, tear: 0.35 }) }
 
 /// The brakes at speed: the front tyres near locking, more tear than cry.
-fn brake_wave() -> Vec<f32> { slide_loop(2.4, 13, &[(560.0, 0.7), (640.0, 0.6)], Drag { slip: 0.7, load: 0.5, tear: 1.5 }) }
+fn brake_wave() -> Vec<f32> { slide_loop(2.4, 13, &[(620.0, 0.7), (740.0, 0.6)], Drag { slip: 1.2, load: 0.6, tear: 1.4 }) }
 
 /// Grip lost at once: a bark of the tyres as a slide begins or a knock pushes the car aside.
 fn chirp_sfx() -> Vec<u8> {
