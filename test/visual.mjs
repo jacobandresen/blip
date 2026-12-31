@@ -217,13 +217,16 @@ for (const [name, slug] of GAMES.filter(([name]) => !process.env.BLIP_VISUAL_GAM
     const startChange = await frameDifference(page, title.image, started.image);
     await saveImage(slug, 'started', started.image);
     assert.ok(startChange > (START_CHANGE_MIN[name] || .05), `${name} stayed on its title after Start (${(startChange * 100).toFixed(2)}% changed)`);
-    let before = serpent?.before, after = serpent?.after;
-    if (!serpent) {
-      before = await canvas.screenshot();
-      await holdKey(page, canvas, MOVE_KEY[name], 350);
-      after = await canvas.screenshot();
+    let before = serpent?.before, after = serpent?.after, response = 0;
+    // Twice more if nothing moved: Rally shows only POINT! for a moment when the first serve went past the still bat.
+    for (let tries = 0; tries < 3 && response <= (RESPONSE_MIN[name] || .0005); tries++) {
+      if (!serpent) {
+        before = await canvas.screenshot();
+        await holdKey(page, canvas, MOVE_KEY[name], 350);
+        after = await canvas.screenshot();
+      }
+      response = await frameDifference(page, before, after);
     }
-    const response = await frameDifference(page, before, after);
     assert.ok(response > (RESPONSE_MIN[name] || .0005), `${name} did not visibly respond to ${MOVE_KEY[name]} (${response.toFixed(4)} changed pixels)`);
     await saveImage(slug, 'input-before', before);
     await saveImage(slug, 'input-after', after);
