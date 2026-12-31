@@ -26,7 +26,7 @@ pub(super) fn shoot_down_chain(g: &mut Game, ei: usize, sfx: &Sounds, flames: bo
         play_take(&sfx.enemy_explode, 1.0);
     }
     throw_debris(g, &e, 2 + chain as usize * 2);
-    let pts = match e.kind { EnemyKind::Grunt => 20, EnemyKind::Weaver => 30, EnemyKind::Ace => 50 };
+    let pts = if e.kind == EnemyKind::Ace { 50 } else { 20 };
     g.score_at(ecx, ecy, pts * g.sess.level);
     g.wave_kills += 1;
     // The whole flight shot down, none got away.
@@ -41,13 +41,6 @@ pub(super) fn shoot_down_chain(g: &mut Game, ei: usize, sfx: &Sounds, flames: bo
         blip::bot::add("flights_down", 1.0);
     }
     if g.flights[e.flight].duel { duel_won(g, ecx, ecy); }
-    if g.flights[e.flight].bandit {
-        let bonus = BANDIT_BONUS * g.sess.level * g.streak.multiple();
-        g.sess.add_score(bonus);
-        g.fx.popup(ecx, ecy - 30.0, &format!("BANDIT +{bonus}"), BLIP_YELLOW);
-        g.wing.say("SPLASH ONE BANDIT!");
-        blip::bot::add("bandits_down", 1.0);
-    }
     if e.kind == EnemyKind::Ace {
         blip::bot::add("aces_down", 1.0);
         pool_spawn(&mut g.powerups, Powerup { x: e.x, y: e.y, active: true });
@@ -63,7 +56,7 @@ fn throw_debris(g: &mut Game, e: &Enemy, n: usize) {
         let a = rand_range_f32(0.0, std::f32::consts::TAU);
         let v = 40.0 + rand_range_f32(0.0, 1.0) * 90.0;
         pool_spawn(&mut g.debris, Debris {
-            x: cx, y: cy, vx: a.cos() * v + e.heading.sin() * e.speed * 0.6, vy: a.sin() * v + e.heading.cos() * e.speed * 0.6,
+            x: cx, y: cy, vx: a.cos() * v + e.heading.sin() * ENEMY_SPEED * 0.6, vy: a.sin() * v + e.heading.cos() * ENEMY_SPEED * 0.6,
             rot: a, spin: rand_range_f32(-12.0, 12.0), size: 3.0 + rand_range_f32(0.0, 1.0) * 4.0,
             ttl: 0.7 + rand_range_f32(0.0, 1.0) * 0.6, active: true,
         });
@@ -117,7 +110,7 @@ pub(super) fn new_wreck(e: &Enemy) -> Wreck {
         _ => Fall::Tumble,
     };
     let mut w = Wreck { x: e.x, y: e.y, heading: e.heading, kind: e.kind, active: true,
-        course: e.heading, speed: e.speed, fall,
+        course: e.heading, speed: ENEMY_SPEED, fall,
         spin: side * (1.0 + rand_range_f32(0.0, 1.0) * 3.0), bend: side * rand_range_f32(0.0, 1.0) * 0.25,
         wobble: rand_range_f32(0.0, 1.0) * 2.0, dur: WRECK_SECS * (0.75 + rand_range_f32(0.0, 1.0) * 0.55), ..DEAD_WRECK };
     match fall {

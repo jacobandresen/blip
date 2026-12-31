@@ -323,7 +323,7 @@ fn player_skin() -> Vec<u8> {
     })
 }
 
-/// An enemy fighter: kind 0 Zero, 1 Ki-43, 2 Ki-84 ace (drops a power-up).
+/// An enemy plane: kind 0 the fighter, 1 the ace.
 fn enemy_skin(kind: usize) -> Vec<u8> {
     let (body, wing) = enemy_colors(kind);
     ENEMY_FIGHTERS[kind].skin(body, wing, |f, c| {
@@ -345,8 +345,7 @@ fn enemy_skin(kind: usize) -> Vec<u8> {
 pub(super) fn enemy_colors(kind: usize) -> ((u8, u8, u8), (u8, u8, u8)) {
     let body: (u8, u8, u8) = match kind {
         0 => (125, 175, 115),
-        1 => (205, 158, 68),
-        _ => (214, 218, 224), // natural metal: the ace's Ki-84 is left unpainted
+        _ => (214, 218, 224), // bare metal
     };
     let wing = (body.0.saturating_add(38), body.1.saturating_add(38), body.2.saturating_add(38));
     (body, wing)
@@ -1506,9 +1505,8 @@ pub fn generate() -> Vec<Asset> {
     blip::assets([
         ("title_backdrop", title),
         ("player_skin", player_skin()),
-        ("enemy_grunt", enemy_skin(0)),
-        ("enemy_weaver", enemy_skin(1)),
-        ("enemy_ace", enemy_skin(2)),
+        ("enemy_fighter", enemy_skin(0)),
+        ("enemy_ace", enemy_skin(1)),
         ("boss_1", inked(boss_plane(0))),
         ("boss_2", inked(boss_plane(1))),
         ("boss_3", inked(boss_plane(2))),
@@ -1572,7 +1570,7 @@ mod tests {
     /// floor for a graphical object whose shape carries meaning.
     #[test]
     fn enemy_planes_are_visible_against_the_sky() {
-        for kind in 0..3 {
+        for kind in 0..2 {
             let (body, wing) = enemy_colors(kind);
             for (what, color) in [("body", body), ("wing", wing)] {
                 for (where_, sky) in [("horizon", SKY_HORIZON), ("near", SKY_NEAR)] {
@@ -1591,7 +1589,7 @@ mod tests {
     /// The wings, the widest surface, are no darker than the fuselage.
     #[test]
     fn a_planes_wings_are_no_darker_than_its_fuselage() {
-        for kind in 0..3 {
+        for kind in 0..2 {
             let (body, wing) = enemy_colors(kind);
             assert!(
                 luminance(wing) >= luminance(body),
@@ -1601,12 +1599,10 @@ mod tests {
         }
     }
 
-    /// Each kind still has to be tellable from the others at a glance —
-    /// the weaver dodges, the ace always drops a power-up, and a player
-    /// reacts to which is which before reading anything else.
+    /// The ace dodges and always leaves a gun: it must be told from a fighter at a glance.
     #[test]
-    fn the_three_enemy_kinds_stay_distinguishable_from_each_other() {
-        let colors: Vec<_> = (0..3).map(|k| enemy_colors(k).0).collect();
+    fn the_enemy_kinds_stay_distinguishable_from_each_other() {
+        let colors: Vec<_> = (0..2).map(|k| enemy_colors(k).0).collect();
         for a in 0..colors.len() {
             for b in (a + 1)..colors.len() {
                 let (x, y) = (colors[a], colors[b]);

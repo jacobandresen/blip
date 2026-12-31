@@ -160,7 +160,7 @@ pub(super) fn fly_wingman(g: &mut Game, dt: f32, sfx: &Sounds) {
             pool_spawn(&mut g.bullets, Round {
                 x: cx + dx + (rand_range_f32(0.0, 1.0) - 0.5) * 3.0, y: y + rand_range_f32(0.0, 1.0) * 6.0,
                 vx: dx * 2.2 + (rand_range_f32(0.0, 1.0) - 0.5) * 28.0 + vx0 * 0.15, vy: BULLET_SPEED, r,
-                bounced: false, active: true,
+                active: true,
             });
         }
         let takes = &sfx.shoot[(g.wing.weapon.clamp(1, MAX_WEAPON_LEVEL) - 1) as usize];

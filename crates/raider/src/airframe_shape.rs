@@ -79,8 +79,8 @@ pub const MUSTANG: Fighter = Fighter {
     guns: &[0.38, 0.43, 0.48], // six .50s, three a side
 };
 
-/// The enemy's fighters by kind: the Zero, the Ki-43 and the Ki-84 (the ace, unpainted metal).
-pub const ENEMY_FIGHTERS: [Fighter; 3] = [
+/// The enemy's planes by kind: the fighter and the ace (unpainted metal).
+pub const ENEMY_FIGHTERS: [Fighter; 2] = [
     Fighter {
         size: (26.0, 21.8), body_half: 1.9, widest: 4.5, tail_half: 0.5, tail_y: 20.5,
         radial: true, nose_half: 1.8, nose_len: 3.4,
@@ -89,15 +89,6 @@ pub const ENEMY_FIGHTERS: [Fighter; 3] = [
         canopy: (8.6, 2.3, 1.1), fin: 3.9, gleam: 0.35,
         nose_col: (38, 38, 42), spinner: (150, 110, 70),
         guns: &[0.42], // a 20 mm cannon in each wing
-    },
-    Fighter {
-        size: (26.0, 21.8), body_half: 1.6, widest: 4.2, tail_half: 0.45, tail_y: 19.8,
-        radial: true, nose_half: 1.5, nose_len: 2.8,
-        wing: Surface { half_span: 11.8, root: (5.4, 10.8), tip: (7.8, 9.8), round: 0.3 },
-        tailplane: Surface { half_span: 4.4, root: (16.2, 19.2), tip: (17.0, 18.8), round: 0.4 },
-        canopy: (8.4, 2.4, 0.95), fin: 3.6, gleam: 0.35,
-        nose_col: (60, 60, 58), spinner: (150, 110, 70),
-        guns: &[],
     },
     Fighter {
         size: (26.0, 21.8), body_half: 2.1, widest: 5.0, tail_half: 0.55, tail_y: 21.0,

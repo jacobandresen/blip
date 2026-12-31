@@ -112,16 +112,6 @@ pub(super) fn draw_clouds(blip: &Blip, g: &Game, cloud_tex: &[Texture2D; 3]) {
     }
 }
 
-/// Is (x, y), an entity's centre, inside a cloud's visible body? An ellipse
-/// shrunk a little, so a plane must be well under it to count.
-pub(super) fn point_in_any_cloud(g: &Game, x: f32, y: f32) -> bool {
-    g.clouds.iter().any(|c| {
-        let (rw, rh) = (c.r * 3.6 * 0.5 * 0.8, c.r * 1.7 * 0.5 * 0.8);
-        let (dx, dy) = ((x - c.x) / rw, (y - c.y) / rh);
-        dx * dx + dy * dy <= 1.0
-    })
-}
-
 /// Islands, part of the sea/sky scenery layer (drawn after the clouds, before
 /// the aerial combat) — plus a slim HP bar, same idiom as the boss's, once
 /// one has taken a hit.
@@ -248,10 +238,6 @@ pub(super) fn draw_rolled_shadow(plane: &Airframe, (x, y): (f32, f32), scale: f3
     plane.shadow(x + 1.5 + (PLANE_SHADOW_DX - 1.5) * high, y + 2.0 + (PLANE_SHADOW_DY - 2.0) * high, PLAYER_K * scale, rolled(bank), 0.32);
 }
 
-/// Fighters bounce from above: a plane new on the screen is still diving down from height, nearer the camera (drawn
-/// up to a fifth larger, its shadow farther off), and levels out at the fight's height within about 1.6 s.
-fn dive_alt(e: &Enemy) -> f32 { 0.2 * (1.0 - blip::smoothstep01(e.t / 1.6)) }
-
 /// The duel ace marked out: a red ring round its cowling, its name over it, and a bar of the hits it still takes.
 fn draw_duel_ace(blip: &Blip, g: &Game, e: &Enemy) {
     let (cx, cy) = (e.x + ENEMY_W as f32 / 2.0, e.y + ENEMY_H as f32 / 2.0);
@@ -280,22 +266,15 @@ fn draw_vortices(blip: &Blip, e: &Enemy) {
     }
 }
 
-/// An enemy with its middle where the game has it: diving in from above it is larger, its nose down, its shadow
-/// farther off.
-fn enemy_at(e: &Enemy) -> (f32, f32, f32, Attitude) {
-    let alt = dive_alt(e);
-    (e.x + ENEMY_W as f32 / 2.0, e.y + ENEMY_H as f32 / 2.0, 1.0 + alt, Attitude::heading(e.heading, e.bank, alt * 2.5))
+fn draw_enemy(blip: &Blip, planes: &[Airframe; 2], e: &Enemy) {
+    draw_vortices(blip, e);
+    let (x, y) = e.centre();
+    planes[e.kind as usize].draw(x, y, ENEMY_K, Attitude::heading(e.heading, e.lean(), 0.0), BLIP_WHITE);
 }
 
-fn draw_enemy(planes: &[Airframe; 3], e: &Enemy) {
-    let (x, y, scale, att) = enemy_at(e);
-    planes[e.kind as usize].draw(x, y, ENEMY_K * scale, att, BLIP_WHITE);
-}
-
-fn draw_enemy_shadow(planes: &[Airframe; 3], e: &Enemy) {
-    let (x, y, scale, att) = enemy_at(e);
-    let far = 1.0 + (scale - 1.0) * 4.0;
-    planes[e.kind as usize].shadow(x + PLANE_SHADOW_DX * far, y + PLANE_SHADOW_DY * far, ENEMY_K * scale, att, 0.32);
+fn draw_enemy_shadow(planes: &[Airframe; 2], e: &Enemy) {
+    let (x, y) = e.centre();
+    planes[e.kind as usize].shadow(x + PLANE_SHADOW_DX, y + PLANE_SHADOW_DY, ENEMY_K, Attitude::heading(e.heading, e.lean(), 0.0), 0.32);
 }
 
 pub(super) fn draw_launch(blip: &Blip, g: &Game, art: &Art) {
@@ -358,7 +337,7 @@ pub(super) fn draw_launch(blip: &Blip, g: &Game, art: &Art) {
 
     // the opening wave, streaming in from the top while the player climbs
     for e in pool_iter(&g.enemies) { draw_enemy_shadow(enemies, e); }
-    for e in pool_iter(&g.enemies) { draw_enemy(enemies, e); }
+    for e in pool_iter(&g.enemies) { draw_enemy(blip, enemies, e); }
 
     // the plane: its shadow under it on the deck, falling behind as it climbs
     let climb = g.launch_climb;
@@ -424,8 +403,6 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
     // Shadows first (a separate pass, not interleaved with the sprites) so a
     // low enemy's shadow never draws over another plane sitting behind it.
     for e in pool_iter(&g.enemies) {
-        let (ecx, ecy) = (e.x + ENEMY_W as f32 / 2.0, e.y + ENEMY_H as f32 / 2.0);
-        if e.can_hide && point_in_any_cloud(g, ecx, ecy) { continue; }
         draw_enemy_shadow(enemies, e);
     }
     if g.boss.active {
@@ -483,12 +460,7 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
             BlipColor::new(0.22, 0.22, 0.2, a));
     }
     for e in pool_iter(&g.enemies) {
-        // Some planes vanish under a cloud they fly through: draw order only;
-        // they keep flying, firing and can be hit.
-        let (ecx, ecy) = (e.x + ENEMY_W as f32 / 2.0, e.y + ENEMY_H as f32 / 2.0);
-        if e.can_hide && point_in_any_cloud(g, ecx, ecy) { continue; }
-        draw_vortices(blip, e);
-        draw_enemy(enemies, e);
+        draw_enemy(blip, enemies, e);
         if g.flights[e.flight].duel { draw_duel_ace(blip, g, e); }
     }
 
@@ -516,36 +488,6 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         }
         blip.draw_rect(g.boss.x, g.boss.y - 8.0, bw, 4.0, BLIP_GRAY);
         blip.fill_rect(g.boss.x, g.boss.y - 8.0, bw * frac, 4.0, BLIP_RED);
-    }
-
-    if g.barrier.active {
-        let warming = g.barrier.warmup.active();
-        let flicker = ((g.barrier.t * 10.0) as i32 % 2) == 0;
-        // Dim and flickering while it warms up (harmless, telegraphing),
-        // solid and white-hot down the middle once it's actually live.
-        let beam_color = if warming {
-            if flicker { BlipColor::new(1.0, 0.2, 0.2, 0.5) } else { BlipColor::new(1.0, 0.2, 0.2, 0.15) }
-        } else {
-            BlipColor::new(1.0, 0.15, 0.15, 0.9)
-        };
-        let by = g.barrier.y;
-        blip.fill_rect(0.0, by - BARRIER_BEAM_H / 2.0, WIN_W as f32, BARRIER_BEAM_H, beam_color);
-        if !warming {
-            blip.fill_rect(0.0, by - 1.5, WIN_W as f32, 3.0, BLIP_WHITE);
-        } else {
-            let color = if flicker { BLIP_RED } else { BLIP_WHITE };
-            blip.draw_centered("LASER BARRIER", by + 22.0, 2.0, color);
-        }
-
-        // The motor: a dark housing with a glowing core and its own health
-        // meter above it — the only part of the barrier that's shootable.
-        let (mx, my) = (g.barrier.motor_x - MOTOR_W / 2.0, g.barrier.y - MOTOR_H / 2.0);
-        blip.fill_rect(mx, my, MOTOR_W, MOTOR_H, BLIP_GRAY);
-        blip.draw_rect(mx, my, MOTOR_W, MOTOR_H, BLIP_BLACK);
-        blip.fill_glow_circle(g.barrier.motor_x, by, 7.0, BLIP_RED);
-        let hp_frac = (g.barrier.hp as f32 / g.barrier.max_hp as f32).clamp(0.0, 1.0);
-        blip.draw_rect(mx, my - 8.0, MOTOR_W, 4.0, BLIP_GRAY);
-        blip.fill_rect(mx, my - 8.0, MOTOR_W * hp_frac, 4.0, BLIP_RED);
     }
 
     // Everyone's rounds are slugs: the enemies' (draw_enemy_rounds, on top of everything), brass from the player's guns.
@@ -639,12 +581,11 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
 
     draw_wingman(blip, g, player, 1.0, 1.0);
     draw_formation(blip, g);
-    draw_bandit_warning(blip, g);
     draw_radio(blip, g);
     for e in pool_iter(&g.explosions) {
         let k = (e.ttl / e.max_ttl).clamp(0.0, 1.0);
         if e.color.r > 0.9 && e.color.g < 0.8 { draw_fireball(blip, e); continue; }
-        // a flash of light (a pickup's, a round glancing off): a glare that fades and a ring running out of it
+        // a flash of light (a pickup's): a glare that fades and a ring running out of it
         let r = 14.0 * e.scale;
         blip.fill_soft_circle(e.x, e.y, r * 2.4, with_alpha(e.color, k));
         blip.fill_soft_circle(e.x, e.y, r * (0.5 + k), with_alpha(BLIP_WHITE, k * k));
@@ -687,15 +628,6 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         let jx = (WIN_W as f32 - ja.width()) / 2.0;
         blip.draw_texture_tinted(ja, jx, (WIN_H / 2 + 8) as f32, ja.width(), ja.height(), color);
     }
-}
-
-/// The bandit's tell: a red arrow blinking up from the bottom edge where it will come up behind the player.
-fn draw_bandit_warning(blip: &Blip, g: &Game) {
-    if g.bandit.1 <= 0.0 || !blip::blink(6.0) { return; }
-    let (x, y) = (g.bandit.0, WIN_H as f32 - 18.0);
-    let red = BlipColor::new(1.0, 0.2, 0.15, 0.9);
-    blip.fill_triangle((x, y - 16.0), (x - 11.0, y), (x + 11.0, y), red);
-    blip.fill_rect(x - 4.0, y, 8.0, 10.0, red);
 }
 
 /// The catapult on the deck: its track slot from the plane's spot to the bow, the shuttle hooked under the plane

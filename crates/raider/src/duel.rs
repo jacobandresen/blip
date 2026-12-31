@@ -9,13 +9,8 @@ const DUEL_HP: i32 = 8;
 const DUEL_HP_PER_TIER: i32 = 8;
 const DUEL_BONUS: i32 = 600;
 const DUEL_BANNER: f32 = 2.6;
-/// Seconds the ace stays to fight (looping its passes, kept on the screen) before it may bug out.
+/// Seconds the ace stays to fight, flying its passes over and over, before it may bug out.
 pub(super) const DUEL_SECS: f32 = 20.0;
-
-/// The duel ace flies its passes over and over while the duel lasts.
-pub(super) fn keep_dueling(f: &mut Flight) {
-    if f.duel && f.leg >= f.n && f.t < DUEL_SECS { f.leg = 0; f.leg_t = 0.0; f.turned = 0.0; }
-}
 /// One ace a level, each with its own name: black tiger, red fox, thunder god, white eagle, thunderclap, swallow,
 /// will-o'-the-wisp.
 const ACES: [&str; 7] = ["KUROTORA", "AKAGITSUNE", "RAIJIN", "SHIROWASHI", "KAMINARI", "TSUBAME", "ONIBI"];
@@ -47,15 +42,11 @@ pub(super) fn wave_cleared(g: &mut Game, sfx: &Sounds) {
 fn start_duel(g: &mut Game) {
     let x = WIN_W as f32 * if g.player_x < WIN_W as f32 / 2.0 { 0.7 } else { 0.3 };
     let s = if x < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };
-    // a short dive at the player, a hard reversal, a climb, and round again (keep_dueling repeats it)
-    spawn_flight(g, EnemyKind::Ace, Formation::Solo, x, -70.0, 0.0, &[
-        Leg::Pursue(2.2),
-        Leg::Turn { bank: s * 1.1, by: std::f32::consts::PI },
-        Leg::Straight(1.0),
-        Leg::Turn { bank: -s * 1.1, by: std::f32::consts::PI },
-    ]);
-    let Some(f) = g.flights.iter_mut().find(|f| f.active && f.t == 0.0 && f.y < 0.0) else { g.duel = Duel::Done; return };
-    f.duel = true;
+    // at the player, a turn back, a climb, and round again
+    let half = std::f32::consts::PI * s;
+    let passes = [Leg::Pursue(2.2), Leg::Turn(half), Leg::Straight(1.0), Leg::Turn(-half)];
+    let Some(flight) = send(g, EnemyKind::Ace, &V[..1], (x, -40.0), 0.0, &passes) else { return };
+    g.flights[flight].duel = true;
     g.duel = Duel::On;
     g.duel_hp = duel_full_hp(g.weapon_level);
     g.duel_banner = DUEL_BANNER;

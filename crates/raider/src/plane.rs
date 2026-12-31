@@ -1,5 +1,4 @@
-//! The player's plane: flying it, its guns, smoke from damage, hits and losses, stalls, the engine's splutter and its
-//! sound.
+//! The player's plane: flying it, its guns, smoke from damage, hits and losses, stalls and the engine's sound.
 
 use super::*;
 
@@ -11,17 +10,12 @@ pub(super) fn fly_plane(g: &mut Game, dt: f32, sfx: &Sounds) {
     } else {
         let (left, right, up, down) = lead_keys(g);
         let throttle = up as i32 as f32 - down as i32 as f32;
-        if g.engine_out() {
-            // No thrust: the plane sheds speed whatever the throttle, but
-            // a splutter never stalls it on its own.
-            g.airspeed = (g.airspeed - SPLUTTER_DRAG * dt).max(g.airspeed.min(SPLUTTER_FLOOR));
-        } else if throttle != 0.0 {
+        if throttle != 0.0 {
             g.airspeed += throttle * AIRSPEED_RATE * dt;
         } else {
             g.airspeed += (1.0 - g.airspeed).clamp(-AIRSPEED_RELAX * dt, AIRSPEED_RELAX * dt);
         }
         g.airspeed = g.airspeed.clamp(0.0, AIRSPEED_MAX);
-        update_splutter(g, dt, sfx);
         // Sideways: spool up and brake over ~0.1s so the plane has weight.
         let dx = right as i32 as f32 - left as i32 as f32;
         g.player_vx = blip::spool(g.player_vx, dx * PLAYER_SPEED, PLAYER_ACCEL, PLAYER_BRAKE, dt);
@@ -74,7 +68,6 @@ pub(super) fn fire_volley(g: &mut Game, dt: f32, sfx: &Sounds) {
                 vx: dx * 2.2 + (rand_range_f32(0.0, 1.0) - 0.5) * 28.0 + g.player_vx * 0.15,
                 vy: BULLET_SPEED,
                 r,
-                bounced: false,
                 active: true,
             });
         }
@@ -199,46 +192,6 @@ pub(super) fn update_stall(g: &mut Game, dt: f32, sfx: &Sounds) {
     }
 }
 
-/// Crossfade engine loops by airspeed, raise the cough near stall, and fade the engine during a fall.
-/// Fuel starvation can briefly cut the engine; the loops duck under the splutter sound.
-pub(super) fn update_splutter(g: &mut Game, dt: f32, sfx: &Sounds) {
-    if g.splutter_t < 0.0 {
-        g.splutter_next -= dt;
-        // Not near a stall or in a boss's entrance, where it would be unfair.
-        if g.splutter_next <= 0.0 && g.airspeed > 0.7 && !g.boss_intro.active() {
-            g.splutter_t = 0.0;
-            g.splutter_next = SPLUTTER_EVERY.0 + rand_range_f32(0.0, 1.0) * (SPLUTTER_EVERY.1 - SPLUTTER_EVERY.0);
-            play_sfx_volume(&sfx.engine_splutter, PROP_MAX_VOLUME * 1.1);
-            blip::bot::add("splutters", 1.0);
-        }
-        return;
-    }
-    g.splutter_t += dt;
-    if g.engine_out() {
-        // dark puffs from the exhaust stacks either side of the nose
-        g.smoke_t -= dt;
-        if g.smoke_t <= 0.0 {
-            g.smoke_t = 0.09;
-            for side in [-1.0f32, 1.0] {
-                let x = g.player_x + PLAYER_W as f32 / 2.0 + side * 4.0;
-                pool_spawn(&mut g.puffs, Puff { x, y: g.player_y + PLAYER_H as f32 * 0.22, r: 2.0, grow: 16.0,
-                    ttl: 0.7, max_ttl: 0.7, fire: false, top: true, active: true });
-            }
-        }
-    }
-    if g.splutter_t >= SPLUTTER_SECS { g.splutter_t = -1.0; }
-}
-
-/// How much of the engine loops plays through a splutter: fading out as it
-/// dies, silent while it is out, back as it catches.
-pub(super) fn splutter_duck(g: &Game) -> f32 {
-    let t = g.splutter_t;
-    if t < 0.0 { 1.0 }
-    else if t < SPLUTTER_DIES { 1.0 - t / SPLUTTER_DIES }
-    else if t < SPLUTTER_CATCHES { 0.0 }
-    else { ((t - SPLUTTER_CATCHES) / 0.25).min(1.0) }
-}
-
 /// One of several takes of a sound, at a slightly varied volume, so a run
 /// of the same event never repeats exactly.
 pub(super) fn play_take(takes: &[blip::BlipSound], vol: f32) {
@@ -263,6 +216,5 @@ pub(super) fn engine_mix(g: &Game) -> [f32; 5] {
     }
     let loud = PROP_MAX_VOLUME * (0.55 + 0.45 * g.airspeed / AIRSPEED_MAX);
     let dying = if g.stall_fall > 0.0 { (1.0 - g.stall_fall / STALL_FALL).max(0.0).powi(2) } else { 1.0 };
-    let duck = splutter_duck(g);
-    w.map(|v| v * loud * dying * duck)
+    w.map(|v| v * loud * dying)
 }

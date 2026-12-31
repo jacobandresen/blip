@@ -1,4 +1,4 @@
-//! The world under and around the fight: boats, islands and their flak, the barrier, the scrolling sea.
+//! The world under and around the fight: boats, islands and their flak, the scrolling sea.
 
 use super::*;
 
@@ -19,51 +19,6 @@ pub(super) fn spawn_island_sized(g: &mut Game, size: u8) {
     // a moment to scroll fully into view before they open up, guns staggered
     let guns = [0, 1, 2].map(|k| FlakGun { angle: 0.0, reload: 1.6 + k as f32 * 0.7 + rand_range_f32(0.0, 1.0) * 0.5, flash: 0.0 });
     pool_spawn(&mut g.islands, Island { x, y: -(h as f32), size, active: true, hp: ISLAND_HP[size as usize], guns });
-}
-
-/// Arm a fresh laser barrier: a random motor position and a random 3-10 HP,
-/// then re-arm `barrier_timer` for the next (seldom) one.
-pub(super) fn spawn_barrier(g: &mut Game, sfx: &Sounds) {
-    let span = (BARRIER_HP_MAX - BARRIER_HP_MIN + 1) as f32;
-    let hp = (BARRIER_HP_MIN as f32 + rand_range_f32(0.0, 1.0) * span) as i32;
-    let hp = hp.clamp(BARRIER_HP_MIN, BARRIER_HP_MAX);
-    let motor_x = MOTOR_W / 2.0 + 20.0 + rand_range_f32(0.0, 1.0) * (WIN_W as f32 - MOTOR_W - 40.0);
-    let mut warmup = Timer::default();
-    warmup.start(BARRIER_WARMUP);
-    g.barrier = Barrier { active: true, motor_x, hp, max_hp: hp, warmup, t: 0.0, y: BARRIER_START_Y };
-    g.barrier_timer.start(BARRIER_MIN_INTERVAL + rand_range_f32(0.0, 1.0) * (BARRIER_MAX_INTERVAL - BARRIER_MIN_INTERVAL));
-    // Silent to start; update_barrier() rides both loops by distance.
-    play_sound(&sfx.barrier_hum, PlaySoundParams { looped: true, volume: 0.0 });
-    play_sound(&sfx.barrier_hum2, PlaySoundParams { looped: true, volume: 0.0 });
-}
-
-/// Move the warmed-up barrier and crossfade its warning hum as it approaches and passes.
-pub(super) fn update_barrier(g: &mut Game, dt: f32, sfx: &Sounds) {
-    if !g.barrier.active {
-        stop_sound(&sfx.barrier_hum);
-        stop_sound(&sfx.barrier_hum2);
-        return;
-    }
-    g.barrier.t += dt;
-    g.barrier.warmup.tick(dt);
-    if !g.barrier.warmup.active() {
-        g.barrier.y += (BARRIER_SPEED + 2.0 * (g.sess.level - BARRIER_MIN_LEVEL).max(0) as f32) * dt;
-    }
-    if g.barrier.y > WIN_H as f32 + 20.0 {
-        g.barrier.active = false;
-        stop_sound(&sfx.barrier_hum);
-        stop_sound(&sfx.barrier_hum2);
-        return;
-    }
-    let player_cy = g.player_y + PLAYER_H as f32 / 2.0;
-    let ahead = player_cy - g.barrier.y; // > 0 while it is still coming
-    let k = if ahead >= 0.0 {
-        1.0 - (ahead / (player_cy - BARRIER_START_Y).max(1.0)).clamp(0.0, 1.0)
-    } else {
-        (1.0 + ahead / 120.0).max(0.0)
-    };
-    set_sound_volume(&sfx.barrier_hum, (0.12 + 0.88 * k) * BARRIER_HUM_MAX_VOLUME);
-    set_sound_volume(&sfx.barrier_hum2, ((k - 0.5) * 2.0).max(0.0).powf(1.5) * BARRIER_HUM_MAX_VOLUME);
 }
 
 /// The world under the fight: sea scroll, cloud drift, boat and island

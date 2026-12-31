@@ -260,7 +260,7 @@ pub(super) fn update_boss(g: &mut Game, dt: f32, sfx: &Sounds) {
     update_turrets(g, dt);
     update_lasers(g, dt, sfx);
     if spec.escorts && g.boss.escort_timer.tick(dt) {
-        spawn_dive_pass(g, EnemyKind::Grunt, Formation::Pair);
+        send_formation(g, Path::Dive, 2);
         g.boss.escort_timer.start(5.0 + rand_range_f32(0.0, 1.0) * 2.5);
     }
 }

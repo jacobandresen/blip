@@ -47,7 +47,7 @@ pub(super) fn update_launch(g: &mut Game, dt: f32, sfx: &Sounds) {
     }
     g.wing.radio_t = (g.wing.radio_t - dt).max(0.0);
     if !g.launch_wave_up && t >= LAUNCH_WAVE_AT {
-        spawn_opening_wave(g);
+        send_formation(g, Path::Dive, 5);
         g.launch_wave_up = true;
     }
     if g.launch_wave_up { move_enemies(g, dt, false, sfx); }
@@ -135,8 +135,7 @@ pub(super) fn start_up_smoke(g: &mut Game, dt: f32) {
     }
 }
 
-/// Native playtest controls, read as a level starts: `RAIDER_BOSS`, `RAIDER_HP`, `RAIDER_BARRIER`, `RAIDER_BANDIT`
-/// and `RAIDER_ISLAND`; `BLIP_BOT_LEVEL` picks the level.
+/// Native playtest controls, read as a level starts: `RAIDER_BOSS`, `RAIDER_HP` and `RAIDER_ISLAND`; `BLIP_BOT_LEVEL` picks the level.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn playtest_setup(g: &mut Game) {
     let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<i32>().ok());
@@ -152,9 +151,4 @@ pub(super) fn playtest_setup(g: &mut Game) {
     }
     if let Some(hp) = env("RAIDER_HP") { g.health = hp.clamp(1, PLAYER_HEALTH_MAX); }
     if let Some(n) = env("RAIDER_ISLAND") { spawn_island_sized(g, n.clamp(0, 2) as u8); }
-    if env("RAIDER_BANDIT").is_some() { warn_bandit(g); }
-    if env("RAIDER_BARRIER").is_some() {
-        g.sess.level = g.sess.level.max(BARRIER_MIN_LEVEL);
-        g.barrier_timer.start(1.0);
-    }
 }

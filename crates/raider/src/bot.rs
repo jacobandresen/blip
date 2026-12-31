@@ -1,7 +1,7 @@
 //! How to play Raider: keep the guns firing; each frame try the nine stick
 //! positions, fly the plane and every enemy round, flak burst, laser and
 //! plane (and the rest of each burst) 0.8 s ahead, and take the safest move that also lines the
-//! guns up (under the boss's open lane, the barrier motor or the nearest
+//! guns up (under the boss's open lane or the nearest
 //! plane) or fetches a pickup. Never throttle back into a stall.
 //! `BLIP_BOT_GOD=1` counts hits without damage, to reach the late game. `BLIP_BOT_WATCH_LAUNCH=1` lets the take-off
 //! play at its own pace (the bot otherwise holds fire to hurry it).
@@ -56,14 +56,6 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
         ..Playthrough::DEFAULT
     },
     Playthrough {
-        name: "it shoots out a laser barrier's motor (invulnerable)",
-        level: BARRIER_MIN_LEVEL as u32,
-        settings: &[("GOD", "1")],
-        seconds: 300.0,
-        goals: &[AtLeast("barriers", 1.0)],
-        ..Playthrough::DEFAULT
-    },
-    Playthrough {
         name: "it fights inland and beats the last boss (invulnerable)",
         level: MAX_LEVEL as u32,
         settings: &[("GOD", "1")],
@@ -113,13 +105,13 @@ fn rounds_near(g: &Game, r: f32) -> bool {
     g.enemy_bullets.iter().any(|b| b.active && ((b.x - lx).hypot(b.y - ly) < r || (b.x - wx).hypot(b.y - wy) < r))
 }
 
-/// Something worth a burst ahead of the guns: a plane, boat, island, battery, the boss or the barrier's motor,
+/// Something worth a burst ahead of the guns: a plane, boat, island, battery or the boss,
 /// within the fan's reach across.
 fn target_ahead(g: &Game) -> bool {
     let (cx, cy) = plane(g);
     let reach = weapon_guns(g.weapon_level).1 / 2.0 + 34.0;
     let ahead = |x: f32, y: f32| y < cy && (x - cx).abs() < reach;
-    g.boss.active || g.barrier.active
+    g.boss.active
         || g.enemies.iter().any(|e| e.active && ahead(e.x + ENEMY_W as f32 / 2.0, e.y + ENEMY_H as f32 / 2.0))
         || g.boats.iter().any(|b| b.active && ahead(b.x + BOAT_W as f32 / 2.0, b.y))
         || g.islands.iter().any(|i| i.active && ahead(i.x + ISLAND_SIZES[i.size as usize].0 as f32 / 2.0, i.y))
@@ -175,12 +167,12 @@ fn threats(g: &Game) -> Vec<Mover> {
         // A burst fires a pair of rounds along the nose every 0.08 s.
         for k in 0..e.burst {
             let from = e.burst_t.max(0.0) + k as f32 * 0.08;
-            let (gx, gy) = (cx + fx * (16.0 + e.speed * from), cy + fy * (16.0 + e.speed * from));
+            let (gx, gy) = (cx + fx * (16.0 + ENEMY_SPEED * from), cy + fy * (16.0 + ENEMY_SPEED * from));
             for side in [-15.0f32, 15.0] {
                 threats.push(Mover::moving(gx - fy * side, gy + fx * side, fx * ENEMY_BULLET_SPEED, fy * ENEMY_BULLET_SPEED).from(from));
             }
         }
-        threats.push(Mover::moving(cx, cy, fx * e.speed, fy * e.speed));
+        threats.push(Mover::moving(cx, cy, fx * ENEMY_SPEED, fy * ENEMY_SPEED));
     }
     for f in g.flak.iter().filter(|f| f.active) {
         let k = f.left / f.vx.hypot(f.vy).max(1.0);
@@ -197,7 +189,7 @@ fn threats(g: &Game) -> Vec<Mover> {
 }
 
 /// Where the plane wants to be: on a pickup, else with its guns under the
-/// boss's open lane, the barrier motor or the nearest plane ahead.
+/// boss's open lane or the nearest plane ahead.
 fn goal(g: &Game) -> (f32, f32) {
     let pickup = g.powerups.iter().filter(|p| p.active).map(|p| (p.x, p.y))
         .chain(g.health_pickups.iter().filter(|p| p.active && g.health < PLAYER_HEALTH_MAX).map(|p| (p.x, p.y)))
@@ -212,14 +204,7 @@ fn goal(g: &Game) -> (f32, f32) {
         if let Some(c) = g.crates.iter().find(|c| c.active && c.y > 40.0) { return (c.x - PLAYER_W as f32 / 2.0 + CRATE_W / 2.0, c.y); }
     }
     let (cx, cy) = plane(g);
-    // Like a player hearing "BANDIT, SIX O'CLOCK": clear of the arrow, and of the ace while it climbs past.
-    if let Some(bx) = bandit_x(g, cy) {
-        let away = if cx < bx { bx - 150.0 } else { bx + 150.0 };
-        let away = if !(40.0..WIN_W as f32 - 40.0).contains(&away) { if cx < bx { bx + 150.0 } else { bx - 150.0 } } else { away };
-        return (away, WIN_H as f32 - 150.0);
-    }
     let aim_x = if g.boss.active { lane_x(g.boss.t) }
-        else if g.barrier.active { g.barrier.motor_x }
         else {
             best(g.enemies.iter().filter(|e| e.active && e.y < cy - 40.0), |e| (e.x - cx).abs())
                 .map_or(WIN_W as f32 / 2.0, |e| e.x + ENEMY_W as f32 / 2.0)
@@ -229,13 +214,6 @@ fn goal(g: &Game) -> (f32, f32) {
 
 /// A medal low enough to go for: earlier than this the plane only waits for it at the edge.
 fn medal_near(g: &Game) -> Option<(f32, f32)> { g.medal.filter(|m| m.1 > 110.0) }
-
-/// Where a bandit is coming up from behind: its arrow, or the ace itself while it is below the plane climbing.
-fn bandit_x(g: &Game, cy: f32) -> Option<f32> {
-    if g.bandit.1 > 0.0 { return Some(g.bandit.0); }
-    g.enemies.iter().find(|e| e.active && e.kind == EnemyKind::Ace && e.y + ENEMY_H as f32 > cy - 60.0 && e.heading.cos() < -0.5)
-        .map(|e| e.x + ENEMY_W as f32 / 2.0)
-}
 
 /// A stick position: -1, 0 or 1 sideways, and throttle (up is -1 on the stick, +1 throttle).
 type Stick = (i32, i32);
@@ -280,10 +258,6 @@ fn best_move(g: &Game) -> (i32, i32) {
                 cost += (-(ex * ex / (22.0 * 22.0) + ey * ey / (20.0 * 20.0))).exp() * (1.2 - s);
                 // Inside the hit box, with a margin: a hit, not a risk.
                 if ex.abs() < PLAYER_HIT.0 / 2.0 + 8.0 && ey.abs() < PLAYER_HIT.1 / 2.0 + 8.0 { cost += 10.0 * (1.2 - s); }
-            }
-            if g.barrier.active {
-                let d = (g.barrier.y - py) / 30.0;
-                cost += (-d * d).exp() * 0.8;
             }
         }
         let (px, py) = path[5];
