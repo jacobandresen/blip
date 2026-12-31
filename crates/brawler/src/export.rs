@@ -24,7 +24,7 @@ pub(crate) fn pose_art(blip: &Blip, folder: &Path) {
         let who = FIGHTERS.iter().position(|f| f.name == name).expect("a fighter");
         let mut f = Fighter::new(who, W / 2.0, facing);
         let m = f.scaled(move_data(mv));
-        (f.y, f.act, f.shown, f.mv, f.shown_mv) = (FLOOR_Y, Act::Attack, Act::Attack, mv, mv);
+        (f.y, f.act, f.shown.act, f.mv, f.shown.mv) = (FLOOR_Y, Act::Attack, Act::Attack, mv, mv);
         f.t = (m.startup + m.active * 0.5) * F;
         let target = render_target_ex((W * FINE) as u32, (H * FINE) as u32, RenderTargetParams { sample_count: 0, depth: true });
         let mut camera = Camera2D::from_display_rect(Rect::new(0.0, 0.0, W, H));

@@ -24,6 +24,25 @@ if (typeof Howler !== 'undefined') {
     }
   }
 
+  // What goes over the top of the scale is rounded off instead of cut: straight up to 0.7 of it, then bending, to be at the
+  // top with twice as much. (In Brawler a kick, a cry, the crowd and the band come to 1.6 together.)
+  var softened = null;
+  function softenTop() {
+    var ctx = Howler.ctx;
+    if (!ctx || softened === ctx || !Howler.masterGain) return;
+    softened = ctx;
+    var curve = new Float32Array(1025);
+    for (var i = 0; i < curve.length; i++) {
+      var x = (i - 512) / 256, a = Math.abs(x);
+      curve[i] = a <= 0.7 ? x : Math.sign(x) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3) / Math.tanh(1.3 / 0.3));
+    }
+    var half = ctx.createGain(), bend = ctx.createWaveShaper();
+    half.gain.value = 0.5;
+    bend.curve = curve;
+    Howler.masterGain.disconnect();
+    Howler.masterGain.connect(half).connect(bend).connect(ctx.destination);
+  }
+
   function audio_add_buffer(ptr, len) {
     var id = nextSoundId++;
     var bytes = wasm_memory.buffer.slice(ptr, ptr + len);
@@ -41,6 +60,7 @@ if (typeof Howler !== 'undefined') {
       }
     });
     sounds.set(id, howl);
+    softenTop();
     return id;
   }
 

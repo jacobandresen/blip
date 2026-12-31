@@ -60,7 +60,7 @@ fn title_info(mode: usize) -> Vec<u8> {
     let mut image = Image::new(624, 92);
     let hints = [
         ["MOVE A D   JUMP W   BUBBLE F", "HOLD JUMP TO RIDE BUBBLES"],
-        ["PAD MOVES   BUTTONS BUBBLE AND JUMP", "HOLD JUMP TO RIDE BUBBLES"],
+        ["STICK MOVES   BUTTONS BUBBLE AND JUMP", "HOLD JUMP TO RIDE BUBBLES"],
         ["TOUCH TO BUBBLE   SLIDE TO RUN", "SWIPE UP TO JUMP"],
     ][mode];
     title_panel(&mut image, 30.0, hints[0].len() as f32 * 12.0 + 34.0, 54.0);
@@ -71,7 +71,7 @@ fn title_info(mode: usize) -> Vec<u8> {
 
 fn title_start(mode: usize) -> Vec<u8> {
     let mut image = Image::new(624, 40);
-    let text = ["P1 PRESS START", "P1 PRESS START", "P1 TOUCH TO START"][mode];
+    let text = ["PRESS START", "TAP TO START", "TOUCH TO START"][mode];
     title_panel(&mut image, 4.0, text.len() as f32 * 12.0 + 24.0, 32.0);
     title_text(&mut image, text, 13, [170, 240, 190, 255]);
     image.encode_png()

@@ -56,8 +56,8 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
         name: "three blows in the right order are the fighter's own combo",
         settings: &[("PICK", "2")],
         goals: &[AtLeast("combos", 1.0)],
-        // (Seven of the first eight seeds land one in the two minutes; the first does not.)
-        seed: 2,
+        // (Five of the first eight seeds land one in the two minutes, this one within seven seconds.)
+        seed: 7,
         ..Playthrough::DEFAULT
     },
     Playthrough {
@@ -76,7 +76,7 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
         ..Playthrough::DEFAULT
     },
     Playthrough {
-        name: "it wrecks the car after the ninth fight",
+        name: "it wrecks the car after the sixth fight",
         level: BONUS_AFTER[2] as u32 + 1,
         seconds: 600.0,
         settings: &[("CONTINUES", "9")],

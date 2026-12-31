@@ -428,7 +428,7 @@ fn draw_title(blip: &Blip) {
 fn draw_serve(blip: &Blip, g: &Game) {
     draw_field(blip, g);
     draw_ball(blip, g.ball_x, g.ball_y, 0.0, 0.0);
-    let prompt = web::controls().pick("PRESS START", "PRESS START", "TAP TO SERVE");
+    let prompt = web::controls().pick("PRESS START", "TAP TO SERVE", "TAP TO SERVE");
     blip.draw_centered(prompt, PLAY_T + PLAY_H * 0.5 + 54.0, 2.0, BLIP_GRAY);
 }
 

@@ -10,7 +10,7 @@ enum Foe { Idle, GuardHigh, GuardLow, Crouch }
 /// Ryuka against Brutus in the middle of a round: the clock stands still until a rule sets it. What the last act did is
 /// in `damage` (and `landed` blows), `blow` and `from` (where it began).
 struct Bout {
-    g: Game, foe: Foe, also: Option<Input>, distance: Option<f32>, alone: bool, wall: bool, clock: bool,
+    g: Game, foe: Foe, also: Option<Input>, mirrors: bool, distance: Option<f32>, alone: bool, wall: bool, clock: bool,
     thinks: bool, damage: i32, landed: i32, blow: MoveData, from: f32, second: bool, tap: f32, trick: u8, air: f32, reels: f32, was_hit: bool,
 }
 
@@ -52,7 +52,7 @@ impl Bout {
         g.start_match(0);
         g.p[1] = Fighter::new(1, 440.0, -1.0);
         (g.state, g.untouched, g.fruit_due) = (State::Fight, false, false);
-        Self { g, foe: Foe::Idle, also: None, distance: None, alone: false, wall: false, clock: false, thinks: false, damage: 0, landed: 0,
+        Self { g, foe: Foe::Idle, also: None, mirrors: false, distance: None, alone: false, wall: false, clock: false, thinks: false, damage: 0, landed: 0,
             blow: move_data(MoveId::LowPunch), from: 200.0, second: false, tap: 0.0, trick: 0, air: 0.0, reels: 0.0, was_hit: false }
     }
 
@@ -145,6 +145,8 @@ impl Bout {
             self.frame(Input { up: true, ..Input::default() });
             self.idle(26);
         }
+        // (Left and right changed about.)
+        if self.mirrors { let i = press(id); self.also = Some(Input { left: i.right, right: i.left, ..i }); }
         self.press(press(id));
     }
 
@@ -265,6 +267,7 @@ impl blip::spec::Rules for Bout {
             "other crouches" => self.foe = Foe::Crouch,
             "other is in the air" => { (g.p[1].y, g.p[1].vy, g.p[1].act) = (FLOOR_Y - 60.0, -200.0, Act::Air); }
             "other is in the middle of a blow" => g.p[1].start_attack(MoveId::HighKick),
+            "other strikes the same way at the same moment" => self.mirrors = true,
             "other throws a bolt too" => { g.p[1] = Fighter::new(0, 440.0, -1.0); self.also = Some(press(MoveId::Trick(0))); }
             "other has taken blows in a row" => g.p[1].combo = v as i32,
             "other has lately lost" => g.p[1].daze = v as f32,

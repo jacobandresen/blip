@@ -86,7 +86,7 @@ impl Car {
     }
     pub fn width(&self) -> f32 { WIDTHS[self.model as usize] }
     pub fn seg(&self) -> usize { Road::index(self.z) }
-    /// Which street racer's car it is, if one (their paints follow the hatchbacks' four).
+    /// Which street racer's car it is, if one (their paints follow the saloons' four).
     pub fn street(&self) -> Option<usize> { self.colour.checked_sub(STREET) }
     /// The side its indicator shows, while it does.
     pub fn signalling(&self) -> Option<i8> { (self.to != self.lane).then_some(if self.to > self.lane { 1 } else { -1 }) }
@@ -94,7 +94,7 @@ impl Car {
     pub fn frame_x(&self, road: &Road) -> f32 { road.frame_x(self.seg(), self.branch, self.x()) }
 }
 
-/// A car's paint: one hatchback in STREET_EVERY is a street racer's, in one of their three.
+/// A car's paint: one saloon in STREET_EVERY is a street racer's, in one of their three.
 const STREET: usize = 4;
 /// Mama Torque's own (legend.rs): never an ordinary driver's.
 pub const MAMA: usize = STREET + 1;

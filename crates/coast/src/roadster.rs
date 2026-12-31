@@ -14,7 +14,7 @@ use blip::color::from_rgb as rgb;
 use blip::{blend, with_alpha, Blip, BlipColor, BLIP_INK, BLIP_WHITE};
 
 pub use blip::vec3::V3;
-use blip::vec3::{add, dot, mul, norm, sub};
+use blip::vec3::{add, cross, dot, lerp, mul, norm, sub};
 
 /// The chase camera looks level, so it shares the road's horizon. Its focal length and distance draw the tail's 500
 /// units 160 px across (the road's own scale there: CAM_BACK = FOCAL * 500 / 160), and its height puts the road under
@@ -95,12 +95,29 @@ fn sill(z: f32) -> f32 {
     58.0
 }
 
+/// The curve through `pts` (Catmull-Rom), `n` steps between each two.
+fn curve(pts: &[(f32, f32)], n: usize) -> Vec<(f32, f32)> {
+    let at = |i: isize| pts[i.clamp(0, pts.len() as isize - 1) as usize];
+    let mut out: Vec<(f32, f32)> = (0..(pts.len() - 1) * n).map(|k| {
+        let (i, t) = ((k / n) as isize, (k % n) as f32 / n as f32);
+        let (a, b, c, d) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+        let f = |a: f32, b: f32, c: f32, d: f32| b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)));
+        (f(a.0, b.0, c.0, d.0), f(a.1, b.1, c.1, d.1))
+    }).collect();
+    out.push(pts[pts.len() - 1]);
+    out
+}
+
 /// How the car sits this frame: its heading, the grade, the body's roll, pitch and lift, the front wheels' steer, the
 /// wheels' turn and a sideways wobble (units).
 #[derive(Clone, Copy, Default)]
 pub struct Pose { pub yaw: f32, pub grade: f32, pub roll: f32, pub pitch: f32, pub lift: f32, pub steer: f32, pub spin: f32, pub dx: f32,
     /// The two in the car pressed back into their seats (nitrous): how far a point leans back per unit above the hips.
     pub recline: f32 }
+
+/// The hills are drawn steeper than any road; the car leans with them to 9 degrees at most. Past the camera's own 16 its
+/// underside filled the picture on every climb.
+const STEEPEST: f32 = 0.16;
 
 impl Pose {
     pub fn of(g: &Game) -> Self {
@@ -115,7 +132,7 @@ impl Pose {
         }
         let rough = if c.off > 0.0 { 5.0 } else { 1.5 };
         let buzz = (blip::math::hash((c.z / 40.0) as i32, 3, 11) - 0.5) * rough * c.pct().min(1.0) * 2.0;
-        Self { yaw, grade: grade(&g.road, c), roll: c.roll.at, pitch: c.pitch.at * 0.035, lift: c.bounce.at * 6.0 + buzz,
+        Self { yaw, grade: STEEPEST * (grade(&g.road, c) / STEEPEST).tanh(), roll: c.roll.at, pitch: c.pitch.at * 0.035, lift: c.bounce.at * 6.0 + buzz,
             steer: c.wheel, spin: c.z / WHEEL_R, dx, recline: 0.0 }
     }
 
@@ -174,9 +191,20 @@ const EYE: V3 = [0.0, CAM_UP, -CAM_BACK];
 #[derive(Clone, Copy, PartialEq)]
 enum Kind { Solid, Glass, Decal }
 
-/// A face: its corners (posed), outward normal, paint, how it shines, how far it sits over the face under it, and
-/// whether it lies beyond the two in the car (the cockpit's inside and everything from the dash forward).
-struct Face { pts: Vec<V3>, n: V3, col: [u8; 3], kind: Kind, shine: f32, over: f32, beyond: bool }
+/// Where a face lies from the two in the car: from the dash forward, behind them (their seats too), round them inside
+/// the cockpit, or outside its doors.
+#[derive(Clone, Copy, PartialEq)]
+enum Place { Fore, Aft, Inside, Door }
+
+impl Place {
+    fn at(z: f32) -> Self { if z >= COCKPIT.1 - 30.0 { Self::Fore } else if z <= COCKPIT.0 { Self::Aft } else { Self::Door } }
+    /// Is it beyond the two, for a car seen from behind, or from the front (`turned`)?
+    fn beyond(self, turned: bool) -> bool { self == Self::Inside || self == if turned { Self::Aft } else { Self::Fore } }
+}
+
+/// A face: its corners (posed), outward normal, paint, how it shines, how far it sits over the face under it, and where
+/// it lies from the two in the car. A face of a curved skin has a normal at each corner (`round`) and is shaded across.
+struct Face { pts: Vec<V3>, n: V3, col: [u8; 3], kind: Kind, shine: f32, over: f32, place: Place, round: Option<[V3; 4]> }
 
 /// The model, posed: its faces in the car's frame.
 struct Model { faces: Vec<Face> }
@@ -185,21 +213,47 @@ impl Model {
     fn face(&mut self, pose: &Pose, sprung: bool, pts: &[V3], n: V3, col: [u8; 3], kind: Kind) {
         let map = |p: V3| if sprung { pose.body(p) } else { pose.car(p) };
         let z = pts.iter().map(|p| p[2]).sum::<f32>() / pts.len() as f32;
-        self.faces.push(Face { pts: pts.iter().map(|&p| map(p)).collect(), n: norm(pose.turn(n, sprung)), col, kind, shine: 0.0, over: 0.0,
-            beyond: z >= COCKPIT.1 - 30.0 || kind == Kind::Glass });
+        self.faces.push(Face { pts: pts.iter().map(|&p| map(p)).collect(), n: norm(pose.turn(n, sprung)), col, kind, shine: 0.0, over: 0.0, round: None, place: Place::at(z) });
+    }
+    /// A thin upright part of the body, seen from behind and from the front.
+    fn both(&mut self, pose: &Pose, pts: &[V3], col: [u8; 3], shine: f32) {
+        for z in [-1.0, 1.0] { self.face(pose, true, pts, [0.0, 0.0, z], col, Kind::Solid); self.shiny(shine); }
+    }
+    /// A curved skin through a grid of points (rows of the same length), its normals away from `inside(point)`.
+    fn skin(&mut self, pose: &Pose, sprung: bool, grid: &[Vec<V3>], inside: impl Fn(V3) -> V3, col: [u8; 3]) {
+        let (rows, cols) = (grid.len(), grid[0].len());
+        let normal = |i: usize, j: usize| norm(cross(sub(grid[(i + 1).min(rows - 1)][j], grid[i.saturating_sub(1)][j]), sub(grid[i][(j + 1).min(cols - 1)], grid[i][j.saturating_sub(1)])));
+        let mut normals: Vec<Vec<V3>> = (0..rows).map(|i| (0..cols).map(|j| normal(i, j)).collect()).collect();
+        // The whole grid winds one way: outward is the side most of it agrees on.
+        let out: f32 = (0..rows).flat_map(|i| (0..cols).map(move |j| (i, j))).map(|(i, j)| dot(normals[i][j], sub(grid[i][j], inside(grid[i][j])))).sum();
+        if out < 0.0 { for n in normals.iter_mut().flatten() { *n = mul(*n, -1.0); } }
+        // Posed once a point, not once a corner of every face.
+        let map = |p: V3| if sprung { pose.body(p) } else { pose.car(p) };
+        let o = map([0.0, 90.0, MID]);
+        let turned: Vec<Vec<V3>> = normals.iter().map(|r| r.iter().map(|n| norm(sub(map([n[0], 90.0 + n[1], MID + n[2]]), o))).collect()).collect();
+        let posed: Vec<Vec<V3>> = grid.iter().map(|r| r.iter().map(|&p| map(p)).collect()).collect();
+        for i in 0..rows - 1 {
+            for j in 0..cols - 1 {
+                let corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
+                let round = corners.map(|(i, j)| turned[i][j]);
+                let z = corners.iter().map(|&(i, j)| grid[i][j][2]).sum::<f32>() / 4.0;
+                self.faces.push(Face { pts: corners.map(|(i, j)| posed[i][j]).to_vec(), n: norm(round.iter().fold([0.0; 3], |a, &n| add(a, n))), col, kind: Kind::Solid,
+                    shine: 0.0, over: 0.0, place: Place::at(z), round: Some(round) });
+            }
+        }
     }
     fn shiny(&mut self, k: f32) { if let Some(f) = self.faces.last_mut() { f.shine = k; } }
-    /// The last face is inside the cockpit, beyond the two in it.
-    fn inside(&mut self) { if let Some(f) = self.faces.last_mut() { f.beyond = true; } }
+    fn place(&mut self, place: Place) { if let Some(f) = self.faces.last_mut() { f.place = place; } }
     /// The last mark sits on another mark (a plate's letters, a glint): drawn after it.
-    fn over(&mut self) { if let Some(f) = self.faces.last_mut() { f.over = 10.0; } }
+    fn over(&mut self) { self.over_by(10.0); }
+    fn over_by(&mut self, by: f32) { if let Some(f) = self.faces.last_mut() { f.over = by; } }
 }
 
 /// A 1950s roadster's metallic paint, Tropical Turquoise, and the cream of its seats' piping and its whitewalls.
 const PAINT: [u8; 3] = [52, 150, 160];
 const CREAM: [u8; 3] = [246, 238, 214];
 const CHROME: [u8; 3] = [214, 218, 226];
-const TYRE: [u8; 3] = [46, 42, 52];
+const TYRE: [u8; 3] = [78, 74, 82];
 /// The underside: black with road dirt.
 const PAN: [u8; 3] = [40, 38, 42];
 
@@ -221,16 +275,20 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
             };
             let axis = [cs, 0.0, -ss];
             let n = 12;
-            for i in 0..n {
-                let (a0, a1) = ((i as f32) / n as f32 * std::f32::consts::TAU + pose.spin, (i + 1) as f32 / n as f32 * std::f32::consts::TAU + pose.spin);
-                let am = (a0 + a1) / 2.0;
-                let normal = [-am.cos() * ss, am.sin(), -am.cos() * cs];
-                let col = if i % 2 == 0 { TYRE } else { [56, 52, 62] };
-                m.face(pose, false, &[at(a0, -40.0, WHEEL_R), at(a1, -40.0, WHEEL_R), at(a1, 40.0, WHEEL_R), at(a0, 40.0, WHEEL_R)], normal, col, Kind::Solid);
+            // The tread, rounded at its shoulders, two grooves round it.
+            let round = |k: usize| k as f32 / 16.0 * std::f32::consts::TAU + pose.spin;
+            let tread: Vec<Vec<V3>> = (0..=16).map(|k| [(-34.0, 0.9), (-26.0, 0.98), (0.0, 1.0), (26.0, 0.98), (34.0, 0.9)].map(|(x, r)| at(round(k), x, WHEEL_R * r)).to_vec()).collect();
+            m.skin(pose, false, &tread, |_| c, TYRE);
+            for k in 0..16 {
+                let am = (round(k) + round(k + 1)) / 2.0;
+                for x in [-12.0, 9.0] {
+                    let groove = [at(round(k), x, WHEEL_R), at(round(k + 1), x, WHEEL_R), at(round(k + 1), x + 3.5, WHEEL_R), at(round(k), x + 3.5, WHEEL_R)];
+                    m.face(pose, false, &groove, [-am.cos() * ss, am.sin(), -am.cos() * cs], [34, 32, 38], Kind::Decal);
+                }
             }
             let out = mul(axis, side);
             let disc = |r: f32, x: f32| (0..n).map(|i| at(i as f32 / n as f32 * std::f32::consts::TAU, x, r)).collect::<Vec<_>>();
-            m.face(pose, false, &disc(WHEEL_R, side * 40.0), out, [58, 54, 66], Kind::Solid);
+            m.face(pose, false, &disc(WHEEL_R * 0.9, side * 34.0), out, [58, 54, 66], Kind::Solid);
             m.face(pose, false, &disc(WHEEL_R * 0.86, side * 40.5), out, CREAM, Kind::Decal);
             m.face(pose, false, &disc(WHEEL_R * 0.66, side * 40.8), out, [58, 54, 66], Kind::Decal);
             m.over();
@@ -252,7 +310,7 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
             m.shiny(1.0);
             m.over();
             m.over();
-            m.face(pose, false, &disc(WHEEL_R, -side * 40.0), mul(out, -1.0), [58, 54, 66], Kind::Solid);
+            m.face(pose, false, &disc(WHEEL_R * 0.9, -side * 34.0), mul(out, -1.0), [58, 54, 66], Kind::Solid);
         }
     }
     // The body along its length: the sides over the sills and arches, the shoulders and the top (open over the cockpit
@@ -261,28 +319,24 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
     for a in AXLES { let mut z = a - ARCH_R; while z <= a + ARCH_R + 0.1 { zs.push(z); z += ARCH_R / 4.0; } }
     zs.sort_by(|a, b| a.partial_cmp(b).unwrap());
     zs.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+    for (from, to) in [(0.0, COCKPIT.0), COCKPIT, (COCKPIT.1, LEN)] {
+        let open = from == COCKPIT.0;
+        for side in [-1.0f32, 1.0] {
+            let grid: Vec<Vec<V3>> = zs.iter().filter(|z| (from..=to).contains(*z))
+                .map(|&z| curve(&outline(z, open), 2).into_iter().map(|(x, y)| [side * x, y, z]).collect()).collect();
+            // Outward: away from the line down the car's middle.
+            m.skin(pose, true, &grid, |p| [0.0, 100.0, p[2]], PAINT);
+            if !open { continue; }
+            for w in grid.windows(2) {
+                let (p, q) = (w[0][w[0].len() - 1], w[1][w[1].len() - 1]);
+                m.face(pose, true, &[p, q, [q[0], 140.0, q[2]], [p[0], 140.0, p[2]]], [-side, 0.0, 0.0], [52, 92, 120], Kind::Solid);
+                m.place(Place::Inside);
+            }
+        }
+    }
     for w in zs.windows(2) {
         let (z0, z1) = (w[0], w[1]);
         let zm = (z0 + z1) / 2.0;
-        let open = zm > COCKPIT.0 && zm < COCKPIT.1;
-        // Section to section, a strip between each two points of the outline from the sill over to the middle.
-        let (a, b) = (outline(z0, open), outline(z1, open));
-        for side in [-1.0f32, 1.0] {
-            let at = |p: (f32, f32), z: f32| [side * p.0, p.1, z];
-            for k in 0..a.len() - 1 {
-                let (p, q, r, s) = (at(a[k], z0), at(b[k], z1), at(b[k + 1], z1), at(a[k + 1], z0));
-                let (u, v) = (sub(r, p), sub(s, q));
-                let n = norm([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
-                // Outward: away from the line down the car's middle.
-                let out = if dot(n, [p[0] + s[0], p[1] + s[1] - 200.0, 0.0]) < 0.0 { -1.0 } else { 1.0 };
-                m.face(pose, true, &[p, q, r, s], mul(n, out), PAINT, Kind::Solid);
-            }
-            if open {
-                let (p, q) = (a[a.len() - 1], b[b.len() - 1]);
-                m.face(pose, true, &[at(p, z0), at(q, z1), at((q.0, 140.0), z1), at((p.0, 140.0), z0)], [-side, 0.0, 0.0], [52, 92, 120], Kind::Solid);
-                m.inside();
-            }
-        }
         // The chrome spear along each flank, between the arches.
         if zm > AXLES[0] + ARCH_R && zm < AXLES[1] - ARCH_R {
             for side in [-1.0f32, 1.0] {
@@ -318,12 +372,15 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
     }
     // The tail: its face, the lights (bright under the brake), the plate, the stripe, the bumper and the exhausts.
     let back = [0.0, 0.0, -1.0];
-    // The tail's face, its edge following the body's outline there; under it the floor rising to the valance.
-    let rim = outline(0.0, false);
-    let mut tail: Vec<V3> = vec![[0.0, VALANCE, 0.0]];
-    tail.extend(rim.iter().map(|&(x, y)| [x, y, 0.0]));
-    tail.extend(rim.iter().rev().map(|&(x, y)| [-x, y, 0.0]));
-    m.face(pose, true, &tail, back, PAINT, Kind::Solid);
+    // The tail's face and the nose's, their edges following the body's outline there, bowed out a little, so the light
+    // rounds them; under the tail the floor rising to the valance.
+    for (z, low, mid, bow) in [(0.0, VALANCE, 30.0, -14.0f32), (LEN, 58.0, 62.0, 34.0)] {
+        let rim = curve(&outline(z, false), 2);
+        let foot = [-120.0f32, 0.0, 120.0].map(|x| (x, low));
+        let ring: Vec<(f32, f32)> = rim.iter().copied().chain(rim.iter().rev().map(|&(x, y)| (-x, y))).chain(foot).chain([rim[0]]).collect();
+        let face: Vec<Vec<V3>> = [1.0f32, 0.94, 0.8, 0.5, 0.0].iter().map(|s| ring.iter().map(|&(x, y)| [x * s, low + mid * (1.0 - s) + (y - low) * s, z + bow * (1.0 - s * s)]).collect()).collect();
+        m.skin(pose, true, &face, |p| [p[0], p[1], z - bow.signum() * 40.0], PAINT);
+    }
     m.face(pose, true, &[[-190.0, VALANCE, 0.0], [190.0, VALANCE, 0.0], [W - 80.0, 58.0, 122.0], [80.0 - W, 58.0, 122.0]], norm([0.0, -122.0, VALANCE - 58.0].map(|v: f32| -v.abs())), [30, 28, 34], Kind::Solid);
     // The boot lid's shut line in the deck, its hinges toward the cockpit, its handle at the tail.
     let on = |x: f32, z: f32| [x, top(z) + 9.0 - (x.abs() / DECK_X).powi(2) * 6.0, z];
@@ -362,25 +419,41 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
         m.over();
     }
     m.face(pose, true, &[[-68.0, 126.0, -0.6], [68.0, 126.0, -0.6], [68.0, 160.0, -0.6], [-68.0, 160.0, -0.6]], back, [28, 28, 34], Kind::Decal);
-    for k in 0..4 {
-        let x = -46.0 + k as f32 * 25.0;
-        m.face(pose, true, &[[x, 133.0, -0.7], [x + 16.0, 133.0, -0.7], [x + 16.0, 153.0, -0.7], [x, 153.0, -0.7]], back, [214, 214, 222], Kind::Decal);
+    for x in [-58.0f32, -40.0, -22.0, 8.0, 26.0, 44.0] {
+        m.face(pose, true, &[[x, 133.0, -0.7], [x + 13.0, 133.0, -0.7], [x + 13.0, 153.0, -0.7], [x, 153.0, -0.7]], back, [206, 206, 204], Kind::Decal);
         m.over();
     }
-    // The bumper, hanging off its left mount once the car is badly knocked about.
-    let sag = ((damage - 0.55) / 0.2).clamp(0.0, 1.0) * 30.0;
-    // A slim bar wrapped round the corners, bowed: its upper half mirrors the sky, its lower half the road.
-    let bar = [(-W - 8.0, 96.0), (-W + 6.0, 20.0), (-204.0, -16.0), (0.0, -26.0), (204.0, -16.0), (W - 6.0, 20.0), (W + 8.0, 96.0)];
-    for w in bar.windows(2) {
-        let ((x0, z0), (x1, z1)) = (w[0], w[1]);
-        let at = |x: f32, y: f32, z: f32| [x, y - sag * (0.5 - x / (2.0 * W)), z];
-        let out = norm([z1 - z0, 0.0, x0 - x1]);
-        for (y0, y1, tilt) in [(90.0, 104.0, -0.5), (104.0, 120.0, 0.6)] {
-            m.face(pose, true, &[at(x0, y0, z0), at(x1, y0, z1), at(x1, y1, z1), at(x0, y1, z0)], norm(add(out, [0.0, tilt, 0.0])), CHROME, Kind::Solid);
-            m.shiny(1.0);
+    // The nose, seen when a crash spins the car round: the oval grille with its bars, and the headlamps.
+    let front = [0.0, 0.0, 1.0];
+    let oval = |x: f32, y: f32, rx: f32, ry: f32, z: f32| (0..16).map(|i| { let a = i as f32 / 16.0 * std::f32::consts::TAU; [x + a.cos() * rx, y + a.sin() * ry, z] }).collect::<Vec<V3>>();
+    m.face(pose, true, &oval(0.0, 134.0, 98.0, 38.0, LEN + 26.0), front, CHROME, Kind::Decal);
+    m.shiny(1.0);
+    m.face(pose, true, &oval(0.0, 134.0, 90.0, 31.0, LEN + 26.0), front, [26, 24, 32], Kind::Decal);
+    m.over();
+    for k in -5..=5 {
+        let x = k as f32 * 15.0;
+        let h = 31.0 * (1.0 - (x / 90.0).powi(2)).sqrt();
+        m.face(pose, true, &[[x - 2.5, 134.0 - h, LEN + 27.0], [x + 2.5, 134.0 - h, LEN + 27.0], [x + 2.5, 134.0 + h, LEN + 27.0], [x - 2.5, 134.0 + h, LEN + 27.0]], front, CHROME, Kind::Decal);
+        m.over_by(90.0); // (more than half the grille's width: over it from any side)
+    }
+    for x in [-146.0f32, 146.0] {
+        for (r, col, dx, over) in [(27.0, CHROME, 0.0, 0.0), (21.0, CREAM, 0.0, 10.0), (8.0, [255, 255, 250], -6.0, 25.0)] {
+            m.face(pose, true, &oval(x + dx, 144.0 - dx, r, r, LEN + 14.0), front, col, Kind::Decal);
+            m.over_by(over);
         }
     }
-    // The bumper's overriders, standing up from it either side of the plate, rounded.
+    // The bumpers, the rear one hanging off its left mount once the car is badly knocked about: a slim round bar wrapped
+    // round the corners, bowed: its upper half mirrors the sky, its lower half the road.
+    let sag = ((damage - 0.55) / 0.2).clamp(0.0, 1.0) * 30.0;
+    let bar = curve(&[(-W - 8.0, 96.0), (-W + 6.0, 20.0), (-204.0, -16.0), (0.0, -26.0), (204.0, -16.0), (W - 6.0, 20.0), (W + 8.0, 96.0)], 3);
+    for (end, way, y, sag) in [(0.0, 1.0, 105.0, sag), (LEN, -1.0f32, 84.0, 0.0)] {
+        let drop = |x: f32| y - sag * (0.5 - x / (2.0 * W));
+        let grid: Vec<Vec<V3>> = bar.iter().map(|&(x, z)| (0..7).map(|k| {
+            let a = (k as f32 / 6.0 - 0.5) * 2.6;
+            [x * (1.0 + 0.012 * a.cos()), drop(x) + 16.0 * a.sin(), end + way * (z - 9.0 * a.cos())]
+        }).collect()).collect();
+        m.skin(pose, true, &grid, |p| [p[0] * 0.96, drop(p[0]), p[2] + way * 30.0], CHROME);
+    }
     for x in [-98.0f32, 98.0] {
         for (a, b, n) in [(-9.0, 0.0, -0.5), (0.0, 9.0, 0.5)] {
             m.face(pose, true, &[[x + a, 88.0, -34.0], [x + b, 88.0, -34.0], [x + b * 0.7, 130.0, -26.0], [x + a * 0.7, 130.0, -26.0]], norm([n, 0.4, -1.0]), CHROME, Kind::Solid);
@@ -401,7 +474,7 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
     let (c0, c1) = COCKPIT;
     let iw = WT - 26.0;
     m.face(pose, true, &[[-iw, 140.0, c0], [iw, 140.0, c0], [iw, 140.0, c1], [-iw, 140.0, c1]], [0.0, 1.0, 0.0], [34, 34, 44], Kind::Solid);
-    m.inside();
+    m.place(Place::Inside);
     m.face(pose, true, &[[-iw, 140.0, c1], [iw, 140.0, c1], [iw, top(c1), c1], [-iw, top(c1), c1]], back, DARK, Kind::Solid);
     for side in [-1.0f32, 1.0] {
         let (xa, xb) = (side * 40.0, side * 205.0);
@@ -409,24 +482,33 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
         let (zb, zt, yt) = (450.0, 418.0, 262.0);
         m.face(pose, true, &[[lo, 140.0, zb], [hi, 140.0, zb], [hi, yt, zt], [lo, yt, zt]], norm([0.0, 0.25, -1.0]), LEATHER, Kind::Solid);
         m.face(pose, true, &[[lo, yt, zt], [hi, yt, zt], [hi, yt, zt + 40.0], [lo, yt, zt + 40.0]], [0.0, 1.0, 0.0], blip_lift(LEATHER, 0.15), Kind::Solid);
+        m.place(Place::Aft);
+        m.face(pose, true, &[[lo, 140.0, zb + 40.0], [hi, 140.0, zb + 40.0], [hi, yt, zt + 40.0], [lo, yt, zt + 40.0]], [0.0, 0.0, 1.0], LEATHER, Kind::Solid);
+        m.place(Place::Aft);
+        // Cream piping along its top edge, and the pleats.
+        m.face(pose, true, &[[lo, yt - 5.0, zt - 1.0], [hi, yt - 5.0, zt - 1.0], [hi, yt + 2.0, zt], [lo, yt + 2.0, zt]], back, CREAM, Kind::Decal);
+        for k in 1..6 {
+            let x = lo + (hi - lo) * k as f32 / 6.0;
+            m.face(pose, true, &[[x - 1.5, 150.0, zb - 3.0], [x + 1.5, 150.0, zb - 3.0], [x + 1.5, yt - 6.0, zt - 1.0], [x - 1.5, yt - 6.0, zt - 1.0]], back, blip_shade(LEATHER, 0.6), Kind::Decal);
+        }
         for x in [lo, hi] {
             let s = if x == lo { -1.0 } else { 1.0 };
             m.face(pose, true, &[[x, 140.0, zb], [x, yt, zt], [x, yt, zt + 40.0], [x, 140.0, zb + 40.0]], [s, 0.0, 0.0], blip_shade(LEATHER, 0.8), Kind::Solid);
+            m.place(Place::Inside); // (before the door that hides it)
         }
     }
     let frame = [[-216.0, 254.0, 748.0], [216.0, 254.0, 748.0], [190.0, 410.0, 676.0], [-190.0, 410.0, 676.0]];
     m.face(pose, true, &frame, norm([0.0, 0.42, 0.9]), [150, 196, 226], Kind::Glass);
     for side in [-1.0f32, 1.0] {
         let (b, t) = (frame[if side < 0.0 { 0 } else { 1 }], frame[if side < 0.0 { 3 } else { 2 }]);
-        m.face(pose, true, &[b, add(b, [-side * 10.0, 0.0, 0.0]), add(t, [-side * 10.0, 0.0, 0.0]), t], back, CHROME, Kind::Solid);
-        m.shiny(1.0);
+        m.both(pose, &[b, add(b, [-side * 10.0, 0.0, 0.0]), add(t, [-side * 10.0, 0.0, 0.0]), t], CHROME, 1.0);
         let (mx, my, mz) = (side * (W + 30.0), 286.0, 760.0);
         m.face(pose, true, &[[side * W, 262.0, mz + 10.0], [mx, my - 6.0, mz + 10.0], [mx, my + 6.0, mz + 10.0], [side * W, 272.0, mz + 10.0]], back, DARK, Kind::Solid);
-        m.face(pose, true, &[[mx - 26.0, my - 18.0, mz], [mx + 26.0, my - 18.0, mz], [mx + 26.0, my + 18.0, mz], [mx - 26.0, my + 18.0, mz]], back, PAINT, Kind::Solid);
+        m.both(pose, &[[mx - 26.0, my - 18.0, mz], [mx + 26.0, my - 18.0, mz], [mx + 26.0, my + 18.0, mz], [mx - 26.0, my + 18.0, mz]], PAINT, 0.0);
         m.face(pose, true, &[[mx - 20.0, my - 13.0, mz - 0.5], [mx + 20.0, my - 13.0, mz - 0.5], [mx + 20.0, my + 13.0, mz - 0.5], [mx - 20.0, my + 13.0, mz - 0.5]], back, [170, 196, 220], Kind::Decal);
         m.shiny(1.0);
     }
-    m.face(pose, true, &[[-190.0, 402.0, 677.0], [190.0, 402.0, 677.0], [190.0, 412.0, 675.0], [-190.0, 412.0, 675.0]], back, CHROME, Kind::Solid);
+    m.both(pose, &[[-190.0, 402.0, 677.0], [190.0, 402.0, 677.0], [190.0, 412.0, 675.0], [-190.0, 412.0, 675.0]], CHROME, 0.0);
     m.face(pose, true, &[[-34.0, 380.0, 670.0], [34.0, 380.0, 670.0], [34.0, 398.0, 670.0], [-34.0, 398.0, 670.0]], back, DARK, Kind::Solid);
     m
 }
@@ -434,46 +516,40 @@ fn build(pose: &Pose, braking: bool, damage: f32) -> Model {
 fn blip_shade(c: [u8; 3], k: f32) -> [u8; 3] { c.map(|v| (v as f32 * k).min(255.0) as u8) }
 fn blip_lift(c: [u8; 3], k: f32) -> [u8; 3] { c.map(|v| (v as f32 + (255.0 - v as f32) * k) as u8) }
 
+/// The light of the day the car is lit by and mirrors: the sun, the sky overhead and at the horizon, the road.
+pub struct Day { pub sun: V3, pub sky: V3, pub horizon: V3, pub road: V3 }
+
 /// A face's colour in the sun: half from the sky all round, half from the sun by its angle, and a glint off paint,
-/// chrome and glass where the sun's reflection meets the eye.
-fn lit(f: &Face, centre: V3) -> BlipColor {
-    let diffuse = dot(f.n, norm(SUN)).max(0.0);
-    let v = norm(sub(EYE, centre));
+/// chrome and glass where the sun's reflection meets the eye. `n` and `at`: the normal and place of the point lit.
+fn lit(f: &Face, n: V3, at: V3, day: &Day) -> BlipColor {
+    let diffuse = dot(n, norm(SUN)).max(0.0);
+    let v = norm(sub(EYE, at));
     let h = norm(add(norm(SUN), v));
-    let glint = dot(f.n, h).max(0.0).powi(24) * f.shine;
-    let k = 0.62 + 0.42 * diffuse;
-    if f.col == PAINT || f.col == CHROME { return metal(f, v, k, h); }
-    let c = f.col.map(|x| ((x as f32 * k) + 255.0 * glint * 0.6).min(255.0) as u8);
-    rgb(c)
+    let nh = dot(n, h).max(0.0);
+    if f.col == PAINT || f.col == CHROME { return metal(f.col, n, v, diffuse, nh, day); }
+    let glint = nh.powi(24) * f.shine * 150.0;
+    rgb(std::array::from_fn(|i| ((f.col[i] as f32 * (0.60 + 0.44 * diffuse * day.sun[i] / 255.0)) + glint).min(255.0) as u8))
 }
 
-/// Metallic paint and chrome: they mirror the world, tinted by the metal (fully for chrome), so a face turned up shows
-/// the sky, one turned down the road, with the bright horizon between; the paint's flakes spread the sun's highlight
-/// wide under a sharp clear-coat glint.
-fn metal(f: &Face, v: V3, k: f32, h: V3) -> BlipColor {
-    let chrome = f.col == CHROME;
-    let r = sub(mul(f.n, 2.0 * dot(f.n, v)), v);
-    let up = r[1];
-    let sky = [150.0, 200.0, 236.0];
-    let horizon = [236.0, 240.0, 236.0];
-    let ground = [70.0, 66.0, 74.0];
-    let env: [f32; 3] = std::array::from_fn(|i| {
-        if up > 0.08 { horizon[i] + (sky[i] - horizon[i]) * ((up - 0.08) / 0.5).min(1.0) }
-        else if up > -0.04 { horizon[i] } else { ground[i] + (horizon[i] - ground[i]) * (1.0 + (up + 0.04) / 0.3).max(0.0) }
-    });
-    let nh = dot(f.n, h).max(0.0);
-    let flake = nh.powi(6) * 0.25;
-    let clear = nh.powi(64) * 0.9;
-    let c: [u8; 3] = std::array::from_fn(|i| {
-        let base = f.col[i] as f32;
-        let x = if chrome { env[i] * 0.9 + 25.0 } else {
-            // Paint: its colour in the light, the world's reflection tinted by it, a little of it untinted (the clear coat).
-            let fresnel = 0.12 + 0.5 * (1.0 - dot(f.n, v).abs()).powi(3);
-            base * k * 0.75 + env[i] * base / 255.0 * 0.45 + env[i] * fresnel * 0.35
-        };
-        (x + 255.0 * (flake * if chrome { 0.3 } else { 1.0 } + clear)).min(255.0)
-    }).map(|x: f32| x as u8);
-    rgb(c)
+/// Metallic paint and chrome: they mirror the world, so a part turned up shows the sky, one turned down the road, and
+/// between them lies the bright line of the horizon over the dark one of the trees; the paint under its clear coat
+/// shows it more the flatter it is seen (Fresnel), and its flakes spread the sun's highlight wide under a sharp glint.
+fn metal(base: [u8; 3], n: V3, v: V3, diffuse: f32, nh: f32, day: &Day) -> BlipColor {
+    let facing = dot(n, v).max(0.0);
+    let up = 2.0 * facing * n[1] - v[1];
+    let blend = |a: V3, b: V3, t: f32| -> V3 { let t = t.clamp(0.0, 1.0); std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t) };
+    let trees = mul(day.road, 0.62);
+    let env = if up > 0.06 { blend(day.horizon, day.sky, (up - 0.06) / 0.7) }
+        else if up > 0.0 { blend(trees, day.horizon, up / 0.06) }
+        else { blend(trees, day.road, -up / 0.25) };
+    let chrome = base == CHROME;
+    let clear = nh.powi(90);
+    let mirror = if chrome { 0.92 } else { 0.09 + 0.55 * (1.0 - facing).powi(3) };
+    let flake = if chrome { 0.0 } else { nh.powi(8) * 0.35 };
+    rgb(std::array::from_fn(|i| {
+        let own = if chrome { 14.0 } else { base[i] as f32 * (0.44 + (0.52 * diffuse + flake) * (0.5 + 0.5 * day.sun[i] / 255.0)) };
+        (own + env[i] * mirror + day.sun[i] * clear * 0.9).min(255.0) as u8
+    }))
 }
 
 fn fill_poly(blip: &Blip, pts: &[(f32, f32)], col: BlipColor) {
@@ -482,7 +558,7 @@ fn fill_poly(blip: &Blip, pts: &[(f32, f32)], col: BlipColor) {
 
 /// Draw the roadster at screen x `cx` (the car's line), and the two in it through `people`, which is handed the pose
 /// once the cockpit's far side is drawn, and again (`true`) once the whole car is, for what lies over its door.
-pub fn draw(blip: &Blip, g: &Game, cx: f32, people: &dyn Fn(&Pose, bool)) {
+pub fn draw(blip: &Blip, g: &Game, cx: f32, day: &Day, people: &dyn Fn(&Pose, bool)) {
     let pose = Pose::of(g);
     let model = build(&pose, g.car.braking && g.car.speed > 1.0, g.car.damage);
     let dust = (g.dirt, g.dirt_col);
@@ -501,27 +577,40 @@ pub fn draw(blip: &Blip, g: &Game, cx: f32, people: &dyn Fn(&Pose, bool)) {
         let f = &model.faces[k];
         if f.kind != Kind::Solid { continue; }
         let pts = screen(f);
+        if let Some(round) = f.round {
+            // A curved skin's ink: the skin itself grown a pixel along its normals, a quarter of the triangles.
+            let grown: Vec<_> = pts.iter().zip(round).map(|(&(x, y), n)| { let l = n[0].hypot(n[1]).max(0.3); (x + 1.4 * n[0] / l, y - 1.4 * n[1] / l) }).collect();
+            fill_poly(blip, &grown, BLIP_INK);
+            continue;
+        }
         for (ox, oy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
             let moved: Vec<_> = pts.iter().map(|&(x, y)| (x + ox, y + oy)).collect();
             fill_poly(blip, &moved, BLIP_INK);
         }
     }
-    // Everything beyond the two in the car, then them, then the rest (the seats' backs, the doors, the deck, the tail
-    // and the near side): depth alone cannot order figures inside an open body.
+    // Everything beyond the two in the car, then them, then the rest (from behind: the seats' backs, the doors, the deck
+    // and the tail): depth alone cannot order figures inside an open body.
+    let turned = pose.yaw.cos() < 0.0;
     for pass in [true, false] {
         for &(_, k) in &order {
             let f = &model.faces[k];
-            if f.beyond != pass { continue; }
+            if f.place.beyond(turned) != pass { continue; }
             let c = mul(f.pts.iter().fold([0.0; 3], |a, &p| add(a, p)), 1.0 / f.pts.len() as f32);
-            let mut col = lit(f, c);
             // Dust caked on the body, thickest low down and over the rear wheels: the verge's colour over the paint.
-            if dust.0 > 0.0 && f.kind != Kind::Glass && f.col != TYRE {
-                let low = (1.0 - (c[1] - 40.0) / 220.0).clamp(0.0, 1.0);
-                let k = dust.0 * (0.25 + 0.6 * low);
-                col = blend(col, blend(rgb(dust.1), BLIP_INK, 0.1), k * 0.8);
+            let dusty = |col: BlipColor, y: f32| {
+                if dust.0 <= 0.0 || f.kind == Kind::Glass || f.col == TYRE { return col; }
+                let low = (1.0 - (y - 40.0) / 220.0).clamp(0.0, 1.0);
+                blend(col, blend(rgb(dust.1), BLIP_INK, 0.1), dust.0 * (0.25 + 0.6 * low) * 0.8)
+            };
+            let pts = screen(f);
+            if let Some(round) = f.round {
+                let at = |i: usize| (pts[i], dusty(lit(f, round[i], f.pts[i], day), f.pts[i][1]));
+                blip.fill_sheet(2, &[at(0), at(1), at(3), at(2)]);
+                continue;
             }
+            let mut col = dusty(lit(f, f.n, c, day), c[1]);
             if f.kind == Kind::Glass { col.a = 0.32; }
-            fill_poly(blip, &screen(f), col);
+            fill_poly(blip, &pts, col);
             if f.kind == Kind::Glass {
                 let p = screen(f);
                 for i in 0..p.len() { let q = p[(i + 1) % p.len()]; blip.draw_line(p[i].0, p[i].1, q.0, q.1, with_alpha(BLIP_INK, 0.6)); }
@@ -538,6 +627,12 @@ pub fn draw(blip: &Blip, g: &Game, cx: f32, people: &dyn Fn(&Pose, bool)) {
 pub fn exhaust(g: &Game, cx: f32) -> (f32, f32, f32) {
     let (x, y, zc) = project(Pose::of(g).body([-150.0, TAILPIPE, -30.0]), cx);
     (x, y, scale(zc))
+}
+
+/// The tail lamps on screen, and pixels per unit there.
+pub fn tail_lamps(g: &Game, cx: f32) -> [(f32, f32, f32); 2] {
+    let pose = Pose::of(g);
+    [-1.0f32, 1.0].map(|s| { let (x, y, zc) = project(pose.body([s * LAMP.0, LAMP.1, -14.0]), cx); (x, y, scale(zc)) })
 }
 
 /// Where the bonnet's front is on screen, for the steam of a damaged car.
@@ -772,10 +867,12 @@ pub struct Hair {
     ready: bool,
 }
 
-struct Strand { root: V3, p: Vec<V3>, v: Vec<V3>, seg: f32, drag: f32, col: [u8; 3], width: f32, scarf: bool }
+struct Strand { root: V3, p: Vec<V3>, v: Vec<V3>, seg: f32, drag: f32, col: [u8; 3], width: f32, scarf: bool, lock: usize }
 
 const STRANDS: usize = 44;
 const LINKS: usize = 9;
+/// The locks the strands gather in.
+const LOCKS: usize = 11;
 /// Gravity, and a metre, in units.
 const GRAVITY: f32 = 9.8 * 278.0;
 const METRE: f32 = 278.0;
@@ -795,28 +892,42 @@ impl Hair {
             let dir = [az.sin() * el.cos(), el.sin(), -az.cos() * el.cos()];
             let root = mul(dir, HEAD_R * 0.96);
             let base: [u8; 3] = [176, 92, 44];
-            let tone = 0.78 + r(3) * 0.4;
+            let tone = 0.86 + r(3) * 0.26;
             let col = base.map(|c| (c as f32 * tone).min(255.0) as u8);
             let len = (0.4 + r(4) * 0.16) * METRE;
-            strands.push(Strand { root, p: vec![[0.0; 3]; LINKS], v: vec![[0.0; 3]; LINKS], seg: len / (LINKS - 1) as f32, drag: 5.5 + r(5) * 2.0, col, width: 1.0 + r(6) * 0.5, scarf: false });
+            strands.push(Strand { root, p: vec![[0.0; 3]; LINKS], v: vec![[0.0; 3]; LINKS], seg: len / (LINKS - 1) as f32, drag: 5.5 + r(5) * 2.0, col, width: 1.0 + r(6) * 0.5, scarf: false, lock: 0 });
+        }
+        // Each belongs to the lock whose guide (one of the first LOCKS) is rooted nearest.
+        let guides: Vec<V3> = strands[..LOCKS].iter().map(|s: &Strand| s.root).collect();
+        for s in &mut strands {
+            let off = |k: usize| { let d = sub(s.root, guides[k]); dot(d, d) };
+            s.lock = (0..LOCKS).min_by(|&a, &b| off(a).total_cmp(&off(b))).unwrap_or(0);
         }
         for k in 0..2 {
             let root = [HEAD_R * 0.75, HEAD_R * 0.45, -HEAD_R * 0.55 + k as f32 * 6.0];
-            strands.push(Strand { root, p: vec![[0.0; 3]; 7], v: vec![[0.0; 3]; 7], seg: 15.0 - k as f32 * 2.0, drag: 11.0, col: if k == 0 { [252, 214, 70] } else { [240, 188, 50] }, width: 3.2, scarf: true });
+            strands.push(Strand { root, p: vec![[0.0; 3]; 7], v: vec![[0.0; 3]; 7], seg: 15.0 - k as f32 * 2.0, drag: 11.0, col: if k == 0 { [252, 214, 70] } else { [240, 188, 50] }, width: 3.2, scarf: true, lock: 0 });
         }
         let mut h = Self { strands, wind: 0.0, t: 0.0, acc: 0.0, head, ready: false };
         h.rest();
         h
     }
 
-    /// Every strand hanging straight down from its root.
+    /// Every strand lying over the head from its root, then hanging down.
     fn rest(&mut self) {
         let head = self.head;
         for s in &mut self.strands {
-            for j in 0..s.p.len() {
-                s.p[j] = add(add(head, s.root), [0.0, -(j as f32) * s.seg, -(j as f32) * 2.0]);
-                s.v[j] = [0.0; 3];
+            s.p[0] = add(head, s.root);
+            for j in 1..s.p.len() {
+                let from = s.p[j - 1];
+                let mut q = add(from, [0.0, -s.seg, -0.5]);
+                for _ in 0..4 {
+                    let out = sub(q, head);
+                    if dot(out, out).sqrt() < HEAD_R + 2.0 { q = add(head, mul(norm(out), HEAD_R + 2.0)); }
+                    q = add(from, mul(norm(sub(q, from)), s.seg));
+                }
+                s.p[j] = q;
             }
+            s.v.fill([0.0; 3]);
         }
         self.ready = true;
     }
@@ -844,6 +955,7 @@ impl Hair {
         let dt = HAIR_STEP;
         let t = self.t;
         let head = self.head;
+        let over = head[1] + HEAD_R + 4.0 + 40.0 * self.wind;
         for (si, s) in self.strands.iter_mut().enumerate() {
             let n = s.p.len();
             s.p[0] = add(head, s.root);
@@ -858,7 +970,7 @@ impl Hair {
                 // Behind the screen the stream rolls over and lifts: up and out as much as back.
                 let wind = mul([
                     0.5 * eddy(7.0 + 9.0 * shelter, 0.0) + 0.2,
-                    0.4 + 0.45 * eddy(11.0, 2.0),
+                    0.12 + 0.34 * eddy(11.0, 2.0),
                     -0.8 + 0.5 * eddy(5.0, 4.0),
                 ], air * shelter * gust);
                 let drag = if s.scarf { s.drag * 1.3 } else { s.drag };
@@ -876,8 +988,10 @@ impl Hair {
                 let from_head = sub(q, head);
                 let r = dot(from_head, from_head).sqrt();
                 if r < HEAD_R + 2.0 { q = add(head, mul(norm(from_head), HEAD_R + 2.0)); }
-                if q[1] < SHOULDER.0 + 14.0 && q[2] > head[2] - 40.0 { q[1] = SHOULDER.0 + 14.0; }
-                q[1] = q[1].max(235.0);
+                // (What lies on a shoulder slides off it down her back.)
+                if q[1] < SHOULDER.0 + 14.0 && q[2] > head[2] - 40.0 { q[1] = SHOULDER.0 + 14.0; q[2] -= 0.6; }
+                // (Nothing holds a lock up but the wind.)
+                q[1] = q[1].clamp(235.0, over);
                 fix[j] = sub(q, pred[j]);
                 pred[j] = q;
             }
@@ -903,9 +1017,13 @@ impl Hair {
         let mut order: Vec<usize> = (0..self.strands.len()).filter(|&i| !self.strands[i].scarf).collect();
         let depth = |i: usize| { let p = pose.body(self.strands[i].p[self.strands[i].p.len() / 2]); p[2] };
         order.sort_by(|&a, &b| depth(b).partial_cmp(&depth(a)).unwrap());
-        let screen: Vec<Vec<(f32, f32, f32)>> = self.strands.iter().map(|s| s.p.iter().map(|&p| project(pose.body(p), cx)).collect()).collect();
+        // Drawn in locks: each strand leans toward its lock's guide, more toward the tip, as wind-blown hair clings together.
+        let screen: Vec<Vec<(f32, f32, f32)>> = self.strands.iter().map(|s| {
+            let guide = if s.scarf { s } else { &self.strands[s.lock] };
+            s.p.iter().zip(&guide.p).enumerate().map(|(j, (&p, &q))| project(pose.body(lerp(p, q, 0.72 * j as f32 / (LINKS - 1) as f32)), cx)).collect()
+        }).collect();
         let taper = |j: usize, n: usize| 1.0 - 0.6 * j as f32 / (n - 1) as f32;
-        for (layer, grow) in [(0, 1.6f32), (1, 0.7)] {
+        for (layer, grow) in [(0, 3.4f32), (1, 2.0)] {
             for &i in &order {
                 let s = &self.strands[i];
                 let pts = &screen[i];
@@ -924,12 +1042,12 @@ impl Hair {
                 let tdir = norm(sub(s.p[j + 1], s.p[j]));
                 let sin = |v: V3| (1.0 - dot(tdir, v).powi(2)).max(0.0).sqrt();
                 let diffuse = sin(light);
-                let spec = sin(h).powi(48);
-                let k = 0.45 + 0.55 * diffuse;
+                let spec = sin(h).powi(48) * 0.6;
+                let k = 0.62 + 0.38 * diffuse;
                 let c = s.col.map(|x| x as f32 * k);
                 let col = rgb([(c[0] + 120.0 * spec).min(255.0) as u8, (c[1] + 96.0 * spec).min(255.0) as u8, (c[2] + 70.0 * spec).min(255.0) as u8]);
                 let (a, b) = (pts[j], pts[j + 1]);
-                let w = s.width * taper(j, pts.len()) * (scale(a.2) / 0.3).min(1.4);
+                let w = 1.5 * s.width * taper(j, pts.len()) * (scale(a.2) / 0.3).min(1.4);
                 blip.draw_line_ex(a.0, a.1, b.0, b.1, w, col);
             }
         }

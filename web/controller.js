@@ -95,31 +95,34 @@
     o = o || {};
     // NEAR: the bat stops this close (of its travel); JUMP: a bigger step was the game moving it; TAP: radians.
     var NEAR = 0.005, JUMP = 0.08, GIVE_UP_MS = 400, TAP = 0.08;
-    var grabbed = false, total = 0, target = null, raf = null, letGo = 0, movedAt = 0, turnedAt = 0;
+    // clock: ms of frames, none longer than 50, so that a page that stalls does not look like a bat that stands still.
+    var clock = 0, frameAt = null, grabbed = false, total = 0, target = null, raf = null, letGo = 0, movedAt = 0, turnedAt = 0;
     var seen = null, seenAt = 0, speed = 0, hold = { up: false, down: false };
     function dir(up, down) {
       [['up', up], ['down', down]].forEach(function (p) {
         if (p[1] === hold[p[0]]) return;
         hold[p[0]] = p[1];
-        if (p[1]) { click('dpad'); movedAt = performance.now(); }
+        if (p[1]) { click('dpad'); movedAt = clock; }
         emitKey(o[p[0]], p[1] ? 'keydown' : 'keyup');
       });
     }
     function stop() {
       if (raf) cancelAnimationFrame(raf);
-      raf = target = seen = null; speed = 0;
+      raf = target = seen = frameAt = null; speed = 0;
       dir(false, false);
     }
     function steer(now) {
       raf = null;
+      if (frameAt !== null) clock += Math.min(50, now - frameAt);
+      frameAt = now;
       var p = o.position();
-      if (seen === null || p !== seen) movedAt = now;
+      if (seen === null || p !== seen) movedAt = clock;
       // Let go, the bat finishes the turn; one that stops short (a paused game, a wall) is given up.
-      if (typeof p !== 'number' || target === null || (!grabbed && now - Math.max(letGo, movedAt) > GIVE_UP_MS)) return stop();
+      if (typeof p !== 'number' || target === null || (!grabbed && clock - Math.max(letGo, movedAt) > GIVE_UP_MS)) return stop();
       // Still turning, but the bat will not move: the end screen starts a new game on a fresh press only.
-      if (grabbed && turnedAt > movedAt && now - movedAt > GIVE_UP_MS) {
+      if (grabbed && turnedAt >= movedAt && clock - movedAt > GIVE_UP_MS) {
         dir(false, false);
-        movedAt = now;
+        movedAt = clock;
         raf = requestAnimationFrame(steer);
         return;
       }
@@ -135,7 +138,7 @@
     }
     function free() {
       grabbed = false;
-      letGo = performance.now();
+      letGo = clock;
       if (!raf) target = null; // nothing turned
     }
     // let go before the deck does, so its release is not read as a tap
@@ -160,7 +163,7 @@
     deck.addEventListener('blip-turn', function (e) {
       if (e.detail.name !== 'dial' || !grabbed) return;
       total += Math.abs(e.detail.turn);
-      turnedAt = performance.now();
+      turnedAt = clock;
       if (target !== null) target = Math.min(1, Math.max(0, target + e.detail.turn / o.sweep));
       if (!raf) raf = requestAnimationFrame(steer);
     });

@@ -169,6 +169,40 @@ test('M toggles sound and the choice carries to the next page', async (t) => {
   assert.deepEqual(await muted(), [false, false, '0'], 'M did not turn the sound back on');
 });
 
+test('a loud moment is rounded off at the page\'s way out, not cut', async (t) => {
+  const { page, open } = await shell(t);
+  await page.addInitScript(() => {
+    const { connect, disconnect } = AudioNode.prototype;
+    window.__outs = new Set();
+    AudioNode.prototype.connect = function (to, ...more) { if (to === this.context.destination) __outs.add(this); return connect.call(this, to, ...more); };
+    AudioNode.prototype.disconnect = function (...from) { __outs.delete(this); return disconnect.apply(this, from); };
+  });
+  await open('meteors/index.html');
+  await page.waitForFunction(() => window.Howler && Howler.ctx && [...__outs].some((n) => n instanceof WaveShaperNode));
+  await page.keyboard.press('m');
+  await page.keyboard.press('m');
+  const peaks = await page.evaluate(async () => {
+    const { ctx } = Howler, outs = [...__outs].filter((n) => n.context === ctx);
+    await ctx.resume();
+    Howler.stop();
+    const tone = ctx.createOscillator(), loud = ctx.createGain(), heard = ctx.createAnalyser(), wave = new Float32Array(heard.fftSize);
+    tone.connect(loud).connect(Howler.masterGain);
+    for (const out of outs) out.connect(heard);
+    tone.start();
+    const peaks = [];
+    for (const amp of [0.5, 1.6, 4]) {
+      loud.gain.value = amp;
+      await new Promise((done) => setTimeout(done, 300));
+      heard.getFloatTimeDomainData(wave);
+      peaks.push(Math.max(...wave));
+    }
+    tone.stop();
+    return peaks;
+  });
+  assert.ok(Math.abs(peaks[0] - 0.5) < 0.01, `what fits is changed: ${peaks[0]}`);
+  assert.ok(peaks[1] > 0.95 && peaks[1] < 1 && peaks[2] <= 1.001, `over the top comes out at ${peaks.slice(1)}`);
+});
+
 test('a PC arrives on a wall that says what to press; coins need no mouse: fire at the wall, 5 at any time', async (t) => {
   const { page, open, at } = await shell(t);
   await open('meteors/index.html');

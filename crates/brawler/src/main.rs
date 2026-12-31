@@ -4,8 +4,7 @@
 // The pose gallery stands in for the game, so most of the game is unused in it.
 #![cfg_attr(feature = "gallery", allow(dead_code, unused_imports, unused_variables))]
 
-// The effects and music are made by build.rs; the tests check them here.
-#[cfg(test)]
+// (The shipped effects and the music are made by build.rs; the game makes the fight's own here: see kit.rs.)
 mod tunes;
 mod moves;
 mod roster;
@@ -21,6 +20,10 @@ mod training;
 mod spirit;
 mod tips;
 mod sound;
+mod kit;
+mod voice;
+mod around;
+mod temper;
 mod shots;
 mod draw;
 #[cfg(not(target_arch = "wasm32"))]
@@ -48,7 +51,11 @@ use flow::*;
 use training::*;
 use spirit::*;
 use tips::*;
-use sound::{throat_of, Sfx, Sounds};
+use temper::*;
+use kit::Take;
+use sound::{Sfx, Sounds};
+use tunes::foley::{SWING, WHISH};
+use voice::Cry;
 
 // ---- stage ---------------------------------------------------------------
 const WIN_W: i32 = 640;
@@ -60,6 +67,8 @@ const CALL_Y: f32 = FLOOR_Y + 46.0;
 /// cornering someone is half of what a round is about, so the box has to
 /// be tight enough that a corner is a real place to be.
 const WALL_MARGIN: f32 = 46.0;
+/// How far in from it what stands at the end of the stage comes (`draw::stage`).
+pub(crate) const SIDE: f32 = 26.0;
 
 // ---- timing --------------------------------------------------------------
 /// One frame at 60 Hz; move timings use frames.
@@ -85,7 +94,7 @@ async fn run_game(mut blip: Blip) {
     blip.set_bloom(0.15);
     blip.set_fine(2);
     // And the interlace's rows swap half as far, or the lit scenes twitter.
-    blip.set_interlace(0.5);
+    blip.set_interlace(0.8);
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(folder) = std::env::var_os("BLIP_EXPORT_ART") {
         export::pose_art(&blip, std::path::Path::new(&folder));
@@ -98,14 +107,15 @@ async fn run_game(mut blip: Blip) {
 
     let sfx = Sounds::load().await;
     let mut music = Jukebox::new("brawler", &[
-        "DOCK", "TEMPLE", "SELECT", "AIRBASE", "ROOFTOP", "HOOD", "WALKOUT", "PAGODA", "COLOSSEUM",
+        "DOCK", "TEMPLE", "SELECT", "AIRBASE", "ROOFTOP", "HOOD", "WALKOUT", "PAGODA", "COLOSSEUM", "ISLAND",
     ]);
-    music.play(SELECT_TRACK);
+    music.play(TITLE_TRACK);
     let mut room = Room::default();
     let mut shot_frame: u32 = 0;
     // Player two's punch in a solo game away from the fight (choosing, the intro, a round's end): the challenge
     // comes as the next fight starts.
     let mut p2_waiting = false;
+    let mut hushed = 1.0f32;
 
     loop {
         let dt = blip.delta_time;
@@ -164,22 +174,28 @@ async fn run_game(mut blip: Blip) {
         // (The demo is silent: it runs behind the title music, and behind
         // the kiosk's coin screen, for as long as nobody is playing.)
         let quiet = g.demo;
-        for (snd, volume) in g.sounds.drain(..) { if !quiet { sfx.play(snd, volume); } }
-        room.update(&g, &sfx);
+        if !quiet && !matches!(g.state, State::Title | State::Select) { sfx.kit.borrow_mut().follow(g.p.map(|f| f.who), g.stage); }
+        if quiet { g.sounds.clear(); }
+        sfx.hear(g.sounds.drain(..), dt);
         if let Some(track) = track(&g) { music.play(track); }
+        // The band holds its breath under a knockout, a super and a submachine gun, and comes back in over a third of a second.
+        let hush = if g.slow > 0.0 || g.flash > 0.0 || g.drivebys.iter().any(DriveBy::firing) { 0.3 } else { 1.0 };
+        hushed = if hush < hushed { hush } else { (hushed + dt * 2.0).min(hush) };
+        music.dip(hushed);
+        room.update(&mut g, &sfx, hushed, dt);
 
         if g.fade > 0.0 { g.fade -= dt; }
         blip.clear(BLIP_BLACK);
-        if !blip::bot::unseen() { draw::draw(&blip, &g); }
+        if !blip::unseen() { draw::draw(&blip, &g); }
         blip.next_frame().await;
     }
 }
 
 /// The theme of each stage, in stage order.
-const STAGE_TRACK: [usize; STAGES] = [0, 1, 3, 4, 5, 7, 0, 8];
-/// The title and select screens have a loop of their own: silence in
-/// front of a noisy game reads as not loaded.
-const SELECT_TRACK: usize = 6;
+const STAGE_TRACK: [usize; STAGES] = [0, 1, 3, 4, 5, 7, 9, 8];
+/// The title has a song of its own (silence in front of a noisy game reads as not loaded), and so has choosing a fighter.
+const TITLE_TRACK: usize = 6;
+const SELECT_TRACK: usize = 2;
 
 /// A machine back at its title.
 fn fresh_game() -> Game {
@@ -188,10 +204,11 @@ fn fresh_game() -> Game {
     g
 }
 
-/// The tune for where the game is: the select loop on the title and in the demo, the stage's theme around a fight,
+/// The tune for where the game is: the title's there and in the demo, the stage's theme around a fight,
 /// and whatever is playing on (or after) the result screens.
 fn track(g: &Game) -> Option<usize> {
-    if g.demo || matches!(g.state, State::Title | State::Select) { Some(SELECT_TRACK) }
+    if g.demo || g.state == State::Title { Some(TITLE_TRACK) }
+    else if g.state == State::Select { Some(SELECT_TRACK) }
     else if matches!(g.state, State::Vs | State::RoundIntro | State::Fight | State::Training | State::RoundEnd | State::Bonus) { Some(STAGE_TRACK[g.stage % STAGES]) }
     else { None }
 }
@@ -251,7 +268,7 @@ fn update_round_intro(g: &mut Game, dt: f32) {
     if !g.bowed {
         g.bowed = true;
         g.snd(Sfx::Drums);
-        if g.bows() { for f in &mut g.p { f.act = Act::Bow; f.shown = Act::Bow; f.t = 0.0; } }
+        if g.bows() { for f in &mut g.p { f.act = Act::Bow; f.shown.act = Act::Bow; f.t = 0.0; } }
     }
     let mut cues = vec![];
     // Who faces whom is known before the bell: DRAKE warms up against LANCER.
@@ -261,10 +278,10 @@ fn update_round_intro(g: &mut Game, dt: f32) {
         // DRAKE's opening flourish of the nunchaku hums as it turns.
         let warm = draw::intro_now(f) == draw::Intro::WarmUp;
         if formless(f.who) && f.act == Act::Bow && !warm && f.t > 0.15 && f.t < 0.6
-            && (f.t / (4.0 * F)).floor() != ((f.t - dt) / (4.0 * F)).floor() { cues.push((Sfx::Swing, 0.35)); }
+            && (f.t / (4.0 * F)).floor() != ((f.t - dt) / (4.0 * F)).floor() { cues.push((Sfx::Of(Take::Air, f.who), 0.4)); }
         // DRAKE's cry as he beckons, the round's first sound from him.
         if formless(f.who) && f.act == Act::Bow && !warm && f.reached(0.7, dt) {
-            cues.push((Sfx::Kiai(throat_of(f.who)), 0.9));
+            cues.push((Sfx::Of(Take::Said(Cry::Kiai), f.who), 0.9));
         }
         // Knuckles crack in the warm-up, twice.
         if f.act == Act::Bow && warm && [1.02f32, 1.24].iter().any(|&at| f.reached(at, dt)) {
@@ -287,28 +304,35 @@ fn update_bonus_stage(g: &mut Game, dt: f32) {
     match update_bonus(g, dt, inp) {
         // (DRAKE's boards crack as well as smash.)
         Some(true) => { g.snd(Sfx::Smash); g.snd_at(Sfx::Cheer, 0.5); if formless(g.p[0].who) { g.snd(Sfx::Tick); } }
-        Some(false) => g.snd(Sfx::HitHeavy),
+        Some(false) => g.snd(Sfx::Of(Take::Heavy, g.p[0].who)),
         None => {}
     }
     if g.bonus_done > 0.0 && !was_done { g.snd(Sfx::Bell); }
     if g.state == State::Vs { g.snd(Sfx::Gong); }
 }
 
-/// The room under the fight: a crowd, with the city under it on the roof (only wind at the pagoda), and a heart when the
-/// player is nearly out (in versus, when either of them is).
+/// How loud a place's bed is, of all there is: some 13 dB under the band, and up to twice that where the band gives way.
+const BED: f32 = 0.2;
+
+/// The place under the fight (`around.rs`): its bed, what is heard there now and then, and a heart when the player is nearly out (in
+/// versus, when either of them is).
 #[derive(Default)]
-struct Room { ambient: Option<usize>, alarmed: bool }
+struct Room { bed: blip::audio::LoopVoice, at: Option<usize>, due: [f32; 4], alarmed: bool }
 
 impl Room {
-    fn update(&mut self, g: &Game, sfx: &Sounds) {
-        let ambient = (!g.demo && matches!(g.state, State::Vs | State::RoundIntro | State::Fight | State::RoundEnd | State::Bonus))
-            .then_some(match g.stage { 5 => 1, 3 => 2, _ => 0 });
-        if ambient != self.ambient {
-            match ambient {
-                Some(k) => blip::audio::play_ambient(&sfx.ambience[k]),
-                None => blip::audio::stop_ambient(),
+    fn update(&mut self, g: &mut Game, sfx: &Sounds, band: f32, dt: f32) {
+        let at = (!g.demo && matches!(g.state, State::Vs | State::RoundIntro | State::Fight | State::Training | State::RoundEnd | State::Bonus)).then_some(g.stage % STAGES);
+        // (The first of them comes early: a place is told by its sounds.)
+        if at != self.at { (self.at, self.due) = (at, at.map_or([0.0; 4], |stage| around::EVERY[stage].map(|every| 2.0 + every * 1.6 * sfx.roll()))); }
+        match at {
+            Some(stage) => {
+                if let Some(bed) = sfx.kit.borrow().bed() { self.bed.set_late(stage, bed, BED * (2.0 - band)); }
+                for (k, due) in self.due.iter_mut().enumerate() {
+                    *due -= dt;
+                    if *due <= 0.0 { *due = around::EVERY[stage][k] * (1.2 + 1.6 * sfx.roll()); g.snd_at(Sfx::Of(Take::Around(k), 0), 0.7); }
+                }
             }
-            self.ambient = ambient;
+            None => self.bed.stop(),
         }
         let low = |f: &Fighter| f.health > 0 && f.health * 5 <= f.arch().health;
         let danger = g.state == State::Fight && !g.demo && (low(&g.p[0]) || (g.mode == Mode::Versus && low(&g.p[1])));
@@ -346,10 +370,7 @@ fn menu_fire(g: &mut Game, who: usize) -> bool {
     fired
 }
 
-#[cfg(test)]
-mod spec;
-#[cfg(test)]
-mod tests;/// The match's result: on to the next opponent (the gong), or the tournament won (the gong and the crowd's roar).
+/// The match's result: on to the next opponent (the gong), or the tournament won (the gong and the crowd's roar).
 fn result_screen(g: &mut Game, dt: f32) {
     let m = read_menu(g);
     update_result(g, dt, m[0].fire || m[1].fire);
@@ -379,3 +400,7 @@ fn last_screen(g: &mut Game, dt: f32) {
     if !g.phase.active() && (m[0].fire || m[1].fire) { *g = fresh_game(); }
 }
 
+#[cfg(test)]
+mod spec;
+#[cfg(test)]
+mod tests;

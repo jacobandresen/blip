@@ -3,26 +3,32 @@
 use super::*;
 
 const LOW: Paint = [0.98, 0.62, 0.40];
+const SKY: Sky = Sky { horizon: 250.0, cols: [[0.15, 0.17, 0.36], [0.54, 0.36, 0.46], LOW],
+    sun: Sun { at: V(186.0, 204.0), r: 18.0, col: [1.0, 0.80, 0.48], glare: 0.50 }, clouds: Clouds { much: 0.52, lit: [1.0, 0.60, 0.44], dark: [0.34, 0.26, 0.40], wind: -1.0 } };
+/// How far off the elevated line, the next roof and the parapet of this one are.
+const LINE: f32 = 0.20;
+const NEXT: f32 = 0.42;
+const EDGE: f32 = 0.68;
 
 pub(super) fn paint(s: &mut Set) {
-    let sun = Sun { at: V(186.0, 204.0), r: 18.0, col: [1.0, 0.80, 0.48], glare: 0.50 };
-    let back = &mut s.back;
-    sky(back, 250.0, [[0.15, 0.17, 0.36], [0.54, 0.36, 0.46], LOW], &sun, &Clouds { much: 0.54, lit: [1.0, 0.60, 0.44], dark: [0.34, 0.26, 0.40] });
+    SKY.paint(s);
+    let sun = &SKY.sun;
     // Three ranks of towers, each darker and nearer: their windows in rows, some lit, the sides toward the sun warm.
     for rank in 0..3 {
+        let back = s.card([0.012, 0.035, 0.08][rank], 90.0, 190.0);
         let air = [0.62, 0.36, 0.12][rank];
         let salt = 70 + rank as u32;
-        let n = [15, 11, 8][rank];
+        let n = [19, 14, 10][rank];
         for i in 0..n {
             let r = |k: u32| dice(i as f32, k as f32, salt);
             let w = [34.0, 40.0, 52.0][rank] * (0.8 + 0.6 * r(1));
-            let x = (i as f32 + r(2) * 0.5) * (W + 60.0) / n as f32 - 40.0;
+            let x = (i as f32 + r(2) * 0.5) * (W + 210.0) / n as f32 - 120.0;
             let h = [70.0, 84.0, 60.0][rank] * (0.6 + r(3)) + if rank == 1 && i % 4 == 2 { 50.0 } else { 0.0 };
-            let top = 262.0 - h;
+            let top = 262.0 + 4.0 * rank as f32 - h;
             if rank == 2 && (120.0..250.0).contains(&(x + w * 0.5)) { continue; }
             let side = if x + w / 2.0 < sun.at.0 { x + w - w * 0.22 } else { x + w * 0.22 };
             let (pane, floor) = ([3.4, 4.4, 7.0][rank], [5.0, 6.4, 11.0][rank]);
-            back.lay(rect(x, top, w, h + 4.0), |px, py| {
+            back.lay(rect(x, top, w, h + 14.0), |px, py| {
                 let sunny = if x + w / 2.0 < sun.at.0 { px > side } else { px < side };
                 let wall = times(mix([0.24, 0.18, 0.28], [0.42, 0.25, 0.26], r(4)), (if sunny { 1.75 } else { 0.85 }) * (0.86 + 0.28 * fbm(px / 9.0, py / 14.0, salt)));
                 let (i, j, edge, _) = laid(px - x, py - top, pane, floor, 0.0);
@@ -35,11 +41,11 @@ pub(super) fn paint(s: &mut Set) {
     }
     // The elevated line: a girder on its posts, riveted.
     let iron = |x: f32, y: f32| times([0.17, 0.12, 0.17], 0.8 + 0.5 * noise(x / 3.0, y / 3.0, 80));
-    let front = &mut s.front;
-    front.lay(rect(-2.0, 236.0, W + 4.0, 9.0), |x, y| times(iron(x, y), if y < 238.0 { 2.4 } else if (x / 7.0).fract() < 0.16 { 1.5 } else { 1.0 }));
-    for i in 0..5 { front.lay(rect(44.0 + i as f32 * 140.0, 245.0, 7.0, 26.0), iron); }
+    let front = s.card(LINE, 234.0, 50.0);
+    front.lay(wide(236.0, 9.0), |x, y| times(iron(x, y), if y < 238.0 { 2.4 } else if (x / 7.0).rem_euclid(1.0) < 0.16 { 1.5 } else { 1.0 }));
+    for i in 0..7 { front.lay(rect(-96.0 + i as f32 * 140.0, 245.0, 7.0, 40.0), iron); }
     // The train: ribbed steel, lit windows with heads in them, a red band.
-    let prop = &mut s.prop;
+    let prop = s.thing(0.0, 210.0, 222.0, 28.0);
     for car in 0..3 {
         let x0 = car as f32 * 74.0;
         prop.lay(hull(&[(x0, 215.0, 235.0), (x0 + 2.0, 213.0, 236.0), (x0 + 70.0, 213.0, 236.0), (x0 + 72.0, 215.0, 235.0)]), |x, y| {
@@ -52,11 +58,12 @@ pub(super) fn paint(s: &mut Set) {
     }
 
     // The poster's frame on its two legs (the film is drawn into it), and the water tower.
-    for x in [446.0f32, 550.0] { front.lay(rect(x, 180.0, 4.5, 90.0), iron); }
+    let front = s.card(NEXT, 80.0, 220.0);
+    for x in [446.0f32, 550.0] { front.lay(rect(x, 180.0, 4.5, 116.0), iron); }
     for (a, b) in [((448.0, 186.0), (552.0, 236.0)), ((552.0, 186.0), (448.0, 236.0))] { front.lay(bar(V(a.0, a.1), V(b.0, b.1), 0.9), iron); }
     for y in [83.0f32, 179.0] { front.lay(rect(413.0, y, 174.0, 4.0), iron); }
     for x in [413.0f32, 583.0] { front.lay(rect(x, 83.0, 4.0, 100.0), iron); }
-    for (top, foot) in [(62.0f32, 52.0f32), (89.0, 89.0), (116.0, 126.0)] { front.lay(bar(V(top, 200.0), V(foot, 270.0), 1.7), iron); }
+    for (top, foot) in [(62.0f32, 52.0f32), (89.0, 89.0), (116.0, 126.0)] { front.lay(bar(V(top, 200.0), V(foot, 292.0), 1.7), iron); }
     for (a, b) in [((56.0, 246.0), (120.0, 208.0)), ((58.0, 208.0), (122.0, 246.0))] { front.lay(bar(V(a.0, a.1), V(b.0, b.1), 0.7), iron); }
     front.lay(rect(55.0, 199.0, 68.0, 4.0), iron);
     front.lay(rect(57.0, 142.0, 64.0, 58.0), |x, y| {
@@ -70,27 +77,38 @@ pub(super) fn paint(s: &mut Set) {
     front.lay(hull(&[(51.0, 143.0, 145.0), (89.0, 112.0, 146.0), (127.0, 143.0, 145.0)]), |x, y| times([0.26, 0.19, 0.23], (0.55 + 0.95 * ease(70.0, 118.0, x)) * (0.8 + 0.4 * noise((x - 89.0) / (y - 108.0).max(1.0) * 14.0, 0.0, 85))));
 
     // The brick parapet behind the fight, under its stone cap.
-    front.lay(rect(-2.0, 266.0, W + 4.0, 38.0), |x, y| times(masonry(x, y - 268.0, (17.0, 6.6), [0.52, 0.26, 0.21], [0.34, 0.27, 0.27], 86), 1.08 - 0.42 * ease(268.0, 302.0, y)));
-    front.lay(rect(-2.0, 260.0, W + 4.0, 7.5), |x, y| {
-        let joint = 0.7 + 0.3 * ease(0.4, 1.0, ((x / 80.0).fract() * 80.0).min(80.0 - (x / 80.0).fract() * 80.0));
+    let front = s.card(EDGE, 258.0, 46.0);
+    front.lay(wide(266.0, 38.0), |x, y| times(masonry(x, y - 268.0, (17.0, 6.6), [0.52, 0.26, 0.21], [0.34, 0.27, 0.27], 86), 1.08 - 0.42 * ease(268.0, 302.0, y)));
+    front.lay(wide(260.0, 7.5), |x, y| {
+        let joint = 0.7 + 0.3 * ease(0.4, 1.0, ((x / 80.0).rem_euclid(1.0) * 80.0).min(80.0 - (x / 80.0).rem_euclid(1.0) * 80.0));
         times([0.72, 0.62, 0.58], joint * (0.72 + 0.5 * fbm(x / 9.0, y / 6.0, 87)) * (1.20 - 0.10 * (y - 260.0)))
     });
     // Roofing felt in long sheets, tarred at the seams, grit on it and the sky lying in the wet.
-    ground(&mut s.floor, |u, v, s| {
+    ground(s.floor(GROUND), GROUND, |u, v, s| {
         let (i, j, edge, _) = laid(v, u, 330.0, 64.0, 0.4);
         let grit = 0.74 + 0.52 * noise(u * 0.9, v * 0.5, 88) * (0.6 + 0.8 * noise(u / 3.0, v / 3.0, 89));
         let gap = 2.0 / s.max(0.3);
-        let felt = times([0.37, 0.31, 0.33], (0.90 + 0.16 * dice(i, j, 90)) * grit * (0.78 + 0.44 * fbm(u / 60.0, v / 50.0, 91)) * (0.56 + 0.44 * ease(gap * 0.5, gap * 1.8, edge)));
+        let felt = times([0.37, 0.31, 0.33], (0.90 + 0.16 * dice(i, j, 90)) * grit * (0.78 + 0.44 * coarse(2, u / 60.0, v / 50.0, 91)) * (0.56 + 0.44 * ease(gap * 0.5, gap * 1.8, edge)));
         mix(felt, mix([0.98, 0.60, 0.44], [0.46, 0.34, 0.46], ease(-60.0, 150.0, v)), puddle(u, v, 92) * 0.62)
     });
 }
 
-pub(super) fn draw(blip: &Blip, show: Show, set: &Stills) {
-    set.back.draw(blip, 0.0, 0.0);
+pub(super) fn draw(s: &Scene) {
+    s.card(0);
+    s.clouds(&SKY);
+    for rank in 1..4 { s.card(rank); }
     // The train goes by every half minute.
-    let x = (show.now + 5.0).rem_euclid(30.0) * 80.0 - 260.0;
-    if x < W + 10.0 { set.prop.draw(blip, x, 0.0); }
-    FILM_POSTER.with(|art| blip.draw_texture_tinted(art, 416.0, 86.0, 168.0, 94.0, BlipColor { r: 0.92, g: 0.84, b: 0.86, a: 1.0 }));
-    draw_far(blip, 3, 288.0, 54.0, LOW, show);
-    set.front.draw(blip, 0.0, 0.0);
+    s.off(LINE);
+    let x = (s.show.now + 5.0).rem_euclid(30.0) * 80.0 - 320.0;
+    if x < W + 90.0 { s.put(5, (0.0, 0.0), (x, 0.0), 0.0, BLIP_WHITE); }
+    s.card(4);
+    s.off(NEXT);
+    FILM_POSTER.with(|art| s.blip.draw_texture_tinted(art, 416.0, 86.0, 168.0, 94.0, BlipColor { r: 0.62, g: 0.55, b: 0.60, a: 1.0 }));
+    s.behind(6, 0.02, 0.55);
+    s.card(6);
+    s.crowd(3, (0.46, 0.60), None, 0.0, LOW);
+    for k in 0..3 { s.behind(7, 0.045 - 0.015 * k as f32, 0.62 + 0.1 * k as f32); }
+    s.card(7);
 }
+
+pub(super) fn near(s: &Scene) { s.ground(8); }

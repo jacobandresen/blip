@@ -8,7 +8,8 @@ fn active_attacks_trade_on_the_real_fight_loop() {
     g.start_match(0);
     g.state = State::Fight;
     g.p = [at(0, 200.0, 1.0), at(1, 248.0, -1.0)];
-    for f in &mut g.p { wind_to_active(f, MoveId::LowPunch); }
+    // At different heights: two alike would meet in the air.
+    for (f, mv) in g.p.iter_mut().zip([MoveId::LowKick, MoveId::HighPunch]) { wind_to_active(f, mv); }
     let before = g.p.map(|f| f.health);
     step_fight(&mut g, F, Input::default(), Input::default());
     assert!(g.p[0].health < before[0], "player one must take the answering hit");
@@ -480,4 +481,41 @@ fn mashing_through_survival() {
         let each: Vec<String> = FIGHTERS.iter().zip(by).map(|(f, b)| format!("{} {:.1}", f.name, b as f32 / RUNS as f32)).collect();
         eprintln!("{:>9}: mean {:.1} beaten; {}", style.map_or("bot".into(), |s| format!("{s:?}")), by.iter().sum::<u32>() as f32 / (RUNS * RUNGS) as f32, each.join(", "));
     }
+}
+
+#[test]
+fn everybody_stays_in_the_picture_and_whoever_crashes_is_up_against_something() {
+    let _sim = simulating(0x5EE4);
+    let (mut worst, mut away) = ((0.0f32, String::new()), (0.0f32, String::new()));
+    for a in 0..ROSTER {
+        let b = (a + 3) % ROSTER;
+        let mut g = Game::new();
+        (g.demo, g.difficulty, g.state) = (true, 0.8, State::Fight);
+        g.p = [at(a, 200.0, 1.0), at(b, 440.0, -1.0)];
+        for n in 0..2400 {
+            if g.state != State::Fight { break; }
+            let ins = [cpu_turn(&mut g, 0, F), cpu_turn(&mut g, 1, F)];
+            step_fight(&mut g, F, ins[0], ins[1]);
+            if n % 3 != 0 { continue; }
+            for i in 0..2 {
+                let f = draw::on_stage(&g.p[i], 0.37, i);
+                let (s, pose) = (f.size(), draw::pose_of(0.37, &f, i));
+                let k = draw::skeleton(draw::Rig::upright(f.x, f.y, f.facing, f.facing, s), &pose);
+                let sides = |p: draw::V, r: f32| [p.0 - r * s, p.0 + r * s];
+                let ends: Vec<f32> = k.bones().iter().flat_map(|(_, p, q, _)| [*p, *q]).flat_map(|p| sides(p, 4.0)).chain(sides(k.head, 12.0)).collect();
+                let (lo, hi) = (ends.iter().fold(f32::MAX, |a, x| a.min(*x)), ends.iter().fold(0.0f32, |a, x| a.max(*x)));
+                let of = format!("{} {:?} at {:.2}", FIGHTERS[f.who].name, f.act, f.t);
+                let seen = |x: f32| g.view.screen(x, FLOOR_Y).0;
+                let out = (-seen(lo)).max(seen(hi) - WIN_W as f32);
+                if out > worst.0 { worst = (out, of.clone()); }
+                if f.crashed && f.act == Act::Knockdown && f.t < 0.1 {
+                    let gap = (lo - SIDE).min(WIN_W as f32 - SIDE - hi).abs();
+                    if gap > away.0 { away = (gap, of); }
+                }
+            }
+        }
+    }
+    println!("furthest out of the picture {worst:?}, furthest from what they crash into {away:?}");
+    assert!(worst.0 < 16.0, "{} is {:.0} px out of the picture", worst.1, worst.0);
+    assert!(away.0 < 6.0, "{} crashes into nothing, {:.0} px away", away.1, away.0);
 }

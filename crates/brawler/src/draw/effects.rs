@@ -149,37 +149,14 @@ pub(crate) fn draw_strike_trail(blip: &Blip, f: &Fighter, a: &Archetype, rig: Ri
     let until = active_end + 2.0 * F;
     if f.t < from || f.t > until { return; }
 
-    let leg = matches!(f.mv, MoveId::LowKick | MoveId::HighKick | MoveId::Roundhouse | MoveId::JumpKick | MoveId::FlyingKick
-        | MoveId::Sweep | MoveId::Roundkick)
-        || (f.mv == MoveId::Special && matches!(f.special(), Special::TalonKick | Special::Slide));
-    let pick_point = |sk: &Skeleton, who_f: &Fighter| {
-        if leg {
-            let switched = match who_f.mv {
-                MoveId::HighKick => who_f.alt_kick,
-                MoveId::Roundhouse => true,
-                _ => false,
-            };
-            let (knee, ankle) = if who_f.far_leads ^ (switched && !who_f.airborne()) {
-                (sk.knee_rear, sk.ankle_rear)
-            } else {
-                (sk.knee_lead, sk.ankle_lead)
-            };
-            let (dx, dy, _) = foot_dir(knee, ankle, who_f.facing, rig.ground, z);
-            V(ankle.0 + dx * FOOT * 0.45 * a.bulk * z, ankle.1 + dy * FOOT * 0.45 * a.bulk * z)
-        } else if who_f.alt_punch {
-            sk.hand_rear
-        } else {
-            sk.hand_lead
-        }
-    };
-
+    let leg = striker(f) > 1;
     let fade = if f.t > active_end {
         (1.0 - (f.t - active_end) / (2.0 * F)).clamp(0.0, 1.0)
     } else {
         ((f.t - from) / (start - from).max(0.001)).clamp(0.0, 1.0)
     };
     let tint = blend(rgb(a.accent()), BLIP_WHITE, 0.55);
-    let mut prev = pick_point(k, f);
+    let mut prev = tip_of(rig, f, &pose_of(now, f, idx));
     // A special kick's swoosh is broad: one clear crescent to read the move by.
     let special = leg && f.mv == MoveId::Special;
     let (steps, broad) = if special { (6, 2.6) } else { (4, 1.4) };
@@ -187,8 +164,7 @@ pub(crate) fn draw_strike_trail(blip: &Blip, f: &Fighter, a: &Archetype, rig: Ri
     for step in 1..=steps {
         let mut was = *f;
         was.t = (f.t - step as f32 * F * 0.75).max(0.0);
-        let sk = skeleton(rig, &pose_of(now - step as f32 * F * 0.75, &was, idx));
-        let cur = pick_point(&sk, &was);
+        let cur = tip_of(rig, &was, &pose_of(now - step as f32 * F * 0.75, &was, idx));
         // Guard against tiny jitter or discontinuous wraps.
         let d = dist(prev, cur);
         if d < 2.0 * z || d > 52.0 * z { break; }
@@ -280,21 +256,6 @@ pub(crate) fn draw_fruit(blip: &Blip, kind: usize, x: f32, ground: f32) {
 }
 
 
-/// MACK's friends rolling in, firing from the window.
-pub(crate) fn draw_driveby(blip: &Blip, driveby: &DriveBy, shake: f32) {
-    let face = driveby.facing;
-    let x = driveby_car_x_at(driveby.start_x, face, driveby.t);
-    let y = FLOOR_Y + shake - 16.0 + driveby_bounce(driveby.t);
-    draw_lowrider(blip, x, y, face);
-    soft_spot(blip, V(x + face * 96.0, y - 19.0), 26.0, 18.0, rgba((1.0, 0.80, 0.42), 0.5));
-    for at in DRIVEBY_SHOT_TIMES {
-        if driveby.t < at || driveby.t >= at + 0.12 { continue; }
-        let flash = V(x + face * 39.0, y - 40.0);
-        soft_spot(blip, flash, 26.0, 20.0, rgba((1.0, 0.68, 0.25), 0.9));
-        ribbon(blip, &[(V(flash.0 - face * 2.0, flash.1), 5.0), (V(flash.0 + face * 10.0, flash.1), 4.0), (V(flash.0 + face * 26.0, flash.1), 1.0)], BLIP_WHITE);
-    }
-}
-
 /// Where a blow landed: for damage a hot flash, sparks thrown out of it and a little dust; for a guard a cold glint, one
 /// long thin cross. Whether the exchange cost you reads from the shape as well as the colour.
 pub(crate) fn draw_splash(blip: &Blip, s: &Spark) {
@@ -318,16 +279,18 @@ pub(crate) fn draw_splash(blip: &Blip, s: &Spark) {
     }
     let hot = BlipColor { r: 1.0, g: 0.56, b: 0.16, a: 1.0 };
     dust(blip, V(c.0, c.1 - 6.0 * age), reach * (0.4 + 0.5 * age), 0.34 * (1.0 - age));
-    soft_spot(blip, c, reach * 1.25, reach * 1.25, with_alpha(hot, 0.75 * fade));
+    // (Small and quick: the fist on the body is what there is to see.)
+    soft_spot(blip, c, reach * 0.8, reach * 0.8, with_alpha(hot, 0.6 * (1.0 - age).powi(2)));
     // Sparks: each its own way, length and speed, drooping as they slow.
-    for j in 0..if big { 18 } else { 12 } {
+    let count = if big { 11 } else { 7 };
+    for j in 0..count {
         let roll = |k: u32| scatter(j + (s.x * 3.0) as usize, 0x3e0 + k);
-        let ang = turn + (j as f32 + 0.8 * roll(0)) * std::f32::consts::TAU / if big { 18.0 } else { 12.0 };
+        let ang = turn + (j as f32 + 0.8 * roll(0)) * std::f32::consts::TAU / count as f32;
         let speed = reach * (0.7 + 1.0 * roll(1));
         let at = |k: f32| V(c.0 + ang.cos() * speed * k, c.1 + ang.sin() * speed * k + 14.0 * k * k);
         let head = 0.35 + 0.95 * age.sqrt();
-        ribbon(blip, &[(at(head), 2.3 * fade + 0.3), (at(head * 0.8), 1.7 * fade), (at(head * 0.45), 0.4)], blend(hot, BLIP_YELLOW, 0.4 + 0.6 * roll(2)));
+        ribbon(blip, &[(at(head), 1.2 * fade + 0.2), (at(head * 0.8), 0.9 * fade), (at(head * 0.55), 0.2)], blend(hot, BLIP_YELLOW, 0.4 + 0.6 * roll(2)));
     }
-    let core = reach * 0.95 * (1.0 - age).powf(1.6);
+    let core = reach * 0.6 * (1.0 - age).powf(2.4);
     soft_spot(blip, c, core, core, BlipColor { r: 1.0, g: 0.98, b: 0.86, a: 1.0 });
 }

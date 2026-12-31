@@ -3,7 +3,7 @@
 //! fires one spell a few frames before the capture, so each effect can be
 //! reviewed on its own. `WARLOCK_LEVEL` picks the chamber (default 1).
 //! Scenes: title, intro, play, bolt, reveal, cleanse, kill, ward, death, open,
-//! gargoyle, warlock, bonus, over, potions, lance.
+//! gargoyle, warlock, bonus, over, potions, lance, press.
 
 use super::*;
 
@@ -34,6 +34,10 @@ pub fn setup(g: &mut Game) {
         "bonus" => {
             g.state = State::Bonus;
             g.start_bonus();
+        }
+        "press" => {
+            let t = g.runes[0].tile;
+            g.place_wizard(0, Cell { c: t.c - 1, r: t.r });
         }
         _ => {}
     }
@@ -69,7 +73,7 @@ pub fn tick(g: &mut Game, frame: u32) {
         "kill" if !g.enemies.is_empty() => {
             g.enemies[0].tile = Cell { c: w.c + 3, r: w.r };
             g.enemies[0].from = g.enemies[0].tile;
-            g.kill_enemy(0);
+            g.kill_enemy(0, 1);
         }
         "ward" => g.hit_warlock(),
         "death" => g.hit_wizard(0),
@@ -81,7 +85,8 @@ pub fn tick(g: &mut Game, frame: u32) {
                 e.gone = true;
             }
             g.warlock = None;
-            g.check_exit();
+            let (x, y) = g.wizard_px(0);
+            g.got_done(x, y);
         }
         "lance" => {
             g.wizards[0].facing = Dir::Right;

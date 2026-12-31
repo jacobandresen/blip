@@ -6,8 +6,16 @@ use super::*;
 mod stage;
 mod parts;
 mod pose;
+mod bearing;
 mod body;
 mod figure;
+mod takes;
+mod keyed;
+mod limp;
+mod moments;
+mod sweep;
+mod throws;
+mod tricks;
 mod effects;
 mod hud;
 mod screens;
@@ -20,6 +28,7 @@ pub(crate) use parts::*;
 pub(crate) use pose::*;
 pub(crate) use body::*;
 pub(crate) use figure::*;
+pub(crate) use takes::*;
 pub(crate) use effects::*;
 pub(crate) use hud::*;
 pub(crate) use screens::*;
@@ -45,7 +54,6 @@ pub(crate) fn draw(blip: &Blip, g: &Game) {
             Some(pick) => draw_select(blip, &Game { pick: pick % ROSTER, now: g.now, ..Game::new() }),
             None => draw_gallery(blip, g.now),
         }
-        return;
     }
     #[cfg(not(feature = "gallery"))]
     {
@@ -71,9 +79,10 @@ pub(crate) fn draw_screen(blip: &Blip, g: &Game) {
         State::Bonus => draw_bonus(blip, g),
         _ => {
             // The stage's own light on everyone in it (see `tint_light`).
-            tint_light(Some(g.stage));
+            tint_light(Some((g.stage, g.now)));
             draw_stage(blip, g);
             draw_fight(blip, g);
+            draw_before(blip, g);
             tint_light(None);
             blip.set_offset(0.0, 0.0);
             blip.smooth_edges();

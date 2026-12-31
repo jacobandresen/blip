@@ -38,7 +38,8 @@ export const DESKTOP = { width: 1280, height: 800 };
 /** Make a page a phone, as Chrome's device mode does: its metrics, touch, and the notch's safe-area insets. */
 export async function emulatePhone(page, { width = PHONE.width, height = PHONE.height, scale = 2, touch = true, insets = null } = {}) {
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: touch });
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: touch,
+    screenOrientation: width > height ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: touch });
   if (insets) await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
   return cdp;

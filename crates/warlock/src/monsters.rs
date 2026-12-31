@@ -16,6 +16,7 @@ impl Game {
 
     /// Wraiths flicker into sight, show near a wizard (lunging), in a reveal's glow and by a cleansed rune.
     pub(super) fn see_wraiths(&mut self, dt: f32) {
+        let mut gasps = false;
         for e in &mut self.enemies {
             e.revealed = (e.revealed - dt).max(0.0);
             if e.kind != EnemyKind::Wraith { continue; }
@@ -25,7 +26,7 @@ impl Game {
             let near = (0..2).any(|k| self.active[k] && distance_lt(e.tile, self.wizards[k].tile, WRAITH_LUNGE_RANGE));
             // A fresh lunge first materializes: visible, but still, for a
             // beat — so the reveal is a warning, not an instant pounce.
-            if near && !e.lunging { e.charge = WRAITH_CHARGE; }
+            if near && !e.lunging { e.charge = WRAITH_CHARGE; gasps |= !e.gone; }
             e.lunging = near;
             e.charge = (e.charge - dt).max(0.0);
             e.visible = e.revealed > 0.0
@@ -33,6 +34,7 @@ impl Game {
                 || e.flash < WRAITH_FLASH_ON
                 || self.runes.iter().any(|r| r.cleansed && distance_lt(e.tile, r.tile, RUNE_LIGHT));
         }
+        if gasps { self.sfx(Sfx::Gasp); }
     }
 
     /// Each monster takes a step when its time comes: a lunging wraith toward the nearest wizard, a hunter to where
@@ -86,13 +88,16 @@ impl Game {
             if e.gone || e.kind != EnemyKind::Gargoyle { continue; }
             if e.windup <= 0.0 {
                 self.enemies[i].shot_cd -= dt;
-                if self.enemies[i].shot_cd <= 0.0 { self.enemies[i].windup = GARGOYLE_TELL; }
+                if self.enemies[i].shot_cd <= 0.0 {
+                    self.enemies[i].windup = GARGOYLE_TELL;
+                    self.sfx(Sfx::Grind);
+                }
                 continue;
             }
             self.enemies[i].windup -= dt;
             if self.enemies[i].windup > 0.0 { continue; }
             let dir = pick_open_dir(&self.walls, e.tile);
-            self.fires.push(Projectile { proj: Proj::Fireball, tile: e.tile, from: e.tile, lerp: 0.0, dir, gone: false });
+            self.fires.push(Projectile::new(Proj::Fireball, e.tile, dir));
             self.enemies[i].shot_cd = GARGOYLE_CD;
             let (x, y) = center(e.tile);
             self.magic.burst(x, y - 2.0, 12, 90.0, FIREBALL, magic::Kind::Spark);
@@ -109,7 +114,7 @@ impl Game {
     /// The wizards' bolts fly down their corridors, leaving a trail: a bolt stops at the first monster it meets (a
     /// lance runs on through them all), at the whelp, or at the Warlock while he stands warded in a circle.
     pub(super) fn fly_bolts(&mut self, dt: f32) {
-        let mut kills = Vec::new();
+        let mut kills: Vec<(usize, i32)> = Vec::new();
         let mut warlock_hit = false;
         let mut whelp_hit = false;
         for b in self.bolts.iter_mut().filter(|b| !b.gone) {
@@ -120,7 +125,10 @@ impl Game {
             // A moving monster is hit in the cell it leaves as well as the one it enters: testing only the
             // one it enters let a bolt pass through an imp stepping toward the wizard (seed 4 lost a life so).
             if let Some(idx) = self.enemies.iter().position(|e| !e.gone && (e.tile == b.tile || (e.lerp < 1.0 && e.from == b.tile))) {
-                if !kills.contains(&idx) { kills.push(idx); }
+                if !kills.iter().any(|k| k.0 == idx) {
+                    kills.push((idx, b.pays));
+                    b.pays *= 2;
+                }
                 if b.proj != Proj::Lance {
                     b.gone = true;
                     continue;
@@ -139,7 +147,7 @@ impl Game {
             }
         }
         self.bolts.retain(|b| !b.gone);
-        for idx in kills { self.kill_enemy(idx); }
+        for (idx, times) in kills { self.kill_enemy(idx, times); }
         if warlock_hit { self.hit_warlock(); }
         if whelp_hit { self.strike_whelp(); }
     }
@@ -176,8 +184,8 @@ impl Game {
         }
     }
 
-    /// Takes a monster out, with its points and its last picture.
-    pub(super) fn kill_enemy(&mut self, idx: usize) {
+    /// Takes a monster out, with its points (`times` over, for a lance's second and third) and its last picture.
+    pub(super) fn kill_enemy(&mut self, idx: usize, times: i32) {
         let e = self.enemies[idx];
         if e.gone {
             return;
@@ -188,32 +196,27 @@ impl Game {
             EnemyKind::Wraith => SCORE_WRAITH,
             EnemyKind::Spellhound => SCORE_HOUND,
             EnemyKind::Gargoyle => SCORE_GARGOYLE,
-        };
+        } * times;
         self.add_points(pts);
+        if times > 1 { blip::bot::add("lanced", 1.0); }
         let (x, y) = enemy_px(&e);
-        let col = match e.kind {
-            EnemyKind::Imp => IMP,
-            EnemyKind::Wraith => WRAITH,
-            EnemyKind::Spellhound => HOUND,
-            EnemyKind::Gargoyle => FIREBALL,
+        let (col, voice) = match e.kind {
+            EnemyKind::Imp => (IMP, Sfx::Imp),
+            EnemyKind::Wraith => (WRAITH, Sfx::Wraith),
+            EnemyKind::Spellhound => (HOUND, Sfx::Hound),
+            EnemyKind::Gargoyle => (FIREBALL, Sfx::Gargoyle),
         };
         self.magic.dissolve(x, y, col);
-        let (sc, sr) = match e.kind {
-            EnemyKind::Imp => (0, 2),
-            EnemyKind::Wraith => (2, 2),
-            EnemyKind::Spellhound => (4, 2),
-            EnemyKind::Gargoyle => (0, 3),
-        };
-        self.magic.corpse(x, y, sc, sr, e.face_left, 0.8, col);
-        self.fx.popup(x, y - 22.0, &format!("+{pts}"), BLIP_WHITE);
+        self.magic.corpse(x, y - 1.0, art::portrait(e.kind), 33.0, e.face_left, 0.9);
+        self.fx.popup(x, y - 22.0, &format!("+{pts}"), if times > 1 { RUNE_CLEAN } else { BLIP_WHITE });
         if rand_int(0, 99) < POTION_CHANCE {
             let roll = rand_int(0, 9);
             self.drop_potion(e.tile, if roll == 0 { PotionKind::Life } else if roll <= 4 { PotionKind::Haste } else { PotionKind::Gold });
         }
         blip::bot::add("kill", 1.0);
-        self.sfx(Sfx::Kill);
+        self.sfx(voice);
         self.maybe_whelp();
-        self.check_exit();
+        self.got_done(x, y);
     }
 }
 

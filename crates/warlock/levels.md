@@ -63,7 +63,7 @@ Two wraiths in the dark: learn to reveal, and to remember where they were.
 
 ### Chamber 3: The Kennels
 
-A hound sleeps in its own nook, and every reveal calls it.
+Two hounds, and every reveal calls both: down one corridor, if you stand in the right place.
 
 - given chamber = 3
 
@@ -74,7 +74,7 @@ A hound sleeps in its own nook, and every reveal calls it.
 =   =  =  =   =
 =      o      =
 = ==  ==  === =
-=          i  =
+=          h  =
 = ===    ===  =
 =      o      =
 =   ==  ==    =

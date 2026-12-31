@@ -15,7 +15,7 @@ export function crowd(assets) {
   const cap = (me, colour) => me.wear('hats01_cc0/clothes/toigo_maga_hat', { colour, dyed: false, over: 1, dye: { weave: 0 } });
   const student = (me) => {
     trousers(me, WHITE, { dye: { weave: 0 } });
-    const jacket = karateJacket(me, WHITE, { sleeves: true });
+    const jacket = karateJacket(me, WHITE, { sleeves: 0.6 });
     jacketTail(me, WHITE);
     tied(me, jacket, { at: [0, 8.6, 0], colour: leather(DARK), knot: [9.5, 8.2, 2.2] });
     return me;

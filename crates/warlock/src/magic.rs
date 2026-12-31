@@ -3,6 +3,7 @@
 //! (most additively, so overlapping magic burns brighter) and feeds their
 //! lights into the cellar's light map.
 
+use crate::sheet::At;
 use blip::{BlipColor, BLIP_WHITE};
 use macroquad::rand::gen_range;
 use std::f32::consts::TAU;
@@ -70,16 +71,16 @@ pub struct Flash {
     pub through: bool,
 }
 
-/// A struck figure: its sprite flashes, then unravels upward.
+/// A struck figure, `size` pixels tall: frame `k` of those at `at` on the sheet. It flashes, then burns away.
 pub struct Corpse {
     pub x: f32,
     pub y: f32,
-    pub col: u32,
-    pub row: u32,
+    pub at: At,
+    pub k: u32,
+    pub size: f32,
     pub flip: bool,
     pub t: f32,
     pub life: f32,
-    pub c: BlipColor,
 }
 
 #[derive(Default)]
@@ -281,8 +282,8 @@ impl Magic {
         self.shake = self.shake.max(2.0);
     }
 
-    pub fn corpse(&mut self, x: f32, y: f32, col: u32, row: u32, flip: bool, life: f32, c: BlipColor) {
-        self.corpses.push(Corpse { x, y, col, row, flip, t: 0.0, life, c });
+    pub fn corpse(&mut self, x: f32, y: f32, (at, k): (At, u32), size: f32, flip: bool, life: f32) {
+        self.corpses.push(Corpse { x, y, at, k, size, flip, t: 0.0, life });
     }
 
     /// A monster unravels into embers and a rising wisp.

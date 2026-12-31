@@ -214,7 +214,7 @@ impl Blip {
         self.board.title.set(t);
         if let (true, Some(table)) = (t > TITLE_SECS, self.board.table()) {
             self.draw_table(table, None, t - TITLE_SECS);
-            if crate::blink(1.6) { self.draw_centered("PRESS START", self.board_foot(), 2.0, BLIP_WHITE); }
+            if crate::blink(1.6) { self.draw_centered(crate::web::controls().pick("PRESS START", "TAP TO START", "TAP TO START"), self.board_foot(), 2.0, BLIP_WHITE); }
         }
     }
 
@@ -310,7 +310,7 @@ impl Blip {
             if on { self.fill_rect((cx - 8.0).round(), y - 5.0, 16.0, 24.0, BLIP_HEART); }
             self.draw_text(&char::from(if c == b' ' { b'-' } else { c }).to_string(), (cx - 5.0).round(), y, 2.0, if on { BLIP_WHITE } else { BLIP_SEA });
         }
-        let how = crate::web::controls().pick("STICK TO CHOOSE   START TO SET", "STICK TO CHOOSE   START TO SET", "SLIDE TO CHOOSE   TAP TO SET");
+        let how = crate::web::controls().pick("STICK TO CHOOSE   START TO SET", "STICK TO CHOOSE   BUTTON TO SET", "SLIDE TO CHOOSE   TAP TO SET");
         self.draw_centered(how, h * 0.77, if w < 400.0 { 1.0 } else { 2.0 }, with_alpha(BLIP_CREAM, 0.7));
     }
 }

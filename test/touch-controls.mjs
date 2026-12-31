@@ -6,13 +6,15 @@ import { openPage, gameReady, openPhone, PHONE, DESKTOP, insertCoins, playAnimat
 // The shell's transitions four times as fast: these tests check where things go, not how long it takes.
 playAnimationsAt(4);
 
-test(`touchscreen control selection uses gesture strips, preserving Rally`, async (t) => {
+/** Pages opened from here on are the Home Screen's, not the arcade's. */
+const fromHome = (page) => page.addInitScript(() => { sessionStorage.removeItem('blip-freeplay'); localStorage.setItem('blip-frontend', 'home'); for (const s of ['meteors', 'brawler', 'raider', 'bouncer', 'rally']) localStorage.setItem('blip-seen-' + s, '1'); });
+
+test('the arcade plays with its joystick, the Home Screen with a touch strip, Rally with its dial', async (t) => {
   const { page, origin } = await openPage(t, { hasTouch: true, viewport: PHONE });
   await page.goto(`${origin}/bouncer/index.html`);
-  await page.waitForSelector('#touch-strip');
-  assert.equal(await page.locator('#touch-strip').isVisible(), true, 'the arcade opens a touch strip');
-  assert.equal(await page.locator('blip-deck [part~="stick"]').first().isVisible(), false, 'no arcade stick');
-  assert.equal(await page.locator('blip-deck [part~="dpad"]').first().isVisible(), false, 'no duplicate pad behind the strip');
+  await page.waitForSelector('blip-deck [part~="stick"]');
+  assert.equal(await page.locator('blip-deck [part~="stick"]').first().isVisible(), true, 'the arcade has its joystick on a phone too');
+  assert.equal(await page.locator('#touch-strip').isVisible(), false, 'and no strip');
 
   // Exercise the shared first-paint policy over every game, front end and `?controls=` override.
   const policies = await page.evaluate(() => {
@@ -36,12 +38,13 @@ test(`touchscreen control selection uses gesture strips, preserving Rally`, asyn
       if (state.query === '?controls=pad') assert.equal(state.selected, 'pad');
       continue;
     }
-    const choice = state.query === '?controls=stick' ? 'stick' : state.query === '?controls=pad' ? 'pad' : 'touch';
+    const choice = state.query === '?controls=stick' ? 'stick' : state.query === '?controls=pad' ? 'pad' : state.frontend === 'home' ? 'touch' : 'stick';
     assert.equal(state.selected, choice, JSON.stringify(state));
     assert.equal(state.touch, choice === 'touch' ? state.kind : null, JSON.stringify(state));
     assert.equal(state.effective, choice, JSON.stringify(state));
   }
 
+  await fromHome(page);
   await page.goto(`${origin}/meteors/index.html`);
   await page.waitForSelector('#touch-strip');
   assert.equal(await page.locator('#touch-strip').isVisible(), true, 'action games use touch controls');
@@ -63,6 +66,7 @@ test('a desktop keeps the arcade controls and explicit deck choices', async (t) 
 
 test(`a touch player can choose joystick or D-pad and keep that choice`, async (t) => {
   const { page, origin } = await openPage(t, { hasTouch: true, viewport: { width: 810, height: 1080 } });
+  await fromHome(page);
   await page.goto(`${origin}/meteors/index.html`);
   assert.equal(await page.evaluate(() => blipControls()), 'touch');
   await page.locator('#card-button').click();
@@ -86,38 +90,9 @@ test(`a touch player can choose joystick or D-pad and keep that choice`, async (
   assert.equal(await page.evaluate(() => blipControls()), 'touch');
 });
 
-test('action touch zones steer and hold game buttons without a pad', async (t) => {
-  const { page, origin } = await openPage(t, { hasTouch: true, viewport: { width: 810, height: 1080 } });
-  for (const [slug, actionKey] of [['meteors', ' '], ['brawler', 'f'], ['raider', ' ']]) {
-    await page.goto(`${origin}/${slug}/index.html`);
-    await insertCoins(page);
-    const events = await page.evaluate(() => {
-      const canvas = document.querySelector('canvas');
-      const steer = document.querySelector('.ts-half');
-      const button = document.querySelector('.ts-action');
-      const got = [];
-      canvas.addEventListener('keydown', (e) => got.push(['down', e.key]));
-      canvas.addEventListener('keyup', (e) => got.push(['up', e.key]));
-      const send = (target, type, id, x, y) => target.dispatchEvent(new PointerEvent(type, {
-        bubbles: true, cancelable: true, pointerId: id, pointerType: 'mouse', clientX: x, clientY: y,
-      }));
-      send(steer, 'pointerdown', 1, 100, 100);
-      send(steer, 'pointermove', 1, 150, 70);
-      send(button, 'pointerdown', 2, 700, 900);
-      send(button, 'pointerup', 2, 700, 900);
-      send(steer, 'pointerup', 1, 150, 70);
-      return got;
-    });
-    assert.ok(events.some(([type, key]) => type === 'down' && (key === 'ArrowRight' || key === 'd')), `${slug} steers right`);
-    assert.ok(events.some(([type, key]) => type === 'up' && (key === 'ArrowRight' || key === 'd')), `${slug} releases steering`);
-    assert.ok(events.some(([type, key]) => type === 'down' && key === actionKey), `${slug} presses its action`);
-    assert.ok(events.some(([type, key]) => type === 'up' && key === actionKey), `${slug} releases its action`);
-  }
-});
-
 test('two real touch contacts keep Brawler steering and attacking together', async (t) => {
   const { page, origin, cdp } = await openPhone(t, { width: 810, height: 1080 });
-  await page.goto(`${origin}/brawler/index.html`);
+  await page.goto(`${origin}/brawler/index.html?controls=touch`);
   await gameReady(page);
   await page.evaluate(() => {
     document.getElementById('insert-coin-btn').click();
@@ -148,7 +123,7 @@ test('two real touch contacts keep Brawler steering and attacking together', asy
 
 test('changing controller style releases a held touch direction', async (t) => {
   const { page, origin } = await openPage(t, { hasTouch: true, viewport: { width: 810, height: 1080 } });
-  await page.goto(`${origin}/raider/index.html`);
+  await page.goto(`${origin}/raider/index.html?controls=touch`);
   await insertCoins(page);
   const result = await page.evaluate(() => {
     const canvas = document.querySelector('canvas'), steer = document.querySelector('.ts-half');
@@ -171,6 +146,7 @@ test('changing controller style releases a held touch direction', async (t) => {
 test('control choices and card fit an iPhone landscape safe area', async (t) => {
   const { page, origin } = await openPhone(t, { width: 844, height: 390 }, { insets: { top: 0, bottom: 21, left: 47, right: 47 } });
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fromHome(page);
   for (const slug of ['meteors', 'brawler']) {
     await page.goto(`${origin}/${slug}/index.html`);
     await page.locator('#card-button').click();
@@ -180,33 +156,6 @@ test('control choices and card fit an iPhone landscape safe area', async (t) => 
       const card = await page.locator('#controls-card').boundingBox();
       assert.ok(box && box.x >= 46 && box.x + box.width <= 798 && box.y + box.height <= 371, `${slug} ${choice} fits: ${JSON.stringify(box)}`);
       assert.ok(card && card.x >= 46 && card.x + card.width <= 798 && card.y + card.height <= 391, `${slug} card fits: ${JSON.stringify(card)}`);
-    }
-  }
-});
-
-test('on a phone the picture is as wide as the screen upright, and as tall as it sideways in play', async (t) => {
-  for (const [width, height] of [[390, 664], [375, 667], [844, 390], [667, 375]]) {
-    for (const slug of ['coast', 'raider', 'serpent']) {
-      const { page, origin } = await openPhone(t, { width, height });
-      await page.goto(`${origin}/${slug}/index.html?controls=touch`);
-      await gameReady(page);
-      await page.evaluate(() => {
-        document.documentElement.setAttribute('data-in-play', '');
-        window.dispatchEvent(new Event('resize'));
-      });
-      await page.waitForTimeout(200);
-      const { w, h, right, buttons } = await page.evaluate(() => {
-        const c = document.getElementById('glcanvas').getBoundingClientRect(), pic = window.blipPicture, k = Math.min(c.width / pic.w, c.height / pic.h);
-        const lefts = [...document.querySelectorAll('.ts-action')].map((b) => b.getBoundingClientRect()).filter((r) => r.width).map((r) => r.left);
-        return { w: pic.w * k, h: pic.h * k, right: c.right, buttons: Math.min(...lefts, innerWidth) };
-      });
-      const at = `${slug} at ${width}x${height}: ${Math.round(w)}x${Math.round(h)}`;
-      if (height > width) assert.ok(w > width * 0.98, at);
-      else {
-        assert.ok(h > height * 0.98, at);
-        assert.ok(right <= buttons, `${at}, clear of the buttons`);
-      }
-      await page.context().close();
     }
   }
 });

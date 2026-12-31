@@ -8,6 +8,37 @@ use super::*;
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Act { Idle, Walk, Crouch, Air, Attack, Block, Hitstun, Knockdown, Victory, Defeat, Bow }
 
+/// What a fighter was last drawn doing, which the next thing is eased out of: all that the pose is read off.
+#[derive(Copy, Clone)]
+pub(crate) struct Seen {
+    pub(crate) act: Act,
+    pub(crate) mv: MoveId,
+    pub(crate) way: u8,
+    pub(crate) t: f32,
+    pub(crate) air: bool,
+    pub(crate) vy: f32,
+    pub(crate) struck: Struck,
+    /// Of a fall: the blow behind it, how long it takes, from how high, and whether it ended against something.
+    pub(crate) by: MoveId,
+    pub(crate) fall: f32,
+    pub(crate) fell: f32,
+    pub(crate) crashed: bool,
+}
+
+/// The blow behind a hitstun: to the legs (a knee buckles), the body (it folds over it) or the head (it snaps back), whether it met
+/// them down on their haunches, and how hard it was, about 1 for a medium one.
+#[derive(Copy, Clone)]
+pub(crate) struct Struck {
+    pub(crate) legs: bool,
+    pub(crate) body: bool,
+    pub(crate) low: bool,
+    pub(crate) force: f32,
+}
+impl Default for Struck { fn default() -> Self { Self { legs: false, body: false, low: false, force: 1.0 } } }
+impl Default for Seen {
+    fn default() -> Self { Self { act: Act::Idle, mv: MoveId::LowPunch, way: 0, t: 0.0, air: false, vy: 0.0, struck: Struck::default(), by: MoveId::LowPunch, fall: FALL, fell: 0.0, crashed: false } }
+}
+
 /// A fighter in a round. `Copy`, so the rules can take two out of the game,
 /// work on them and put them back.
 #[derive(Copy, Clone)]
@@ -52,20 +83,15 @@ pub(crate) struct Fighter {
     pub(crate) buffered: Option<MoveId>,
     pub(crate) buffer_t: f32,
 
-    // Drawing blends from the previous action and timer at each handover.
-    pub(crate) shown: Act,
-    pub(crate) shown_t: f32,
-    pub(crate) shown_mv: MoveId,
-    /// Whether the last-seen action was off the ground, and how fast.
-    /// The airborne pose is read off vertical speed, so remembering the
-    /// action without the speed remembers nothing.
-    pub(crate) shown_air: bool,
-    pub(crate) shown_vy: f32,
-    pub(crate) prev_act: Act,
-    pub(crate) prev_mv: MoveId,
-    pub(crate) prev_t: f32,
-    pub(crate) prev_air: bool,
-    pub(crate) prev_vy: f32,
+    // Drawing goes over from the previous action into the next at each handover.
+    pub(crate) shown: Seen,
+    pub(crate) shown_x: f32,
+    /// How far the last tick took them, and how much their legs walk: 0 standing, 1 in full stride.
+    pub(crate) strode: f32,
+    pub(crate) tread: f32,
+    pub(crate) prev: Seen,
+    /// What the last blow found them doing.
+    pub(crate) met: Seen,
     /// 1.0 the frame the action changed, falling to 0 over `blend_len`.
     pub(crate) blend: f32,
     /// How long this handover gets: `POSE_BLEND`, or longer for
@@ -76,18 +102,21 @@ pub(crate) struct Fighter {
     /// sees it, so a landing is still actionable on the touchdown frame.
     pub(crate) land: f32,
     pub(crate) land_force: f32,
-    /// The blow behind this hitstun: to the legs (a knee buckles), the body (it folds over it) or the
-    /// head (it snaps back), and how hard, about 1 for a medium blow. Drawing state only.
-    pub(crate) struck_legs: bool,
-    pub(crate) struck_body: bool,
-    pub(crate) struck_force: f32,
-    /// The blow that put this fighter down, for how they fall: a throw turns the body over in the air, a
+    /// How much of being out of breath, hurting, fired up and afraid shows on them, each 0 to 1 (`Game::feel`). Drawing state only.
+    pub(crate) bearing: [f32; 4],
+    /// The blow behind this hitstun. Drawing state only.
+    pub(crate) struck: Struck,
+    /// The last blow to land on this fighter, for how they fall if they do: a throw turns the body over in the air, a
     /// sweep takes the legs and drops it where it stood, an uppercut launches it. Drawing state only.
     pub(crate) downed_by: MoveId,
-    /// Carried up and coming down head first under whoever has hold of them (BRUTUS' grab).
-    pub(crate) driven: bool,
+    /// The throw this fighter is making or is in.
+    pub(crate) toss: Option<Toss>,
     /// Seconds this fall spends in the air, from the arc it was launched on (see `launch`).
     pub(crate) fall: f32,
+    /// How high over the floor it began: a blow may find them in the air.
+    pub(crate) fell: f32,
+    /// This fall ended against what stands at the end of the stage (`Game::crash_walls`), and hurts till they strike again.
+    pub(crate) crashed: bool,
     /// Speed along the floor left over from a blow, px/s: it slides a fighter back and bleeds off (see `shove`).
     pub(crate) push: f32,
     /// Bows whatever their own way of opening a round (the beaten, at the ending). Drawing state only.
@@ -127,8 +156,11 @@ pub(crate) struct Fighter {
     /// Punches thrown in quick succession change hands: this one is with the
     /// far hand. `since_punch` is the time since the last one started.
     pub(crate) alt_punch: bool,
-    /// Alternating high-kick leg, including while standing still.
-    pub(crate) alt_kick: bool,
+    /// Which of the ways that this blow is recorded in it is thrown (`takes.rs`), and which way each kind was last thrown: the next
+    /// one is another. Drawing state only.
+    pub(crate) way: u8,
+    /// (As many as `BLOWS`; written out, since rustc 1.95 breaks down on a constant here.)
+    pub(crate) ways: [u8; 14],
     pub(crate) stumble_roll: u8,
     pub(crate) stumble: f32,
     /// How they are stumbling, and how far they have walked since they last tripped. Drawing state only: a stumble
@@ -161,6 +193,8 @@ pub(crate) struct Fighter {
     /// announce: it landed as a counter, or it was turned by a guard impact.
     pub(crate) countered: bool,
     pub(crate) turned: bool,
+    /// This blow has met the other's in the air (`rules::blows_meet`): it is over, and hurt nobody.
+    pub(crate) clashed: bool,
     /// The opponent's size, kept up to date by `face_off`: blows are aimed
     /// at the body in front of them.
     pub(crate) foe_size: f32,
@@ -224,16 +258,14 @@ impl Fighter {
             crouch_block: false, stun: 0.0, rounds: 0,
             cancel_t: 0.0, combo: 0, keys: 0, keys_n: 0, finishing: false,
             buffered: None, buffer_t: 0.0,
-            shown: Act::Idle, shown_t: 0.0, shown_mv: MoveId::LowPunch,
-            shown_air: false, shown_vy: 0.0, prev_air: false, prev_vy: 0.0,
-            prev_act: Act::Idle, prev_mv: MoveId::LowPunch, prev_t: 0.0, blend: 0.0,
-            blend_len: POSE_BLEND, land: 0.0, land_force: 0.0, struck_legs: false, struck_body: false, struck_force: 1.0,
-            downed_by: MoveId::LowPunch, driven: false, fall: FALL, push: 0.0, bows: false, taunt: 0.0, strikes: 0, shown_facing: facing, turn: 0.0,
+            shown: Seen::default(), shown_x: x, strode: 0.0, tread: 1.0, prev: Seen::default(), met: Seen::default(), blend: 0.0,
+            blend_len: POSE_BLEND, land: 0.0, land_force: 0.0, bearing: [0.0; 4], struck: Struck::default(),
+            downed_by: MoveId::LowPunch, toss: None, fall: FALL, fell: 0.0, crashed: false, push: 0.0, bows: false, taunt: 0.0, strikes: 0, shown_facing: facing, turn: 0.0,
             parry_t: 0.0, throw_rest: 0.0, special_rest: 0.0, tired: false, special_worn: false, trick: 0,
             loft: Loft::Closed, spirit: 0.0, superb: false, last_kind: 0, kinds: 0, flair: 0, juggled: false,
-            alt_punch: false, alt_kick: false, stumble_roll: 0, stumble: 0.0, slip: Slip::Wobble, walked: 0.0, stagger: 0.0,
+            alt_punch: false, way: 0, ways: [0; 14], stumble_roll: 0, stumble: 0.0, slip: Slip::Wobble, walked: 0.0, stagger: 0.0,
             since_punch: 9.0, far_leads: false, punch_run: 0, kick_run: 0, since_kick: 9.0, down_tap: 9.0, was_down: false,
-            daze: 0.0, dizzy: 0.0, dazed: false, was_toward: false, countered: false, turned: false,
+            daze: 0.0, dizzy: 0.0, dazed: false, was_toward: false, countered: false, turned: false, clashed: false,
             foe_size: FIGHTERS[who].size,
             meets: f32::MAX,
             foe: who,
@@ -248,8 +280,17 @@ impl Fighter {
         self.vy = -(2.0 * GRAVITY * height / weight).sqrt();
         self.vx = dir * speed / weight;
         self.push = 0.0;
-        self.driven = false;
-        self.fall = self.air_time();
+        (self.toss, self.crashed) = (None, false);
+        self.falls();
+    }
+
+    /// The fall begins here, at the speed they have.
+    pub(crate) fn falls(&mut self) { (self.fall, self.fell) = (self.air_time(), FLOOR_Y - self.y); }
+
+    /// How high over the floor they are `t` seconds into their fall.
+    pub(crate) fn height_at(&self, t: f32) -> f32 {
+        let left = (self.fall - t).max(0.0);
+        0.5 * GRAVITY * t * left + self.fell * left / self.fall.max(F)
     }
 
     /// Lose their footing as `slip`, unless already doing so.
@@ -289,12 +330,13 @@ impl Fighter {
     }
     /// Remember how a blow landed, for the picture: at `height` px off the floor, for `damage`.
     pub(crate) fn struck(&mut self, height: f32, damage: i32) {
-        self.struck_legs = height < self.height() * 0.30;
-        self.struck_body = !self.struck_legs && height < self.height() * 0.62;
+        let low = self.crouching() || (self.act == Act::Hitstun && self.struck.low);
+        let legs = height < self.height() * 0.30;
+        let body = !legs && height < self.height() * 0.62;
         // A jab rocks a fighter a little (5 damage, 0.6), a heavy kick a lot (17 and more, 1.4).
         // Each blow more of a combo rocks them a little further (combo is counted before this is called).
         let run = 1.0 + 0.08 * (self.combo - 1).clamp(0, 4) as f32;
-        self.struck_force = ((0.35 + damage as f32 / 16.0) * run).clamp(0.6, 1.5);
+        self.struck = Struck { legs, body, low, force: ((0.35 + damage as f32 / 16.0) * run).clamp(0.6, 1.5) };
     }
     pub(crate) fn hurt(&mut self, damage: i32) {
         self.health = (self.health - damage).max(0);
@@ -335,6 +377,21 @@ impl Fighter {
     pub(crate) fn throwing(&self, kind: Special) -> bool {
         self.act == Act::Attack && self.mv == MoveId::Special && self.special() == kind
     }
+    /// Throwing a fist that goes up and takes them off the boards with it.
+    pub(crate) fn rising(&self) -> bool { (self.act == Act::Attack && self.mv == MoveId::Uppercut) || self.throwing(Special::Rise) }
+    /// How this fighter throws somebody with the grab under way: each has a way of their own, and one behind them only with `room`.
+    pub(crate) fn toss_of(&self, room: bool) -> Toss {
+        match self.arch().build {
+            Build::Bare if self.mv == MoveId::Special => Toss::Drive,
+            Build::Gi if room => Toss::Over,
+            Build::Duelist if room && self.mv == MoveId::Special => Toss::Over,
+            Build::Gi | Build::Duelist | Build::Suit => Toss::Reap,
+            Build::Tunic | Build::Track => Toss::Trip,
+            Build::Bare | Build::Gladiator => Toss::Heave,
+            Build::Uniform => Toss::Lift,
+            Build::Commando | Build::Ganger => Toss::Sling,
+        }
+    }
     /// A special that strikes again and again: the nunchaku, or a flurry of fists or feet.
     pub(crate) fn routine(&self) -> bool {
         self.mv == MoveId::Special && matches!(self.special(), Special::Nunchaku | Special::Flurry)
@@ -355,6 +412,20 @@ impl Fighter {
         let k = (at / STICK_EVERY) as u8;
         if k >= STICK_STRIKES { return None; }
         Some((k, at - k as f32 * STICK_EVERY < STICK_HIT))
+    }
+
+    /// Off with the rush, the leap or the slide of a special: is it one?
+    pub(crate) fn goes_off(&mut self) -> bool {
+        let (vx, vy) = match self.special() {
+            Special::BullRush => (430.0, 0.0),
+            Special::Slide => (SLIDE_SPEED, 0.0),
+            Special::TalonKick => (150.0, JUMP_VY * 0.82),
+            Special::Rise => (70.0, RISE_VY),
+            _ => return false,
+        };
+        self.vx = self.facing * vx;
+        if vy < 0.0 { (self.vy, self.y) = (vy, self.y - 0.5); }
+        true
     }
 
     /// A move as this fighter throws it: their power and reach, aimed no
@@ -380,7 +451,8 @@ impl Fighter {
         let m = if self.superb && own {
             let more = if sticks { SUPER_ROUTINE } else { SUPER_DAMAGE };
             MoveData { damage: (m.damage as f32 * more).round() as i32, ..m }
-        } else if self.tired && own { MoveData { damage: m.damage / 2, ..m } } else { m };
+        } else if self.tired && own { MoveData { damage: m.damage / 2, ..m } }
+        else if self.clashed { MoveData { active: 1.0, recovery: CLASH_BACK, ..m } } else { m };
         let a = self.arch();
         // Reach is the fighter's own; height is where the blow is aimed, and
         // nobody strikes over the head of a smaller opponent.
@@ -478,6 +550,7 @@ impl Fighter {
     /// started (the chain hand, the step in, the flying arc).
     pub(crate) fn start_attack(&mut self, id: MoveId) {
         let follows = self.can_cancel();
+        (self.toss, self.crashed) = (None, false);
         self.finishing = self.completes_combo(id);
         let id = if !self.finishing { self.in_a_run(id) }
             else if self.keys & 1 == 1 { MoveId::Roundkick } else { MoveId::Haymaker };
@@ -506,8 +579,9 @@ impl Fighter {
         }
         // The hook is thrown with the near hand, after the cross.
         if id == MoveId::Hook { self.alt_punch = false; }
-        if id == MoveId::HighKick {
-            self.alt_kick = !self.alt_kick;
+        if let Some(kind) = BLOWS.iter().position(|&m| m == id) {
+            self.ways[kind] = self.ways[kind].wrapping_add(1);
+            self.way = self.ways[kind];
         }
         self.stumble = 0.0;
         self.act = Act::Attack;
@@ -515,7 +589,7 @@ impl Fighter {
         self.t = 0.0;
         self.hit_done = matches!(self.special(), Special::DriveBy | Special::Counter) && id == MoveId::Special;
         self.hit_clean = false;
-        self.countered = false;
+        (self.countered, self.clashed) = (false, false);
         self.juggled = false;
         self.strikes = 0;
         self.cancel_t = 0.0;
@@ -552,26 +626,56 @@ impl Fighter {
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Loft { Closed, Open, Spent }
 
+/// A way to throw somebody (`draw/throws.rs` shows them).
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Toss {
+    /// Over the shoulder, down behind where the thrower was looking.
+    Over,
+    /// A leg reaped from under them.
+    Reap,
+    /// The feet swept away.
+    Trip,
+    /// Heaved to the chest and flung.
+    Heave,
+    /// Up by the collar in one hand.
+    Lift,
+    /// Swung round the hip.
+    Sling,
+    /// Up into the air together and down head first.
+    Drive,
+}
+
+impl Toss {
+    /// How high the body goes, and how fast along.
+    pub(crate) fn flight(self) -> (f32, f32) {
+        match self {
+            Self::Over => (40.0, 0.0),
+            Self::Heave => (60.0, 98.0),
+            // (At 60 px/s they landed at the thrower's feet and a crouched guard outlived standing still by 7% of
+            // rounds, not the 9% it had been.)
+            _ => (34.0, 130.0),
+        }
+    }
+}
+
 /// A way to lose one's footing.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Slip {
     /// The small sway anybody gives now and then after a miss.
     Wobble,
-    /// A toe caught on the boards mid-walk: pitched forward, the arms going round, caught on the front foot.
+    /// A toe caught on the boards mid-walk: pitched forward, and caught on the front foot.
     Trip,
-    /// A punch that met nothing: teetering over the toes.
+    /// A big blow that met nothing: carried on over the front foot.
     Topple,
-    /// A kick that met nothing: hopping, the shin held.
-    Hop,
     /// A sweep or a special that met nothing: the feet sliding apart.
     Skid,
 }
 
 impl Slip {
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 5] = [Self::Wobble, Self::Trip, Self::Topple, Self::Hop, Self::Skid];
+    pub(crate) const ALL: [Self; 4] = [Self::Wobble, Self::Trip, Self::Topple, Self::Skid];
     /// How long it lasts.
-    pub(crate) fn secs(self) -> f32 { if self == Self::Wobble { 0.34 } else { 0.8 } }
+    pub(crate) fn secs(self) -> f32 { if self == Self::Wobble { 0.34 } else { 0.6 } }
 }
 
 /// Which button a move is thrown with: false punch, true kick; none for a special or a throw, which end a combo.

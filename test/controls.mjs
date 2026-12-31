@@ -53,6 +53,8 @@ const near = (a, b, d = 0.03) => Math.abs(a - b) <= d;
 
 test('the deck\'s dial steers the bat', async (t) => {
   const r = await rig(t);
+  // Two frames, for the last turn to be over: a grab before that goes on with it.
+  t.beforeEach(() => r.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))));
 
   await t.test('a turn clockwise holds down until the bat is a turn\'s share of its travel lower, then lets go', async () => {
     await r.run(() => { rig.grab(); rig.turn(Math.PI, 10); });
@@ -151,6 +153,21 @@ test('the deck\'s dial steers the bat', async (t) => {
     await r.page.waitForFunction(() => rig.held === 0, null, { timeout: 2000 });
     assert.equal(await r.keys(), '+KeyK -KeyK');
     await r.run(() => { rig.speed = 0.01; });
+  });
+
+  await t.test('a page that stalls for half a second mid-turn loses nothing of it', async () => {
+    await r.run(() => { rig.speed = 0.004; rig.bat = 0.2; rig.grab(); rig.turn(Math.PI, 5); rig.lift(); });
+    await r.page.waitForFunction(() => rig.held === 1);
+    // The dial's frame comes before the game's: the bat has not moved yet when it looks.
+    await r.run(() => {
+      rig.speed = 0;
+      for (const end = performance.now() + 500; performance.now() < end;);
+      requestAnimationFrame(() => requestAnimationFrame(() => { rig.speed = 0.004; }));
+    });
+    await r.settle();
+    assert.ok(near(await r.bat(), 0.2 + 1 / 3), String(await r.bat()));
+    await r.run(() => { rig.speed = 0.01; });
+    await r.keys();
   });
 
   await t.test('turned on against a bat that will not move (the end screen), the key is pressed afresh', async () => {

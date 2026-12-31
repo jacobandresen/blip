@@ -4,8 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { BONES, MOODS, cross, dot, eachTexel, long, sub, unit } from './figure.mjs';
 
 /** How open to the sky every point of every layer is, 0 to 1, and whether it shows at all: seen from `views` sides, each a
- *  picture of depths. */
-export function openness(layers, views = 72, size = 300, set = 'fist') {
+ *  picture of depths; a point shows that is no more than `near` behind what is seen. */
+export function openness(layers, views = 72, size = 300, set = 'fist', near = 0.35) {
   const all = layers.map((l) => l.sets[set]), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   for (const pts of all) for (const p of pts) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
   const mid = lo.map((v, k) => (v + hi[k]) / 2), scale = size / long(sub(hi, lo));
@@ -26,14 +26,27 @@ export function openness(layers, views = 72, size = 300, set = 'fist') {
       const [x, y2, z] = at[n][v], o = Math.min(size - 1, Math.max(0, Math.floor(y2))) * size + Math.min(size - 1, Math.max(0, Math.floor(x)));
       could[n][v] += weight;
       if (z > depth[o] - 1.1) seen[n][v] += weight;
-      if (z > depth[o] - 0.35) shows[n][v] = 1;
+      if (z > depth[o] - near) shows[n][v] = 1;
     }));
   }
   return { open: seen.map((s, n) => s.map((v, i) => v / (could[n][i] || 1))), shows };
 }
 
+/** A layer in two where `apart` says, along the edge of what is seen: a lip or an eyelid from its inside. (Thinned as one, the
+ *  dark insides came out on the cheeks.) */
+function parted(l, layers) {
+  if (!l.apart) return [l];
+  const here = l.tris.map((t) => t.every((v) => l.apart(l.sets.fist[v]))), spots = l.tris.flatMap((t, i) => (here[i] ? t.map((v) => l.sets.fist[v]) : []));
+  // What is around it, seen from closer by.
+  const box = [0, 1, 2].map((k) => { const at = spots.map((p) => p[k]); return [Math.min(...at) - 10, Math.max(...at) + 5]; }), near = (p) => p.every((v, k) => v > box[k][0] && v < box[k][1]);
+  const cut = (o) => { const tris = o.tris.filter((t) => t.every((v) => near(o.sets.fist[v]))), used = [...new Set(tris.flat())], own = new Map(used.map((v, i) => [v, i])); return { own, sets: { fist: used.map((v) => o.sets.fist[v]) }, ways: { fist: used.map((v) => o.ways.fist[v]) }, tris: tris.map((t) => t.map((v) => own.get(v))) }; };
+  const face = cut(l), seen = openness([face, ...layers.filter((o) => !o.cards && !o.thin && o.sets !== l.sets).map(cut).filter((o) => o.tris.length)], 48, 700, 'fist', 0.08).shows[0];
+  const inside = l.tris.map((t, i) => here[i] && !t.some((v) => seen[face.own.get(v)]));
+  return [false, true].map((side) => { const i = l.tris.map((_, k) => k).filter((k) => inside[k] === side); return { ...l, inside: side, tris: i.map((k) => l.tris[k]), uv: i.map((k) => l.uv[k]) }; });
+}
+
 /** The triangles that can be seen, and two rings more: what is under the clothes is left out. Skin that only a top covers is
- *  kept for when that is torn off. */
+ *  kept for when that is torn off, a row of it lying over the rest so that no gap opens between them. */
 function visible(layers) {
   const near = (l, on) => { let ring = on; for (let i = 0; i < 2; i++) { const next = ring.slice(); for (const t of l.tris) if (t.some((v) => ring[v])) for (const v of t) next[v] = 1; ring = next; } return ring; };
   // (Hair hides nothing: it is drawn over a scalp.)
@@ -43,8 +56,9 @@ function visible(layers) {
     if (l.when || l.cards) return [{ ...l, from: n }];
     const on = near(l, shows[n]), out = [{ ...l, from: n }], pick = (keep) => { const i = l.tris.map((t, k) => k).filter((k) => keep(l.tris[k])); return { tris: i.map((k) => l.tris[k]), uv: i.map((k) => l.uv[k]) }; };
     Object.assign(out[0], pick((t) => t.some((v) => on[v])));
+    out.push(...parted(out.shift(), layers));
     if (l.both) return out;
-    if (under) { const all = near(l, under[n]); out.push({ ...l, from: n, when: 'torn', ...pick((t) => !t.some((v) => on[v]) && t.some((v) => all[v])) }); }
+    if (under) { const all = near(l, under[n]); out.push({ ...l, from: n, when: 'torn', ...pick((t) => !t.every((v) => on[v]) && t.some((v) => all[v])) }); }
     return out;
   });
 }
@@ -56,7 +70,7 @@ function joined(layers, open) {
     const known = new Map();
     l.tris.forEach((t, i) => tris.push({ layer: n, v: t.map((v, k) => {
       const uv = l.uv[i][k], key = `${v}/${uv[0].toFixed(5)}/${uv[1].toFixed(5)}`;
-      if (!known.has(key)) { known.set(key, verts.length); verts.push({ layer: n, own: v, uv, p: l.sets.fist[v], n: l.ways.fist[v], w: l.weights[v], open: open[n][v] }); }
+      if (!known.has(key)) { known.set(key, verts.length); verts.push({ layer: n, inside: l.inside, own: v, uv, p: l.sets.fist[v], n: l.ways.fist[v], w: l.weights[v], open: open[n][v] }); }
       return known.get(key);
     }) }));
   });
@@ -177,9 +191,13 @@ export function baked({ layers: worn, ...figure }, { budget = 2600, side = 512, 
   const clear = (l, t, i, ...w) => { const mix = (list) => list[0].map((_, j) => list.reduce((s, v, k) => s + v[j] * w[k], 0)); return l.colour(mix(l.uv[i]), mix(t.map((v) => l.sets.fist[v])), mix(t.map((v) => l.ways.fist[v])))[3] < 0.05; };
   const whole = worn.map((l) => { const i = l.tris.map((_, k) => k).filter((k) => ![[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.34, 0.33, 0.33]].every((w) => clear(l, l.tris[k], k, ...w))), tris = i.map((k) => l.tris[k]), uv = i.map((k) => l.uv[k]); return { ...l, tris, uv, holes: tris.map((t, k) => clear({ ...l, uv }, t, k, 0.34, 0.33, 0.33)) }; });
   // (A hand is shaded for both a fist and an open hand.)
-  const seen = openness(whole), spread = openness(whole, 40, 300, 'open').open;
-  seen.open = seen.open.map((o, n) => o.map((v, i) => { const k = [...whole[n].weights[i]].reduce((s, [b, w]) => s + (BONES[b]?.startsWith('hand') ? w : 0), 0); return v + (Math.max(v, 0.85 * spread[n][i]) - v) * Math.min(1, k); }));
-  const layers = visible(whole), { verts, tris: all } = joined(layers, layers.map((l) => seen.open[l.from])), tris = thinned({ verts, tris: all }, budget, worth);
+  const light = (worn) => {
+    const spread = openness(worn, 40, 300, 'open').open;
+    return openness(worn).open.map((o, n) => o.map((v, i) => { const k = [...worn[n].weights[i]].reduce((s, [b, w]) => s + (BONES[b]?.startsWith('hand') ? w : 0), 0); return v + (Math.max(v, 0.85 * spread[n][i]) - v) * Math.min(1, k); }));
+  };
+  // (What a top that can be torn off covers is lit as it is without it: shaded under it, a bare chest came out brown.)
+  const seen = light(whole), bare = whole.some((l) => l.when === 'whole') ? light(whole.map((l) => (l.when === 'whole' ? { ...l, thin: true } : l))) : seen;
+  const layers = visible(whole), { verts, tris: all } = joined(layers, layers.map((l) => (l.when === 'whole' ? seen : bare)[l.from])), tris = thinned({ verts, tris: all }, budget, worth);
   const { at } = laidOut(verts, tris, side, dense), px = new Float32Array(side * side * 5);
   for (const t of tris) {
     const c = t.v.map((v) => verts[v]), l = layers[t.layer], mix = (key, w) => c[0][key].map((_, j) => c[0][key][j] * w[0] + c[1][key][j] * w[1] + c[2][key][j] * w[2]);

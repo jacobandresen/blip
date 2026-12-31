@@ -586,8 +586,8 @@ blip::game!("SERPENT", WIN_W, WIN_H, run_game);
 async fn run_game(mut blip: Blip) {
     // A bright lawn: the bloom tuned for lines on black would wash it out.
     blip.set_bloom(0.2);
-    // and the interlace's dark rows, tuned for lines on black, would halve it and twitter (as Bubbler and Brawler).
-    blip.set_interlace(0.6);
+    // and the interlace's dark rows, tuned for lines on black, would twitter (as Bubbler and Brawler).
+    blip.set_interlace(0.88);
     blip::bot::arena(BOARD_X as f32, BOARD_Y as f32, (COLS * CELL) as f32, (ROWS * CELL) as f32);
     let mut g = Game::new();
 

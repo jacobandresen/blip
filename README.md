@@ -60,3 +60,11 @@ The browser suites, the bots' playthroughs and the fun report are in [AGENTS.md]
 ## Deploy
 
 A push to `main` publishes `web/` to GitHub Pages. Each pull request gets a preview at `pr-preview/pr-<number>/`.
+
+## Credits
+
+Brawler's fighters strike with recorded motion, fitted to their bodies ([every file by name](crates/brawler/CREDITS.md)): from the
+[CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu) (created with funding from NSF EIA-0196217) and
+"Male2" of the [Open Motion Project](https://accad.osu.edu/research/motion-lab/mocap-system-and-data) by ACCAD, The Ohio
+State University ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)). Their bodies are made from
+[MakeHuman](http://www.makehumancommunity.org)'s public domain (CC0) assets.

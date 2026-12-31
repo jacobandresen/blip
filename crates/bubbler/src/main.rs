@@ -1071,7 +1071,7 @@ blip::game!("BUBBLER", WIN_W, WIN_H, run_game);
 async fn run_game(mut blip: Blip) {
     let art = art::Art::load();
     // Bright filled blocks twitter under the full interlace (see Brawler).
-    blip.set_interlace(0.5);
+    blip.set_interlace(0.8);
     let mut g = Game::new();
     web::set_players(2);
 
@@ -1129,7 +1129,7 @@ async fn run_game(mut blip: Blip) {
             music.stop();
         }
 
-        if !blip::bot::unseen() { draw(&blip, &art, &g, hi); }
+        if !blip::unseen() { draw(&blip, &art, &g, hi); }
         blip.next_frame().await;
     }
 }

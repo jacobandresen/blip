@@ -134,6 +134,7 @@ pub(crate) fn step_fight(g: &mut Game, dt: f32, p_in: Input, c_in: Input) {
     if g.hitstop > 0.0 { return hold_frame(g, dt); }
 
     // The last ten seconds are counted out loud.
+    g.feel(dt);
     let before = g.clock.ceil();
     g.clock -= dt;
     if g.clock < 10.0 && g.clock > 0.0 && g.clock.ceil() < before { g.snd(Sfx::Tick); }
@@ -159,9 +160,12 @@ pub(crate) fn step_fight(g: &mut Game, dt: f32, p_in: Input, c_in: Input) {
     // Boots on boards: the touchdown is how a player hears they are on
     // the ground again.
     for (i, was) in was_air.iter().enumerate() {
+        // (The cloth snapping as they leave them.)
+        if !*was && g.p[i].airborne() && g.p[i].act == Act::Air { g.snd_at(Sfx::Of(Take::Cloth, g.p[i].who), 0.4); }
         if *was && !g.p[i].airborne() {
-            g.snd_at(Sfx::Land, 0.35 + 0.5 * g.p[i].land_force);
-            if g.p[i].driven && matches!(g.p[i].act, Act::Knockdown | Act::Defeat) {
+            let floored = matches!(g.p[i].act, Act::Knockdown | Act::Defeat);
+            g.snd_at(Sfx::Of(if floored { Take::Fall } else { Take::Land }, g.p[i].who), if floored { 0.65 } else { 0.35 } + 0.5 * g.p[i].land_force);
+            if g.p[i].toss == Some(Toss::Drive) && matches!(g.p[i].act, Act::Knockdown | Act::Defeat) {
                 (g.quake_x, g.quake_t) = (g.p[i].x, QUAKE_SECS);
                 g.rouse(0.3);
                 g.snd(Sfx::Quake);
@@ -172,14 +176,14 @@ pub(crate) fn step_fight(g: &mut Game, dt: f32, p_in: Input, c_in: Input) {
     for i in 0..2 {
         g.p[i].x = clamp(g.p[i].x, WALL_MARGIN, WIN_W as f32 - WALL_MARGIN);
     }
-    g.crash_walls();
+    g.crash_walls(dt);
     separate(&mut g.p);
 
     swing_sounds(g, dt);
     fire_specials(g, dt);
     let holds = [p_in, c_in];
     for i in 0..2 {
-        if g.p[i].act == Act::Attack { g.p[i].meets = draw::body_ahead(g.now, &g.p[i], &g.p[1 - i], i); }
+        if g.p[i].act == Act::Attack && !g.p[i].clashed { g.p[i].meets = draw::body_ahead(g.now, &g.p[i], &g.p[1 - i], i); }
     }
     trade_blows(g, holds);
 
@@ -192,25 +196,26 @@ pub(crate) fn step_fight(g: &mut Game, dt: f32, p_in: Input, c_in: Input) {
     g.view.follow(&g.p, dt);
 
     call_round(g);
+    for f in &mut g.p { hand_over(f); }
 }
 
-/// The sounds of an attack on its way: the gi cracking as a leg unfolds, and
-/// the air ahead of the big ones.
+/// The sounds of an attack on its way: the gi cracking as a leg unfolds, and the air ahead of every blow, as a Hong Kong
+/// fight has it.
 fn swing_sounds(g: &mut Game, dt: f32) {
     // Kicks crack their gi when the shin starts to unfold, at `KICK_SNAP`,
     // the same split the drawing uses between chamber and extension.
     for i in 0..2 {
         let f = g.p[i];
-        // Footfalls: a foot comes down twice a stride (`draw::walk_phase`), louder under a heavier body.
-        if f.act == Act::Walk && f.vx != 0.0 {
-            let was = Fighter { x: f.x - f.vx * dt, ..f };
-            let half = |f: &Fighter| (draw::walk_phase(f) / std::f32::consts::PI).floor();
-            if half(&f) != half(&was) { g.snd_at(Sfx::Step, 0.30 * f.size().max(0.6) * f.arch().bulk); }
+        // Footfalls: a foot comes down twice a stride, louder under a heavier body.
+        if f.act == Act::Walk && f.strode != 0.0 {
+            let was = Fighter { x: f.x - f.strode, ..f };
+            let half = |f: &Fighter| (draw::walk_turn(f) * 2.0).floor();
+            if half(&f) != half(&was) { g.snd_at(Sfx::Of(Take::Step, f.who), 0.30 * f.size().max(0.6) * f.arch().bulk); }
         }
         // A trip is heard, and called out.
         if f.slip == Slip::Trip && f.stumble >= Slip::Trip.secs() - dt * 1.5 && f.act == Act::Walk {
             g.pop("WHOA!", f.x, f.y - f.height() - 18.0);
-            g.snd_at(Sfx::Land, 0.6);
+            g.snd_at(Sfx::Of(Take::Land, f.who), 0.6);
         }
         // Kept at a distance, DRAKE dares them in now and then: the thumb across the nose and the beckon (about
         // once in four seconds of standing out of range).
@@ -222,50 +227,25 @@ fn swing_sounds(g: &mut Game, dt: f32) {
         if f.act == Act::Attack && f.routine() {
             let start = f.scaled(move_data(MoveId::Special)).startup * F;
             let turn = |t: f32| (t / (4.0 * F)).floor();
-            if f.t < start && f.t > dt && turn(f.t) != turn(f.t - dt) { g.snd_at(Sfx::Swing, 0.55 - 0.2 * f.t / start); }
+            if f.t < start && f.t > dt && turn(f.t) != turn(f.t - dt) { g.snd_at(Sfx::Of(Take::Air, f.who), 0.6 - 0.2 * f.t / start); }
             // And a whoosh into every strike of the routine.
             let strike = |t: f32| ((t / F - STICK_WHIRL) / STICK_EVERY).floor();
-            if f.t >= start && !f.hit_done && strike(f.t) != strike(f.t - dt) { g.snd_at(Sfx::Swing, 0.7); }
+            if f.t >= start && !f.hit_done && strike(f.t) != strike(f.t - dt) { g.snd_at(Sfx::Of(Take::Air, f.who), 0.8); }
         }
         // And the twirl he taunts with, softer.
         if formless(f.who) && f.act == Act::Idle && f.taunt > 0.15 && f.taunt < 1.25 && f.stumble_roll % 2 == 1 {
             let turn = |t: f32| (t / (5.0 * F)).floor();
-            if turn(f.taunt) != turn(f.taunt + dt) { g.snd_at(Sfx::Swing, 0.3); }
+            if turn(f.taunt) != turn(f.taunt + dt) { g.snd_at(Sfx::Of(Take::Air, f.who), 0.35); }
         }
         if f.act == Act::Attack && is_kick(&f) {
             let at = f.scaled(move_data(f.mv)).startup * F * KICK_SNAP;
-            if f.reached(at, dt) { g.snd(Sfx::Gi); }
+            if f.reached(at, dt) { g.snd_at(Sfx::Of(Take::Cloth, f.who), 0.7); }
         }
-        // And the leap itself. The one move that crosses the stage was
-        // the only one that made no sound leaving the ground.
-        if f.act == Act::Attack && f.mv == MoveId::FlyingKick && f.t <= dt {
-            g.snd(Sfx::Whoosh);
+        if f.act == Act::Attack && f.t <= dt { g.shout(i); }
+        if f.act == Act::Attack && !matches!(f.mv, MoveId::Special | MoveId::Throw) {
+            let (air, volume, lead) = if big(f.mv) { (Take::BigAir, 1.0, SWING) } else { (Take::Air, 0.8, WHISH) };
+            if f.reached((f.scaled(move_data(f.mv)).startup * F - lead).max(dt * 0.5), dt) { g.snd_at(Sfx::Of(air, f.who), volume); }
         }
-        // The big ones are heard coming.
-        if f.act == Act::Attack && f.t <= dt {
-            if matches!(f.mv, MoveId::Sweep | MoveId::HighKick | MoveId::Uppercut
-                | MoveId::Roundkick | MoveId::Haymaker) {
-                g.snd_at(Sfx::Swing, 0.7);
-            }
-            shout(g, i);
-        }
-    }
-}
-
-/// Shouted as a blow sets off: every special, and two big blows in three, as a fighter of the period does. DRAKE cries
-/// out on every big blow, his signature (not on quick ones too: that ran almost without a break and sounded
-/// odd). One cry at a time: a cry on every jab (four a second) piled up into a henhouse; a new one
-/// waits 0.7 s.
-fn shout(g: &mut Game, i: usize) {
-    let f = g.p[i];
-    let big = matches!(f.mv, MoveId::Sweep | MoveId::HighKick | MoveId::HighPunch | MoveId::Uppercut
-        | MoveId::FlyingKick | MoveId::JumpKick | MoveId::Roundkick | MoveId::Haymaker);
-    let often = (g.now * 60.0) as u32 % 3 != 1;
-    let cries = formless(f.who) && big;
-    let free = g.now - g.yelled[i] > 0.7;
-    if free && (f.mv == MoveId::Special || (big && often) || cries) {
-        g.yelled[i] = g.now;
-        g.snd_at(Sfx::Kiai(throat_of(f.who)), 0.85);
     }
 }
 
@@ -296,6 +276,7 @@ fn fire_specials(g: &mut Game, dt: f32) {
 /// Fighter `i`'s special takes effect as its startup ends: a bolt (which carries the hit, not the hand),
 /// the rush, the talon kick's leap, the nunchaku's first swing.
 fn special_effect(g: &mut Game, i: usize, damage: i32) {
+    if g.p[i].goes_off() { g.snd(Sfx::Of(Take::BigAir, g.p[i].who)); }
     let f = g.p[i];
     match f.special() {
         Special::ChiBolt => {
@@ -303,35 +284,15 @@ fn special_effect(g: &mut Game, i: usize, damage: i32) {
             g.spawn_bolt(i, damage);
             g.snd(Sfx::Projectile);
         }
-        Special::BullRush => {
-            g.p[i].vx = f.facing * 430.0;
-            g.snd(Sfx::Whoosh);
-        }
-        Special::TalonKick => {
-            g.p[i].vy = JUMP_VY * 0.82;
-            g.p[i].y -= 0.5;
-            g.p[i].vx = f.facing * 150.0;
-            g.snd(Sfx::Whoosh);
-        }
         Special::DriveBy => unreachable!("drive-by has its own timeline"),
-        Special::Rise => {
-            g.p[i].vy = RISE_VY;
-            g.p[i].y -= 0.5;
-            g.p[i].vx = f.facing * 70.0;
-            g.snd(Sfx::Whoosh);
-        }
-        Special::Slide => {
-            g.p[i].vx = f.facing * SLIDE_SPEED;
-            g.snd(Sfx::Whoosh);
-        }
         Special::Quake => {
             (g.quake_x, g.quake_t) = (f.x + f.facing * 40.0 * f.size(), QUAKE_SECS);
             g.rouse(0.16);
             g.snd(Sfx::Quake);
         }
         Special::Step => step_behind(g, i),
-        Special::Nunchaku | Special::Flurry => g.snd(Sfx::Swing),
-        Special::OneInch | Special::Grab | Special::Counter => {}
+        Special::Nunchaku | Special::Flurry => g.snd(Sfx::Of(Take::BigAir, f.who)),
+        _ => {}
     }
 }
 
@@ -345,7 +306,7 @@ fn step_behind(g: &mut Game, i: usize) {
     g.spark(f.x, f.y - f.height() * 0.5, false, true);
     (g.p[i].x, g.p[i].facing) = (foe.x + side * gap, -side);
     g.spark(g.p[i].x, f.y - f.height() * 0.5, false, true);
-    g.snd(Sfx::Whoosh);
+    g.snd(Sfx::Of(Take::Air, f.who));
 }
 
 /// Runs each side's drive-by: starts it with the special and fires its shots at their times.
@@ -354,8 +315,11 @@ fn tick_drivebys(g: &mut Game, dt: f32) {
         if !g.drivebys[owner].active {
             let f = g.p[owner];
             if !f.throwing(Special::DriveBy) {
+                // (Its clock runs on: those who threw themselves out of its way are still getting up.)
+                g.drivebys[owner].t += dt;
                 continue;
             }
+            g.snd(Sfx::Of(Take::Car, f.who));
             g.drivebys[owner] = DriveBy {
                 active: true,
                 t: 0.0,
@@ -371,13 +335,11 @@ fn tick_drivebys(g: &mut Game, dt: f32) {
             if driveby.t >= at && before < at {
                 g.spawn_driveby_round_from(owner, driveby.start_x, driveby.facing,
                     driveby.damage, shot, at);
-                g.snd(Sfx::Projectile);
+                if shot == 0 { g.snd_at(Sfx::Of(Take::Uzi, g.p[owner].who), 1.55); }
             }
         }
         if before < DRIVEBY_ARRIVE && driveby.t >= DRIVEBY_ARRIVE {
-            let x = driveby_car_x_at(driveby.start_x, driveby.facing, DRIVEBY_ARRIVE);
-            g.pop("YO! HOMIES!", x, FLOOR_Y - 110.0);
-            g.snd(Sfx::Whoosh);
+            g.pop("YO! HOMIES!", driveby_stop(driveby.start_x, driveby.facing), FLOOR_Y - 110.0);
         }
         driveby.active = driveby.t < DRIVEBY_TOTAL;
         g.drivebys[owner] = driveby;
@@ -390,6 +352,10 @@ fn tick_drivebys(g: &mut Game, dt: f32) {
 fn trade_blows(g: &mut Game, holds: [Input; 2]) {
     let before = g.p;
     let hits = resolve_trades(&mut g.p, holds);
+    if hits.iter().any(|h| h.0 > 0) && blows_meet(&before) {
+        g.p = before;
+        return clash(g);
+    }
     for a in 0..2 {
         let d = 1 - a;
         let def = g.p[d];
@@ -409,7 +375,7 @@ fn trade_blows(g: &mut Game, holds: [Input; 2]) {
         // The first blow of a round is worth saying so.
         if dmg > 0 && std::mem::take(&mut g.untouched) {
             // (Not over a special's own name: one call at a time.)
-            if g.p[a].mv != MoveId::Special { g.pop("FIRST HIT!", x, over - 24.0); }
+            if g.p[a].mv != MoveId::Special { g.pop("FIRST HIT!", x, over); }
             if a == 0 && g.mode == Mode::Solo { g.sess.add_score(FIRST_HIT); }
         }
         if dmg > 0 && g.p[a].countered {
@@ -429,12 +395,12 @@ fn trade_blows(g: &mut Game, holds: [Input; 2]) {
             g.snd(Sfx::Parry);
             shove(&mut g.p, 10.0);
         } else if blocked {
-            g.snd(Sfx::Block);
+            g.snd(Sfx::Of(Take::Block, g.p[d].who));
             shove(&mut g.p, 6.0);
         } else {
             if g.p[a].juggled {
                 blip::bot::add("juggles", 1.0);
-                g.pop("AIR HIT!", x, before[d].y - 60.0);
+                g.pop("AIR HIT!", x, CALL_Y);
                 g.hitstop = g.hitstop.max(0.12);
             }
             if g.p[a].finishing {
@@ -449,25 +415,51 @@ fn trade_blows(g: &mut Game, holds: [Input; 2]) {
     }
 }
 
+/// The two blows meet halfway, fist on fist or shin on shin: nobody is hurt, and both are thrown back a step and gather spirit.
+fn clash(g: &mut Game) {
+    let gap = (g.p[1].x - g.p[0].x).abs();
+    let mut height = 0.0;
+    for i in 0..2 {
+        let f = &mut g.p[i];
+        (f.clashed, f.hit_done, f.cancel_t) = (true, true, 0.0);
+        let m = f.scaled(move_data(f.mv));
+        // (Shown reaching as far as the other's.)
+        (f.t, f.meets) = (m.startup * F, (gap / 2.0 + 4.0) / f.size());
+        height += m.height / 2.0;
+        g.spirit_of_clash(i);
+    }
+    let x = (g.p[0].x + g.p[1].x) / 2.0;
+    g.spark(x, FLOOR_Y - height, true, false);
+    g.pop("CLASH!", x, FLOOR_Y - STAND_H * g.p[0].size().max(g.p[1].size()) - 18.0);
+    g.hitstop = g.hitstop.max(10.0 * F);
+    g.view.zoom += 0.08;
+    g.rouse(0.16);
+    shove(&mut g.p, 20.0);
+    g.snd(Sfx::Of(Take::Heavy, g.p[0].who));
+    g.snd_at(Sfx::Of(Take::Crowd, g.p[1].who), 0.5);
+    blip::bot::add("clashes", 1.0);
+}
+
 /// Fighter `a`'s blow landed clean for `dmg` (`knock`: a knockdown): how it sounds and feels, the push apart, the
 /// crowd, and the score (a combo worth more than the sum of its hits).
 fn blow_landed(g: &mut Game, a: usize, dmg: i32, knock: bool) {
     let d = 1 - a;
-    // The combo counter on the receiving end picks the light hit, so a chain climbs. A knockdown gets the crunch and
-    // the crowd with it.
-    let (kick, voice) = (is_kick(&g.p[a]), throat_of(g.p[d].who));
-    if knock {
-        g.snd(Sfx::Crunch);
-        g.snd(Sfx::Hurt(voice, true));
-        g.snd_at(Sfx::Cheer, 0.5);
-    } else if dmg >= 12 {
-        g.snd(if kick { Sfx::HitKick(true) } else { Sfx::HitHeavy });
-        g.snd(Sfx::Hurt(voice, true));
+    // The combo counter on the receiving end picks the light hit, so a chain climbs. A chain that ends hard gets the crowd with it.
+    let (kick, by, voice) = (is_kick(&g.p[a]), g.p[a].who, g.p[d].who);
+    // Something gives under the blow that ends it, and under a hard one in four.
+    if g.p[d].health <= 0 || ((knock || dmg >= 12) && ((g.now * 60.0) as u32).is_multiple_of(4)) { g.snd(Sfx::Of(Take::Crack, by)); }
+    // Whoever is hit stops in the middle of what they were shouting.
+    g.nerves[d].yelled = g.now;
+    if knock || g.p[d].combo >= 3 { g.fire_up(a); }
+    if knock || dmg >= 12 {
+        g.snd(Sfx::Of(if kick { Take::BigKick } else { Take::Heavy }, by));
+        if g.p[d].health > 0 { g.snd(Sfx::Of(Take::Said(Cry::Hurt), voice)); }
+        if g.p[d].combo >= 3 && g.p[d].health > 0 { g.snd_at(Sfx::Of(Take::Crowd, by), 0.6); }
     } else {
         let step = (g.p[d].combo.max(1) as usize - 1).min(2);
-        g.snd(if kick { Sfx::HitKick(false) } else { Sfx::HitLight(step) });
+        g.snd(Sfx::Of(if kick { Take::Kick } else { Take::Jab(step) }, by));
         // A grunt on most light blows, not all: a voice on every jab is a drone.
-        if !((g.now * 60.0) as u32).is_multiple_of(3) { g.snd_at(Sfx::Hurt(voice, false), 0.8); }
+        if !((g.now * 60.0) as u32).is_multiple_of(3) { g.snd(Sfx::Of(Take::Said(Cry::Grunt), voice)); }
     }
     let special = g.p[a].mv == MoveId::Special;
     // A special of DRAKE's that lands punches the camera in a tenth closer; `View::follow` eases it back
@@ -530,22 +522,22 @@ fn fly_bolts(g: &mut Game, dt: f32, holds: [Input; 2]) {
 fn bolt_guarded(g: &mut Game, i: usize, d: usize, hold: Input) {
     g.p[d].act = Act::Block;
     g.p[d].crouch_block = hold.down;
-    g.p[d].stun = 12.0 * F;
+    (g.p[d].stun, g.p[d].t) = (12.0 * F, 0.0);
     g.p[d].hurt((g.bolts[i].damage / CHIP_DIVISOR).max(1));
-    g.snd(Sfx::Block);
+    g.snd(Sfx::Of(Take::Block, g.p[d].who));
 }
 
 /// Bolt `i` struck fighter `d`.
 fn bolt_landed(g: &mut Game, i: usize, d: usize) {
     let dmg = g.bolts[i].damage;
     g.p[d].hurt(dmg);
-    g.p[d].act = Act::Hitstun;
     let up = g.p[d].y - g.bolts[i].y;
     g.p[d].struck(up, dmg);
+    g.p[d].act = Act::Hitstun;
     g.p[d].stun = 18.0 * F;
     g.p[d].t = 0.0;
-    g.snd(Sfx::HitLight(0));
-    g.snd_at(Sfx::Hurt(throat_of(g.p[d].who), false), 0.8);
+    g.snd(Sfx::Of(Take::Jab(0), g.p[1 - d].who));
+    g.snd_at(Sfx::Of(Take::Said(Cry::Grunt), g.p[d].who), 0.8);
     g.rouse(0.08);
     if d == 1 { g.sess.add_score(dmg * 10); }
     else { g.taken[Harm::Bolt as usize] += dmg; }
@@ -611,13 +603,12 @@ fn award_round(g: &mut Game) {
     if formless(g.p[w].who) { g.snd_at(Sfx::Gong, 0.8); }
 }
 
-/// The knockout's sounds: the call, each fallen fighter's cry, the crowd, and the slow motion.
+/// The knockout: each fallen fighter's cry, then whoever is watching (at the Colosseum a kitten, as in Way of the Dragon), and the
+/// slow motion.
 fn ko_sounds(g: &mut Game) {
     g.snd(Sfx::Ko);
-    for who in [0, 1].map(|i| g.p[i]).iter().filter(|f| f.health <= 0).map(|f| f.who) { g.snd(Sfx::Cry(throat_of(who))); }
-    // At the Colosseum the only witness has something to say, as in Way of the Dragon.
-    if g.stage == COLOSSEUM { g.snd_at(Sfx::Meow, 0.6); }
-    g.snd_at(Sfx::Roar, 0.75);
+    for who in [0, 1].map(|i| g.p[i]).iter().filter(|f| f.health <= 0).map(|f| f.who) { g.snd(Sfx::Of(Take::Said(Cry::Last), who)); }
+    g.snd_at(if g.stage == COLOSSEUM { Sfx::Meow } else { Sfx::Of(Take::Crowd, 0) }, 0.6);
     g.slow = SLOW_MO_SECS;
 }
 
@@ -661,6 +652,7 @@ pub(crate) fn round_call(g: &Game) -> &'static str {
 /// Between the last blow and the next round or the match result.
 pub(crate) fn update_round_end(g: &mut Game, dt: f32) {
     let dt = if g.slow > 0.0 { g.slow -= dt; dt * SLOW_MO } else { dt };
+    g.feel(dt);
     // Keep the fighters moving after the round ends, or a mid-air finisher
     // hangs in the sky and the victory pose (driven by the action timer)
     // never plays.
@@ -674,15 +666,15 @@ pub(crate) fn update_round_end(g: &mut Game, dt: f32) {
             g.p[i].t = g.p[i].t.max((STICK_WHIRL + STICK_EVERY * STICK_STRIKES as f32) * F);
         }
         // DRAKE's stamp lands with a thud and his cry.
-        if formless(f0.who) && f0.act == Act::Victory && f0.stumble_roll % 4 == 3 && !draw::plucking(&f0) && f0.t >= 0.3 && f0.t - dt < 0.3 {
-            g.snd_at(Sfx::Land, 1.0);
-            g.snd_at(Sfx::Kiai(throat_of(f0.who)), 0.9);
+        if formless(f0.who) && f0.act == Act::Victory && f0.stumble_roll % 4 == 3 && !draw::over_lancer(&f0) && f0.t >= 0.3 && f0.t - dt < 0.3 {
+            g.snd_at(Sfx::Of(Take::Land, f0.who), 1.0);
+            g.snd_at(Sfx::Of(Take::Said(Cry::Kiai), f0.who), 0.9);
         }
         // DRAKE's winning whirl of the nunchaku hums as it turns (the first of his wins).
         let f = g.p[i];
-        if formless(f.who) && f.act == Act::Victory && f.t < 0.9 && f.stumble_roll.is_multiple_of(4) && !draw::plucking(&f) {
+        if formless(f.who) && f.act == Act::Victory && f.t < 0.9 && f.stumble_roll.is_multiple_of(4) && !draw::over_lancer(&f) {
             let turn = |t: f32| (t / (4.0 * F)).floor();
-            if f.t > dt && turn(f.t) != turn(f.t - dt) { g.snd_at(Sfx::Swing, 0.35); }
+            if f.t > dt && turn(f.t) != turn(f.t - dt) { g.snd_at(Sfx::Of(Take::Air, f.who), 0.4); }
         }
     }
     // A bolt in flight at the bell sails on off screen, harmless, rather than hang there.

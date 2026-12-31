@@ -93,8 +93,7 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
     // The controls. Two buttons: punch, then kick; the stick picks the height. A friend plays on their own device with
     // the same keys. A phone has the deck's pads, red cap and blue, and no keys to name.
     let dim = BlipColor { r: 0.74, g: 0.78, b: 0.86, a: 1.0 };
-    let keys = web::controls() == web::Controls::Keys;
-    let body = if keys { "W A S D   F PUNCH  G KICK" } else { "STICK   RED PUNCH  BLUE KICK" };
+    let body = web::controls().pick("W A S D   F PUNCH  G KICK", "STICK   RED PUNCH  BLUE KICK", "DRAG    RED PUNCH  BLUE KICK");
     let x = (WIN_W as f32 - 32.0 * 12.0) / 2.0;
     blip.draw_panel(x - 18.0, 236.0, 32.0 * 12.0 + 36.0, 64.0, 0.9);
     blip.draw_centered(body, 250.0, 2.0, dim);
@@ -253,7 +252,7 @@ pub(crate) fn draw_poster(blip: &Blip, g: &Game) {
     let mut f = Fighter::new(0, 300.0, 1.0);
     f.y = FLOOR_Y - 96.0;
     f.act = Act::Attack;
-    f.shown = Act::Attack;
+    f.shown.act = Act::Attack;
     f.mv = MoveId::FlyingKick;
     let m = move_data(MoveId::FlyingKick);
     f.t = (m.startup + m.active * 0.5) * F;
@@ -395,7 +394,7 @@ pub(crate) fn draw_ending(blip: &Blip, g: &Game) {
         let x = ending_place(k, n - 1);
         let mut f = Fighter::new(who, x, if x < w / 2.0 { 1.0 } else { -1.0 });
         f.act = Act::Bow;
-        f.shown = Act::Bow;
+        f.shown.act = Act::Bow;
         f.bows = true;
         // A wave of bows running along the line.
         f.t = (g.now * 0.8 + k as f32 * 0.22).rem_euclid(2.4);
@@ -403,14 +402,14 @@ pub(crate) fn draw_ending(blip: &Blip, g: &Game) {
     }
     let mut champ = Fighter::new(g.pick, w / 2.0, 1.0);
     champ.act = Act::Victory;
-    champ.shown = Act::Victory;
+    champ.shown.act = Act::Victory;
     champ.t = 1.0 + g.now;
     // DRAKE's ending is Fist of Fury's: frozen at the top of a flying kick, the picture gone to sepia.
     let freeze = formless(g.pick);
     if freeze {
         let m = champ.scaled(move_data(MoveId::FlyingKick));
         champ.act = Act::Attack;
-        champ.shown = Act::Attack;
+        champ.shown.act = Act::Attack;
         champ.mv = MoveId::FlyingKick;
         // (Low enough to clear the lines of text above.)
         champ.y = FLOOR_Y - 58.0;
@@ -449,10 +448,22 @@ pub(crate) fn draw_ending(blip: &Blip, g: &Game) {
     stamp(blip, &s, 126.0, 2.0, BLIP_WHITE);
     stamp(blip, ENDINGS[g.pick], 162.0, 1.0, BLIP_WHITE);
     stamp(blip, &run, 148.0, 1.0, if g.continues == 0 { BLIP_YELLOW } else { BlipColor { r: 0.8, g: 0.8, b: 0.86, a: 1.0 } });
+    // The end credits, a card at a time.
+    let (what, whose) = CREDITS[(g.now / 3.5) as usize % CREDITS.len()];
+    stamp(blip, what, 336.0, 1.0, PALE);
+    stamp(blip, whose, 347.0, 2.0, BLIP_WHITE);
     if !g.phase.active() && blip::blink_at(g.now, 2.0) {
-        stamp(blip, web::controls().pick("PRESS START", "PRESS START", "PRESS PUNCH"), 372.0, 2.0, BLIP_YELLOW);
+        stamp(blip, web::controls().pick("PRESS START", "PRESS PUNCH", "PRESS PUNCH"), 372.0, 2.0, BLIP_YELLOW);
     }
 }
+
+/// Who gave what the fighters are made of (the files by name: CREDITS.md).
+const CREDITS: [(&str, &str); 4] = [
+    ("KARATE, BOXING AND KICKS WERE RECORDED AT", "CMU GRAPHICS LAB  MOCAP.CS.CMU.EDU"),
+    ("MARTIAL ARTS WERE RECORDED AT", "ACCAD, THE OHIO STATE UNIVERSITY"),
+    ("THE FALLS AND THE JUMP KICKS WERE RECORDED AT", "CMU GRAPHICS LAB  MOCAP.CS.CMU.EDU"),
+    ("BODIES AND CLOTHES ARE BY", "THE MAKEHUMAN COMMUNITY"),
+];
 
 /// The billing before a match: the two fighters, where they meet, and in a
 /// solo run the whole ladder with the ones already beaten struck out.

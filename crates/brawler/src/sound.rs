@@ -1,35 +1,63 @@
-//! Effects are generated at build time; crowd and ambience are synthesized at startup.
+//! Effects are generated at build time; what the two fighters sound like is made on the device for each fight (`kit.rs`).
 
-use crate::roster::FIGHTERS;
+use crate::kit::{Kit, Take};
+use crate::voice::Cry;
 
 /// A sound the rules ask for. They only name it and the main loop plays it,
 /// so a round can be run, and tested, with no audio device.
 #[derive(Copy, Clone, PartialEq, Debug)]
 pub(crate) enum Sfx {
-    /// One of the three light hits: the step of the combo it lands in.
-    HitLight(usize),
-    HitHeavy, Crunch, Land, Cheer, Roar, Whoosh, Gi, Block, Bell, Ko, Projectile, Quake,
-    Parry, Counter, Fruit, Tick, Gong, Drums, Smash, Tweet, Swing, Win, Lose,
+    /// One of the fight's own: a take of this kind, by this fighter.
+    Of(Take, usize),
+    Cheer, Roar, Bell, Ko, Projectile, Quake,
+    Parry, Counter, Fruit, Tick, Gong, Drums, Smash, Tweet, Win, Lose,
     /// The spirit gauge full, and a super setting off.
     Ready, Super,
     /// The Colosseum's kitten, at a knockout.
     Meow,
-    /// A kick landing, light or heavy: shin and instep, not knuckles.
-    HitKick(bool),
-    /// A foot set down on the walk.
-    Step,
-    /// A fighter's own voice (`throat_of`): taking a blow (heavy or not), shouting behind one, going down.
-    Hurt(usize, bool), Kiai(usize), Cry(usize),
 }
 
-/// Which voice a fighter has (an index into `tunes::THROATS`): a man, a deep voice, a woman, DRAKE, LANCER.
-pub(crate) fn throat_of(who: usize) -> usize {
-    match FIGHTERS[who].name {
-        "KESTREL" | "JADE" | "KITE" | "AURELIA" => 2,
-        "BRUTUS" | "REGENT" => 1,
-        "DRAKE" => 3,
-        "LANCER" => 4,
-        _ => 0,
+/// What a sound asks of the ear, which follows two things at once and hears a third as noise: which of the two it is (0 what the
+/// bodies do, 1 what is heard of somebody), who goes first, how long it is listened to, and how late it may still come (seconds).
+fn claim(s: Sfx) -> (usize, u8, f32, f32) {
+    match s {
+        Sfx::Ko | Sfx::Super | Sfx::Bell | Sfx::Gong | Sfx::Drums | Sfx::Win | Sfx::Lose | Sfx::Smash => (0, 5, 0.4, 0.0),
+        Sfx::Of(Take::Slam | Take::Uzi, _) => (0, 5, 0.4, 0.0),
+        Sfx::Parry | Sfx::Counter | Sfx::Projectile | Sfx::Quake | Sfx::Tick => (0, 4, 0.05, 0.0),
+        Sfx::Of(Take::Heavy | Take::BigKick | Take::Kick | Take::Jab(_) | Take::Block, _) => (0, 3, 0.05, 0.0),
+        Sfx::Of(Take::Fall | Take::Car | Take::BigAir, _) => (0, 2, 0.25, 0.0),
+        Sfx::Of(Take::Air | Take::Cloth | Take::Land | Take::Step, _) => (0, 1, 0.12, 0.0),
+        // (With the blow, and the cry straight after it.)
+        Sfx::Of(Take::Crack, _) => (1, 6, 0.08, 0.0),
+        Sfx::Of(Take::Said(Cry::Last), _) => (1, 5, 0.9, 0.5),
+        Sfx::Of(Take::Said(Cry::Hurt), _) => (1, 4, 0.5, 0.3),
+        Sfx::Of(Take::Said(Cry::Kiai), _) | Sfx::Ready | Sfx::Fruit => (1, 3, 0.45, 0.1),
+        Sfx::Of(Take::Said(Cry::Grunt), _) => (1, 2, 0.2, 0.1),
+        Sfx::Of(Take::Said(_), _) | Sfx::Tweet => (1, 1, 0.5, 0.0),
+        Sfx::Of(Take::Crowd, _) | Sfx::Cheer | Sfx::Roar | Sfx::Meow => (1, 1, 0.9, 1.5),
+        Sfx::Of(Take::Around(_) | Take::Bed, _) => (1, 0, 0.9, 6.0),
+    }
+}
+
+/// Who is being listened to and for how much longer, and who waits for a turn and how much longer.
+#[derive(Default)]
+pub(crate) struct Floor { held: [(u8, f32); 2], waiting: Vec<(Sfx, f32, f32)> }
+
+impl Floor {
+    /// What is heard, `dt` later, of what is `asked` for and what still waits: one of the bodies' and one of the voices', the first by rank.
+    pub(crate) fn give(&mut self, asked: impl IntoIterator<Item = (Sfx, f32)>, dt: f32) -> Vec<(Sfx, f32)> {
+        for left in self.held.iter_mut().map(|h| &mut h.1).chain(self.waiting.iter_mut().map(|w| &mut w.2)) { *left -= dt; }
+        self.waiting.extend(asked.into_iter().map(|(s, volume)| (s, volume, claim(s).3)));
+        self.waiting.sort_by_key(|w| std::cmp::Reverse(claim(w.0).1));
+        let (held, mut heard) = (&mut self.held, vec![]);
+        self.waiting.retain(|&(s, volume, wait)| {
+            let (ear, rank, secs, _) = claim(s);
+            // (The place itself, the lowest rank, is heard in a lull of 0.4 s.)
+            let free = if rank == 0 { held.iter().all(|h| h.1 < -0.4) } else { held[ear].1 <= 0.0 || rank > held[ear].0 };
+            if free { held[ear] = (rank, secs); heard.push((s, volume)); }
+            !free && wait > 0.0
+        });
+        heard
     }
 }
 
@@ -45,53 +73,12 @@ fn shuffle(n: &std::cell::Cell<u32>) -> u32 {
 blip::sounds!(
     /// Every effect, loaded once at startup.
     pub(crate) Sounds {
-        /// Three light hits at rising pitch. A combo picks the next one up,
-        /// so a chain sounds like it is climbing rather than like the same
-        /// hit played four times.
-        hit_light: [blip::BlipSound; 3] = [blip::sound!("hit_light"), blip::sound!("hit_light2"), blip::sound!("hit_light3")],
-        hit_heavy,
-        /// A second take of each of those four, played turn about with the
-        /// first.
-        hit_again: [blip::BlipSound; 4] = [
-            blip::sound!("hit_light_b"), blip::sound!("hit_light2_b"),
-            blip::sound!("hit_light3_b"), blip::sound!("hit_heavy_b"),
-        ],
-        take: std::cell::Cell<bool> = std::cell::Cell::new(false),
-        kick: [blip::BlipSound; 4] = [
-            blip::sound!("kick_light"), blip::sound!("kick_light_b"),
-            blip::sound!("kick_heavy"), blip::sound!("kick_heavy_b"),
-        ],
-        /// Per throat: two grunts and a cry; three shouts; a knockout.
-        hurt: [[blip::BlipSound; 3]; 5] = [
-            [blip::sound!("hurt0_0"), blip::sound!("hurt0_1"), blip::sound!("hurt0_2")],
-            [blip::sound!("hurt1_0"), blip::sound!("hurt1_1"), blip::sound!("hurt1_2")],
-            [blip::sound!("hurt2_0"), blip::sound!("hurt2_1"), blip::sound!("hurt2_2")],
-            [blip::sound!("hurt3_0"), blip::sound!("hurt3_1"), blip::sound!("hurt3_2")],
-            [blip::sound!("hurt4_0"), blip::sound!("hurt4_1"), blip::sound!("hurt4_2")],
-        ],
-        kiai: [[blip::BlipSound; 3]; 5] = [
-            [blip::sound!("kiai0_0"), blip::sound!("kiai0_1"), blip::sound!("kiai0_2")],
-            [blip::sound!("kiai1_0"), blip::sound!("kiai1_1"), blip::sound!("kiai1_2")],
-            [blip::sound!("kiai2_0"), blip::sound!("kiai2_1"), blip::sound!("kiai2_2")],
-            [blip::sound!("kiai3_0"), blip::sound!("kiai3_1"), blip::sound!("kiai3_2")],
-            [blip::sound!("kiai4_0"), blip::sound!("kiai4_1"), blip::sound!("kiai4_2")],
-        ],
-        cry: [blip::BlipSound; 5] = [blip::sound!("cry0"), blip::sound!("cry1"), blip::sound!("cry2"), blip::sound!("cry3"),
-            blip::sound!("cry4")],
+        kit: std::cell::RefCell<Kit> = Default::default(),
         dice: std::cell::Cell<u32> = std::cell::Cell::new(0),
-        block_again: blip::BlipSound = blip::sound!("block_b"),
-        step: [blip::BlipSound; 2] = [blip::sound!("step"), blip::sound!("step_b")],
-        /// A body hitting boards: the biggest thing in a round, with its own
-        /// sound.
-        crunch,
-        land,
+        floor: std::cell::RefCell<Floor> = Default::default(),
         /// The crowd that has been drawn watching every round in silence.
         cheer,
         roar,
-        whoosh,
-        /// Cloth snapping taut, played on the frame a leg unfolds.
-        gi,
-        block,
         bell,
         ko,
         projectile,
@@ -110,14 +97,6 @@ blip::sounds!(
         tweet,
         /// Looped while a fighter is nearly out.
         heart,
-        /// What the stage sounds like under the fight: a crowd, wind, the
-        /// crowd over a city (see `ambience_wav`).
-        ambience: [blip::BlipSound; 3] = [
-            blip::sound!("ambience_crowd"), blip::sound!("ambience_wind"),
-            blip::sound!("ambience_city"),
-        ],
-        /// Any blow with a whole body behind it.
-        swing,
         ready,
         super_blow,
         /// The match decided: played alone, the stage music stopped under it.
@@ -128,32 +107,26 @@ blip::sounds!(
 );
 
 impl Sounds {
+    /// A number from 0 to 1, for the ear only.
+    pub(crate) fn roll(&self) -> f32 { (shuffle(&self.dice) % 1024) as f32 / 1023.0 }
+
+    /// Play what there is room for of what is `asked` for, `dt` after the last time.
+    pub(crate) fn hear(&self, asked: impl IntoIterator<Item = (Sfx, f32)>, dt: f32) {
+        for (s, volume) in self.floor.borrow_mut().give(asked, dt) { self.play(s, volume); }
+    }
+
     /// Play one effect at `volume` (1.0 is as recorded).
-    pub(crate) fn play(&self, s: Sfx, volume: f32) {
-        let roll = shuffle(&self.dice);
+    fn play(&self, s: Sfx, volume: f32) {
+        // (Two land together, over the music: at 0.7 a heavy kick's peak was 1.6 of all there is.)
+        let volume = volume * 0.6;
         let sound = match s {
-            Sfx::Step => &self.step[(roll & 1) as usize],
-            Sfx::Block if roll & 2 != 0 => &self.block_again,
-            Sfx::HitKick(heavy) => &self.kick[heavy as usize * 2 + (roll & 1) as usize],
-            Sfx::Hurt(who, heavy) => &self.hurt[who.min(5)][if heavy { 2 } else { (roll & 1) as usize }],
-            Sfx::Kiai(who) => &self.kiai[who.min(5)][(roll % 3) as usize],
-            Sfx::Cry(who) => &self.cry[who.min(5)],
-            Sfx::HitLight(_) | Sfx::HitHeavy => {
-                let second = self.take.replace(!self.take.get());
-                match (s, second) {
-                    (Sfx::HitLight(step), false) => &self.hit_light[step.min(2)],
-                    (Sfx::HitLight(step), true) => &self.hit_again[step.min(2)],
-                    (_, false) => &self.hit_heavy,
-                    (_, true) => &self.hit_again[3],
-                }
+            Sfx::Of(kind, who) => {
+                // No two blows land alike: up to an eighth either way.
+                let (roll, loud) = (shuffle(&self.dice), shuffle(&self.dice) % 256);
+                return self.kit.borrow().play(kind, who, roll as usize, volume * (0.88 + 0.24 * loud as f32 / 255.0));
             }
-            Sfx::Crunch => &self.crunch,
-            Sfx::Land => &self.land,
             Sfx::Cheer => &self.cheer,
             Sfx::Roar => &self.roar,
-            Sfx::Whoosh => &self.whoosh,
-            Sfx::Gi => &self.gi,
-            Sfx::Block => &self.block,
             Sfx::Bell => &self.bell,
             Sfx::Ko => &self.ko,
             Sfx::Projectile => &self.projectile,
@@ -166,17 +139,12 @@ impl Sounds {
             Sfx::Drums => &self.drums,
             Sfx::Smash => &self.smash,
             Sfx::Tweet => &self.tweet,
-            Sfx::Swing => &self.swing,
             Sfx::Ready => &self.ready,
             Sfx::Super => &self.super_blow,
             Sfx::Win => &self.win,
             Sfx::Lose => &self.lose,
             Sfx::Meow => &self.meow,
         };
-        // No two blows land alike: up to an eighth either way.
-        let swing = matches!(s, Sfx::HitLight(_) | Sfx::HitHeavy | Sfx::HitKick(_) | Sfx::Hurt(..) | Sfx::Kiai(_)
-            | Sfx::Block | Sfx::Land | Sfx::Step);
-        let loud = if swing { 0.88 + 0.24 * ((roll >> 4) % 256) as f32 / 255.0 } else { 1.0 };
-        blip::audio::play_sfx_volume(sound, volume * loud);
+        blip::audio::play_sfx_volume(sound, volume);
     }
 }

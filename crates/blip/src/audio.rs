@@ -184,6 +184,17 @@ impl LateSound {
     /// Start fetching `web/<game>/music/<name>.blp`.
     pub fn fetch(game: &str, name: &str) -> Self { Self(Track::load(&music_file(game, name)).into()) }
 
+    /// A sound the device makes itself (`make` gives a WAV), `wait` frames from now: many of them, a frame apart, hold up
+    /// no frame for long.
+    pub fn made(wait: usize, make: impl FnOnce() -> Vec<u8> + Send + 'static) -> Self {
+        if silent() { return Self::default(); }
+        Self(Track::Loading(start_coroutine(async move {
+            for _ in 0..wait { macroquad::window::next_frame().await; }
+            let wav = make();
+            Some((decode(&wav).await?, wav_seconds(&wav), 1.0))
+        })).into())
+    }
+
     /// The sound, once it is here.
     pub fn get(&self) -> Option<BlipSound> {
         let mut track = self.0.borrow_mut();
@@ -205,6 +216,8 @@ pub struct Jukebox {
     /// When each track last began, by count of starts (0: never), so a set comes back to the one after it.
     began: Vec<u32>,
     starts: u32,
+    /// How loud the track is of what it usually is (`dip`).
+    dipped: f32,
 }
 
 /// Which tune plays at `level`: 0 is the title's, then one more for each entry of `from`, the levels a new tune starts on.
@@ -216,7 +229,7 @@ impl Jukebox {
         let files = names.iter().map(|name| music_file(game, name)).collect();
         let tracks = names.iter().map(|_| Track::Idle).collect();
         let began = names.iter().map(|_| 0).collect();
-        Self { files, tracks, playing: None, wanted: None, left: 0.0, began, starts: 0 }
+        Self { files, tracks, playing: None, wanted: None, left: 0.0, began, starts: 0, dipped: 1.0 }
     }
 
     /// The track playing, if any.
@@ -228,6 +241,13 @@ impl Jukebox {
         self.wanted = Some(i);
         self.fetch(i);
         self.settle();
+    }
+
+    /// Play on at `part` of its usual loudness (1.0: all of it), while something else is to be heard. Call it every frame.
+    pub fn dip(&mut self, part: f32) {
+        if (part - self.dipped).abs() < 0.01 { return; }
+        self.dipped = part;
+        if let Some(Track::Ready(s, _, gain)) = self.playing.map(|i| &self.tracks[i]) { set_sound_volume(s, 0.7 * gain * part); }
     }
 
     /// Silence; the next `play` starts again.
@@ -278,7 +298,7 @@ impl Jukebox {
 
     fn switch(&mut self, i: usize) {
         if let Track::Ready(s, secs, gain) = &self.tracks[i] {
-            play_music_volume(s, 0.7 * gain);
+            play_music_volume(s, 0.7 * gain * self.dipped);
             self.playing = Some(i);
             self.left = *secs;
             self.starts += 1;

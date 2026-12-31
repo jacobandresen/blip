@@ -428,6 +428,8 @@ body.cabinet-page .screen-bezel {bottom:0!important}
 .machine-coinbox:focus-visible,.machine-start:focus-visible {outline:2px solid #ffe0a1;outline-offset:3px}
 
 .pick-arrow {width:38px;height:38px;border-color:#8f7fb0;background:radial-gradient(circle at 50% 35%,#4a3f63,#1a1524)}
+/* sideways on a phone the neighbours' START is where they stood */
+:root[data-layout="landscape"] .card-pick {bottom:calc(50px + env(safe-area-inset-bottom,0px))}
 :root[data-layout="landscape"] #game-grid .card {flex-direction:column;gap:0}
 @media (prefers-reduced-motion:reduce) {
   #game-grid .card {transition:none!important}

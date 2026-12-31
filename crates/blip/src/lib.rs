@@ -182,6 +182,11 @@ engine! {
         net::active() || bot::active() || testing::clock().is_some()
     }
 
+    /// Is the frame being drawn one that is never shown: a playtest's (`bot::unseen`), or a tick that a match behind the
+    /// clock catches up with? It is drawn onto one pixel; a game whose drawing draws no random numbers can leave it out.
+    /// (Drawn in full, a slow device in a Brawler match lost three quarters of its time to them.)
+    pub fn unseen() -> bool { bot::unseen() || net::due() }
+
     mod ai_level;
     pub mod audio;
     mod board;
@@ -220,7 +225,7 @@ engine! {
         BLIP_SEA, BLIP_SHADOW, BLIP_WHITE, BLIP_YELLOW,
     };
     pub use ctx::{window_conf, Blip};
-    pub use draw::{load_png, load_png_shrunk, load_png_smooth};
+    pub use draw::{load_png, load_png_shrunk, load_png_smooth, load_tile, SheetPoint};
     pub use fx::{draw_fireworks, EffectParticle, EffectParticles, Fx, Shake};
     pub use math::{
         angle_diff, clamp, distance, ease_out_cubic, frame_starts, lerp, rand_int, rand_item, rand_range_f32,
