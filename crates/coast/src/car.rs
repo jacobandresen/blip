@@ -39,6 +39,8 @@ pub const BUMP_SECS: f32 = 0.55;
 pub const SAFE_SECS: f32 = 1.6;
 /// A crash into something standing: the spin, then the car set back on the road.
 pub const SPIN_SECS: f32 = 1.5;
+/// How far round a spin has turned the car after `t` seconds, radians: once and a half, slowing (tunes.rs makes its sound).
+pub fn spun(t: f32) -> f32 { let t = t.min(SPIN_SECS); t * 9.4 - t * t * 2.0 }
 /// The tyres' lag: seconds for the car's sideways speed to settle on what the stick and the bend ask (yaw inertia and
 /// tyre relaxation), and when the tyres slide. At 0.08 s a lane change shows the car turning before it moves over; at
 /// 0.12 s the autopilot knocked twice as much traffic (fun close 0.75 to 0.33).
@@ -104,8 +106,8 @@ const DAMP: f32 = 0.45;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Controls { pub steer: f32, pub gas: bool, pub brake: bool }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Mode { Drive, Bump, Spin }
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Mode { #[default] Drive, Bump, Spin }
 
 /// What happened to the car in a step, for the game to answer.
 #[derive(Clone, Copy, Debug, PartialEq)]

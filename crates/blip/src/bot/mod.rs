@@ -23,6 +23,7 @@
 //! `BLIP_BOT_REACT=<ms>` delays every control by a person's reaction time, to find hazards only a bot can dodge.
 //! `BLIP_BOT_NEAR=<dir>` saves each near miss and hit with its hit boxes drawn. Only one frame in
 //! `BLIP_BOT_DRAW` (30) is drawn, which plays the same and runs several times faster; 1 draws them all.
+//! `BLIP_BOT_LIVE=1` plays no faster than the clock on the wall, to listen to.
 //! `BLIP_BOT_LINGER=1` plays on past the outcome to the time limit, for frames of the end screen.
 //! `BLIP_BOT_CONTINUES=<n>` takes up to n continues (none by default, so a run ends at game over).
 //! `BLIP_BOT_PLAYTHROUGH=<name>` runs one of the game's playthroughs and
@@ -67,6 +68,9 @@ struct Run {
     /// The playthrough being run, if any.
     playthrough: Option<&'static Playthrough>,
     fun: fun::Meter,
+    /// When the run began, if it keeps the clock's own pace (BLIP_BOT_LIVE).
+    #[cfg(not(target_arch = "wasm32"))]
+    live: Option<std::time::Instant>,
     /// Frames every control is delayed (BLIP_BOT_REACT), the controls on their way, and what the bot meant last
     /// frame (a delayed bot taps by what it meant, not by what has arrived).
     react: usize,
@@ -104,6 +108,8 @@ fn with<R>(f: impl FnOnce(&mut Run) -> R) -> R {
         playthrough: None,
         fun: fun::Meter::saving_to(out_dir("NEAR")),
         every: env_num("BLIP_BOT_DRAW", 30.0).max(1.0) as u64,
+        #[cfg(not(target_arch = "wasm32"))]
+        live: std::env::var_os("BLIP_BOT_LIVE").map(|_| std::time::Instant::now()),
         react: (env_num("BLIP_BOT_REACT", 0.0) * 0.06).round() as usize,
         queue: std::collections::VecDeque::new(),
         meant: Vec::new(),
@@ -418,6 +424,8 @@ pub(crate) fn after_present() -> Option<f32> {
         r.prev = r.held.clone();
         r.meant_before = std::mem::take(&mut r.meant);
         r.clock += 1.0 / 60.0;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(t) = r.live { std::thread::sleep((t + std::time::Duration::from_secs_f32(r.clock)).saturating_duration_since(std::time::Instant::now())); }
         Some(1.0 / 60.0)
     })
 }

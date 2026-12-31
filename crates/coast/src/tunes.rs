@@ -7,7 +7,7 @@
 
 use blip::cosy::{self, Tone};
 use blip::wav::{
-    encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, limit_pcm16, mix_into_f32 as put, samples, secs, Rng,
+    encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, env, limit_pcm16, mix_into_f32 as put, room, samples, secs, Rng,
 };
 use blip::Asset;
 use std::f32::consts::{PI, TAU};
@@ -255,30 +255,101 @@ fn noise_loop(secs_long: f32, seed: u32, mut shape: impl FnMut(f32, f32) -> f32)
     seamless(&buf, body)
 }
 
-/// Tyres past their grip: two of them crying a little apart (700 and 830 Hz, their pitch wandering as the load does), rich
-/// in overtones as stick-slip is, over the dry tear of rubber on asphalt.
-fn squeal_wave() -> Vec<f32> {
-    let len = secs(2.4);
-    let (mut body, mut tear) = (Svf::default(), Svf::default());
-    let sway: [Vec<f32>; 3] = [gusts(len, 11, 5.0), gusts(len, 12, 6.0), gusts(len, 14, 9.0)];
-    let (mut ph, mut i) = ([0.0f32; 2], 0);
-    noise_loop(2.0, 11, |_, w| {
-        let mut y = 0.0;
-        for (k, hz) in [700.0, 830.0].into_iter().enumerate() {
-            let dt = hz * (0.94 + 0.12 * sway[k][i] + 0.012 * w) / SR;
-            ph[k] += dt;
-            y += saw(ph[k], dt) * (0.35 + 0.65 * sway[1 - k][i]);
+/// A tyre sliding on asphalt, at a moment of the slide: how fast the rubber is dragged over the road, how hard the car leans on
+/// it (1: a corner's share), and how much of the sound is the dry tear of it.
+#[derive(Clone, Copy)]
+struct Drag { slip: f32, load: f32, tear: f32 }
+
+/// The cry of `tyres` (each the pitch its tread rings at, how loud, and which way across the road it is dragged first) over `n`
+/// samples: the tread sticks to the road, is pulled along, lets go and springs back, some 500 to 1500 times a second (where measured
+/// squeal peaks). It is a bowed string's motion, so it is worked out as one: three ways for the tread to ring, driven by a friction
+/// that falls as the rubber slides faster. The harder it is leaned on the longer it sticks, the lower and louder it cries.
+fn slide(n: usize, seed: u32, tyres: &[(f32, f32)], drag: impl Fn(f32) -> Drag) -> Vec<f32> {
+    const OVER: usize = 4;
+    let dt = 1.0 / (SR * OVER as f32);
+    let mut out = vec![0.0f32; n];
+    for (k, &(hz, loud)) in tyres.iter().enumerate() {
+        let mut rng = Rng(seed + 97 * k as u32);
+        // Each tyre meets its own road: the wheel hopping on its spring, the asphalt's grain, patches with more grip and less.
+        let (hop, patch) = (gusts(n, seed + 31 * k as u32 + 1, 13.0), gusts(n, seed + 31 * k as u32 + 2, 5.0));
+        // The tread's ways to ring: pitch, damping, share of the push.
+        let ways = [(hz, 0.045, 1.0f32), (hz * 1.98, 0.03, 0.6), (hz * 3.04, 0.03, 0.4)].map(|(hz, damp, share)| (TAU * hz, damp, share));
+        let mut at = [(0.0f32, 0.0f32); 3];
+        let (mut grain, mut was, mut dull, mut tear, mut low) = (0.0f32, 0.0f32, Svf::default(), Svf::default(), Svf::default());
+        for (i, o) in out.iter_mut().enumerate() {
+            let Drag { slip, load, tear: dry } = drag(i as f32 / SR);
+            let white = rng.noise();
+            grain += (white - grain) * 0.03;
+            let press = (load * (0.62 + 0.5 * hop[i] + 0.38 * patch[i] + 1.4 * grain)).max(0.0);
+            let pull = slip * (0.85 + 0.3 * patch[i]);
+            // The patch of tread that rings is longer the harder it is pressed, and shorter the faster it is torn away.
+            let tune = (1.16 - 0.24 * press + 0.14 * slip + 0.16 * (patch[i] - 0.5)).clamp(0.6, 1.5);
+            let mut sum = 0.0;
+            for _ in 0..OVER {
+                let past = pull - at.iter().map(|w| w.1).sum::<f32>();
+                let grip = past / (past.abs() + 0.02) * (0.42 + 0.75 / (1.0 + past.abs() / 0.28));
+                for (w, &(om, damp, share)) in at.iter_mut().zip(&ways) {
+                    let om = om * tune;
+                    w.1 += (9000.0 * press * grip * share - 2.0 * damp * om * w.1 - om * om * w.0) * dt;
+                    w.0 += w.1 * dt;
+                }
+                sum += at[0].1 + 0.9 * at[1].1 + 0.8 * at[2].1;
+            }
+            // What reaches the ear is the tread's push on the air, which grows with the pitch: its overtones, more than its swing.
+            let swing = sum / OVER as f32;
+            let push = (swing - was) * SR / (TAU * 1000.0);
+            was = swing;
+            let cry = dull.step(0.3 * swing + 0.9 * push, 5200.0, 1.1).0;
+            // The dry tear of the rubber: grit and hot tread, over the thud of the wheel's hopping.
+            let rub = tear.step(white, 1500.0 + 900.0 * patch[i], 0.8).1 * 0.8 + low.step(white, 380.0, 0.8).1 * 0.7;
+            *o += loud * (cry * (1.0 - 0.45 * dry) + rub * dry * press * slip.min(1.5));
         }
-        let y = body.step(y, 1250.0, 0.9).1 + tear.step(w, 2300.0, 0.9).1 * 0.55 * (0.6 + 0.4 * sway[2][i]);
-        i += 1;
-        y
-    })
+    }
+    out
 }
 
-/// The brakes: pads on discs, a dry hiss with a judder.
-fn brake_wave() -> Vec<f32> {
-    let (mut bp, mut lp) = (Svf::default(), Svf::default());
-    noise_loop(1.5, 13, |t, w| (bp.step(w, 2200.0, 0.9).1 + lp.step(w, 300.0, 0.7).0 * 0.6) * (0.8 + 0.2 * (TAU * 8.0 * t).sin()))
+/// A loop of tyres sliding, `secs_long` long: long enough that nobody hears it come round.
+fn slide_loop(secs_long: f32, seed: u32, tyres: &[(f32, f32)], drag: Drag) -> Vec<f32> {
+    let (body, lead) = (secs(secs_long) & !1, secs(0.3));
+    let buf = slide(lead + body + secs(0.4), seed, tyres, |_| drag);
+    // (The slide is under way when the loop begins.)
+    seamless(&buf[lead..], body)
+}
+
+/// The edge of the grip: one outer tyre chirping as it catches and lets go. Past it: both outer ones howling, an inner one over them.
+fn squeal_wave() -> Vec<f32> { slide_loop(3.0, 11, &[(905.0, 1.0), (1120.0, 0.5)], Drag { slip: 0.75, load: 0.55, tear: 0.25 }) }
+fn howl_wave() -> Vec<f32> { slide_loop(3.2, 23, &[(690.0, 1.0), (815.0, 0.9), (1080.0, 0.45)], Drag { slip: 1.7, load: 0.95, tear: 0.35 }) }
+
+/// The brakes at speed: the front tyres near locking, more tear than cry.
+fn brake_wave() -> Vec<f32> { slide_loop(2.4, 13, &[(560.0, 0.7), (640.0, 0.6)], Drag { slip: 0.7, load: 0.5, tear: 1.5 }) }
+
+/// Grip lost at once: a bark of the tyres as a slide begins or a knock pushes the car aside.
+fn chirp_sfx() -> Vec<u8> {
+    let buf = slide(secs(0.42), 41, &[(840.0, 1.0), (1010.0, 0.7)], |t| Drag { slip: 1.3 * (t / 0.05).min(1.0) * (1.0 - t / 0.42).powf(0.6), load: 1.1 * (1.0 - t / 0.5), tear: 0.3 });
+    let n = buf.len();
+    one_shot(buf.iter().enumerate().map(|(i, v)| v * env(i, n, 200, secs(0.16))).collect(), 20_000.0)
+}
+
+/// A spin as the car makes it (car.rs; a test there holds them equal): its seconds, how far round the car is after `t` of them
+/// (radians), and its rate of turning (1 as it begins).
+pub const SPIN_SECS: f32 = 1.5;
+pub fn spun(t: f32) -> (f32, f32) { (t * 9.4 - t * t * 2.0, 1.0 - t * 4.0 / 9.4) }
+
+/// A whole spin, as the car makes it: all four tyres screaming while it slides broadside, dropping to a growl as it goes
+/// backward, slower and lower each time round, and a last bark as it stops turning.
+fn spin_sfx() -> Vec<u8> {
+    let drag = |t: f32| {
+        let (turned, rate) = spun(t);
+        let across = turned.sin().abs();
+        // Half the speed is left as it hits and gone 0.4 s on; from there the tyres are dragged round by the turning alone.
+        let along = (1.0 - t / 0.42).max(0.0);
+        let ends = ((SPIN_SECS - t) / 0.07).clamp(0.0, 1.0);
+        Drag { slip: (1.1 * rate + 1.0 * along * across + 0.5 * across) * ends, load: (0.55 + 0.4 * across) * (1.25 - 0.35 * rate), tear: 0.6 - 0.3 * across }
+    };
+    let mut buf = slide(secs(SPIN_SECS + 0.1), 57, &[(610.0, 1.0), (725.0, 0.95), (860.0, 0.7), (1005.0, 0.55)], drag);
+    room(&mut buf, 0.12);
+    let n = buf.len();
+    one_shot(buf.iter().enumerate().map(|(i, v)| v * env(i, n, 160, secs(0.1))).collect(), 24_000.0)
 }
 
 /// The drum brakes' last word as the car comes to a stop: a short soft moan, 900 Hz falling to 700.
@@ -782,6 +853,9 @@ pub fn sounds() -> Vec<Asset> {
         ("shift", shift_sfx()),
         ("static", static_sfx()),
         ("squeal", loop_wav(squeal_wave())),
+        ("howl", loop_wav(howl_wave())),
+        ("chirp", chirp_sfx()),
+        ("spin", spin_sfx()),
         ("brake", loop_wav(brake_wave())),
         ("squeak", squeak_sfx()),
         ("gravel", loop_wav(gravel_wave())),
@@ -852,6 +926,26 @@ mod tests {
         }
     }
 
+    /// Measured squeal peaks between 500 and 1500 Hz; its overtones make it rubber and not a whistle.
+    #[test]
+    fn the_tyres_cry_where_tyres_do_and_with_overtones() {
+        for (name, cry) in [("squeal", squeal_wave()), ("howl", howl_wave())] {
+            let cry = &cry[..secs(1.0)];
+            let (mut within, mut above, mut all) = (0.0, 0.0, 0.0);
+            for k in 0..200 {
+                let hz = 100.0 + 25.0 * k as f32;
+                let (re, im) = cry.iter().enumerate().fold((0.0f32, 0.0f32), |(re, im), (i, v)| {
+                    let a = TAU * (hz * i as f32 / SR).fract();
+                    (re + v * a.cos(), im + v * a.sin())
+                });
+                let e = re * re + im * im;
+                all += e;
+                if (500.0..1500.0).contains(&hz) { within += e; } else if hz >= 1500.0 { above += e; }
+            }
+            assert!(within > all * 0.7 && above > all * 0.05, "{name}: {within} within, {above} above, of {all}");
+        }
+    }
+
     #[test]
     fn the_engine_bands_are_even_in_loudness_and_rise_in_pitch() {
         let levels: Vec<f32> = (0..ENGINE_BANDS).map(|k| rms(&v8(band_rpm(k), 1.0))).collect();
@@ -885,6 +979,17 @@ mod tests {
         assert!((got - want).abs() < 0.02, "{got} s for {want}");
         assert!(s.iter().map(|v| v.unsigned_abs()).max().unwrap() < 32_000);
         assert!(s[s.len() - 200..].iter().all(|v| v.unsigned_abs() < 200), "the next song starts from silence");
+    }
+
+    /// Writes the effects and loops to the folder COAST_WAV, to listen to, those whose names hold COAST_NAME:
+    /// `COAST_WAV=/tmp/sfx COAST_NAME=spin cargo test --profile fast -p coast the_effects_on_disk -- --ignored`.
+    #[test]
+    #[ignore]
+    fn the_effects_on_disk() {
+        let dir = std::path::PathBuf::from(std::env::var("COAST_WAV").unwrap_or("effects".into()));
+        let named = std::env::var("COAST_NAME").unwrap_or_default();
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, wav) in sounds().into_iter().filter(|(n, _)| n.contains(&named)) { std::fs::write(dir.join(name).with_extension("wav"), wav).unwrap(); }
     }
 
     /// Writes the radio to the folder COAST_WAV, to listen to:

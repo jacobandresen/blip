@@ -131,10 +131,12 @@ pub fn autopilot(g: &Game) -> Controls {
     let road = &g.road;
     let i = p.seg();
     let careless = blip::bot::flag("CARELESS");
+    // A hasty driver takes the bends a quarter faster than the tyres hold, to hear them slide (BLIP_BOT_LIVE).
+    let haste = if blip::bot::flag("HASTY") { 1.25 } else { 1.0 };
     // ---- speed: no faster than any bend ahead allows, given the braking distance to it.
     let mut limit = MAX_SPEED * if p.boost > 0.0 { BOOST } else { 1.0 };
     for d in 0..90 {
-        let v = safe_pct(road.curve(i + d)) * MAX_SPEED;
+        let v = safe_pct(road.curve(i + d)) * MAX_SPEED * haste;
         let dist = d as f32 * SEG;
         // Braking at four fifths of the brake's strength: a margin a person keeps.
         limit = limit.min((v * v + 2.0 * (MAX_SPEED / 2.0 * 0.8) * dist).sqrt());

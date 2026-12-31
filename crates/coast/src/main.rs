@@ -82,8 +82,8 @@ const PLAYLISTS: [[&str; 3]; 5] = [
     ["CORNER_STORE_STOMP", "BRASS_TACKS", "LATE_TRAIN_HOME"],
 ];
 
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub enum State { Title, Radio, Count, Play, Goal, TimeUp, Results }
+#[derive(Copy, Clone, Default, PartialEq, Eq, Debug)]
+pub enum State { #[default] Title, Radio, Count, Play, Goal, TimeUp, Results }
 
 /// Something the player hears (main loop) and the bot counts.
 #[derive(Copy, Clone, PartialEq, Debug)]
@@ -586,7 +586,7 @@ fn read() -> Input {
 
 blip::sounds!(pub Sounds {
     beep, go, checkpoint, fork, bump, crash, scrape, close, card, nitro, shift, goal, time_up, tick, radio_static = "static",
-    squeal, brake, squeak, gravel, traffic_far, pass, horn, heart, plutt, prrt, clutch, blast,
+    squeal, howl, chirp, spin, brake, squeak, gravel, traffic_far, pass, horn, heart, plutt, prrt, clutch, blast,
     traffic: [blip::BlipSound; mix::TRAFFIC_PITCHES] = [sound!("traffic0"), sound!("traffic1"), sound!("traffic2"), sound!("traffic3"), sound!("traffic4")],
     engine: [blip::BlipSound; mix::ENGINE_BANDS] = [
         sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"), sound!("engine4"), sound!("engine5"),

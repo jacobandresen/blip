@@ -126,7 +126,7 @@ impl Pose {
         let mut dx = 0.0;
         match c.mode {
             // A spin turns the car right round once and a half, slowing.
-            Mode::Spin => { let t = c.t.min(crate::car::SPIN_SECS); yaw = (t * 9.4 - t * t * 2.0) * if c.back_x < c.x { -1.0 } else { 1.0 }; }
+            Mode::Spin => { yaw = crate::car::spun(c.t) * if c.back_x < c.x { -1.0 } else { 1.0 }; }
             Mode::Bump => { dx = (c.t * 50.0).sin() * 16.0; }
             Mode::Drive => {}
         }
