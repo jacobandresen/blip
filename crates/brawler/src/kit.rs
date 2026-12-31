@@ -30,7 +30,7 @@ pub(crate) enum Take {
 
 /// How many takes of each: of what every fighter has for themselves, and of what the place has.
 pub(crate) const OWN: [(Take, usize); 18] = [
-    (Take::Jab(0), 3), (Take::Jab(1), 3), (Take::Jab(2), 3), (Take::Heavy, 3), (Take::Kick, 3), (Take::BigKick, 3),
+    (Take::Jab(0), 5), (Take::Jab(1), 3), (Take::Jab(2), 3), (Take::Heavy, 5), (Take::Kick, 5), (Take::BigKick, 5),
     (Take::Said(Cry::Breath), 2), (Take::Said(Cry::Kiai), 5), (Take::Said(Cry::Grunt), 4), (Take::Said(Cry::Hurt), 3), (Take::Said(Cry::Last), 1),
     (Take::Said(Cry::Pant), 4), (Take::Said(Cry::Groan), 3), (Take::Said(Cry::Growl), 3), (Take::Said(Cry::Fear), 2),
     (Take::Air, 3), (Take::BigAir, 2), (Take::Cloth, 2),
@@ -49,7 +49,7 @@ const HANDS: [Hand; ROSTER] = [
     // KESTREL: the quick sharp one.
     Hand { thud: 455.0, stick: 1.25, cloth: 0.8, chest: 0.7, ring: 0.0 },
     // JADE: an open hand.
-    Hand { thud: 425.0, stick: 0.95, cloth: 1.2, chest: 0.8, ring: 0.0 },
+    Hand { thud: 395.0, stick: 0.7, cloth: 1.5, chest: 0.8, ring: 0.0 },
     // REGENT: gloves and boots.
     Hand { thud: 298.0, stick: 0.85, cloth: 0.7, chest: 1.35, ring: 0.0 },
     // KITE
@@ -59,7 +59,7 @@ const HANDS: [Hand; ROSTER] = [
     // MACK: a boxer's hands, taped: all weight and hardly any crack.
     Hand { thud: 225.0, stick: 0.36, cloth: 0.35, chest: 1.6, ring: 0.0 },
     // DRAKE: the loudest sticks in Hong Kong.
-    Hand { thud: 480.0, stick: 1.6, cloth: 0.7, chest: 0.85, ring: 0.0 },
+    Hand { thud: 500.0, stick: 1.7, cloth: 0.7, chest: 0.85, ring: 0.0 },
     // LANCER
     Hand { thud: 322.0, stick: 1.1, cloth: 1.4, chest: 1.3, ring: 0.0 },
 ];
@@ -87,7 +87,7 @@ const PLACES: [Place; STAGES] = [
 /// Take `n` of `kind`, by fighter `who` at `stage`: a WAV.
 pub(crate) fn make(kind: Take, n: usize, who: usize, stage: usize) -> Vec<u8> {
     let (h, p) = (&HANDS[who], &PLACES[stage]);
-    // (Three takes running are of three sorts: see `foley::blow`.)
+    // (Five takes running are of five sorts: see `foley::blow`.)
     let seed = (1 + who * 300 + n) as u32;
     // A long arm in a wide sleeve is slower through the air.
     let (pitch, flutter) = ((h.thud / 370.0).sqrt() * (1.0 + 0.09 * n as f32), 0.2 * h.cloth);
@@ -105,7 +105,7 @@ pub(crate) fn make(kind: Take, n: usize, who: usize, stage: usize) -> Vec<u8> {
         Take::Land => foley::land(p, seed).at(p, 24_000.0),
         Take::Step => foley::step(p, seed).at(p, 18_000.0),
         Take::Crack => foley::crack(seed).at(p, 17_000.0),
-        Take::Slam => foley::slam(p, seed).at(p, 22_000.0),
+        Take::Slam => foley::slam(p, seed).at(p, 16_000.0),
         Take::Car => foley::pull_up(DRIVEBY_COMES.1, seed).at(p, 20_000.0),
         Take::Uzi => foley::burst(DRIVEBY_ROUNDS, DRIVEBY_BEAT, seed).at(p, 34_000.0),
         Take::Bed => around::bed(stage),

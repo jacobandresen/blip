@@ -314,7 +314,7 @@ pub(super) fn crew(buf: &mut [f32], off: usize, hey: bool, v: f32, rng: &mut Rng
             if i % 32 == 0 { for (ring, (a, b)) in mouth.rings.iter_mut().zip(from.iter().zip(to)) { ring.0 = (a + (b - a) * (t / long).min(1.0)) * size; } }
             let dt = hz * (1.55 - 0.6 * (t / long).min(1.0)) / SR;
             ph = (ph + dt).fract();
-            let x = saw(ph, dt) * (t / 0.02).min(1.0) + rng.noise() * (0.12 + 0.9 * (-t / 0.018).exp());
+            let x = saw(ph, dt) * (t / 0.02).min(1.0) + rng.noise() * (0.30 + 0.9 * (-t / 0.018).exp());
             mouth.ring(x) * (t / 0.008).min(1.0) * ((long + 0.06 - t) / 0.06).clamp(0.0, 1.0) * v * 700.0
         });
     }
