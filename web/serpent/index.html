@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
   <meta name="google" content="notranslate">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -33,7 +34,7 @@
   <link rel="icon" type="image/x-icon" href="../favicon.ico?v=5">
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=5">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg?v=5">
-  <link rel="apple-touch-icon" href="icon-180.png?v=34">
+  <link rel="apple-touch-icon" href="icon-180.png?v=35">
   <!-- Stepped into from the arcade: nothing is painted until game.js has laid the page out, so the browser keeps the
        arcade's last frame up meanwhile (data-launching, cleared by game.js). -->
   <script>
@@ -52,7 +53,7 @@
   </script>
   <style>:root[data-launching] body{visibility:hidden}</style>
   <script src="../howler.min.js"></script>
-  <script src="../blip_core.js?v=41"></script>
+  <script src="../blip_core.js?v=42"></script>
   <script>(function () {
     var g = blipGameFromPath(location.pathname);
     if (!g) return;
@@ -61,10 +62,10 @@
     var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
-  <script src="../cabinet.js?v=127"></script>
-  <link rel="stylesheet" href="../blip.css?v=228">
-  <script src="../controller.js?v=4" defer></script>
-  <script src="../game.js?v=53" defer blocking="render"></script>
+  <script src="../cabinet.js?v=128"></script>
+  <link rel="stylesheet" href="../blip.css?v=229">
+  <script src="../controller.js?v=5" defer></script>
+  <script src="../game.js?v=54" defer blocking="render"></script>
   <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.4.0/dist/blip-net.js" defer></script>
   <script src="../friend.js?v=1" defer></script>
 </head>
@@ -96,7 +97,7 @@
    <blip-deck></blip-deck>
   </div>
   <script>blipBuildDeck();</script>
-  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.1.1/dist/blip-deck.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.2.0/dist/blip-deck.js"></script>
 
   <div id="need-coin-overlay">
     <div class="nco-panel blip-box">

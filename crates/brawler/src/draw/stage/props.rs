@@ -190,7 +190,7 @@ fn draw_car(blip: &Blip, g: &Game, shake: f32) {
     let jolt = g.barrels[..3].iter().map(|b| if b.hit_t < 0.2 { (b.hit_t * 70.0).sin() * 2.5 * (1.0 - b.hit_t / 0.2) } else { 0.0 }).sum::<f32>();
     soft_spot(blip, V(CAR_X, floor + 1.0), 142.0, 9.0, rgba(DIM, 0.75));
     CAR.with_borrow_mut(|car| {
-        if car.as_ref().is_none_or(|(was, _)| *was != hp) { *car = Some((hp, paint_car(gone))); }
+        if car.as_ref().is_none_or(|(was, _)| *was != hp) { *car = Some((hp, painted(Canvas::new(-134.0, -98.0, 268.0, 100.0, 2.0), |cv| paint_car(cv, gone)))); }
         if let Some((_, car)) = car { car.draw(blip, CAR_X + jolt * 0.6, floor + jolt * 0.5); }
     });
     if gone[0] < 0.5 { soft_spot(blip, V(CAR_X - 121.0, floor - 30.0), 26.0, 18.0, with_alpha(blip::BLIP_CREAM, 0.5)); }
@@ -216,8 +216,7 @@ fn draw_car(blip: &Blip, g: &Game, shake: f32) {
 
 /// The car from its side, nose to the left, the middle of it over 0 and its wheels on 0: a long low coupé, and what is
 /// left of its nose, cabin and tail once each is `gone` (0 new, 1 flat).
-fn paint_car(gone: [f32; 3]) -> Still {
-    let mut cv = Canvas::new(-134.0, -98.0, 268.0, 100.0, 2.0);
+fn paint_car(cv: &mut Canvas, gone: [f32; 3]) {
     let [nose, cabin, tail] = gone;
     // How far gone it is at `x`, one part running into the next.
     let hurt = |x: f32| nose * ease(-46.0, -66.0, x) + cabin * ease(-66.0, -46.0, x) * ease(74.0, 54.0, x) + tail * ease(54.0, 74.0, x);
@@ -307,5 +306,4 @@ fn paint_car(gone: [f32; 3]) -> Still {
             times(c, 1.05 - 0.5 * dy)
         });
     }
-    cv.done()
 }

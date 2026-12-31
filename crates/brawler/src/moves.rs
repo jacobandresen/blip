@@ -86,6 +86,10 @@ pub(crate) enum MoveId { LowPunch, HighPunch, LowKick, HighKick, Sweep, Uppercut
     /// One of the three tricks, asked for with the stick. Only a request: what it starts is a `Special`.
     Trick(u8) }
 
+/// Every blow but the tricks.
+pub(crate) const BLOWS: [MoveId; 14] = [MoveId::LowPunch, MoveId::HighPunch, MoveId::LowKick, MoveId::HighKick, MoveId::Sweep, MoveId::Uppercut,
+    MoveId::JumpPunch, MoveId::JumpKick, MoveId::FlyingKick, MoveId::Throw, MoveId::Hook, MoveId::Roundhouse, MoveId::Roundkick, MoveId::Haymaker];
+
 /// One attack, in frames: `startup` before it can hit, `active` while it can,
 /// `recovery` helpless afterwards. The gap between reach and recovery is its
 /// personality.
@@ -139,10 +143,11 @@ pub(crate) const RISE_VY: f32 = -430.0;
 pub(crate) fn move_data(id: MoveId) -> MoveData {
     match id {
         // High punch is the quickest overhead (11f) and deals the least damage.
-        MoveId::LowPunch  => mv(5.0,  3.0,  9.0,  5,  12.0, 7.0,  48.0, 30.0, 14.0, Level::Low,      false),
+        // (To the belly, under a high guard: at 30 it was a punch at the knee, thrown kneeling.)
+        MoveId::LowPunch  => mv(5.0,  3.0,  9.0,  5,  12.0, 7.0,  48.0, 46.0, 14.0, Level::Low,      false),
         MoveId::HighPunch => mv(11.0, 3.0, 16.0,  9,  16.0, 10.0, 50.0, 70.0, 14.0, Level::Overhead, false),
         // Low kick is a safe poke; high kick is a punishable overhead.
-        MoveId::LowKick   => mv(6.0,  3.0, 10.0,  7,  14.0, 9.0,  58.0, 26.0, 14.0, Level::Low,      false),
+        MoveId::LowKick   => mv(6.0,  3.0, 10.0,  7,  14.0, 9.0,  58.0, 32.0, 14.0, Level::Low,      false),
         // Crouch-blockers survived this 17-damage overhead in one fight out of six; it causes no knockdown.
         MoveId::HighKick  => mv(14.0, 5.0, 22.0, 17,  22.0, 13.0, 62.0, 70.0, 18.0, Level::Overhead, false),
         MoveId::Sweep     => mv(10.0, 4.0, 22.0, 13,  0.0,  12.0, 72.0, 18.0, 16.0, Level::Low,      true),
@@ -175,8 +180,17 @@ pub(crate) fn move_data(id: MoveId) -> MoveData {
     }
 }
 
+/// When the call is heard, and the car on its springs.
 pub(crate) const DRIVEBY_ARRIVE: f32 = 0.38;
+/// It comes into the picture at the first of these and stands still at the second: from about 50 km/h, as hard as tyres can.
+pub(crate) const DRIVEBY_COMES: (f32, f32) = (0.24, 0.85);
+/// How far its nose and its tail are from its middle.
+pub(crate) const CAR_HALF: f32 = 178.0;
 pub(crate) const DRIVEBY_SHOT_TIMES: [f32; 3] = [56.0 / 60.0, 71.0 / 60.0, 86.0 / 60.0];
+/// The gun fires faster than it hits: as many rounds as this from the first of those times, so many seconds apart (every third
+/// is one of them).
+pub(crate) const DRIVEBY_ROUNDS: usize = 8;
+pub(crate) const DRIVEBY_BEAT: f32 = 5.0 / 60.0;
 pub(crate) const DRIVEBY_DEPART: f32 = 1.70;
 pub(crate) const DRIVEBY_TOTAL: f32 = 3.05;
 
@@ -185,15 +199,17 @@ pub(crate) fn driveby_car_x(f: &Fighter, t: f32) -> f32 {
     driveby_car_x_at(f.x, f.facing, t)
 }
 
+/// Where it stands.
+pub(crate) fn driveby_stop(start_x: f32, face: f32) -> f32 { (start_x - face * 130.0).clamp(90.0, 550.0) }
+
 pub(crate) fn driveby_car_x_at(start_x: f32, face: f32, t: f32) -> f32 {
-    let stop = (start_x - face * 130.0).clamp(90.0, 550.0);
-    if t < DRIVEBY_ARRIVE {
-        stop - face * 150.0 * (1.0 - t / DRIVEBY_ARRIVE)
-    } else if t < DRIVEBY_DEPART {
-        stop
-    } else {
-        stop + face * 520.0 * (t - DRIVEBY_DEPART)
-    }
+    let stop = driveby_stop(start_x, face);
+    let (from, still) = DRIVEBY_COMES;
+    // (From just beyond the edge; and away as fast as its wheels grip, out of the picture before the end.)
+    let far = CAR_HALF + 30.0 + if face > 0.0 { stop } else { WIN_W as f32 - stop };
+    let to_go = 1.0 - ((t - from) / (still - from)).clamp(0.0, 1.0);
+    let gone = (t - DRIVEBY_DEPART).max(0.0);
+    stop + face * (430.0 * gone * gone - far * to_go * to_go)
 }
 
 pub(crate) fn driveby_bounce(t: f32) -> f32 {

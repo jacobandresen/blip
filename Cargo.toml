@@ -73,3 +73,8 @@ codegen-units = 16
 # is worth more than the bytes "z" saves.
 [profile.release.package.blip]
 opt-level = 3
+
+# Brawler bends its fighters and paints its stages itself: at a sixth of a desktop's speed a frame of a fight took 30 ms
+# with "z" and takes 21 so, for 110 KB more to download (3.1 MB). 3 gains nothing on 2.
+[profile.release.package.brawler]
+opt-level = 2

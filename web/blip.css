@@ -1,5 +1,5 @@
 /* ==== Around the control deck ==== <blip-deck> (from the blip-deck repository) draws itself; these are blip's
-   parts around it: the bar that holds it, its housing, the touch strip, the credit lamps. */
+   parts around it: the bar that holds it, its housing, the touch strip. */
 
 /* ---- The bar ---- Fixed to the foot of the screen, as tall as the deck in it. Sideways the deck has no panel: the
    bar covers the screen and the deck stands its controls in the gutters, letting every other touch through. */
@@ -29,59 +29,6 @@
 :root[data-touch][data-layout="upright"] #topbar > blip-deck { height: 168px; }
 /* The touch strip replaces the controls: the panel stays, its stations go. */
 :root[data-touch] #topbar > blip-deck::part(station) { visibility: hidden; }
-
-.deck-credit-lamp {
-  --lamp:74,222,128;
-  --on:0;
-  position: absolute;
-
-  z-index: 6;
-  width:42px;
-  height:14px;
-  padding:0 4px 0 16px;
-  border: 1px solid #8e9291;
-  border-radius:9px;
-  box-sizing: border-box;
-  font:700 6px/12px 'Courier New',monospace;
-  letter-spacing:.7px;
-  pointer-events: none;
-
-  text-shadow: 0 1px 1px #000;
-  /* A raised steel bezel and a glass lens seated against the panel. */
-  background:
-    radial-gradient(ellipse at 32% 25%,rgba(255,255,255,.9),transparent 24%),
-    radial-gradient(circle at 34% 28%,rgba(255,255,225,var(--on)) 0 18%,rgba(var(--lamp),var(--on)) 42%,rgba(var(--lamp),calc(var(--on) * .65)) 70%,#211c16 100%)
-    no-repeat 2px 50% / 10px 10px,
-    radial-gradient(circle,rgba(var(--lamp),calc(var(--on) * .42)),transparent 72%)
-      no-repeat 0 50% / 14px 14px,
-    linear-gradient(180deg, #d2d5d2 0%, #777e7d 24%, #343a39 54%, #a5aaa7 78%, #4a504e 100%);
-  background-clip: border-box;
-  box-shadow:
-    0 2px 0 #2a2d2b,
-    0 5px 6px #000c,
-    inset 0 1px 1px #f4f5f2aa,
-    inset 0 -2px 2px #101312;
-}
-:root[data-credit] .deck-credit-lamp,
-:root[data-pad="active"] .deck-credit-lamp {--on:1;border-color:#a7b7a2;color:#f1f5df}
-.deck-credit-lamp::before {
-  content:'';position:absolute;box-sizing:border-box;left:2px;top:1px;width:10px;height:10px;
-  border:1px solid #553329;border-radius:50%;
-  background:radial-gradient(circle at 34% 28%,#57372e,#241612 62%,#100d0b);
-  box-shadow:inset 0 1px 2px #000b,0 1px 1px #000;
-}
-:root[data-credit] .deck-credit-lamp::before,
-:root[data-pad="active"] .deck-credit-lamp::before {
-  background:radial-gradient(circle at 34% 28%,#f3ffe0 0 18%,#b6f285 42%,#55a84d 75%);
-  box-shadow:0 0 5px 2px #8dd76c99,0 0 13px #8dd76c66,inset 0 0 2px #fff;
-}
-/* Upright, each station's lamp has a strip of its own under the controls. */
-:root[data-layout="upright"] #topbar > blip-deck::part(station) {padding-bottom:22px}
-:root[data-layout="upright"] .deck-credit-lamp {top:auto;bottom:4px;transform:translateX(-50%)}
-:root[data-layout="landscape"] .deck-credit-lamp {
-  /* sideways each lamp stands over its gutter's controls (stick, buttons and legends: some 220px) */
-  top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 236px);transform:translateX(-50%)
-}
 
 :root[data-layout="upright"] body.cabinet-page #topbar {
   left:max(16px, calc((100% - var(--cabinet-width)) / 2));
@@ -122,9 +69,6 @@ body.cabinet-page .deck-housing {
 :root[data-layout="landscape"] .deck-housing,
 :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]) .deck-housing {display:none;}
 
-@media (max-width: 340px) {
-  .deck-credit-lamp {width:36px;padding-left:14px}
-}
 /* ---- Touch strip ---- TOUCH chosen on a game that has one (<html
    data-touch>): the pad's bar with its controls removed (game.js
    hit-tests touches by rect, so hidden is not enough), dressed as a laptop's
@@ -171,11 +115,13 @@ body.cabinet-page .deck-housing {
   /* Side by side while each fits its label; stacked on the narrowest phones. */
   flex: 1 1 52px; display: grid; place-items: center; min-width: 0;
 
-   background: rgba(255,255,255,.09);
+  border-radius: 14px; color: #fff; text-shadow: 0 1px 2px #0009; background: var(--c);
   font: 600 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  letter-spacing: .06em; 
+  letter-spacing: .06em;
 }
-:root[data-touch="action"] .ts-action.held { background: rgba(255,255,255,.26); }
+.ts-action {--c:#d9302a;--c-hi:#ff8c76;--c-lo:#7a0d07}
+.ts-action[data-button="2"] {--c:#2756c8;--c-hi:#86a8ff;--c-lo:#0f2266}
+:root[data-touch="action"] .ts-action.held { filter: brightness(.8); }
 :root[data-touch="action"] .ts-half.held { background: rgba(255,255,255,.05); }
 :root[data-touch="action"][data-layout="landscape"] #touch-strip {
   display: block; position: fixed;
@@ -305,7 +251,7 @@ body.cabinet-page .ts-demo {background:#e8cea42b;box-shadow:0 0 0 1px #e8cea43b,
 :root[data-appstyle] body.cabinet-page .deck-housing::before,
 :root[data-appstyle] body.cabinet-page .deck-housing::after { display: none !important; }
 /* The touch strip: a black trackpad. */
-:root[data-appstyle][data-touch] #touch-strip { background: #0e0e10; }
+:root[data-appstyle][data-touch][data-layout="upright"] #touch-strip { background: #0e0e10; }
 :root[data-appstyle] .ts-glass {
   background: #1c1c1e; box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .14); border-radius: 18px;
 }
@@ -326,7 +272,6 @@ body.cabinet-page .ts-demo {background:#e8cea42b;box-shadow:0 0 0 1px #e8cea43b,
 :root:not([data-appstyle])[data-layout="upright"] body.cabinet-page .deck-housing::before {
   background:linear-gradient(#ffffff26,#3a3b3f 1px,#1d1e21 3px,#101113 5px);
 }
-:root:not([data-appstyle]) .deck-credit-lamp {--lamp:236 72 52}
 /* The touch deck: a smoked-glass pad set into the panel, and keys in the buttons' plastic. */
 :root:not([data-appstyle]) body.cabinet-page .ts-glass {
   background:radial-gradient(ellipse 90% 70% at 50% 0,#ffffff0f,#fff0 70%),linear-gradient(#141518,#0b0c0e);
@@ -336,38 +281,21 @@ body.cabinet-page .ts-demo {background:#e8cea42b;box-shadow:0 0 0 1px #e8cea43b,
   background:radial-gradient(ellipse 90% 70% at 50% 0,#ffffff17,#fff0 70%),linear-gradient(#18191c,#0e0f11);
 }
 :root:not([data-appstyle]) body.cabinet-page .ts-demo {background:#ffffff26;box-shadow:0 0 0 1px #ffffff33,0 0 12px #ffffff1a}
-:root:not([data-appstyle]) body.cabinet-page .ts-action {--c:#d9302a;--c-hi:#ff8c76;--c-lo:#7a0d07}
-:root:not([data-appstyle]) body.cabinet-page .ts-action[data-button="2"] {--c:#2756c8;--c-hi:#86a8ff;--c-lo:#0f2266}
 :root[data-touch="action"]:not([data-appstyle]) body.cabinet-page .ts-action {
-  border:0;border-radius:14px;color:#fff;text-shadow:0 1px 2px #0009;
   background:
     linear-gradient(180deg,#ffffff59,#fff0 40%),
     radial-gradient(ellipse 120% 90% at 50% 30%,var(--c-hi) 0,var(--c) 48%,var(--c-lo) 100%);
   box-shadow:0 0 0 2px #0008,0 3px 5px #0009,inset 0 1px 1px #ffffff80,inset 0 -3px 5px #0007;
 }
 :root[data-touch="action"]:not([data-appstyle]) body.cabinet-page .ts-action.held {
-  filter:brightness(.8);
   box-shadow:0 0 0 2px #0008,0 1px 2px #0009,inset 0 3px 6px #0008;
 }
 /* The deck preview (machine-deck.html) is only the deck, on the cabinet behind it. */
 :root[data-deck-preview] {--cabinet-width:100vw;background:transparent!important;overflow:hidden}
-:root[data-touch] .deck-credit-lamp {display:none}
 :is(:root[data-fullscreen]:not([data-has-touch]), :root[data-bare]):where(.game-page) :is(#topbar, #arcade-bezel, .cabinet-glass) {
   display: none;
 }
 body.cabinet-page .ts-hint {color:#c2b49c;font-family:'Courier New',monospace;}
-:root:not([data-appstyle]) .deck-credit-lamp {
-  width:34px;height:20px;padding:0;border:0;border-radius:4px;
-  font:700 8px/20px 'Courier New',monospace;letter-spacing:.5px;text-align:center;
-  color:rgb(255 255 255 / calc(.22 + .7 * var(--on)));
-  text-shadow:0 0 calc(4px * var(--on)) rgb(var(--lamp));
-  background:
-    linear-gradient(180deg,#ffffff38,#fff0 45%),
-    radial-gradient(ellipse at 50% 45%,rgb(var(--lamp) / calc(.12 + .78 * var(--on))),rgb(var(--lamp) / calc(.06 + .4 * var(--on))) 80%);
-  background-color:#141517;
-  box-shadow:0 0 0 2px #060607,0 0 0 3px #ffffff1a,0 3px 5px #000b,0 0 calc(12px * var(--on)) rgb(var(--lamp) / .5),inset 0 -2px 3px #0007;
-}
-:root:not([data-appstyle]) .deck-credit-lamp::before {content:none}
 :root:not([data-appstyle]) body.cabinet-page .ts-hint {color:#9da2aa}
 
 /* A machine's marquee: the backlit sign over its screen, the game's name printed bold over its own motif.
@@ -411,11 +339,12 @@ body.cabinet-page .ts-hint {color:#c2b49c;font-family:'Courier New',monospace;}
   :is(#marquee-name .machine-marquee-name,.walk-marquee b)::before,:is(#marquee-name .machine-marquee-name,.walk-marquee b)::after {content:none}
 }
 
-/* No double-tap-to-zoom: an iPad fires it on fast repeated taps and jumps the
-   viewport mid-play. Pinch-zoom still works; the deck and canvas set the
-   stricter `touch-action: none` themselves. */
+/* A phone's own gestures stay out of every page (and blip_core.js): no double-tap zoom, text selection, copy menu,
+   link preview, tap flash, pull to reload or enlarged text sideways. The deck and the canvas take no gesture at all. */
 html {
-  touch-action: manipulation;
+  touch-action: manipulation; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -455,9 +384,7 @@ html {
   background: linear-gradient(180deg, #101010, #000 92%);
 }
 
-/* A one-player game's second station is on the panel, as on a two-player cabinet, but takes no input. */
 
-@property --on { syntax: '<number>'; inherits: true; initial-value: 1; }
 
 /* In fullscreen an idle mouse pointer is hidden (cabinet.js sets the attribute). */
 :root[data-fullscreen][data-cursor-idle],
@@ -709,21 +636,8 @@ html:where(.game-page) {
   overflow: hidden;
   height: 100%;
   background-color: #000;
-  /* A game page has nothing to select or copy — kill the iOS text loupe,
-     the selection handles and the copy/look-up callout that a drag or a
-     long-press on the joystick would otherwise pop up. */
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent;
 }
-#topbar *, canvas {
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent;
-}
+#topbar *, canvas { touch-action: none; }
 
 :where(.game-page) body {
   width: 100%; height: 100%;
@@ -1023,6 +937,12 @@ canvas {
   #net-card {padding:12px}
   #net-card .net-panel {width:100%;padding:16px 14px}
 }
+/* Sideways on a phone: start on the left, join on the right, all of it above the fold. */
+:root[data-phone][data-layout="landscape"] #net-card.friend-choice .net-panel {display:grid;width:100%;grid-template-columns:1fr 64px 1fr;gap:12px 6px}
+:root[data-phone][data-layout="landscape"] #net-card.friend-choice .net-panel > * {grid-column:1 / -1;width:auto;margin:0}
+:root[data-phone][data-layout="landscape"] #net-card.friend-choice .net-panel > :is(.net-code-row,.net-code-divider) {grid-column:auto}
+:root[data-phone][data-layout="landscape"] #net-card.friend-choice .net-head {display:none}
+:root[data-phone][data-layout="landscape"] #net-card.friend-choice .net-msg {font-size:13px}
 :root[data-appstyle] #net-card {background:rgba(0,0,0,.62)}
 :root[data-appstyle] #net-card .net-panel {
   width:min(360px,100%);
@@ -1172,6 +1092,9 @@ canvas {
 }
 .friend-tab:is(.docked,.in-bar) svg {width:14px;height:8px}
 .friend-tab.in-bar {margin:0;rotate:-3deg}
+/* On a phone's deck, over the buttons: two short lines, clear of the stick. */
+.friend-tab.on-deck {padding:6px 16px 6px 12px;line-height:1.4;white-space:normal}
+.friend-tab.on-deck span {width:9.5em}
 .friend-tab.mini {padding:6px 8px}
 .friend-tab.mini span {display:none}
 :root[data-appstyle] .friend-tab.in-bar {padding:6px 12px 6px 10px;font-size:13px;rotate:none}
@@ -1323,6 +1246,7 @@ canvas {
 :root[data-appstyle] .cc-paper { padding: 0; border: 0; background: none; box-shadow: none; color: #fff; }
 :root[data-appstyle] .cc-title { color: rgba(235, 235, 245, .6); font: 600 12px/1 var(--app-font); letter-spacing: .02em; text-transform: uppercase; }
 :root[data-appstyle] .cc-game { margin: 6px 0 14px; color: #fff; font: 700 24px/1.1 var(--app-font); letter-spacing: -.01em; text-transform: capitalize; }
+:root[data-appstyle][data-layout="landscape"] :is(.cc-title, .cc-game) { display: none; } /* the name is on the bar; the card needs the height */
 :root[data-appstyle] #controls-card .pc-legend { border-top: .5px solid rgba(255, 255, 255, .14); }
 :root[data-appstyle] .pc-label { color: rgba(235, 235, 245, .6); font: 500 12px/1 var(--app-font); letter-spacing: 0; text-transform: capitalize; }
 :root[data-appstyle] .pc-keys i { color: rgba(235, 235, 245, .45); font: 400 12px/1 var(--app-font); text-transform: none; }
@@ -1516,7 +1440,14 @@ body > .machine-speaker {
 :root[data-phone] canvas#glcanvas {clip-path:none}
 :root[data-phone][data-machine] .cabinet-glass {border-radius:0;box-shadow:none}
 :root[data-phone][data-touch][data-layout="upright"] body.cabinet-page #topbar {left:0;right:0}
-:root[data-phone][data-layout="upright"] blip-deck {--blip-deck-cap:42px} /* a thumb's 34px once tilted; 40 gave 33 */
+/* The deck takes the height that the game's picture (--shape, blip_core.js) leaves, 3.2 caps deep, up to the width a stick and two
+   buttons fill; 42px is a thumb's 34 once tilted. Sideways the stick fills the gutter beside the picture. */
+:root[data-phone][data-layout="upright"] blip-deck {
+  --blip-deck-cap:clamp(42px, (100dvh - var(--phone-bar,60px) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 100vw / var(--shape)) / 3.2, 17.5vw);
+}
+:root[data-phone][data-layout="landscape"] blip-deck {
+  --blip-deck-cap:clamp(50px, ((100vw - 100dvh * var(--shape)) / 2 - env(safe-area-inset-left,0px) - 14px) / 1.75, 64px);
+}
 /* Sideways: the action buttons stand one over the other at the right, and a finger anywhere on the picture steers.
    !important: game.js fitStrip sets the glass's place for the strip. */
 :root[data-phone][data-layout="landscape"] #arcade-bezel {visibility:hidden}
@@ -1524,10 +1455,37 @@ body > .machine-speaker {
 :root[data-phone][data-touch="action"][data-layout="landscape"] .ts-glass {
   left:auto!important;right:8px;top:8px;bottom:12px;width:76px!important;padding:0;background:none;border:0;box-shadow:none;
 }
-:root[data-phone][data-touch="action"][data-layout="landscape"] :is(.ts-hint,.ts-half) {display:none}
+:root[data-phone][data-touch="action"][data-layout="landscape"] #touch-strip :is(.ts-hint,.ts-half) {display:none}
 :root[data-phone][data-touch="action"][data-layout="landscape"] .ts-actions {flex-flow:column;inset:0;width:auto}
 :root[data-phone][data-layout="landscape"][data-in-play] :is(#marquee-bar,#card-button,#home-switch-btn,#github-link) {display:none}
 :root[data-phone][data-layout="landscape"][data-in-play] .blip-logo {width:60px;height:24px;opacity:.75}
+/* Nobody looks for a friend with both thumbs busy. */
+:root[data-phone][data-in-play] .friend-tab {display:none}
+
+/* What a phone's screen could give: a word under the picture, out of play. */
+.phone-hint {
+  display:none;position:fixed;z-index:10;left:50%;transform:translateX(-50%);align-items:center;gap:10px;padding:10px 14px;border-radius:10px;
+  color:#ffffffb0;font:10px/1.4 var(--blip-pixel);white-space:nowrap;
+}
+:root[data-phone][data-layout="upright"]:not([data-in-play],[data-card],[data-net]) .tilt-hint {display:flex;bottom:calc(var(--topbar-h) + 16px);pointer-events:none}
+.tilt-hint i {width:12px;height:20px;border:2px solid currentColor;border-radius:3px;animation:tilt 3s ease-in-out infinite}
+@keyframes tilt {0%,25% {rotate:0deg} 50%,85% {rotate:-90deg} 100% {rotate:0deg}}
+@media (prefers-reduced-motion:reduce) {.tilt-hint i {animation:none;rotate:-90deg}}
+:root[data-waiting] .wait-hint {display:block;top:40%;z-index:140;padding:18px 24px;color:var(--blip-cream);background:#000c;font-size:14px;pointer-events:none}
+:root:has(#net-card) :is(.friend-tab,.phone-hint) {display:none}
+:root[data-tall],:root[data-tall] body {height:auto;min-height:200vh;overflow-y:auto}
+:root[data-swipe]:not([data-in-play]) .swipe-hint {
+  display:block;z-index:220;left:env(safe-area-inset-left,0px);top:50px;transform:none;padding:12px 8px;touch-action:pan-y;color:var(--blip-cream);background:#000b;
+  font-size:9px;text-align:center;
+}
+
+/* ---- Fullscreen on a touch screen ---- The top bar goes; the picture runs to the screen's edges and sideways the
+   controls stand over them. An iPhone's browser has no fullscreen to ask for: there this is all of it. */
+:root[data-fullscreen][data-has-touch]:where(.game-page) :is(#marquee-bar,.blip-logo,.app-back,#home-switch-btn,#card-button,.friend-tab) {display:none!important}
+:root[data-fullscreen][data-has-touch]:where(.game-page) body {background:#000}
+:root[data-fullscreen][data-has-touch] {--phone-bar:0px}
+:root[data-fullscreen][data-has-touch] #arcade-bezel#arcade-bezel {top:env(safe-area-inset-top,0px)}
+:root[data-fullscreen][data-has-touch][data-layout="landscape"] #topbar {opacity:.85}
 
 /* Between the arcade and a game page the player walks up to the machine (arcade.js arcadeWalk) until it stands as
    the game page shows it, so the pages simply cross-fade; only the fascia's fittings, at the same pixels on both,
@@ -1627,8 +1585,20 @@ body > .machine-speaker {
 #fs-toggle svg {display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #fs-toggle .fs-off,:root[data-fullscreen] #fs-toggle .fs-on {display:none}
 :root[data-fullscreen] #fs-toggle .fs-off {display:inline}
-:root[data-has-touch] #fs-toggle,:root[data-fullscreen][data-cursor-idle] #fs-toggle:not(:focus-visible) {opacity:0;pointer-events:none}
-:root[data-has-touch] #fs-toggle {display:none}
+:root[data-fullscreen][data-cursor-idle]:not([data-has-touch]) #fs-toggle:not(:focus-visible) {opacity:0;pointer-events:none}
+/* On a touch screen: at the end of the top bar, where a computer has the link to GitHub; in fullscreen by the deck's far
+   corner, and sideways in the screen's. */
+:root[data-has-touch]:where(.game-page) #github-link {display:none}
+:root[data-has-touch] #fs-toggle {
+  width:30px;height:30px;padding:7px;border-radius:50%;opacity:.9;background:#0009;box-shadow:inset 0 0 0 1px #fff3;
+  top:calc((var(--cabinet-fascia-height) - 30px) / 2 + env(safe-area-inset-top,0px));right:calc(env(safe-area-inset-right,0px) + 8px);
+}
+:root[data-has-touch] #fs-toggle::after {content:'';position:absolute;inset:-9px}
+:root[data-has-touch][data-appstyle] #fs-toggle {right:calc(env(safe-area-inset-right,0px) + 54px)}
+:root[data-has-touch][data-fullscreen] #fs-toggle {opacity:.55;right:auto;left:calc(env(safe-area-inset-left,0px) + 9px);top:calc(env(safe-area-inset-top,0px) + 9px)}
+:root[data-has-touch][data-fullscreen][data-layout="upright"] #fs-toggle {top:auto;left:calc(50% - 13px);bottom:calc(var(--topbar-h) - 19px)}
+:root[data-has-touch][data-fullscreen][data-touch][data-layout="upright"] #fs-toggle {bottom:calc(env(safe-area-inset-bottom,0px) + 2px);width:24px;height:24px;padding:5px}
+:root[data-has-touch]:is([data-net],[data-card]) #fs-toggle {display:none}
 :root[data-fullscreen]:not([data-has-touch]):where(.game-page) :is(#marquee-bar,.blip-logo,.app-back,#home-switch-btn,#card-button) {
   display:none!important;
 }

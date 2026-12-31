@@ -73,14 +73,13 @@ pub const CLOSE_PCT: f32 = 0.55;
 pub const CLOSE_PER: i32 = 3;
 pub const CLOSE_MAX: i32 = 5;
 
-/// The radio's stations: what each plays.
-pub const STATIONS: [&str; 5] = ["SEA BREEZE", "SUNNY SIDE", "COAST LINE", "SMOOTH FM", "HIGH TIDE"];
-/// Each station's songs, played in turn (tunes.rs, songs.rs): calypso, reggae and ska; piano pop, a Motown stomp and
-/// disco; a synth gallop, synthwave and rock; jazz-funk, bossa nova and swing; surf pop, a surf instrumental and a
-/// rock'n'roll shuffle.
+/// The radio's stations: surf, rock and roll, girl groups, beat groups and soul.
+pub const STATIONS: [&str; 5] = ["REEF RADIO", "SOCK HOP", "DREAM BOAT", "BEAT CELLAR", "SOUL ALLEY"];
+/// Each station's songs, played in turn (songs.rs).
 const PLAYLISTS: [[&str; 3]; 5] = [
-    ["SEA_BREEZE", "ISLAND_TIME", "MANGO"], ["SUNNY_SIDE", "SATURDAY", "LEMONADE"], ["COAST_LINE", "NIGHT_DRIVE", "OPEN_ROAD"],
-    ["SMOOTH_FM", "SANDBAR", "AFTER_HOURS"], ["HIGH_TIDE", "CURL", "TWIST"],
+    ["BREAKWATER", "SALT_AND_WAX", "MOONRISE_COVE"], ["JELLYBEAN_TWIST", "DOUBLE_DIP", "LAST_SLOW_DANCE"],
+    ["WAIT_FOR_SATURDAY", "PAPER_VALENTINE", "SUNDAY_KITES"], ["HALF_PAST_YES", "SILVER_TWELVE", "GARAGE_DOOR"],
+    ["CORNER_STORE_STOMP", "BRASS_TACKS", "LATE_TRAIN_HOME"],
 ];
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -683,7 +682,7 @@ blip::game!("COAST", WIN_W, WIN_H, run_game);
 
 async fn run_game(mut blip: Blip) {
     // A bright, filled picture: the interlace and bloom turned down as in the other painted games.
-    blip.set_interlace(0.6);
+    blip.set_interlace(0.88);
     blip.set_bloom(0.3);
     let art = draw::Art::load();
     let mut g = Game::new();
@@ -719,7 +718,7 @@ async fn run_game(mut blip: Blip) {
         on_air = if music.playing() == on_air.0 && !tuned { (on_air.0, on_air.1 + dt) } else { (music.playing(), 0.0) };
 
         blip.clear(BLIP_BLACK);
-        if !blip::bot::unseen() { blip.shaken(&g.shake, || draw::draw(&blip, &g, &art, &hair)); }
+        if !blip::unseen() { blip.shaken(&g.shake, || draw::draw(&blip, &g, &art, &hair)); }
         if let (Some(i), false) = (on_air.0, matches!(g.state, State::Title | State::Radio | State::Results)) { draw::on_air(&blip, songs[i], on_air.1); }
         blip.next_frame().await;
     }

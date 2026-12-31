@@ -18,11 +18,11 @@ var _kioskAudioCtx = null;
 
 function getKioskAudio() {
   if (Howler.ctx) {
-    if (Howler.ctx.state === 'suspended') Howler.ctx.resume();
+    if (Howler.ctx.state !== 'running') Howler.ctx.resume(); // ('interrupted' after a call, on iOS)
     return Howler.ctx;
   }
   if (!_kioskAudioCtx) _kioskAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if (_kioskAudioCtx.state === 'suspended') _kioskAudioCtx.resume();
+  if (_kioskAudioCtx.state !== 'running') _kioskAudioCtx.resume();
   return _kioskAudioCtx;
 }
 
@@ -625,7 +625,7 @@ function pollGamepad(onDown, onUp) {
 // all WASM sounds), so we resume Howler.ctx manually on any gesture and on tab refocus.
 (function () {
   function unlockAudio() {
-    if (typeof Howler === 'undefined') return;
+    if (typeof Howler === 'undefined' || document.documentElement.hasAttribute('data-paused')) return; // (game.js blipPause: a paused game is silent)
     if (!Howler.ctx) {
       // Force Howler to create its AudioContext now, while inside a user gesture.
       // On iOS, a context created outside a gesture starts suspended; inside one it starts running.
@@ -782,6 +782,8 @@ function playArcadeDock() {
     }
     place();
     window.addEventListener('resize', place);
+    // the notch's side is known a moment after a turn
+    window.addEventListener('orientationchange', function () { setTimeout(place, 420); });
     window.addEventListener('load', place);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
     new ResizeObserver(place).observe(document.querySelector('.blip-logo'));

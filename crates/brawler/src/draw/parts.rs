@@ -68,8 +68,7 @@ pub(crate) const HEAD_U: f32 = 105.0;
 pub(crate) const C_HIP: f32 = 31.0;
 pub(crate) const C_HEAD: f32 = 61.0;
 
-/// Five heads tall, not life's seven and a half: a cartoon's proportions,
-/// and a skull big enough to carry a face.
+/// Half a head's height, for what is drawn round one.
 pub(crate) fn head_r(bulk: f32) -> f32 { 12.0 + 1.5 * (bulk - 1.0) }
 
 /// The line around everything, and its width. A fighter without one dissolves
@@ -93,12 +92,15 @@ pub(crate) struct Look {
     pub(crate) blink: bool,
     /// Which way loose ends trail, against the way the fighter is moving, and their far halves, which come after.
     pub(crate) wind: (f32, f32),
+    /// How far under the feet the boards are.
+    pub(crate) over: f32,
     pub(crate) whip: (f32, f32),
     /// Which way the hips are tilted under the trunk.
     pub(crate) seat: (f32, f32),
-    /// Blown toward white for the frames a hit is frozen on; or faded this far into the air between.
-    pub(crate) flash: f32,
-    pub(crate) air: BlipColor,
+    /// Strength gathered: lit from behind this much (0 to 1), as if the light came out of them.
+    pub(crate) glow: f32,
+    /// The air between, for whoever stands far off.
+    pub(crate) air: Option<BlipColor>,
     /// How far the head is turned from the viewer beyond a fighter's stance, in degrees.
     pub(crate) yaw: f32,
     /// The top off: DRAKE bare-chested, hurt or in his other colours (the black trousers of Way of the Dragon).
@@ -119,12 +121,14 @@ pub(crate) fn stroke(blip: &Blip, a: V, b: V, r1: f32, r2: f32, c: BlipColor) {
 std::thread_local! {
     /// The colour of the light and of the shade (see `tint_light`).
     static TINT: std::cell::Cell<(BlipColor, BlipColor)> = const { std::cell::Cell::new((BLIP_WHITE, BLIP_BLACK)) };
+    /// The lamps that hang there (`lamps_of`).
+    static LAMPS: std::cell::RefCell<Vec<(f32, f32)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// The light on each stage, then the shade it leaves: a warm sunset and a violet dusk on the docks, moonlight at
 /// the temple. Highlights lean to the first and shadows to the second, so a fighter stands in the scene's own
 /// light rather than a studio's. `None` is white light, for the menus.
-pub(crate) fn tint_light(stage: Option<usize>) {
+pub(crate) fn tint_light(stage: Option<(usize, f32)>) {
     /// (key light, shade): the light falling on the fighters and the colour of their shadows.
     type Light = ((f32, f32, f32), (f32, f32, f32));
     const LIGHTS: [Light; STAGES] = [
@@ -137,14 +141,20 @@ pub(crate) fn tint_light(stage: Option<usize>) {
         ((1.00, 0.98, 0.88), (0.24, 0.30, 0.20)), // the island: a tropical noon
         ((1.00, 0.90, 0.76), (0.30, 0.24, 0.24)), // the colosseum: Roman sun off old brick
     ];
+    LAMPS.set(stage.map_or(vec![], |(s, now)| lamps_of(s, now)));
     TINT.set(match stage {
-        Some(s) => { let (l, d) = LIGHTS[s % LIGHTS.len()]; (rgb(l), rgb(d)) }
+        Some((s, _)) => { let (l, d) = LIGHTS[s % LIGHTS.len()]; (rgb(l), rgb(d)) }
         None => (BLIP_WHITE, BLIP_BLACK),
     });
 }
 
 /// The light's colour and the shade's (see `tint_light`).
 pub(crate) fn light_tint() -> (BlipColor, BlipColor) { TINT.get() }
+
+/// How much lamplight falls on somebody at `x`: 1 right under a lamp in full light, a third 75 px beside it.
+pub(crate) fn lamplight(x: f32) -> f32 {
+    LAMPS.with_borrow(|all| all.iter().map(|(at, lit)| lit * lit * (-((x - at) / 72.0).powi(2)).exp()).sum())
+}
 
 /// One shape out of several capsules: all the ink, then all the colour, so
 /// the outline runs round the whole and not round each piece.
@@ -222,4 +232,4 @@ pub(crate) const CHEST_R: f32 = 14.2;
 pub(crate) fn ease(a: f32, b: f32, x: f32) -> f32 { let k = ((x - a) / (b - a)).clamp(0.0, 1.0); k * k * (3.0 - 2.0 * k) }
 
 /// Anybody as they are, in full light.
-pub(crate) const PLAIN: Look = Look { tone: 1.0, blink: false, wind: (0.0, 0.0), whip: (0.0, 0.0), seat: (0.0, -1.0), flash: 0.0, air: BLIP_WHITE, yaw: 0.0, torn: false, dye: BLIP_WHITE, pale: BLIP_WHITE };
+pub(crate) const PLAIN: Look = Look { tone: 1.0, blink: false, wind: (0.0, 0.0), over: 0.0, whip: (0.0, 0.0), seat: (0.0, -1.0), glow: 0.0, air: None, yaw: 0.0, torn: false, dye: BLIP_WHITE, pale: BLIP_WHITE };

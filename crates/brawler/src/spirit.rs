@@ -12,6 +12,7 @@ const REPEATED: f32 = 1.0;
 const COUNTERED: f32 = 12.0;
 const PUNISHED: f32 = 10.0;
 const TURNED: f32 = 25.0;
+const CLASHED: f32 = 12.0;
 const FINISHED: f32 = 20.0;
 const JUGGLED: f32 = 15.0;
 /// A body thrown this fast (px/s) into the wall crashes: this much damage, and it comes back off it open to one more blow.
@@ -19,6 +20,8 @@ const CRASH_SPEED: f32 = 85.0;
 /// And it has to be off the boards: a sweep only slides a body to the wall.
 const CRASH_HEIGHT: f32 = 12.0;
 pub(crate) const CRASH_DAMAGE: i32 = 5;
+/// How long the frame is held on it, for all to see it.
+pub(crate) const CRASH_HOLD: f32 = 0.22;
 /// What a blow that meets nothing takes away.
 const WASTED: f32 = 8.0;
 /// The super against the trick it is made of. The routines (nunchaku, flurry) land six times, so they get less.
@@ -62,10 +65,7 @@ impl Fighter {
 
 /// Which blow this is, as a bit, to tell a new one from the last and to count the kinds landed in a round.
 pub(crate) fn kind_of(f: &Fighter) -> u32 {
-    const KINDS: [MoveId; 14] = [MoveId::LowPunch, MoveId::HighPunch, MoveId::LowKick, MoveId::HighKick, MoveId::Sweep, MoveId::Uppercut,
-        MoveId::JumpPunch, MoveId::JumpKick, MoveId::FlyingKick, MoveId::Throw, MoveId::Hook, MoveId::Roundhouse, MoveId::Roundkick,
-        MoveId::Haymaker];
-    1 << KINDS.iter().position(|&m| m == f.mv).unwrap_or(KINDS.len() + f.trick as usize)
+    1 << BLOWS.iter().position(|&m| m == f.mv).unwrap_or(BLOWS.len() + f.trick as usize)
 }
 
 impl Game {
@@ -102,32 +102,46 @@ impl Game {
         if missed && !f.spirit_full() { f.spirit = (f.spirit - WASTED).max(0.0); }
     }
 
+    /// Fighter `i`'s blow met the other's in the air.
+    pub(crate) fn spirit_of_clash(&mut self, i: usize) { self.gain_spirit(i, CLASHED); }
+
     /// Fighter `i` turned a blow aside.
     pub(crate) fn spirit_of_turn(&mut self, i: usize) {
         self.p[i].flair += 1;
         self.gain_spirit(i, TURNED);
     }
 
-    /// Bodies in flight that have reached the wall crash into it, once a fall.
-    pub(crate) fn crash_walls(&mut self) {
+    /// Bodies in flight that have reached the end of the stage crash into what stands there, once a fall.
+    pub(crate) fn crash_walls(&mut self, dt: f32) {
         let (lo, hi) = (WALL_MARGIN, WIN_W as f32 - WALL_MARGIN);
         for i in 0..2 {
             let f = self.p[i];
+            // The cry comes as they come off it, and a groan off the floor.
+            if f.crashed && f.act == Act::Knockdown {
+                if f.reached(F, dt) { self.snd(Sfx::Of(Take::Said(Cry::Hurt), f.who)); }
+                if f.reached(f.fall + 0.3, dt) { self.snd_at(Sfx::Of(Take::Said(Cry::Grunt), f.who), 0.7); }
+            }
             let into = (f.x <= lo && f.vx < -CRASH_SPEED) || (f.x >= hi && f.vx > CRASH_SPEED);
-            if !into || f.act != Act::Knockdown || !f.airborne() || f.driven || f.y > FLOOR_Y - CRASH_HEIGHT { continue; }
+            if !into || f.act != Act::Knockdown || !f.airborne() || f.toss == Some(Toss::Drive) || f.y > FLOOR_Y - CRASH_HEIGHT { continue; }
             let f = &mut self.p[i];
             f.hurt(CRASH_DAMAGE);
             f.loft = if f.loft == Loft::Spent { Loft::Spent } else { Loft::Open };
-            // Back off the wall and up again: about half a second in the air.
-            (f.vx, f.vy) = (-f.vx.signum() * 60.0, -330.0);
-            f.t = 0.0;
-            f.fall = f.air_time();
-            let (x, y) = (f.x, f.y - 30.0);
-            self.spark(x, y, true, false);
-            self.pop("WALL CRASH!", x, y - 70.0);
-            self.hitstop = self.hitstop.max(0.12);
-            self.rouse(0.26);
-            self.snd(Sfx::Smash);
+            // Back off the wall and up again: about half a second in the air, and no higher than the picture (one went up 100 px
+            // behind the health bars).
+            let room = (150.0 - (FLOOR_Y - f.y)).max(0.0);
+            (f.vx, f.vy, f.toss) = (-f.vx.signum() * 60.0, -(2.0 * GRAVITY * room).sqrt().min(330.0), None);
+            (f.t, f.crashed) = (0.0, true);
+            f.falls();
+            let who = f.who;
+            let (x, y) = (if f.x <= lo { SIDE } else { WIN_W as f32 - SIDE }, f.y - STAND_H * f.size() * 0.55);
+            let mut hits = self.crash.hits;
+            hits[usize::from(x > SIDE)] += 1;
+            self.crash = Crash { x, y, at: self.now, hits };
+            // (On the floor: over their head it covered the face.)
+            self.pop("CRASH!", x, CALL_Y);
+            self.hitstop = self.hitstop.max(CRASH_HOLD);
+            self.rouse(0.30);
+            self.snd(Sfx::Of(Take::Slam, who));
             self.gain_spirit(1 - i, JUGGLED);
             if i == 1 { self.sess.add_score(CRASH_DAMAGE * 100); }
             blip::bot::add("wall_crashes", 1.0);
@@ -142,9 +156,9 @@ impl Game {
             (self.flash, self.flash_by) = (SUPER_FLASH, i);
             self.hitstop = SUPER_FLASH;
             self.view.zoom += 0.12;
-            self.yelled[i] = self.now;
+            self.nerves[i].yelled = self.now;
             self.snd(Sfx::Super);
-            self.snd(Sfx::Kiai(throat_of(f.who)));
+            self.snd(Sfx::Of(Take::Said(Cry::Kiai), f.who));
             self.rouse(0.16);
             blip::bot::add(["supers", "cpu_supers"][i], 1.0);
         }

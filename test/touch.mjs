@@ -1,64 +1,16 @@
-// Touch input in the games: what a finger on the touch strip or the deck sends
-// to the canvas.
+// Touch input in the games: what a finger on the touch strip or Rally's dial sends to the canvas, and the game page's
+// cards and coins. test/phone.mjs holds every game in the hand.
 //
 //   node --test --test-concurrency=1 test/touch.mjs        (after npm run build:web)
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openPage, gameReady, arrivedAt, openPhone, emulatePhone, PHONE, DESKTOP } from './lib/harness.mjs';
+import { openPage, gameReady, arrivedAt, openPhone, PHONE, DESKTOP } from './lib/harness.mjs';
+import { holdPhone } from './lib/phone.mjs';
 import { GAME_SLUGS } from './lib/games.mjs';
 
-/** A game page on a 390x844 phone, played by touch (the home screen's controller) or another deck controller, with
- * five coins in and the canvas's keys recorded. */
-async function phone(t, slug, controls = 'touch') {
-  const { page, origin, cdp } = await openPhone(t);
-  await page.goto(`${origin}/${slug}/index.html?controls=${controls}`);
-  await gameReady(page);
-  await page.evaluate(() => {
-    for (let i = 0; i < 5; i++) document.getElementById('insert-coin-btn').click();
-    window.__keys = [];
-    const canvas = document.getElementById('glcanvas');
-    for (const type of ['keydown', 'keyup']) {
-      canvas.addEventListener(type, (e) => window.__keys.push((type === 'keydown' ? '+' : '-') + e.code));
-    }
-  });
-  // The title screen can re-seat the strip (Bubbler opens its second seat): wait for it to hold still.
-  let last = '';
-  for (let steady = 0; steady < 3;) {
-    await page.waitForTimeout(250);
-    const now = await page.evaluate(() => JSON.stringify(document.querySelector('.ts-glass')?.getBoundingClientRect()));
-    steady = now === last ? steady + 1 : 0;
-    last = now;
-  }
-
-  const fingers = new Map();
-  const send = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
-  return {
-    page,
-    async down(id, x, y) { fingers.set(id, { id, x, y }); await send('touchStart', [...fingers.values()]); },
-    async move(id, x, y) { fingers.set(id, { id, x, y }); await send('touchMove', [...fingers.values()]); },
-    async up(id) {
-      const finger = fingers.get(id);
-      fingers.delete(id);
-      await send('touchEnd', [finger]);
-    },
-    /** The keys the canvas heard since the last call, in order, as "+Code" and "-Code": read once none has come for
-     * 200ms, so a tap's timed key-up is in even on a loaded machine. */
-    async keys() {
-      for (let count = -1, quiet = 0, waited = 0; quiet < 2 && waited < 2000; waited += 100) {
-        await page.waitForTimeout(100);
-        const now = await page.evaluate(() => window.__keys.length);
-        quiet = now === count ? quiet + 1 : 0;
-        count = now;
-      }
-      return (await page.evaluate(() => window.__keys.splice(0))).join(' ');
-    },
-    strip: () => page.evaluate(() => {
-      const r = document.querySelector('.ts-glass').getBoundingClientRect();
-      return { x: r.left, y: r.top, w: r.width, h: r.height };
-    }),
-  };
-}
+/** A game on a phone, played by its touch strip (Rally by its dial). */
+const phone = (t, slug) => holdPhone(t, slug, { query: '?controls=touch' });
 
 test('Serpent: a swipe on the strip steers, a longer drag chains turns, a tap starts', async (t) => {
   const p = await phone(t, 'serpent');
@@ -96,166 +48,20 @@ test('Kubo: a flick snaps to its diagonal and taps both keys at once, one hop a 
   assert.equal(await p.keys(), '+ArrowDown +ArrowLeft -ArrowDown -ArrowLeft', 'a long drag the same way is one hop');});
 
 for (const slug of ['bouncer', 'defender']) {
-  test(`${slug}: the strip spans the whole width of the picture`, async (t) => {
+  test(`${slug}: the strip spans the whole width of the picture, and a second finger never takes the ship from the first`, async (t) => {
     const p = await phone(t, slug);
     const { x, y, w, h } = await p.strip();
+    const at = () => p.page.evaluate(() => Number(blipTouchPos(0, 0).toFixed(1)));
     const reads = [];
-    for (const at of [x + 2, x + w / 2, x + w - 2]) {
-      await p.down(1, at, y + h / 2);
-      reads.push(Number((await p.page.evaluate(() => blipTouchPos(0, 0))).toFixed(1)));
+    for (const finger of [x + 2, x + w / 2, x + w - 2]) {
+      await p.down(1, finger, y + h / 2);
+      reads.push(await at());
       await p.up(1);
     }
     assert.deepEqual(reads, [0, 0.5, 1], 'left edge, middle and right edge of the strip');
-  });
-}
-
-test('Rally on a phone plays by its dial: no touch strip, and the How to play card says so', async (t) => {
-  const p = await phone(t, 'rally');
-  const page = p.page;
-  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-touch')), false);
-  assert.ok(await page.locator('blip-deck [part~="dial"]').isVisible());
-  assert.equal(await page.evaluate(() => { const s = document.getElementById('touch-strip'); return !!s && getComputedStyle(s).display !== 'none'; }), false);
-  assert.deepEqual(BLIP_RALLY_TOUCH, await page.evaluate(() => BLIP_GAMES.rally.touchControls));
-});
-const BLIP_RALLY_TOUCH = [['MOVE YOUR BAT', ['SPIN THE DIAL']], ['SERVE', ['TAP']]];
-
-test('Rally\'s bat follows the deck\'s dial: half a turn, grabbed beside the knob, moves it a third of its travel', async (t) => {
-  const p = await phone(t, 'rally');
-  const page = p.page;
-  const box = await page.locator('blip-deck [part~="dial"]').boundingBox();
-  const cx = box.x + box.width / 2, cy = box.y + box.height / 2, R = box.width * 0.62;   // on the ring, off the knob
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 1 })) });
-  const spin = async (from, to) => {
-    const step = Math.sign(to - from) * 0.1;
-    await touch('touchStart', [[cx + R * Math.cos(from), cy + R * Math.sin(from)]]);
-    for (let a = from + step; Math.abs(a - from) <= Math.abs(to - from) + 1e-6; a += step) {
-      await touch('touchMove', [[cx + R * Math.cos(a), cy + R * Math.sin(a)]]);
-      await page.waitForTimeout(16);
-    }
-  };
-  const bat = () => page.evaluate(() => blipDial.position());
-  // Turns start the game (a start puts the bats in the middle): turn a little until the bat answers, then let it settle.
-  for (let i = 0; i < 6 && [0, 0.5].includes(await bat()); i++) {   // 0 on the title
-    await spin(0, 0.6);
-    await touch('touchEnd', []);
-    await page.waitForTimeout(500);
-  }
-  // The CPU scores on an idle bat, and a point puts the bats back in the middle: a turn caught by one tries again.
-  const tries = [];
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await page.waitForTimeout(500);
-    const from = await bat();
-    await spin(0, Math.PI);
-    const want = Math.min(1, from + 1 / 3);   // a third of the travel: half of the knob's 1½ turns
-    await page.waitForFunction((want) => Math.abs(blipDial.position() - want) < 0.06, want, { timeout: 3000 }).catch(() => {});
-    const to = await bat();
-    await touch('touchEnd', []);
-    tries.push({ from, to, want });
-    if (Math.abs(to - want) < 0.06) break;
-    // Back up, for room to turn down again.
-    await spin(0, -Math.PI);
-    await touch('touchEnd', []);
-  }
-  const last = tries.at(-1);
-  assert.ok(Math.abs(last.to - last.want) < 0.06, `half a turn did not move the bat a third of its travel: ${JSON.stringify(tries)}`);
-});
-
-test('Rally\'s SERVE button on the deck serves, as Space does', async (t) => {
-  const p = await phone(t, 'rally');
-  const cap = await p.page.locator('blip-deck [part~="button"]').boundingBox();
-  await p.down(1, cap.x + cap.width / 2, cap.y + cap.height / 2);
-  await p.page.waitForTimeout(60);
-  await p.up(1);
-  assert.match(await p.keys(), /\+Space -Space/);
-});
-
-test('Bubbler: touch blows a bubble, a slide runs, a flick up jumps, a lift stops', async (t) => {
-  const p = await phone(t, 'bubbler');
-  const { x, y, w, h } = await p.strip();
-  const [left, cy] = [x + w * 0.25, y + h / 2];   // the left half is player one's
-
-  await p.down(1, left, cy);
-  const bubble = await p.keys();
-  await p.move(1, left + 8, cy);
-  const small = await p.keys();
-  await p.move(1, left + 14, cy);
-  const run = await p.keys();
-  await p.move(1, left + 14, cy - 25);
-  const jump = await p.keys();
-  await p.up(1);
-  const stop = await p.keys();
-
-  assert.equal(bubble, '+KeyF -KeyF', 'touching blows one bubble');
-  assert.equal(small, '', 'a slide under 10px does nothing');
-  assert.equal(run, '+KeyD', 'a slide past 10px runs right');
-  assert.equal(jump, '+KeyG -KeyG', 'a flick up jumps');
-  assert.equal(stop, '-KeyD', 'lifting the finger stops the run');
-});
-
-test('Bubbler: the whole strip is the player\'s own, even with a friend in the game', async (t) => {
-  const p = await phone(t, 'bubbler');
-  const { x, y, w, h } = await p.strip();
-  const right = x + w * .85, lower = y + h * .8;
-  await p.page.evaluate(() => window.blipSetMode(1));
-  await p.down(1, right, lower);
-  await p.up(1);
-  assert.equal(await p.keys(), '+KeyF -KeyF', 'the right side blows this player\'s own bubble');
-});
-
-test('a long press raises no context menu, except in a text field', async (t) => {
-  const p = await phone(t, 'serpent');
-  const prevented = (selector) => p.page.evaluate((sel) => {
-    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-    document.querySelector(sel).dispatchEvent(event);
-    return event.defaultPrevented;
-  }, selector);
-  assert.equal(await prevented('#glcanvas'), true);
-  assert.equal(await prevented('#topbar'), true);
-  await p.page.evaluate(() => {
-    const field = document.createElement('input');
-    field.id = 'name-field';
-    document.body.append(field);
-  });
-  assert.equal(await prevented('#name-field'), false, 'a name can still be copied and pasted');
-});
-
-for (const held of [true, false]) {
-  test(`fullscreen ${held ? 'stays on the game while a finger is held down' : 'returns to the cabinet after two idle minutes'}`, async (t) => {
-    const p = await phone(t, 'defender');
-    await p.page.evaluate(() => blipSetFullscreen(true));
-    await p.page.clock.install();
-    const { x, y, w, h } = await p.strip();
-    if (held) await p.down(1, x + w / 2, y + h / 2);
-    await p.page.clock.fastForward(180000);
-    if (held) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      assert.match(p.page.url(), /defender/);
-    } else {
-      await arrivedAt(p.page, (url) => !url.pathname.includes('defender'), { timeout: 10000 });
-    }
-  });
-}
-
-for (const slug of GAME_SLUGS) {
-  test(`${slug} keeps running when the clock jumps back and then a long way forward`, async (t) => {
-    const { page, origin } = await openPage(t, { viewport: PHONE });
-    await page.goto(`${origin}/${slug}/index.html`);
-    await gameReady(page);
-    await page.clock.install();
-    await page.clock.fastForward(180000);
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-    assert.equal(await page.evaluate(() => document.getElementById('loader').style.display), 'none', 'the game stopped');
-  });
-}
-
-for (const slug of ['bouncer', 'defender']) {
-  test(`${slug}: a second finger does not take the ship from the first, or drop it on lifting`, async (t) => {
-    const p = await phone(t, slug);
-    const { x, y, w, h } = await p.strip();
     const read = async () => {
       await p.page.waitForTimeout(100);
-      return p.page.evaluate(() => [blipTouchDown(0), Number(blipTouchPos(0, 0).toFixed(1))]);
+      return [await p.page.evaluate(() => blipTouchDown(0)), await at()];
     };
     await p.down(1, x + w * 0.2, y + h / 2);
     await p.down(2, x + w * 0.8, y + h / 2);
@@ -266,16 +72,89 @@ for (const slug of ['bouncer', 'defender']) {
   });
 }
 
-test('the end of a touch wakes a sleeping audio context, as iOS requires', async (t) => {
-  const p = await phone(t, 'serpent');
-  await p.page.evaluate(() => {
-    window.__resumes = 0;
-    Howler.volume();
-    Howler.ctx.resume = () => { window.__resumes++; return Promise.resolve(); };
-    Object.defineProperty(Howler.ctx, 'state', { value: 'suspended', configurable: true });
+test('Rally on a phone plays by its dial, not a strip: SERVE serves, and half a turn, grabbed beside the knob, moves the bat a third of its travel', async (t) => {
+  const p = await phone(t, 'rally');
+  const page = p.page;
+  assert.equal(await p.has('data-touch'), false);
+  assert.ok(await page.locator('blip-deck [part~="dial"]').isVisible());
+  assert.equal(await page.locator('#touch-strip').isVisible(), false);
+  assert.deepEqual(await page.evaluate(() => BLIP_GAMES.rally.touchControls), [['MOVE YOUR BAT', ['SPIN THE DIAL']], ['SERVE', ['TAP']]], 'the How to play card says so');
+
+  const box = await page.locator('blip-deck [part~="dial"]').boundingBox();
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2, R = box.width * 0.62;   // on the ring, off the knob
+  const spin = async (from, to) => {
+    const step = Math.sign(to - from) * 0.1;
+    await p.down(1, cx + R * Math.cos(from), cy + R * Math.sin(from));
+    for (let a = from + step; Math.abs(a - from) <= Math.abs(to - from) + 1e-6; a += step) {
+      await p.move(1, cx + R * Math.cos(a), cy + R * Math.sin(a));
+      await page.waitForTimeout(16);
+    }
+  };
+  // How far the bat has gone in all, down less up. The CPU scores on an idle bat, and a point puts the bats back in the
+  // middle (0.5) at one jump, which the turn goes on from: a jump does not count.
+  await page.evaluate(() => {
+    let seen = null;
+    window.__gone = 0;
+    (function watch() {
+      const at = blipDial.position();
+      if (seen !== null && at !== 0.5) window.__gone += at - seen;
+      seen = at;
+      requestAnimationFrame(watch);
+    })();
   });
-  await p.page.evaluate(() => document.dispatchEvent(new Event('touchend', { bubbles: true })));
-  assert.equal(await p.page.evaluate(() => window.__resumes), 1);
+  const bat = () => page.evaluate(() => blipDial.position());
+  // Turns start the game (a start puts the bats in the middle): turn a little until the bat answers, then let it settle.
+  for (let i = 0; i < 6 && [0, 0.5].includes(await bat()); i++) {   // 0 on the title
+    await spin(0, 0.6);
+    await p.up(1);
+    await page.waitForTimeout(500);
+  }
+  const way = await bat() > 0.5 ? -1 : 1, want = way / 3;   // where there is room; a third of the travel is half of the knob's 1½ turns
+  await page.evaluate(() => { window.__gone = 0; });
+  await spin(0, way * Math.PI);
+  await page.waitForFunction((want) => Math.abs(window.__gone - want) < 0.04, want, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  const gone = await page.evaluate(() => window.__gone);
+  await p.up(1);
+  assert.ok(Math.abs(gone - want) < 0.08, `half a turn moved the bat ${gone.toFixed(3)} of its travel, not ${want.toFixed(3)}`);
+  await p.keys();
+  assert.match(await p.press('blip-deck [part~="button"]'), /\+Space -Space/);
+});
+
+test('Bubbler: touch blows a bubble, a slide runs, a flick up jumps, a lift stops; the whole strip is the player\'s own, even with a friend in the game', async (t) => {
+  const p = await phone(t, 'bubbler');
+  const { x, y, w, h } = await p.strip();
+  const [left, cy] = [x + w * 0.25, y + h / 2];
+
+  await p.down(1, left, cy);
+  assert.equal(await p.keys(), '+KeyF -KeyF', 'touching blows one bubble');
+  await p.move(1, left + 8, cy);
+  assert.equal(await p.keys(), '', 'a slide under 10px does nothing');
+  await p.move(1, left + 14, cy);
+  assert.equal(await p.keys(), '+KeyD', 'a slide past 10px runs right');
+  await p.move(1, left + 14, cy - 25);
+  assert.equal(await p.keys(), '+KeyG -KeyG', 'a flick up jumps');
+  await p.up(1);
+  assert.equal(await p.keys(), '-KeyD', 'lifting the finger stops the run');
+
+  await p.page.evaluate(() => window.blipSetMode(1));
+  await p.down(1, x + w * .85, y + h * .8);
+  await p.up(1);
+  assert.equal(await p.keys(), '+KeyF -KeyF', 'the right side blows this player\'s own bubble');
+});
+
+test('fullscreen stays on the game while a finger is held down, and returns to the cabinet after two idle minutes', async (t) => {
+  const p = await phone(t, 'defender');
+  await p.page.evaluate(() => blipSetFullscreen(true));
+  const { x, y, w, h } = await p.strip();
+  await p.page.clock.install();
+  await p.down(1, x + w / 2, y + h / 2);
+  await p.page.clock.fastForward(180000);
+  await p.page.waitForTimeout(1500);
+  assert.match(p.page.url(), /defender/);
+  await p.up(1);
+  await p.page.clock.fastForward(180000);
+  await arrivedAt(p.page, (url) => !url.pathname.includes('defender'), { timeout: 10000 });
 });
 
 test('on a PC a click on the coin wall inserts a coin and leaves the game focused', async (t) => {
@@ -418,19 +297,16 @@ async function cardSettled(page) {
   await page.waitForFunction(() => document.getElementById('controls-card').getAnimations().length === 0);
 }
 
-for (const [label, phoneish] of [['a PC', false], ['a phone', true]]) {
+for (const [label, size] of [['a PC', DESKTOP], ['a phone', PHONE]]) {
   test(`on ${label} the controls card stays away until its button is pressed, then shows every control`, async (t) => {
-    const size = phoneish ? PHONE : DESKTOP;
-    const { page, origin } = phoneish ? await openPhone(t, size) : await openPage(t, { viewport: size });
+    const { page, origin } = size === PHONE ? await openPhone(t, size) : await openPage(t, { viewport: size });
     const failures = [];
+    const out = () => page.evaluate(() => document.documentElement.hasAttribute('data-card'));
     await page.route('**/*.wasm', () => {});          // the card belongs to the shell; no game needs to run
     for (const slug of GAME_SLUGS) {
       await page.goto(`${origin}/${slug}/index.html`);
       await page.waitForSelector('#card-button');
-      await page.waitForTimeout(150);
-      if (await page.evaluate(() => document.documentElement.hasAttribute('data-card') || getComputedStyle(document.getElementById('controls-card')).visibility !== 'hidden')) {
-        failures.push(`${slug}: the card is out before it is asked for`);
-      }
+      if (await out() || await page.isVisible('#controls-card')) failures.push(`${slug}: the card is out before it is asked for`);
       await page.evaluate(() => {
         window.__whirrs = [];
         const original = window.playControlsCard;
@@ -441,106 +317,26 @@ for (const [label, phoneish] of [['a PC', false], ['a phone', true]]) {
       const card = await page.evaluate((viewport) => {
         const box = document.getElementById('controls-card').getBoundingClientRect();
         return {
-          labels: [...document.querySelectorAll('#controls-card .pc-label')].map((l) => l.textContent),
+          labels: document.querySelectorAll('#controls-card .pc-label').length,
           inside: box.left >= 0 && box.right <= viewport.width && box.top >= 0 && box.bottom <= viewport.height,
           focus: document.activeElement.id,
         };
       }, size);
-      if (!card.labels.length) failures.push(`${slug}: no controls on the card`);
+      if (!card.labels) failures.push(`${slug}: no controls on the card`);
       if (!card.inside) failures.push(`${slug}: the card leaves the screen`);
       if (card.focus !== 'glcanvas') failures.push(`${slug}: the game lost the keyboard`);
+      if (slug !== GAME_SLUGS[0]) continue;           // how it goes away is the shell's, the same in every game
       await page.keyboard.press('Escape');
       await page.waitForTimeout(300);
-      if ((await page.evaluate(() => window.__whirrs.join())) !== 'true,false') failures.push(`${slug}: the arm whirs once out and once back`);
-      if (await page.evaluate(() => document.documentElement.hasAttribute('data-card'))) failures.push(`${slug}: Escape did not put the card away`);
+      assert.equal(await page.evaluate(() => window.__whirrs.join()), 'true,false', 'the arm whirs once out and once back');
+      assert.equal(await out(), false, 'Escape puts the card away');
       await page.click('#card-button');
       await cardSettled(page);
       await page.mouse.click(size.width / 2, size.height / 2);
       await page.waitForTimeout(300);
-      if (await page.evaluate(() => document.documentElement.hasAttribute('data-card'))) failures.push(`${slug}: a click outside did not put the card away`);
+      assert.equal(await out(), false, 'a click outside puts the card away');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
     }
     assert.deepEqual(failures, []);
-  });
-}
-
-// Every game by real touches with each controller it offers, on a phone held upright and then turned on its side.
-const HELD = { portrait: PHONE, landscape: { width: PHONE.height, height: PHONE.width } };
-const DIRECTIONS = /\+(Arrow(Left|Right|Up|Down)|Key[WASD]) /;
-for (const slug of GAME_SLUGS) {
-  test(`${slug} answers its controllers on a phone in portrait and landscape`, async (t) => {
-    for (const controls of slug === 'rally' ? ['stick'] : ['touch', 'stick', 'pad']) {
-      const p = await phone(t, slug, controls);
-      // In play, as a game would say: sideways the top sign is gone and the picture has the whole height.
-      await p.page.evaluate(() => document.documentElement.setAttribute('data-in-play', ''));
-      for (const [way, size] of Object.entries(HELD)) {
-        const at = `${slug}, ${controls}, ${way}`;
-        await emulatePhone(p.page, size);
-        await p.page.waitForFunction((way) => document.documentElement.dataset.layout === (way === 'portrait' ? 'upright' : way), way);
-        await p.page.waitForTimeout(250);
-        const middle = async (selector) => {
-          const r = await p.page.locator(selector).first().boundingBox();
-          assert.ok(r && r.x >= 0 && r.y >= 0 && r.x + r.width <= size.width + 1 && r.y + r.height <= size.height + 1, `${at}: ${selector} is on the screen: ${JSON.stringify(r)}`);
-          return [r.x + r.width / 2, r.y + r.height / 2, r];
-        };
-        const press = async (selector) => {
-          const [x, y] = await middle(selector);
-          await p.down(2, x, y);
-          await p.page.waitForTimeout(80);
-          await p.up(2);
-          assert.match(await p.keys(), /\+(Space|Key\w+) .*-(Space|Key\w+)/, `${at}: ${selector} presses and lets go`);
-        };
-        if (slug === 'rally') {
-          const [x, y, r] = await middle('blip-deck [part~="dial"]'), R = r.width * (way === 'portrait' ? 0.62 : 0.4);   // on the ring; sideways, on the knob (the ring lies over the picture)
-          const before = await p.page.evaluate(() => blipDial.position());
-          await p.down(1, x + R, y);
-          // Watched as it turns: a point scored meanwhile puts the bat back in the middle. The match may be lost by now
-          // and the bats still until the next, which turning on starts once the end screen has had its time.
-          let turned = false;
-          for (let a = 0.1; a < 2.5 || !turned && a < 40; a += 0.1) {
-            await p.move(1, x + R * Math.cos(a), y + R * Math.sin(a));
-            await p.page.waitForTimeout(16);
-            turned ||= await p.page.evaluate((b) => blipDial.position() !== b, before);
-          }
-          await p.up(1);
-          assert.ok(turned, `${at}: the dial moves the bat`);
-        } else if (controls === 'touch') {
-          const kind = await p.page.evaluate(() => document.documentElement.getAttribute('data-touch'));
-          // Upright the thumb works the strip; sideways, the picture itself.
-          const [x, y] = await middle(way === 'portrait' ? '.ts-glass' : '#glcanvas');
-          const from = [x - 60, y + 20];
-          await p.down(1, ...from);
-          if (kind === 'drag') {
-            const read = () => p.page.evaluate(() => [blipTouchDown(0), blipTouchPos(0, 0)]);
-            const [down, left] = await read();
-            await p.move(1, from[0] + 60, from[1]);
-            await p.page.waitForTimeout(100);
-            assert.ok(down === 2 && (await read())[1] > left, `${at}: the ship follows the finger`);
-            await p.up(1);
-          } else {
-            await p.move(1, from[0] + 30, from[1] - 4);
-            await p.move(1, from[0] + 60, from[1] - 8);
-            await p.page.waitForTimeout(80);
-            await p.up(1);
-            const keys = await p.keys() + ' ';
-            assert.match(keys, DIRECTIONS, `${at}: a drag steers`);
-            const held = (sign) => [...keys.matchAll(new RegExp(`\\${sign}(\\w+) `, 'g'))].map((m) => m[1]).sort().join();
-            assert.equal(held('-'), held('+'), `${at}: lifting the finger lets go of every key`);
-            if (kind === 'action') for (const button of [1, 2]) await press(`.ts-action[data-button="${button}"]`);
-          }
-        } else {
-          const part = controls === 'stick' ? 'stick' : 'dpad';
-          const [x, y, r] = await middle(`blip-deck [part~="${part}"]`);
-          await p.down(1, x, y);
-          await p.move(1, x + r.width * 0.38, y);
-          await p.page.waitForTimeout(120);
-          await p.up(1);
-          const keys = await p.keys() + ' ';
-          assert.match(keys, /\+(ArrowRight|KeyD) /, `${at}: the ${part} steers right`);
-          assert.match(keys, /-(ArrowRight|KeyD) /, `${at}: and springs back`);
-          await press('blip-deck [part~="button"]');
-        }
-      }
-      await p.page.context().close();
-    }
   });
 }

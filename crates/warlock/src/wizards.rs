@@ -2,6 +2,7 @@
 //! bolt (a lance straight after reveal).
 
 use super::*;
+use blip::macroquad::input::KeyCode;
 
 pub(super) fn bolt_pressed(idx: usize) -> bool {
     if idx == 0 {
@@ -35,37 +36,27 @@ impl Game {
         }
     }
 
-    /// The direction wizard `idx` holds, if any.
-    pub(super) fn held_dir(&self, idx: usize) -> Option<Dir> {
-        // Player one uses WASD; alone, the arrows are theirs too. Player two
-        // uses the arrows (the guest's keys in a match).
-        let (w_up, w_down, w_left, w_right) = if idx == 0 {
-            let arrows = !self.two_player;
-            (
-                key_held(BLIP_KEY_W) || (arrows && key_held(BLIP_KEY_UP)),
-                key_held(BLIP_KEY_S) || (arrows && key_held(BLIP_KEY_DOWN)),
-                key_held(BLIP_KEY_A) || (arrows && key_held(BLIP_KEY_LEFT)),
-                key_held(BLIP_KEY_D) || (arrows && key_held(BLIP_KEY_RIGHT)),
-            )
-        } else {
-            (
-                key_held(BLIP_KEY_UP),
-                key_held(BLIP_KEY_DOWN),
-                key_held(BLIP_KEY_LEFT),
-                key_held(BLIP_KEY_RIGHT),
-            )
+    /// Is the way `d` held (or, with `key_pressed`, just pressed) by wizard `idx`? Player one has WASD, and alone the
+    /// arrows too; player two has the arrows (the guest's keys in a match).
+    fn asks(&self, idx: usize, d: Dir, key: fn(KeyCode) -> bool) -> bool {
+        let (letter, arrow) = match d {
+            Dir::Up => (BLIP_KEY_W, BLIP_KEY_UP),
+            Dir::Down => (BLIP_KEY_S, BLIP_KEY_DOWN),
+            Dir::Left => (BLIP_KEY_A, BLIP_KEY_LEFT),
+            Dir::Right => (BLIP_KEY_D, BLIP_KEY_RIGHT),
         };
-        if w_up {
-            Some(Dir::Up)
-        } else if w_down {
-            Some(Dir::Down)
-        } else if w_left {
-            Some(Dir::Left)
-        } else if w_right {
-            Some(Dir::Right)
-        } else {
-            None
-        }
+        idx == 0 && key(letter) || (idx == 1 || !self.two_player) && key(arrow)
+    }
+
+    /// The way wizard `idx` goes next. A thumb on the diagonal holds two: the turn comes first where the floor is open, so a
+    /// corner is rounded without being hit exactly; and a way tapped during the last step is not lost.
+    fn way_to_go(&mut self, idx: usize) -> Option<Dir> {
+        let tapped = self.wizards[idx].tapped.take();
+        let (at, facing) = (self.wizards[idx].tile, self.wizards[idx].facing);
+        let mut ways: Vec<Dir> = DIRS.into_iter().filter(|&d| self.asks(idx, d, key_held)).collect();
+        ways.sort_by_key(|&d| d == facing);
+        let open = |d: &&Dir| { let n = at.next(**d); self.walls.floor(n.c, n.r) && !self.step_blocked(n, idx) };
+        ways.iter().find(open).or(ways.first()).copied().or(tapped)
     }
 
     // ---- play update ------------------------------------------------------
@@ -96,6 +87,7 @@ impl Game {
         self.check_contact();
         self.update_projectiles(dt);
         self.update_warlock(dt);
+        self.update_wisp(dt);
         if self.warlock.as_ref().is_some_and(|w| w.wards <= 0) {
             self.warlock = None;
         }
@@ -106,7 +98,8 @@ impl Game {
         for g in &mut self.gates {
             g.cooldown = (g.cooldown - dt).max(0.0);
         }
-        if let Some((_, t)) = &mut self.taunt {
+        // The title card stands over the first one, so that begins when the card has gone.
+        if let Some((_, t)) = self.taunt.as_mut().filter(|_| self.intro <= 0.0) {
             *t -= dt;
         }
         if let Some((_, t)) = &mut self.banner {
@@ -127,7 +120,10 @@ impl Game {
     /// Wizard `idx` along the corridors: a step in progress goes on, and at its end the open exit finishes the chamber
     /// and a rune gate warps; otherwise the stick starts the next step, where the floor is free.
     pub(super) fn update_wizard(&mut self, idx: usize, dt: f32) {
-        let held = self.held_dir(idx);
+        if self.wizards[idx].moving {
+            if let Some(d) = DIRS.into_iter().find(|&d| self.asks(idx, d, key_pressed)) { self.wizards[idx].tapped = Some(d); }
+        }
+        let held = if self.wizards[idx].moving { None } else { self.way_to_go(idx) };
 
         let (cur, moving, step_t, lerp, facing, from) = {
             let w = &self.wizards[idx];
@@ -151,9 +147,10 @@ impl Game {
                 (cur, from, ns, (lerp + dt / step_secs).min(1.0), true, facing)
             }
         } else if let Some(dir) = held {
-            let (dc, dr) = dir.delta();
-            let n = Cell { c: cur.c + dc, r: cur.r + dr };
+            let n = cur.next(dir);
             if self.walls.floor(n.c, n.r) && !self.step_blocked(n, idx) {
+                // Eleven cells a second: a footfall on every other one.
+                if (n.c + n.r) % 2 == 0 { self.sfx(Sfx::Step); }
                 (n, cur, step_secs, 0.0, true, dir)
             } else {
                 (cur, cur, 0.0, 1.0, false, dir)
@@ -194,6 +191,7 @@ impl Game {
         let (x, y) = center(dest);
         self.magic.warp(x, y, GATE_C);
         blip::bot::add("gate", 1.0);
+        self.sfx(Sfx::Gate);
     }
 
     /// Casts the light: wraiths show for a while, but it draws the hounds.
@@ -220,32 +218,24 @@ impl Game {
         }
         // spellhounds race to where the spell was cast
         let cast_point = self.wizards[idx].tile;
+        let mut called = false;
         for e in &mut self.enemies {
             if e.kind == EnemyKind::Spellhound && !e.gone {
                 e.hunting = true;
                 e.target = cast_point;
+                called = true;
             }
         }
-        // cleanse a stone beside this wizard
-        let mut cleansed = false;
-        for i in 0..self.runes.len() {
-            let r = self.runes[i].tile;
-            if !self.runes[i].cleansed && distance_lt(self.wizards[idx].tile, r, 1.5) {
-                self.runes[i].cleansed = true;
-                cleansed = true;
-                self.add_points(SCORE_RUNE);
-                let (rx, ry) = center(r);
-                self.magic.cleanse(rx, ry, RUNE_CLEAN);
-                self.fx.popup(rx, ry - 22.0, &format!("+{SCORE_RUNE}"), RUNE_CLEAN);
-                blip::bot::add("cleanse", 1.0);
-            }
-        }
-        if cleansed {
-            self.sfx(Sfx::Cleanse);
-        } else {
-            self.sfx(Sfx::Reveal);
-        }
-        self.check_exit();
+        if called { self.sfx(Sfx::Growl); }
+        let Some(i) = self.stone_beside(idx) else { return self.sfx(Sfx::Reveal) };
+        self.runes[i].cleansed = true;
+        self.add_points(SCORE_RUNE);
+        let (rx, ry) = center(self.runes[i].tile);
+        self.magic.cleanse(rx, ry, RUNE_CLEAN);
+        self.fx.popup(rx, ry - 22.0, &format!("+{SCORE_RUNE}"), RUNE_CLEAN);
+        blip::bot::add("cleanse", 1.0);
+        self.sfx(Sfx::Cleanse);
+        self.got_done(rx, ry);
     }
 
     /// Fires a bolt; right after a reveal it is a lance that goes through.
@@ -275,15 +265,9 @@ impl Game {
             }
             blip::bot::add("lance", 1.0);
         }
-        self.bolts.push(Projectile {
-            proj: if lance { Proj::Lance } else { Proj::Bolt },
-            tile,
-            from: tile,
-            lerp: 0.0,
-            dir: self.wizards[idx].facing,
-            gone: false,
-        });
+        let proj = if lance { Proj::Lance } else { Proj::Bolt };
+        self.bolts.push(Projectile::new(proj, tile, self.wizards[idx].facing));
         blip::bot::add("bolt", 1.0);
-        self.sfx(Sfx::Bolt);
+        self.sfx(if lance { Sfx::Lance } else { Sfx::Bolt });
     }
 }

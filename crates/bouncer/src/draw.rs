@@ -221,7 +221,7 @@ pub(super) fn draw_title(blip: &Blip, art: &Art) {
     let by = web::controls();
     blip.draw_start_prompt((WIN_H / 2) as f32);
     let lines = [
-        by.pick("LEFT RIGHT ARROW OR AD", "PAD LEFT AND RIGHT", "DRAG TO MOVE"),
+        by.pick("LEFT RIGHT ARROW OR AD", "STICK LEFT AND RIGHT", "DRAG TO MOVE"),
         by.pick("SPACE TO LAUNCH", "FIRE TO LAUNCH", "TAP TO LAUNCH"),
         by.pick("DOUBLE TAP TO DASH", "DOUBLE TAP TO DASH", ""),
     ];

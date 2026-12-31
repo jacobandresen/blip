@@ -16,7 +16,7 @@ import { takeFlag, takeOption } from './lib/args.mjs';
 import { changedBetween, specVersion, testOnly } from './lib/changes.mjs';
 
 const ARCADE = ['iphone14-room', 'cabinet', 'attract', 'arcade-room', 'kiosk-room', 'machine-identity', 'machine-launch', 'aisle-perf', 'topbar-layout'];
-const GAME_PAGE = ['touch', 'controls', 'touch-controls', 'cabinet', 'home', 'machine-identity', 'machine-launch', 'topbar-layout', 'shell', 'kiosk-room'];
+const GAME_PAGE = ['touch', 'phone', 'controls', 'touch-controls', 'cabinet', 'home', 'machine-identity', 'machine-launch', 'topbar-layout', 'shell', 'kiosk-room'];
 /** Which browser suites a file under web/ can break; one not named here can break them all. 'net' is the two-device suite. */
 const BROWSER = [
   [/^web\/(index\.html|arcade\.(css|js)|aisle\.js|room\.js|marquee\.svg)$/, ARCADE],

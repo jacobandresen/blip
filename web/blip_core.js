@@ -4,9 +4,12 @@
 var BLIP_CORE_SRC = document.currentScript ? document.currentScript.src : location.href;
 var MAX_COINS = 5;
 
-// A held finger must never raise a context menu (Android does, and it cancels the touch).
-document.addEventListener('contextmenu', function (e) {
-  if (!(e.target.closest && e.target.closest('input, textarea, [contenteditable]'))) e.preventDefault();
+/* ---- The phone's own gestures ---- A game is held, dragged and tapped fast; a phone takes that for its menu, a text
+ * selection, the magnifier or a zoom, and Android cancels the touch for it. Only text fields keep them. */
+['contextmenu', 'selectstart', 'dragstart', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend'].forEach(function (type) {
+  document.addEventListener(type, function (e) {
+    if (!(e.target.closest && e.target.closest('input, textarea, [contenteditable]'))) e.preventDefault();
+  }, { passive: false });
 });
 var TWO_PLAYER_KEYS = {
   up: { key: 'w', code: 'KeyW' }, down: { key: 's', code: 'KeyS' },
@@ -27,7 +30,12 @@ function blipPhone() { return blipHasTouch() && (blipLandscape() || innerWidth <
 function blipApplyLayout() {
   var layout = blipLandscape() ? 'landscape' : 'upright';
   document.documentElement.setAttribute('data-layout', layout);
-  document.querySelectorAll('blip-deck').forEach(function (deck) { deck.setAttribute('layout', layout); });
+  document.querySelectorAll('blip-deck').forEach(function (deck) { blipLayDeck(deck, layout); });
+}
+/** A thumb lands without looking: upright the whole panel takes it, sideways a wide ring round each control. */
+function blipLayDeck(deck, layout) {
+  deck.setAttribute('layout', layout);
+  if (blipHasTouch()) deck.setAttribute('reach', layout === 'landscape' ? 64 : 200);
 }
 blipApplyLayout();
 window.addEventListener('resize', blipApplyLayout);
@@ -47,18 +55,14 @@ function blipHasTouch() {
 }
 
 var blipControlOverride = null;
-/** Touch devices start in touch mode, with a remembered player choice. */
+/** A machine in the arcade has a joystick (Rally its dial), on a phone as well. From the Home Screen a touch device starts
+ * with the touch strip and remembers another choice. ?controls= wins over both. */
 function blipFrontendControls() {
-  var game = blipGameFromPath(window.BLIP_DECK_GAME ? '/' + window.BLIP_DECK_GAME + '/' : location.pathname);
   var asked = blipControlOverride || new URLSearchParams(location.search).get('controls');
-  if (game && game.slug !== 'rally' && blipHasTouch()) {
-    if (asked === 'stick' || asked === 'pad' || asked === 'touch') return asked;
-    try { asked = localStorage.getItem('blip-touch-controls'); } catch (e) {}
-    return asked === 'stick' || asked === 'pad' ? asked : 'touch';
-  }
-  // Rally and non-touch devices keep their established deck selection.
-  if (asked === 'stick' || asked === 'pad' || asked === 'touch') return asked;
-  return blipFreePlay() ? 'touch' : 'stick';
+  if (/^(stick|pad|touch)$/.test(asked)) return asked;
+  if (!blipFreePlay()) return 'stick';
+  if (blipHasTouch()) try { asked = localStorage.getItem('blip-touch-controls'); } catch (e) {}
+  return /^(stick|pad)$/.test(asked) ? asked : 'touch';
 }
 
 /** Apply the front end's controller as <html data-controls> (+ data-touch). */
@@ -69,6 +73,7 @@ function blipApplyControls() {
   var touch = fixed === 'touch' && !!(game && game.touch) && blipHasTouch();
   root.setAttribute('data-controls', fixed === 'stick' ? 'stick' : 'pad');
   document.querySelectorAll('blip-deck').forEach(function (deck) { deck.setAttribute('controls', blipDeckControls()); });
+  root.style.setProperty('--shape', (game && game.shape) || 0.885);
   if (touch) root.setAttribute('data-touch', game.touch.kind);
   else root.removeAttribute('data-touch');
 }
@@ -102,7 +107,9 @@ function blipSetControls(choice) {
 /* ---- Per-game cabinet identity ---- Card colours on the landing page,
  * marquee and bezel glow on each game page. `accent` is an "r, g, b" triple
  * so CSS can build solid and translucent colours. */
-// `buttons` map deck caps; `stick` accepts engage/release and maxR pixels plus hysteresis degrees.
+// `buttons` map deck caps; `stick` accepts engage/release and maxR pixels, hysteresis degrees, and `straight`: how many
+// of each 90 degrees up, right, down and left take (45), the diagonals the rest.
+// `shape`: the picture's width over its height, of a game wider than the usual 8:9 (a phone gives the deck what is left).
 // `touch.kind`: drag follows a finger, swipe steers by flick,
 // platform runs/blows/jumps, action steers by dragging and has holdable actions.
 // `legend` is the control list printed on the cabinet's screen in the arcade.
@@ -124,21 +131,23 @@ var BLIP_GAMES = {
                          touch: { kind: 'action', hint: 'Drag to turn and thrust', actions: ['FIRE', 'HYPER'] },
                          buttons: [{ key: ' ', code: 'Space', label: 'FIRE' }, { key: 'z', code: 'KeyZ', label: 'HYPER' }] },
   // Two caps; holding toward hits high. `keys` maps P1 to WASD.
-  brawler:            { name: 'BRAWLER', medals: [20000, 75000, 200000], legend: 'MOVE · PUNCH · KICK', accent: '220, 60, 40', net: true, touchControls: [['MOVE',['DRAG']],['PUNCH',['TOUCH PUNCH']],['KICK',['TOUCH KICK']]], controls: [['MOVE',['←','→'],['A','D']],['PUNCH',['SPACE'],['F']],['KICK',['Z'],['G']]],
+  brawler:            { name: 'BRAWLER', shape: 1.6, medals: [20000, 75000, 200000], legend: 'MOVE · PUNCH · KICK', accent: '220, 60, 40', net: true, touchControls: [['MOVE',['DRAG']],['PUNCH',['TOUCH PUNCH']],['KICK',['TOUCH KICK']]], controls: [['MOVE',['←','→'],['A','D']],['PUNCH',['SPACE'],['F']],['KICK',['Z'],['G']]],
                          touch: { kind: 'action', hint: 'Drag to move', actions: ['PUNCH', 'KICK'] },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'PUNCH' },
                                    { key: 'g', code: 'KeyG', label: 'KICK' }],
                          keys: TWO_PLAYER_KEYS,
-                         stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } },
+                         // (a step that slips into a jump costs a fight)
+                         stick: { engage: 10, release: 6, maxR: 54, hyst: 10, straight: 52 } },
   // A tribute to Bubble Bobble. Two caps: bubble (fire) and jump; up
   // jumps too. Like Brawler, player one is WASD so the arrows are player
   // two's, who drops in with their own bubble or jump.
-  bubbler:            { name: 'BUBBLER', medals: [10000, 30000, 80000], sticker: 'かわいい', legend: 'RUN · BUBBLE · JUMP', accent: '120, 210, 255', net: true, touchControls: [['RUN',['SLIDE']],['BUBBLE',['TAP']],['JUMP',['FLICK UP']]], controls: [['RUN',['←','→'],['A','D']],['BUBBLE',['SPACE'],['F']],['JUMP',['↑'],['W']]],
+  bubbler:            { name: 'BUBBLER', shape: 1.04, medals: [10000, 30000, 80000], sticker: 'かわいい', legend: 'RUN · BUBBLE · JUMP', accent: '120, 210, 255', net: true, touchControls: [['RUN',['SLIDE']],['BUBBLE',['TAP']],['JUMP',['FLICK UP']]], controls: [['RUN',['←','→'],['A','D']],['BUBBLE',['SPACE'],['F']],['JUMP',['↑'],['W']]],
                          touch: { kind: 'platform', hint: 'Touch to bubble &middot; slide to run &middot; swipe up to jump',
                                   mouseHint: 'Drag to run &middot; click to bubble &middot; drag up to jump' },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'BUBBLE' },
                                    { key: 'g', code: 'KeyG', label: 'JUMP' }],
-                         keys: TWO_PLAYER_KEYS },
+                         keys: TWO_PLAYER_KEYS,
+                         stick: { straight: 52 } },
   // A bullet-weaving shooter: fine nudges. A small dead zone, a long pivot
   // leash so re-centring neutralises, and a firm notch so a dodge holds.
   raider:         { name: 'RAIDER', medals: [50000, 250000, 750000], legend: 'STEER · FIRE', accent: '50, 100, 220', net: true, touchControls: [['STEER AND THROTTLE',['DRAG']],['FIRE',['TOUCH FIRE']],['BREAK',['TOUCH BREAK']]], controls: [['STEER',['←','→'],['A','D']],['THROTTLE',['↑','↓'],['W','S']],['FIRE',['SPACE']],['BREAK',['G'],['Z']]],
@@ -165,14 +174,16 @@ var BLIP_GAMES = {
   kubo:               { name: 'KUBO', medals: [1500, 10000, 25000], legend: 'HOP · STOMP', accent: '250, 196, 60', net: true, touchControls: [['HOP',['SWIPE']],['STOMP',['TAP']]], controls: [['HOP',['↑','→','↓','←'],['W','D','S','A']],['STOMP',['SPACE'],['F']]],
                          touch: { kind: 'swipe', diagonal: true, hint: 'Swipe to hop &middot; tap to stomp', mouseHint: 'Click and drag to hop &middot; click to stomp' },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'STOMP' }],
-                         keys: TWO_PLAYER_KEYS },
+                         keys: TWO_PLAYER_KEYS,
+                         stick: { straight: 30 } },
   // A coastal road trip in the spirit of OutRun: the stick steers, A is the gas and B the brake (both down brakes).
   // Automatic gears; the road forks left (gentler) or right (harder) at the end of every stage.
-  coast:              { name: 'COAST', medals: [15000, 50000, 120000], legend: 'STEER · GAS · NITRO · BRAKE', accent: '40, 180, 150', touchControls: [['STEER',['DRAG']],['GAS',['ALWAYS ON']],['NITRO',['TOUCH NITRO']],['BRAKE',['TOUCH BRAKE']]], controls: [['STEER',['←','→'],['A','D']],['GAS',['↑'],['W']],['NITRO',['SPACE'],['F']],['BRAKE',['Z','↓'],['G','S']]],
+  coast:              { name: 'COAST', shape: 4 / 3, medals: [15000, 50000, 120000], legend: 'STEER · GAS · NITRO · BRAKE', accent: '40, 180, 150', touchControls: [['STEER',['DRAG']],['GAS',['ALWAYS ON']],['NITRO',['TOUCH NITRO']],['BRAKE',['TOUCH BRAKE']]], controls: [['STEER',['←','→'],['A','D']],['GAS',['↑'],['W']],['NITRO',['SPACE'],['F']],['BRAKE',['Z','↓'],['G','S']]],
                          touch: { kind: 'action', hint: 'Drag to steer', actions: ['NITRO', 'BRAKE'] },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'NITRO' },
                                    { key: 'g', code: 'KeyG', label: 'BRAKE' }],
-                         stick: { engage: 10, release: 6, maxR: 54, hyst: 10 } },
+                         // (steering must not slip into the brake)
+                         stick: { engage: 10, release: 6, maxR: 54, hyst: 10, straight: 64 } },
   // A tube shooter in the spirit of Gyruss: the stick points to a place on the ring and the ship flies the short way
   // round to it; pushing on toward where it already is carries it on round.
   orbit:              { name: 'ORBIT', medals: [20000, 100000, 250000], legend: 'FLY ROUND · FIRE · CANNON', accent: '236, 72, 148', net: true, touchControls: [['FLY ROUND',['DRAG']],['FIRE',['TOUCH FIRE']],['CANNON',['TOUCH CANNON']]], controls: [['FLY ROUND',['←','↑','↓','→'],['W','A','S','D']],['FIRE',['SPACE'],['F']],['CANNON',['Z'],['G']]],
@@ -245,7 +256,7 @@ function blipBuildDeck() {
   var labels = (game.buttons || [{}]).map(function (b) { return b.label || game.capLabel || 'FIRE'; });
   deck.setAttribute('buttons', JSON.stringify(labels));
   deck.setAttribute('controls', blipDeckControls());
-  deck.setAttribute('layout', root.getAttribute('data-layout') || 'upright');
+  blipLayDeck(deck, root.getAttribute('data-layout') || 'upright');
   deck.setAttribute('aria-label', 'Controls');
   if (game.touch && blipHasTouch()) deck.parentElement.appendChild(blipTouchStrip(game.touch));
 }

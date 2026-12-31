@@ -1,15 +1,16 @@
 //! WARLOCK's renderer. The cellar is drawn in four passes:
-//! 1. stone: flagstones, walls, sconces and floor pieces from the tile sheet;
-//! 2. light: a light map (torches, staffs, spells, each blocked by walls)
-//!    multiplied over the stone, so the cellar is dark between the lights;
-//! 3. figures: wizards and monsters, tinted by the light where they stand
-//!    but never darker than readable;
-//! 4. magic: glows, bolts, sparks, waves and pillars added on top, so
-//!    overlapping spells burn brighter.
+//! 1. light: a small map of how much light there is and one of where it comes from (torches, staffs, spells, each blocked
+//!    by walls), made here on the processor;
+//! 2. stone: the chamber as stone.rs cut it, every point lit by how it faces the light, and dust adrift over it;
+//! 3. figures: wizards, monsters and what stands about, from figures.rs's photographs, lit the same way but never darker
+//!    than readable;
+//! 4. magic: glows, bolts, sparks, waves and pillars added on top, so overlapping spells burn brighter.
 
 use super::*;
 use crate::magic::{Kind, Magic};
 use blip::color::*;
+use crate::sheet::{self, At};
+use crate::stone::{self, Quarry};
 use blip::math::hash;
 use blip::macroquad::color::Color;
 
@@ -18,11 +19,11 @@ use blip::macroquad::color::Color;
 const ART_SEED: u32 = 1_427_579_731;
 use blip::macroquad::material::{gl_use_default_material, gl_use_material, load_material, Material, MaterialParams};
 use blip::macroquad::math::{vec2, Rect};
-use blip::macroquad::miniquad::{BlendFactor, BlendState, BlendValue, Equation, PipelineParams, ShaderSource};
-use blip::macroquad::shapes::{draw_circle, draw_circle_lines, draw_line, draw_rectangle};
+use blip::macroquad::miniquad::{BlendFactor, BlendState, BlendValue, Equation, PipelineParams, ShaderSource, UniformDesc, UniformType};
+use blip::macroquad::models::{draw_mesh, Mesh, Vertex};
+use blip::macroquad::shapes::{draw_circle, draw_line, draw_rectangle};
 use blip::macroquad::texture::{draw_texture_ex, DrawTextureParams, FilterMode, Texture2D};
 
-const SPR: f32 = 32.0;
 /// Light-map samples per cell, each way.
 const SUB: i32 = 4;
 const LW: usize = COLS * SUB as usize;
@@ -30,64 +31,137 @@ const LH: usize = ROWS * SUB as usize;
 const SUB_PX: f32 = CELL as f32 / SUB as f32;
 
 /// The colour of the dark: a cold blue-grey, so shadow reads as stone, not void.
-const AMBIENT: [f32; 3] = [0.30, 0.32, 0.46];
+const AMBIENT: [f32; 3] = [0.36, 0.39, 0.54];
 pub const TORCH_LIGHT: [f32; 3] = [1.25, 0.72, 0.34];
 
 const VERT: &str = r"#version 100
 attribute vec3 position;
 attribute vec2 texcoord;
 attribute vec4 color0;
-varying lowp vec2 uv;
-varying lowp vec4 color;
+varying vec2 uv;
+varying vec2 at;
+varying vec4 color;
 uniform mat4 Model;
 uniform mat4 Projection;
 void main() {
     gl_Position = Projection * Model * vec4(position, 1);
     color = color0 / 255.0;
     uv = texcoord;
+    at = vec2(position.x / 480.0, (position.y - 28.0) / 416.0);
 }
 ";
-const FRAG: &str = r"#version 100
+/// What the fragment shaders share: `shine`, the light that falls on this place of the board, and `from`, the way it comes,
+/// longer the more of it comes that one way.
+const HEAD: &str = r"#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
-varying lowp vec2 uv;
-varying lowp vec4 color;
+#endif
+varying vec2 uv;
+varying vec2 at;
+varying vec4 color;
 uniform sampler2D Texture;
+uniform sampler2D Ways;
+uniform sampler2D Light;
+uniform sampler2D From;
+uniform sampler2D Dust;
+uniform vec4 Drift;
+uniform float Time;
+vec3 shine() { return texture2D(Light, at).rgb * 2.0; }
+vec2 from() { return texture2D(From, at).xy * 2.0 - 1.0; }
+vec3 facing(vec2 way) { return vec3(way, sqrt(max(0.04, 1.0 - dot(way, way)))); }
+";
+const PLAIN: &str = "void main() { gl_FragColor = color * texture2D(Texture, uv); }";
+/// Stone: its relief under the light, a glint where it is wet or polished, fire in the cracks where there is any; and over it
+/// the dust in the air, two layers that drift past each other, seen only where there is light. (A pass of its own in front of
+/// the figures cost a tenth of a frame, and made them harder to see.)
+const STONE: &str = r"
 void main() {
-    gl_FragColor = color * texture2D(Texture, uv);
+    vec4 w = texture2D(Ways, uv);
+    vec2 way = w.xy * 2.0 - 1.0;
+    way += w.z * w.z * 0.5 * (texture2D(Dust, at * 3.1 + Drift.zw * 3.0).rg - 0.5);
+    vec3 n = facing(way);
+    vec3 l = normalize(vec3(from(), 0.5));
+    vec3 s = shine();
+    vec3 c = texture2D(Texture, uv).rgb * s * (0.30 + 1.15 * max(dot(n, l), 0.0));
+    c += s * w.z * 0.30 * pow(max(dot(n, normalize(l + vec3(0.0, 0.0, 1.0))), 0.0), 26.0);
+    c += vec3(1.0, 0.30, 0.05) * w.a * (0.55 + 0.25 * sin(Time * 1.6 + at.x * 21.0 + at.y * 13.0));
+    float far = texture2D(Dust, at * vec2(0.42, 0.36) + Drift.xy).r;
+    float near = texture2D(Dust, at * vec2(0.74, 0.62) + Drift.zw).g;
+    c += s * smoothstep(0.10, 0.65, far * near) * 0.11;
+    gl_FragColor = vec4(c, 1.0);
 }
 ";
-
-fn material(color: BlendState) -> Option<Material> {
+/// A figure. Its colour says how it is drawn: red, how much of it shows in the dark (from 0.5 up it looks the way it was
+/// photographed, below that it is turned round; half as much again is shown); green, white heat; blue, how much of it has burnt away; alpha.
+const FIGURE: &str = r"
+void main() {
+    vec4 t = texture2D(Texture, uv);
+    vec3 w = texture2D(Ways, uv).rgb;
+    float ahead = step(0.5, color.r);
+    vec3 n = facing((w.xy * 2.0 - 1.0) * vec2(ahead * 2.0 - 1.0, 1.0));
+    vec2 d = from();
+    vec3 s = shine();
+    vec3 c = t.rgb * ((color.r - 0.5 * ahead) * 1.5 + s * max(dot(n, normalize(vec3(d, 0.7))) * 0.85 + 0.15, 0.0));
+    c += s * (0.12 + t.rgb) * 0.75 * (1.0 - n.z) * max(dot(n.xy, d), 0.0);
+    c = mix(c, t.rgb * 1.15, w.b);
+    c = mix(c, vec3(1.0, 0.95, 0.86), color.g);
+    vec2 grain = floor(uv * vec2(320.0, 288.0));
+    float left = fract(sin(dot(grain, vec2(12.9898, 78.233))) * 43758.5453) * 0.4 + 0.6 * fract(uv.y * 9.0) - color.b * 1.15;
+    float burns = step(0.004, color.b);
+    c = mix(c, vec3(1.0, 0.62, 0.22) + t.rgb, burns * (1.0 - smoothstep(0.0, 0.16, left)));
+    gl_FragColor = vec4(c, t.a * color.a * mix(1.0, step(0.0, left), burns));
+}
+";
+fn material(fragment: &str, blend: BlendState) -> Option<Material> {
     load_material(
-        ShaderSource::Glsl { vertex: VERT, fragment: FRAG },
+        ShaderSource::Glsl { vertex: VERT, fragment: &format!("{HEAD}{fragment}") },
         MaterialParams {
             pipeline_params: PipelineParams {
-                color_blend: Some(color),
+                color_blend: Some(blend),
                 alpha_blend: Some(BlendState::new(Equation::Add, BlendFactor::Zero, BlendFactor::One)),
                 ..Default::default()
             },
-            ..Default::default()
+            uniforms: vec![UniformDesc::new("Drift", UniformType::Float4), UniformDesc::new("Time", UniformType::Float1)],
+            textures: ["Ways", "Light", "From", "Dust"].map(str::to_string).to_vec(),
         },
     )
     .ok()
 }
 
+/// How a figure is drawn: how much of it shows in the dark, white heat, how much has burnt away, its alpha, and how far it
+/// leans over (radians).
+#[derive(Clone, Copy)]
+struct Look { lift: f32, heat: f32, burnt: f32, alpha: f32, lean: f32 }
+/// What can hurt the wizard, or is one, never hides in the dark.
+const ALIVE: Look = Look { lift: 0.44, heat: 0.0, burnt: 0.0, alpha: 1.0, lean: 0.0 };
+const THING: Look = Look { lift: 0.14, ..ALIVE };
+
 /// A static light's reach: the light-map samples it touches and how strongly.
 struct Baked {
-    weights: Vec<(u32, f32)>,
+    weights: Vec<Ray>,
 }
 
+/// A light at a sample of the map: which, how strongly, and the way to it (shorter near it, where it shines from above).
+type Ray = (u32, f32, [f32; 2]);
+
 pub struct Art {
-    tiles: Texture2D,
-    floor: Texture2D,
-    sprites: Texture2D,
+    quarry: Quarry,
+    stone: Texture2D,
+    /// The way every point of the stone faces, how wet it is and how much it glows.
+    stone_ways: Texture2D,
+    figures: Texture2D,
     title: Texture2D,
     glow: Texture2D,
     light_tex: Texture2D,
+    from_tex: Texture2D,
     light: Vec<[f32; 3]>,
+    from: Vec<[f32; 2]>,
     bytes: Vec<u8>,
     add: Option<Material>,
-    mul: Option<Material>,
+    lit_stone: Option<Material>,
+    lit_figures: Option<Material>,
     baked_stamp: u32,
     torches: Vec<Baked>,
     candle_light: Vec<Baked>,
@@ -126,21 +200,28 @@ fn glow_texture() -> Texture2D {
 
 impl Art {
     pub fn new() -> Self {
-        let tiles = blip::load_png(blip::png!("tiles"));
-        let floor = blip::load_png(blip::png!("floor"));
-        let sprites = blip::load_png(blip::png!("sprites"));
         let title = blip::load_png(blip::png!("title"));
+        let figures = blip::load_png_smooth(blip::png!("figures"));
+        let ways = blip::load_png_smooth(blip::png!("ways"));
+        let quarry = Quarry::new();
+        let sheet = |w: usize, h: usize, bytes: &[u8]| {
+            let t = Texture2D::from_rgba8(w as u16, h as u16, bytes);
+            t.set_filter(FilterMode::Linear);
+            t
+        };
+        let (stone, stone_ways) = (sheet(stone::W, stone::H, &quarry.colours), sheet(stone::W, stone::H, &quarry.ways));
         let bytes = vec![0u8; LW * LH * 4];
-        let light_tex = Texture2D::from_rgba8(LW as u16, LH as u16, &bytes);
-        light_tex.set_filter(FilterMode::Linear);
-        // multiply by twice the light-map value: 0.5 leaves stone as painted,
-        // 1.0 doubles it, so torchlight can lift stone above its base colour
-        let mul = material(BlendState::new(
-            Equation::Add,
-            BlendFactor::Value(BlendValue::DestinationColor),
-            BlendFactor::Value(BlendValue::SourceColor),
-        ));
-        let add = material(BlendState::new(Equation::Add, BlendFactor::Value(BlendValue::SourceAlpha), BlendFactor::One));
+        let (light_tex, from_tex) = (sheet(LW, LH, &bytes), sheet(LW, LH, &bytes));
+        let over = BlendState::new(Equation::Add, BlendFactor::Value(BlendValue::SourceAlpha), BlendFactor::OneMinusValue(BlendValue::SourceAlpha));
+        let add = material(PLAIN, BlendState::new(Equation::Add, BlendFactor::Value(BlendValue::SourceAlpha), BlendFactor::One));
+        let lit = |fragment, blend, ways: &Texture2D| material(fragment, blend).inspect(|m| {
+            m.set_texture("Ways", ways.clone());
+            m.set_texture("Light", light_tex.clone());
+            m.set_texture("From", from_tex.clone());
+        });
+        let lit_stone = lit(STONE, over, &stone_ways);
+        let lit_figures = lit(FIGURE, over, &ways);
+        if let Some(m) = &lit_stone { m.set_texture("Dust", quarry.dust()); }
         let mut vignette = vec![1.0; LW * LH];
         for y in 0..LH {
             for x in 0..LW {
@@ -150,16 +231,20 @@ impl Art {
             }
         }
         Self {
-            tiles,
-            floor,
-            sprites,
+            quarry,
+            stone,
+            stone_ways,
+            figures,
             title,
             glow: glow_texture(),
             light_tex,
+            from_tex,
             light: vec![[0.0; 3]; LW * LH],
+            from: vec![[0.0; 2]; LW * LH],
             bytes,
             add,
-            mul,
+            lit_stone,
+            lit_figures,
             baked_stamp: u32::MAX,
             torches: Vec::new(),
             candle_light: Vec::new(),
@@ -193,58 +278,96 @@ impl Art {
         );
     }
 
-    fn sprite(&self, col: u32, row: u32, x: f32, y: f32, flip: bool, tint: Color) {
-        self.sprite_sized(col, row, x, y, SPR, flip, tint);
+    /// A soft line `w` wide round a circle.
+    fn ring(&self, x: f32, y: f32, r: f32, w: f32, col: Color) {
+        let n = (r * 0.5).clamp(20.0, 72.0) as u16;
+        // (The glow's own fall across the line: twice as wide as it looks.)
+        let edges = [((r - w * 1.9).max(0.0), 0.0), (r + w * 1.9, 1.0)];
+        let mut mesh = Mesh { vertices: Vec::new(), indices: Vec::new(), texture: Some(self.glow.clone()) };
+        for k in 0..=n {
+            let (s, co) = (k as f32 / n as f32 * TAU).sin_cos();
+            mesh.vertices.extend(edges.map(|(r, v)| Vertex::new(x + co * r, y + s * r, 0.0, 0.5, v, col)));
+            if k < n { mesh.indices.extend([0, 1, 2, 1, 3, 2].map(|i| k * 2 + i)); }
+        }
+        draw_mesh(&mesh);
     }
 
-    fn sprite_sized(&self, col: u32, row: u32, x: f32, y: f32, size: f32, flip: bool, tint: Color) {
-        let at = ((x - size / 2.0).round(), (y - size / 2.0).round());
-        self.sprite_at(col, row, at, size, tint, DrawTextureParams { flip_x: flip, ..Default::default() });
+    /// Runes turning between two circles.
+    fn ring_of_runes(&self, x: f32, y: f32, r: f32, turn: f32, col: Color) {
+        self.ring(x, y, r, 1.5, col);
+        self.ring(x, y, r * 0.7, 1.0, with_alpha(col, col.a * 0.7));
+        for k in 0..8 {
+            let a = k as f32 / 8.0 * TAU - turn;
+            draw_glyph(x + a.cos() * r * 0.85, y + a.sin() * r * 0.85, k, r * 0.12, with_alpha(col, col.a * 0.85));
+        }
     }
 
-    fn sprite_rot(&self, col: u32, row: u32, x: f32, y: f32, size: f32, rot: f32, tint: Color) {
-        self.sprite_at(col, row, (x - size / 2.0, y - size / 2.0), size, tint, DrawTextureParams { rotation: rot, ..Default::default() });
+    /// Draws with the shader that lights the figures, or without it.
+    fn lit(&self, on: bool) {
+        match &self.lit_figures {
+            Some(m) if on => gl_use_material(m),
+            _ => gl_use_default_material(),
+        }
     }
 
-    /// A sprite from the sheet, its top left at `(x, y)`, turned or flipped as `how` says.
-    fn sprite_at(&self, col: u32, row: u32, (x, y): (f32, f32), size: f32, tint: Color, how: DrawTextureParams) {
-        let source = Some(Rect::new(col as f32 * SPR, row as f32 * SPR, SPR, SPR));
-        draw_texture_ex(&self.sprites, x, y, tint, DrawTextureParams { dest_size: Some(vec2(size, size)), source, ..how });
+    /// Frame `k` of a figure, its middle at `x, y`, `size` game pixels tall, turned round when `flip`. (Call `lit` first.)
+    fn figure(&self, at: At, k: u32, (x, y): (f32, f32), size: f32, flip: bool, look: Look) {
+        let lit = c(look.lift + if flip { 0.0 } else { 0.5 }, look.heat, look.burnt, look.alpha);
+        let how = if self.lit_figures.is_some() { lit } else { c(1.0, 1.0, 1.0, look.alpha * (1.0 - look.burnt)) };
+        self.frame(at, k, (x, y), size, flip, look.lean, how);
     }
 
-    fn tile(&self, col: u32, row: u32, x: f32, y: f32) {
-        self.tile_part(col, row, 0.0, 32.0, x, y);
+    /// The same in one colour and unlit, for the panel, a memory of where something was, and white heat.
+    fn frame(&self, at: At, k: u32, (x, y): (f32, f32), size: f32, flip: bool, lean: f32, tint: Color) {
+        // The Warlock's frames are two cells wide and tall, the old skull two wide.
+        let (wide, tall) = if at == sheet::WARLOCK { (2.0, 2.0) } else if at == sheet::SKULL { (2.0, 1.0) } else { (1.0, 1.0) };
+        let cells = at.0 + k * wide as u32;
+        let (col, row) = (cells % sheet::COLS, at.1 + cells / sheet::COLS);
+        let f = sheet::FRAME as f32;
+        let (w, h) = (size * wide / tall, size);
+        draw_texture_ex(&self.figures, x - w / 2.0, y - h / 2.0, tint, DrawTextureParams {
+            dest_size: Some(vec2(w, h)),
+            source: Some(Rect::new(col as f32 * f, row as f32 * f, wide * f, tall * f)),
+            flip_x: flip,
+            rotation: lean,
+            ..Default::default()
+        });
     }
 
-    /// Rows `sy..sy+sh` of a tile, drawn at `x, y`.
-    fn tile_part(&self, col: u32, row: u32, sy: f32, sh: f32, x: f32, y: f32) {
-        draw_texture_ex(
-            &self.tiles,
-            x,
-            y,
-            macroquad::color::WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(CELL as f32, sh)),
-                source: Some(Rect::new(col as f32 * 32.0, row as f32 * 32.0 + sy, 32.0, sh)),
-                ..Default::default()
-            },
-        );
+    /// What stands on the floor throws a soft shadow away from the light, and has a small dark one right under it.
+    fn shadow(&self, x: f32, foot: f32, w: f32) {
+        let [fx, fy] = self.way_to_light(x, foot);
+        let far = fx.hypot(fy).min(1.0);
+        let black = |a: f32| c(0.0, 0.0, 0.02, a);
+        self.streak(x - fx * w * 1.3, foot - fy * w * 0.6, w * (3.0 + far * 2.4), w * 1.7, (fy * 0.5).atan2(fx), black(0.30 + 0.45 * far));
+        self.streak(x, foot, w * 2.6, w * 1.0, 0.0, black(0.75));
     }
 
     // ---- light ------------------------------------------------------------------
 
-    /// The light reaching a board pixel, from the last light map.
-    pub fn light_at(&self, x: f32, y: f32) -> [f32; 3] {
+    /// The way the light comes from at a board pixel, from the last light map: longer the more of it comes that one way.
+    fn way_to_light(&self, x: f32, y: f32) -> [f32; 2] {
         let lx = ((x / SUB_PX) as i32).clamp(0, LW as i32 - 1) as usize;
         let ly = (((y - HUD_H as f32) / SUB_PX) as i32).clamp(0, LH as i32 - 1) as usize;
-        self.light[ly * LW + lx]
+        self.from[ly * LW + lx]
+    }
+
+    /// Cuts the chamber's stone, a strip a frame while its title card hides it.
+    fn mason(&mut self, g: &Game) {
+        let hidden = g.state == State::Play && g.intro > INTRO_SECS * CARD_DARK;
+        if self.quarry.cut(if hidden { stone::H / 26 } else { stone::H }) {
+            self.stone.update_from_bytes(stone::W as u32, stone::H as u32, &self.quarry.colours);
+            self.stone_ways.update_from_bytes(stone::W as u32, stone::H as u32, &self.quarry.ways);
+        }
     }
 
     fn bake(&mut self, g: &Game) {
         if self.baked_stamp == g.room_stamp {
-            return;
+            return self.mason(g);
         }
         self.baked_stamp = g.room_stamp;
+        self.quarry.begin(g.walls.clone(), g.sess.level);
+        self.mason(g);
         self.torches = g.torches.iter().map(|&t| {
             let (x, y) = torch_flame(t);
             Baked { weights: reach(&g.walls, x, y + 6.0, 150.0) }
@@ -318,24 +441,15 @@ impl Art {
             let v = self.vignette[i];
             *l = [AMBIENT[0] * v, AMBIENT[1] * v, AMBIENT[2] * v];
         }
+        self.from.fill([0.0; 2]);
         for (k, b) in self.torches.iter().enumerate() {
             let f = torch_flicker(t, k);
             let col = [TORCH_LIGHT[0] * f, TORCH_LIGHT[1] * f, TORCH_LIGHT[2] * f];
-            for &(i, w) in &b.weights {
-                let l = &mut self.light[i as usize];
-                l[0] += col[0] * w;
-                l[1] += col[1] * w;
-                l[2] += col[2] * w;
-            }
+            for ray in &b.weights { shed(&mut self.light, &mut self.from, ray, col); }
         }
         for (k, b) in self.candle_light.iter().enumerate() {
             let f = torch_flicker(t * 1.3, k + 11) * 0.8;
-            for &(i, w) in &b.weights {
-                let l = &mut self.light[i as usize];
-                l[0] += 1.2 * f * w;
-                l[1] += 0.8 * f * w;
-                l[2] += 0.42 * f * w;
-            }
+            for ray in &b.weights { shed(&mut self.light, &mut self.from, ray, [1.2 * f, 0.8 * f, 0.42 * f]); }
         }
         let mut lights: Vec<(f32, f32, f32, [f32; 3])> = Vec::new();
         for idx in 0..2 {
@@ -371,10 +485,11 @@ impl Art {
                 lights.push((x, y, 55.0, [0.6 * p, 0.2 * p, 0.9 * p]));
             }
         }
-        if g.exit_open {
+        if g.way_is_lit() {
             let (x, y) = center(g.exit);
             lights.push((x, y, 110.0, [1.0, 0.85, 0.5]));
         }
+        lights.extend(g.lights_px(0.0).map(|(x, y)| (x, y, 80.0, [1.1, 0.95, 0.55])));
         for gate in &g.gates {
             if gate.cooldown <= 0.0 {
                 for cl in [gate.a, gate.b] {
@@ -392,7 +507,7 @@ impl Art {
         }
         if let Some(b) = &g.bonus {
             for (i, s) in b.stones.iter().enumerate() {
-                let lit = b.showing && i == b.seq[b.show_i.min(b.seq.len() - 1)];
+                let lit = b.lit(i);
                 let (x, y) = center(*s);
                 lights.push((x, y, if lit { 120.0 } else { 50.0 }, if lit { [1.3, 1.0, 0.4] } else { [0.5, 0.2, 0.8] }));
             }
@@ -404,30 +519,25 @@ impl Art {
             if f.through {
                 // a reveal's light: an expanding ring of it, seen through stone
                 let e = 1.0 - (1.0 - f.t / f.life).powi(2);
-                add_ring(&mut self.light, f.x, f.y, f.r * e, 70.0, col);
+                add_ring(&mut self.light, &mut self.from, f.x, f.y, f.r * e, 70.0, col);
             } else {
                 lights.push((f.x, f.y, f.r * (0.6 + 0.4 * k), col));
             }
         }
         for (x, y, r, col) in lights {
-            add_light(&mut self.light, &g.walls, x, y, r, col);
+            for ray in reach(&g.walls, x, y, r) { shed(&mut self.light, &mut self.from, &ray, col); }
         }
-        for (i, l) in self.light.iter().enumerate() {
-            let o = i * 4;
-            self.bytes[o] = ((l[0] * 0.5).min(1.0) * 255.0) as u8;
-            self.bytes[o + 1] = ((l[1] * 0.5).min(1.0) * 255.0) as u8;
-            self.bytes[o + 2] = ((l[2] * 0.5).min(1.0) * 255.0) as u8;
-            self.bytes[o + 3] = 255;
+        for (px, l) in self.bytes.chunks_exact_mut(4).zip(&self.light) {
+            for k in 0..3 { px[k] = ((l[k] * 0.5).min(1.0) * 255.0) as u8; }
         }
         self.light_tex.update_from_bytes(LW as u32, LH as u32, &self.bytes);
-    }
-
-    /// The tint for a figure standing at `x, y`: the light there, lifted so
-    /// that nothing that can hurt the wizard ever hides in the dark.
-    fn figure_tint(&self, x: f32, y: f32, a: f32) -> Color {
-        let l = self.light_at(x, y);
-        let f = |v: f32| (0.62 + v * 0.45).min(1.15);
-        c(f(l[0]).min(1.0), f(l[1]).min(1.0), f(l[2]).min(1.0), a)
+        for ((px, from), l) in self.bytes.chunks_exact_mut(4).zip(&mut self.from).zip(&self.light) {
+            // (What comes from all round, the dark's own light, has no way to come from.)
+            let all = brightness(*l);
+            *from = from.map(|v| v / all);
+            for k in 0..2 { px[k] = ((from[k] * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0) as u8; }
+        }
+        self.from_tex.update_from_bytes(LW as u32, LH as u32, &self.bytes);
     }
 
     // ---- the frame ----------------------------------------------------------------
@@ -449,6 +559,7 @@ impl Art {
                     self.draw_title_card(blip, g);
                 } else {
                     draw_taunt(blip, g);
+                    draw_what_to_press(blip, g);
                 }
             }
         }
@@ -456,32 +567,19 @@ impl Art {
 
     fn draw_cellar(&mut self, blip: &Blip, g: &Game, t: f32) {
         let shake = g.magic.shake;
-        let (sx, sy) = if shake > 0.0 {
-            (rand_int(-100, 100) as f32 / 100.0 * shake, rand_int(-100, 100) as f32 / 100.0 * shake)
-        } else {
-            (0.0, 0.0)
-        };
-        blip.set_offset(sx.round(), sy.round());
+        // (Not the game's own random numbers: a device that draws more frames would fall out of a match.)
+        let jolt = |salt: u32| (hash((t * 60.0) as i32, 0, salt) * 2.0 - 1.0) * shake;
+        blip.set_offset(jolt(1), jolt(2));
         self.relight(g, t);
-        self.draw_stone(g);
+        self.draw_stone(t);
         self.draw_floor_pieces(g, t);
-        self.draw_haze(t);
-        // light pass
-        if let Some(m) = &self.mul {
-            gl_use_material(m);
-            draw_texture_ex(
-                &self.light_tex,
-                0.0,
-                HUD_H as f32,
-                macroquad::color::WHITE,
-                DrawTextureParams { dest_size: Some(vec2(WIN_W as f32, (ROWS as i32 * CELL) as f32)), ..Default::default() },
-            );
-            gl_use_default_material();
-        }
         self.draw_smoke(&g.magic);
-        if g.state != State::Title {
-            self.draw_figures(g, t);
+        if g.state != State::Bonus && !g.way_is_lit() {
+            let (x, y) = center(g.exit);
+            self.ring_of_runes(x, y, 17.0, t * 0.5, with_alpha(RUNE_CLEAN, 0.8));
+            blip.draw_centered_outlined(&g.number_on_the_way_down().to_string(), x + 1.0, y - 7.0, 2.0, BLIP_WHITE, BLIP_BLACK);
         }
+        self.draw_figures(g, t);
         self.additive(true);
         self.draw_glows(g, t);
         self.draw_magic(&g.magic, t);
@@ -494,112 +592,22 @@ impl Art {
         }
     }
 
-    fn draw_stone(&self, g: &Game) {
-        let wall = |c: i32, r: i32| !Walls::in_bounds(c, r) || g.walls.get(c, r);
-        draw_texture_ex(&self.floor, 0.0, HUD_H as f32, macroquad::color::WHITE, DrawTextureParams::default());
-        for r in 0..ROWS as i32 {
-            for cc in 0..COLS as i32 {
-                let x = (cc * CELL) as f32;
-                let y = (HUD_H + r * CELL) as f32;
-                let h = hash(cc, r, ART_SEED);
-                if wall(cc, r) {
-                    let cap = [0u32, 1, 2, 6][(h * 4.0) as usize % 4];
-                    self.tile(cap, 1, x, y);
-                    if !wall(cc, r + 1) {
-                        // the wall's front face, above the floor below it
-                        let face = [3u32, 4, 5, 7][((h * 13.0) as usize) % 4];
-                        self.tile_part(face, 1, 0.0, 15.0, x, y + 17.0);
-                    }
-                    // a worn lit rim wherever the wall top meets open floor
-                    let rim = c(0.42, 0.43, 0.5, 1.0);
-                    if !wall(cc, r + 1) {
-                        draw_rectangle(x, y + 15.0, CELL as f32, 2.0, c(0.62, 0.62, 0.66, 1.0));
-                    }
-                    if !wall(cc, r - 1) {
-                        draw_rectangle(x, y, CELL as f32, 2.0, rim);
-                    }
-                    if !wall(cc - 1, r) {
-                        draw_rectangle(x, y, 2.0, if wall(cc, r + 1) { CELL as f32 } else { 17.0 }, rim);
-                    }
-                    if !wall(cc + 1, r) {
-                        draw_rectangle(x + CELL as f32 - 2.0, y, 2.0, if wall(cc, r + 1) { CELL as f32 } else { 17.0 }, rim);
-                    }
-                } else {
-                    if h > 0.88 {
-                        self.tile(4 + ((h * 97.0) as u32 % 4), 0, x, y);
-                    }
-                    // contact shadow where floor meets wall
-                    if wall(cc, r - 1) {
-                        for k in 0..5 {
-                            draw_rectangle(x, y + k as f32 * 1.5, CELL as f32, 1.5, c(0.0, 0.0, 0.02, 0.5 - k as f32 * 0.1));
-                        }
-                    }
-                    if wall(cc - 1, r) {
-                        for k in 0..3 {
-                            draw_rectangle(x + k as f32 * 1.5, y, 1.5, CELL as f32, c(0.0, 0.0, 0.02, 0.4 - k as f32 * 0.12));
-                        }
-                    }
-                    if wall(cc + 1, r) {
-                        for k in 0..3 {
-                            draw_rectangle(x + CELL as f32 - (k + 1) as f32 * 1.5, y, 1.5, CELL as f32, c(0.0, 0.0, 0.02, 0.4 - k as f32 * 0.12));
-                        }
-                    }
-                }
-            }
+    fn draw_stone(&self, t: f32) {
+        if let Some(m) = &self.lit_stone {
+            m.set_uniform("Time", t.rem_euclid(TAU * 100.0));
+            m.set_uniform("Drift", [t * 0.009, t * -0.004, t * -0.014, t * -0.007].map(|v| v.rem_euclid(1.0)));
+            gl_use_material(m);
         }
-        let white = macroquad::color::WHITE;
-        for &tc in &g.torches {
-            let (x, y) = torch_flame(tc);
-            self.sprite(0, 5, x, y + 8.0, false, white);
-        }
-        for &b in &self.banners {
-            let (x, y) = center(b);
-            self.sprite(4, 5, x, y + 12.0, false, white);
-        }
-        if let Some((cl, left)) = self.skull {
-            let (x, y) = center(cl);
-            let (col, row) = if left { (0.0, 7.0) } else { (5.0, 5.0) };
-            draw_texture_ex(&self.sprites, x - 16.0, y - 16.0, white, DrawTextureParams {
-                dest_size: Some(vec2(64.0, 32.0)),
-                source: Some(Rect::new(col * SPR, row * SPR, 64.0, 32.0)),
-                ..Default::default()
-            });
-        }
-        for &cl in &self.candles {
-            let (x, y) = center(cl);
-            self.sprite(3, 5, x, y, false, white);
-        }
+        draw_texture_ex(&self.stone, 0.0, HUD_H as f32, BLIP_WHITE, DrawTextureParams { dest_size: Some(vec2(WIN_W as f32, (ROWS as i32 * CELL) as f32)), ..Default::default() });
+        gl_use_default_material();
     }
 
-    /// Smoke haze and tiny drifting dust motes floating through the cellar, catching torchlight.
-    fn draw_haze(&self, t: f32) {
-        for k in 0..9 {
-            let fk = k as f32;
-            let x = (fk * 71.0 + t * (6.0 + fk)).rem_euclid(WIN_W as f32 + 200.0) - 100.0;
-            let y = HUD_H as f32 + 40.0 + (fk * 53.0).rem_euclid(340.0) + (t * 0.3 + fk).sin() * 14.0;
-            self.glow(x, y, 120.0 + (fk * 17.0).rem_euclid(60.0), c(0.55, 0.55, 0.6, 0.10));
-        }
-        for k in 0..22 {
-            let fk = k as f32;
-            let x = (fk * 67.3 + t * (4.0 + (k % 4) as f32 * 2.0) + (t * 0.9 + fk).sin() * 8.0).rem_euclid(WIN_W as f32);
-            let y = HUD_H as f32 + 20.0 + ((fk * 89.7 - t * (3.0 + (k % 3) as f32 * 1.5)).rem_euclid(370.0));
-            let glint = 0.22 + 0.35 * ((t * 1.7 + fk * 2.3).sin() * 0.5 + 0.5);
-            draw_rectangle(x, y, 1.5, 1.5, c(1.0, 0.90, 0.68, glint));
-        }
-    }
-
+    /// What lies on the floor and hangs on the walls.
     fn draw_floor_pieces(&self, g: &Game, t: f32) {
-        let white = macroquad::color::WHITE;
-        // the stair well down
-        if g.state != State::Bonus && g.state != State::Title {
-            let (x, y) = center(g.exit);
-            self.sprite(if g.exit_open { 6 } else { 5 }, 4, x, y, false, white);
-        }
         for gate in &g.gates {
             for cl in [gate.a, gate.b] {
                 let (x, y) = center(cl);
-                let tint = if gate.cooldown > 0.0 { c(0.3, 0.3, 0.35, 1.0) } else { white };
-                self.sprite_rot(7, 4, x, y, 32.0, t * 0.6, tint);
+                self.ring_of_runes(x, y, 13.0, t * 0.6, if gate.cooldown > 0.0 { c(0.3, 0.3, 0.35, 0.8) } else { c(0.45, 0.82, 1.0, 1.0) });
             }
         }
         if let Some(wl) = &g.warlock {
@@ -607,227 +615,160 @@ impl Art {
                 let (x, y) = center(*cl);
                 let live = i == wl.circle && wl.wards > 0;
                 let col = if wl.sealed[i] { c(0.35, 0.33, 0.4, 1.0) } else if live { c(0.85, 0.45, 1.0, 1.0) } else { c(0.45, 0.25, 0.55, 1.0) };
-                draw_circle_lines(x, y, 13.0, 1.5, col);
-                draw_circle_lines(x, y, 9.0, 1.0, with_alpha(col, 0.7));
-                // a ring of runes turning between two circles
-                for k in 0..8 {
-                    let a = k as f32 / 8.0 * TAU - t * if live { 1.2 } else { 0.2 };
-                    draw_glyph(x + a.cos() * 11.0, y + a.sin() * 11.0, k, 1.6, with_alpha(col, 0.85));
-                }
-                draw_circle_lines(x, y, 3.0, 1.0, with_alpha(col, 0.6));
+                self.ring_of_runes(x, y, 13.0, t * if live { 1.2 } else { 0.2 }, col);
+                self.ring(x, y, 3.0, 1.0, with_alpha(col, 0.6));
             }
         }
-        for r in &g.runes {
-            let (x, y) = center(r.tile);
-            self.sprite(if r.cleansed { 4 } else { 3 }, 4, x, y - 2.0, false, white);
-        }
-        if let Some(b) = &g.bonus {
-            for (i, s) in b.stones.iter().enumerate() {
-                let (x, y) = center(*s);
-                let lit = b.showing && i == b.seq[b.show_i.min(b.seq.len() - 1)];
-                self.sprite(if lit { 4 } else { 3 }, 4, x, y - 2.0, false, white);
+        if g.bonus.is_some() {
+            let col = with_alpha(WARLOCK_C, 0.5);
+            for (k, &p) in bonus::STAR.iter().enumerate() {
+                let ((x0, y0), (x1, y1)) = (center(p), center(bonus::STAR[(k + 2) % 5]));
+                draw_line(x0, y0, x1, y1, 2.0, col);
             }
+            let (x, y) = center(g.player_spawn);
+            self.ring_of_runes(x, y, 150.0, t * 0.1, col);
         }
+        let stones: Vec<(Cell, bool)> = g.runes.iter().map(|r| (r.tile, r.cleansed))
+            .chain(g.bonus.iter().flat_map(|b| b.stones.iter().enumerate().map(|(i, &s)| (s, b.lit(i))))).collect();
+        for (at, _) in &stones { let (x, y) = center(*at); self.shadow(x, y + 9.0, 11.0); }
+        for &cl in &self.candles { let (x, y) = center(cl); self.shadow(x, y + 12.0, 10.0); }
+        if let Some((cl, _)) = self.skull { let (x, y) = center(cl); self.shadow(x + 16.0, y + 11.0, 22.0); }
+        self.lit(true);
+        if g.state != State::Bonus { self.figure(sheet::STAIRS, u32::from(g.way_is_lit()), center(g.exit), 32.0, false, Look { lift: 0.42, ..THING }); }
+        for &tc in &g.torches {
+            let (x, y) = torch_flame(tc);
+            self.figure(sheet::SCONCE, 0, (x, y + 3.0), 32.0, false, THING);
+        }
+        for &b in &self.banners {
+            let (x, y) = center(b);
+            self.figure(sheet::BANNER, 0, (x, y + 7.0), 27.0, false, Look { lift: 0.24, ..THING });
+        }
+        if let Some((cl, left)) = self.skull {
+            let (x, y) = center(cl);
+            self.figure(sheet::SKULL, 0, (x + 16.0, y), 32.0, left, THING);
+        }
+        for &cl in &self.candles { self.figure(sheet::CANDLES, 0, center(cl), 32.0, false, THING); }
+        for (at, clean) in stones {
+            let (x, y) = center(at);
+            self.figure(sheet::STONE, u32::from(clean), (x, y - 5.0), 34.0, false, Look { lift: 0.30, ..THING });
+        }
+        self.lit(false);
     }
 
     fn draw_figures(&self, g: &Game, t: f32) {
-        // soft shadows first, so no figure's shadow falls over another figure
-        let shadow = c(0.0, 0.0, 0.0, 0.45);
-        let mut feet: Vec<(f32, f32, f32)> = Vec::new();
+        // Shadows first, so that no figure's falls over another figure.
         for e in g.enemies.iter().filter(|e| !e.gone && (e.kind != EnemyKind::Wraith || e.visible)) {
             let (x, y) = enemy_px(e);
-            let w = if e.kind == EnemyKind::Imp { 7.0 } else { 10.0 };
-            feet.push((x, y + if e.kind == EnemyKind::Imp { 15.0 } else { 13.0 }, w));
+            self.shadow(x, y + 13.0, match e.kind { EnemyKind::Imp | EnemyKind::Wraith => 7.0, _ => 11.0 });
         }
         for idx in 0..2 {
-            if g.active[idx] {
-                let (x, y) = g.wizard_px(idx);
-                feet.push((x, y + 14.0, 9.0));
-            }
+            if g.active[idx] { let (x, y) = g.wizard_px(idx); self.shadow(x, y + 13.0, 9.0); }
         }
-        for (x, y, w) in feet {
-            macroquad::shapes::draw_ellipse(x, y, w, 3.0, 0.0, shadow);
-        }
+        for p in &g.potions { let (x, y) = center(p.tile); self.shadow(x, y + 9.0, 6.0); }
+        if let Some((x, y)) = g.whelp_px() { self.shadow(x, y + 14.0, 8.0); }
 
-        // potions: a little glass flask, liquid glowing within, bobbing on the floor
+        self.lit(true);
         for p in &g.potions {
+            if p.t > POTION_SECS - 2.0 && blip::blink_at(p.t, 8.0) { continue; }
             let (x, y) = center(p.tile);
-            if p.t > POTION_SECS - 2.0 && blip::blink_at(p.t, 8.0) {
-                continue;
-            }
-            let bob = (t * 3.0 + p.tile.c as f32).sin() * 1.5;
-            let y = y + 2.0 + bob;
-            let col = potion_color(p.kind);
-            macroquad::shapes::draw_ellipse(x, y + 9.0 - bob, 6.0, 2.0, 0.0, shadow);
-            draw_circle(x, y + 2.0, 6.0, c(0.08, 0.08, 0.12, 0.9));
-            draw_circle(x, y + 3.0, 4.6, with_alpha(col, 0.9));
-            draw_rectangle(x - 2.0, y - 7.0, 4.0, 5.0, c(0.55, 0.6, 0.7, 0.9));
-            draw_rectangle(x - 2.5, y - 9.0, 5.0, 2.5, c(0.45, 0.3, 0.18, 1.0));
-            draw_circle(x - 2.0, y + 0.5, 1.4, c(1.0, 1.0, 1.0, 0.7));
+            let k = match p.kind { PotionKind::Haste => 0, PotionKind::Gold => 1, PotionKind::Life => 2 };
+            self.figure(sheet::FLASK, k, (x, y + 1.0 + (t * 3.0 + p.tile.c as f32).sin() * 1.5), 24.0, false, ALIVE);
         }
-
+        self.lit(false);
         for s in &g.sightings {
             let k = 1.0 - s.t / SIGHTING_FADE;
-            let (x, y) = center(s.tile);
-            self.sprite(2, 2, x, y, false, c(0.4, 0.9, 1.0, 0.35 * k));
+            self.frame(sheet::WRAITH, 0, center(s.tile), 32.0, false, 0.0, c(0.4, 0.9, 1.0, 0.35 * k));
         }
-        self.draw_corpses(&g.magic);
-        self.draw_warlock(g, t);
-        for e in g.enemies.iter().filter(|e| !e.gone) {
-            self.draw_enemy(e, t);
-        }
-        if let (Some(w), Some((x, y))) = (&g.whelp, g.whelp_px()) {
-            let f = (t * 12.0) as u32 % 3;
-            let swoop = (t * 7.0).sin() * 3.0 - 6.0;
-            macroquad::shapes::draw_ellipse(x, y + 14.0, 8.0, 2.5, 0.0, c(0.0, 0.0, 0.0, 0.3));
-            // it flickers in its last second, about to fly off
-            if w.left > 1.0 || blip::blink_at(t, 12.0) {
-                self.sprite(f, 4, x, y + swoop, w.face_left, macroquad::color::WHITE);
-            }
-        }
-        for idx in 0..2 {
-            self.draw_wizard(g, idx, t);
-        }
-    }
-
-    /// Struck figures: a white-hot flash, then the sprite unravels upward in
-    /// thinning slices while it burns its colour away.
-    fn draw_corpses(&self, m: &Magic) {
-        for cp in &m.corpses {
+        self.lit(true);
+        for cp in &g.magic.corpses {
+            // Struck, it reels white-hot; then it burns away from the head down.
             let k = cp.t / cp.life;
-            let a = 1.0 - k;
-            let slices = 8;
-            for sl in 0..slices {
-                let fs = sl as f32 / slices as f32;
-                // upper slices lift away first
-                let lift = (k * 30.0) * (1.2 - fs) + (k * k * 20.0);
-                let sway = ((sl as f32 * 1.7 + k * 12.0).sin()) * k * 6.0;
-                let sy = cp.row as f32 * SPR + fs * SPR;
-                let sh = SPR / slices as f32;
-                let w = SPR * (1.0 - k * 0.5);
-                draw_texture_ex(
-                    &self.sprites,
-                    (cp.x - w / 2.0 + sway).round(),
-                    (cp.y - SPR / 2.0 + fs * SPR - lift).round(),
-                    c(1.0, 1.0, 1.0, a),
-                    DrawTextureParams {
-                        dest_size: Some(vec2(w, sh)),
-                        source: Some(Rect::new(cp.col as f32 * SPR, sy, SPR, sh)),
-                        flip_x: cp.flip,
-                        ..Default::default()
-                    },
-                );
-            }
-            // burn: the colour and then white-hot, added over the sprite
-            self.additive(true);
-            let heat = (1.0 - k / 0.25).max(0.0) * 0.9;
-            for _ in 0..1 {
-                draw_texture_ex(
-                    &self.sprites,
-                    (cp.x - SPR / 2.0).round(),
-                    (cp.y - SPR / 2.0 - k * 10.0).round(),
-                    with_alpha(cp.c, heat),
-                    DrawTextureParams {
-                        dest_size: Some(vec2(SPR, SPR)),
-                        source: Some(Rect::new(cp.col as f32 * SPR, cp.row as f32 * SPR, SPR, SPR)),
-                        flip_x: cp.flip,
-                        ..Default::default()
-                    },
-                );
-            }
-            self.glow(cp.x, cp.y - k * 10.0, 20.0, with_alpha(cp.c, 0.35 * (1.0 - k)));
-            self.additive(false);
+            let away = if cp.flip { 1.0 } else { -1.0 };
+            let look = Look { heat: (1.0 - k * 4.0).max(0.0) * 0.85, burnt: ((k - 0.12) / 0.88).clamp(0.004, 1.0), lean: away * 0.35 * (k * 5.0).min(1.0), ..ALIVE };
+            self.figure(cp.at, cp.k, (cp.x + away * 5.0 * (k * 4.0).min(1.0), cp.y - k * 5.0), cp.size, cp.flip, look);
         }
+        self.draw_warlock(g, t);
+        for e in g.enemies.iter().filter(|e| !e.gone) { self.draw_enemy(e, t); }
+        if let (Some(w), Some((x, y))) = (&g.whelp, g.whelp_px()) {
+            // It flickers in its last second, about to fly off.
+            if w.left > 1.0 || blip::blink_at(t, 12.0) {
+                self.figure(sheet::WHELP, (t * 9.0) as u32 % 2, (x, y + whelp_rise(t)), 32.0, w.face_left, ALIVE);
+            }
+        }
+        for idx in 0..2 { self.draw_wizard(g, idx, t); }
+        self.lit(false);
     }
 
     fn draw_enemy(&self, e: &Enemy, t: f32) {
         let (x, y) = enemy_px(e);
         let ph = (e.tile.c * 3 + e.tile.r * 5) as f32;
+        let ahead = if e.face_left { -1.0 } else { 1.0 };
         match e.kind {
             EnemyKind::Imp => {
-                let f = ((t * 9.0 + ph) as i32 & 1) as u32;
-                let bob = (t * 9.0 + ph).sin() * 1.5;
-                self.sprite(f, 2, x, y + bob - 1.0, e.face_left, self.figure_tint(x, y, 1.0));
+                // It flaps from cell to cell in hops, leaning into each.
+                let hop = (e.lerp.clamp(0.0, 1.0) * std::f32::consts::PI).sin();
+                let look = Look { lean: ahead * 0.16 * hop, ..ALIVE };
+                self.figure(sheet::IMP, (t * 13.0 + ph) as u32 % 4, (x, y - 1.0 - hop * 3.0), 32.0, e.face_left, look);
             }
-            EnemyKind::Wraith => {
-                if !e.visible {
-                    return;
-                }
-                let a = wraith_alpha(e, t);
-                let f = 2 + ((t * 4.0 + ph) as i32 & 1) as u32;
+            EnemyKind::Wraith if e.visible => {
                 let drift = (t * 3.0 + ph).sin() * 2.0;
-                let tint = self.figure_tint(x, y, a);
-                self.sprite(f, 2, x, y + drift - 2.0, e.face_left, tint);
+                let k = if e.lunging { 3 } else { [0, 1, 2, 1][(t * 4.0 + ph) as usize % 4] };
+                let look = Look { alpha: wraith_alpha(e, t), lean: if e.lunging { ahead * 0.2 } else { drift * 0.03 }, ..ALIVE };
+                self.figure(sheet::WRAITH, k, (x, y + drift - 2.0), 33.0, e.face_left, look);
             }
+            EnemyKind::Wraith => {}
             EnemyKind::Spellhound => {
-                let moving = e.lerp < 1.0;
-                let f = if moving { 4 + ((t * (if e.hunting { 14.0 } else { 9.0 })) as i32 % 3) as u32 } else { 4 };
-                self.sprite(f, 2, x, y, e.face_left, self.figure_tint(x, y, 1.0));
+                // One bound to a cell, so that its paws hold the ground.
+                let k = if e.lerp < 1.0 { 1 + (e.lerp.max(0.0) * 6.0) as u32 % 6 } else { 0 };
+                self.figure(sheet::HOUND, k, (x, y - 1.0), 34.0, e.face_left, ALIVE);
             }
             EnemyKind::Gargoyle => {
-                let spread = e.windup > 0.0;
-                let f = if spread { 2 + ((t * 10.0) as i32 & 1) as u32 } else { ((t * 2.0 + ph) as i32 & 1) as u32 };
-                let shiver = if spread { (t * 60.0).sin() * 0.8 } else { 0.0 };
-                self.sprite(f, 3, x + shiver, y, false, self.figure_tint(x, y, 1.0));
+                let wakes = e.windup > 0.0;
+                let k = if wakes { 1 + (t * 10.0) as u32 % 2 } else { 0 };
+                let shiver = if wakes { (t * 60.0).sin() * 0.8 } else { 0.0 };
+                self.figure(sheet::GARGOYLE, k, (x + shiver, y - 1.0), 34.0, false, ALIVE);
             }
         }
     }
 
     fn draw_warlock(&self, g: &Game, t: f32) {
-        let Some(wl) = &g.warlock else { return };
-        if wl.wards <= 0 {
-            return;
-        }
+        let Some(wl) = g.warlock.as_ref().filter(|w| w.wards > 0) else { return };
         let (x, y) = center(wl.circles[wl.circle]);
-        let fade = match wl.state {
-            WState::Materializing => (1.0 - wl.timer / 0.7).clamp(0.0, 1.0),
-            _ => 1.0,
-        };
-        let cast = matches!(wl.state, WState::Aiming | WState::Casting);
-        let f = if cast { 6 } else { 4 + ((t * 3.0) as i32 & 1) as u32 };
-        let hover = (t * 2.5).sin() * 2.0 - 3.0;
-        // the figure rises out of the floor as it materialises
-        let size = 42.0 * (0.6 + 0.4 * fade);
-        // a cloak of smoke around him
+        // He burns his way in from elsewhere.
+        let burnt = if wl.state == WState::Materializing { (wl.timer / 0.7).clamp(0.0, 1.0) } else { 0.0 };
+        self.lit(false);
         for k in 0..6 {
             let a = t * 0.8 + k as f32 * TAU / 6.0;
             let r = 14.0 + (t * 2.0 + k as f32).sin() * 3.0;
-            self.glow(x + a.cos() * r, y + 6.0 + a.sin() * r * 0.4, 14.0, c(0.08, 0.04, 0.12, 0.5 * fade));
+            self.glow(x + a.cos() * r, y + 8.0 + a.sin() * r * 0.4, 14.0, c(0.05, 0.03, 0.08, 0.5 * (1.0 - burnt)));
         }
-        self.sprite_sized(f, 3, x, y + hover + (1.0 - fade) * 8.0, size, wl.aim_dir == Dir::Left, c(1.0, 1.0, 1.0, fade));
+        self.lit(true);
+        let k = match wl.state { WState::Materializing => 0, WState::Aiming => 1 + (t * 8.0) as u32 % 2, WState::Casting => 2, WState::Pausing => 3 };
+        self.figure(sheet::WARLOCK, k, (x, y - 3.0 + warlock_sway(t)), WARLOCK_TALL, false, Look { burnt, ..ALIVE });
     }
 
     fn draw_wizard(&self, g: &Game, idx: usize, t: f32) {
-        if !g.active[idx] {
-            return;
-        }
+        if !g.active[idx] { return; }
         let w = &g.wizards[idx];
-        if g.state == State::Dead && g.dead_index == Some(idx) && g.dead_timer.blink(1.0 / 0.12) {
+        let (x, y) = g.wizard_px(idx);
+        if g.state == State::Dead && g.dead_index == Some(idx) {
+            // All that is left is the hat, and it takes its time coming down.
+            let k = g.magic.corpses.iter().find(|c| c.at == sheet::WIZARD[idx]).map_or(1.0, |c| (c.t / 0.7).min(1.0));
+            let swing = (k * 9.0).sin() * (1.0 - k);
+            self.figure(sheet::HAT, idx as u32, (x + swing * 7.0, y - 12.0 + 19.0 * k), 20.0, false, Look { lean: swing * 0.5, ..ALIVE });
             return;
         }
-        let (x, y) = g.wizard_px(idx);
-        let row = idx as u32;
-        let stepping = w.moving && w.lerp > 0.1 && w.lerp < 0.85;
-        let alt = (w.tile.c + w.tile.r) & 1 == 1;
-        let casting = w.cast_t > 0.0;
-        let (col, flip) = match w.facing {
-            Dir::Down => {
-                if casting { (6, false) } else if stepping { (1, alt) } else { (0, false) }
-            }
-            Dir::Up => {
-                if stepping { (3, !alt) } else { (2, true) }
-            }
-            Dir::Right => {
-                if casting { (7, false) } else if stepping { (5, false) } else { (4, false) }
-            }
-            Dir::Left => {
-                if casting { (7, true) } else if stepping { (5, true) } else { (4, true) }
-            }
-        };
-        let bob = if stepping { -1.0 } else { (t * 2.0 + idx as f32).sin() * 0.4 };
-        let tint = self.figure_tint(x, y, 1.0);
-        let tint = c(tint.r.max(0.85), tint.g.max(0.85), tint.b.max(0.85), 1.0);
-        self.sprite(col, row, x, y - 1.0 + bob, flip, tint);
+        // Two cells to a stride.
+        let k = if w.cast_t > 0.0 { 5 } else if w.moving {
+            1 + ((((w.tile.c + w.tile.r) & 1) as f32 + w.lerp.clamp(0.0, 0.99)) * 2.0) as u32
+        } else { 0 };
+        let way = match w.facing { Dir::Down => 0, Dir::Up => 6, Dir::Left | Dir::Right => 12 };
+        let (dx, _) = w.facing.delta();
+        let breath = if w.moving { 0.0 } else { (t * 2.0 + idx as f32).sin() * 0.4 };
+        // A cast kicks back.
+        let kick = w.cast_t * 12.0;
+        let lean = if w.moving { dx as f32 * 0.07 } else { dx as f32 * -0.03 * kick };
+        self.figure(sheet::WIZARD[idx], way + k, (x - dx as f32 * kick, y - 2.0 + breath), 33.0, w.facing == Dir::Left, Look { lift: 0.47, lean, ..ALIVE });
     }
 
     /// Everything that gives off light, drawn additively over the figures.
@@ -868,12 +809,11 @@ impl Art {
         }
         for (k, &cl) in self.candles.iter().enumerate() {
             let (x, y) = center(cl);
-            self.glow(x, y - 4.0, 22.0, c(1.0, 0.6, 0.25, 0.25));
-            for &(dx, top) in &[(-7.0f32, 17.0f32), (-2.0, 11.0), (3.0, 15.0), (7.0, 20.0), (-4.0, 21.0)] {
-                let f = torch_flicker(t * 1.5, k * 5 + top as usize);
-                let (fx, fy) = (x + dx, y - 16.0 + top - 3.0);
-                self.streak(fx, fy, 3.0, 6.0 * f, 0.0, c(1.0, 0.75, 0.35, 0.9));
-                self.glow(fx, fy + 0.5, 1.6, c(1.0, 0.95, 0.8, 1.0));
+            self.glow(x, y - 4.0, 22.0, c(1.0, 0.6, 0.25, 0.22));
+            for (n, (dx, dy)) in WICKS.into_iter().enumerate() {
+                let f = torch_flicker(t * 1.5, k * 5 + n);
+                self.streak(x + dx, y + dy - 2.0, 3.0, 7.0 * f, 0.0, c(1.0, 0.72, 0.32, 0.95));
+                self.glow(x + dx, y + dy - 1.0, 1.6, c(1.0, 0.95, 0.8, 1.0));
             }
         }
         if g.state == State::Title {
@@ -891,10 +831,21 @@ impl Art {
             let pulse = 0.8 + 0.2 * (t * 5.0 + idx as f32).sin() + w.cast_t * 4.0;
             self.glow(x + tx, y + ty, 14.0 * pulse, with_alpha(col, 0.5));
             self.glow(x + tx, y + ty, 4.0 * pulse, c(1.0, 1.0, 1.0, 0.9));
+            if w.combo_t > 0.0 {
+                // The reveal is still on the staff: a bolt now is a lance, and this is the line it goes through.
+                let k = w.combo_t / LANCE_WINDOW;
+                let mut end = w.tile;
+                while g.walls.floor(end.next(w.facing).c, end.next(w.facing).r) { end = end.next(w.facing); }
+                let (ex, ey) = center(end);
+                let (dx, dy) = w.facing.delta();
+                let far = (ex - x).abs() + (ey - y).abs() + 40.0;
+                self.streak((x + ex) / 2.0, (y + ey) / 2.0, far, 9.0, (dy as f32).atan2(dx as f32), c(0.75, 0.95, 1.0, 0.55 * k));
+                self.glow(x + tx, y + ty, 20.0 + 12.0 * k, c(0.9, 0.98, 1.0, 0.8 * k));
+            }
             if w.protect > 0.0 {
                 let k = (w.protect / RESPAWN_PROTECT).min(1.0);
                 let r = 20.0 + (t * 6.0).sin() * 1.5;
-                draw_circle_lines(x, y, r, 1.5, with_alpha(col, 0.6 * k));
+                self.ring(x, y, r, 1.5, with_alpha(col, 0.6 * k));
                 self.glow(x, y, r + 6.0, with_alpha(col, 0.18 * k));
                 for j in 0..6 {
                     let a = t * 2.0 + j as f32 / 6.0 * TAU;
@@ -907,27 +858,22 @@ impl Art {
             let (x, y) = enemy_px(e);
             let fl = if e.face_left { -1.0 } else { 1.0 };
             match e.kind {
-                EnemyKind::Imp => {
-                    let bob = (t * 9.0 + (e.tile.c * 3 + e.tile.r * 5) as f32).sin() * 1.5;
-                    self.glow(x, y - 3.0 + bob, 9.0, c(1.0, 0.85, 0.3, 0.35));
-                }
+                EnemyKind::Imp => self.glow(x + fl, y - 5.0, 9.0, c(1.0, 0.7, 0.2, 0.30)),
                 EnemyKind::Wraith => {
                     if !e.visible {
                         continue;
                     }
                     let a = wraith_alpha(e, t);
-                    let drift = (t * 3.0 + (e.tile.c * 3 + e.tile.r * 5) as f32).sin() * 2.0;
-                    self.glow(x, y, 22.0, c(0.4, 0.6, 1.0, 0.22 * a));
-                    self.glow(x - 2.0, y - 7.0 + drift, 3.0, c(0.6, 1.0, 1.0, a));
-                    self.glow(x + 2.0, y - 7.0 + drift, 3.0, c(0.6, 1.0, 1.0, a));
+                    self.glow(x, y, 24.0, c(0.4, 0.6, 1.0, 0.22 * a));
+                    self.glow(x + fl * 0.8, y - 8.0, 7.0, c(0.5, 0.9, 1.0, 0.7 * a));
                     if e.revealed > 0.0 || (e.lunging && e.charge > 0.0) {
-                        draw_circle_lines(x, y, 15.0 + (t * 12.0).sin(), 1.5, c(0.6, 0.95, 1.0, 0.7 * a));
+                        self.ring(x, y, 15.0 + (t * 12.0).sin(), 1.5, c(0.6, 0.95, 1.0, 0.7 * a));
                     }
                 }
                 EnemyKind::Spellhound => {
                     let k = if e.hunting { 1.0 } else { 0.65 };
-                    self.glow(x + fl * 10.0, y - 5.0, 4.0 + 3.0 * k, c(1.0, 0.5, 0.15, 0.9));
-                    self.glow(x, y - 3.0, 14.0 + 8.0 * k, c(1.0, 0.45, 0.1, 0.3 * k));
+                    self.glow(x + fl * 10.8, y - 5.7, 3.0 + 3.0 * k, c(1.0, 0.5, 0.15, 0.8));
+                    self.glow(x - fl, y - 7.0, 14.0 + 8.0 * k, c(1.0, 0.40, 0.1, 0.34 * k));
                     if e.hunting {
                         self.streak(x - fl * 14.0, y - 4.0, 26.0, 6.0, 0.0, c(1.0, 0.4, 0.1, 0.35));
                     }
@@ -947,13 +893,13 @@ impl Art {
             }
         }
         if let (Some(w), Some((x, y))) = (&g.whelp, g.whelp_px()) {
-            let swoop = (t * 7.0).sin() * 3.0 - 6.0;
+            let swoop = whelp_rise(t);
             let fl = if w.face_left { -1.0 } else { 1.0 };
             self.glow(x, y + swoop, 24.0, c(1.0, 0.6, 0.2, 0.3));
-            self.glow(x + fl * 11.0, y + swoop - 6.0, 4.0, c(1.0, 0.8, 0.4, 0.9));
+            self.glow(x + fl * 9.0, y + swoop - 3.4, 4.0, c(1.0, 0.8, 0.4, 0.7));
             // a ring that shrinks as its time runs out
             let k = (w.left / WHELP_SECS).clamp(0.0, 1.0);
-            draw_circle_lines(x, y + swoop, 10.0 + 10.0 * k, 1.0, c(1.0, 0.75, 0.3, 0.5));
+            self.ring(x, y + swoop, 10.0 + 10.0 * k, 1.0, c(1.0, 0.75, 0.3, 0.5));
         }
         // the Warlock's aura and aim
         if let Some(wl) = &g.warlock {
@@ -968,9 +914,8 @@ impl Art {
                         self.glow(x + a.cos() * r, y + a.sin() * r * 0.6, 3.0, c(0.85, 0.5, 1.0, 0.9));
                     }
                 }
-                let hover = (t * 2.5).sin() * 2.0 - 3.0;
-                self.glow(x - 1.5, y - 8.0 + hover, 2.5, c(1.0, 0.7, 1.0, fade));
-                self.glow(x + 1.5, y - 8.0 + hover, 2.5, c(1.0, 0.7, 1.0, fade));
+                let y = y - 3.0 + warlock_sway(t);
+                for dx in [-1.4, 2.0] { self.glow(x + dx, y - 11.0, 4.0, c(0.9, 0.5, 1.0, 0.8 * fade)); }
                 if matches!(wl.state, WState::Aiming | WState::Casting) {
                     let k = if wl.state == WState::Casting { 1.0 } else { 1.0 - wl.timer / 0.95 };
                     let mut p = wl.aim_from;
@@ -987,9 +932,12 @@ impl Art {
                         self.glow(lx, ly, 4.0, c(1.0, 0.7, 1.0, 0.8 * k));
                         draw_glyph(lx, ly, n as usize, 4.0, c(1.0, 0.8, 1.0, 0.7 * k));
                     }
+                    // What he is about to throw swells in his hand.
+                    let (hx, hy) = (x - 11.0, y - 14.5);
+                    self.glow(hx, hy, 9.0 + 17.0 * k, c(0.75, 0.3, 1.0, 0.5 + 0.5 * k));
                     for j in 0..3 {
                         let a = t * 9.0 + j as f32 * TAU / 3.0;
-                        self.glow(x + a.cos() * 14.0, y - 8.0 + a.sin() * 6.0, 3.0, c(0.9, 0.5, 1.0, k));
+                        self.glow(hx + a.cos() * (13.0 - 5.0 * k), hy + a.sin() * 6.0, 2.5, c(0.95, 0.6, 1.0, k));
                     }
                 }
             }
@@ -1012,19 +960,31 @@ impl Art {
                 }
             }
         }
-        if g.exit_open && g.state != State::Bonus {
+        if g.way_is_lit() && g.state != State::Bonus {
             let (x, y) = center(g.exit);
             self.glow(x, y, 30.0, c(1.0, 0.8, 0.4, 0.4 + 0.15 * (t * 4.0).sin()));
             self.streak(x, y - 18.0, 16.0, 44.0, 0.0, c(1.0, 0.85, 0.5, 0.3));
         }
         if let Some(b) = &g.bonus {
             for (i, s) in b.stones.iter().enumerate() {
-                let lit = b.showing && i == b.seq[b.show_i.min(b.seq.len() - 1)];
+                let lit = b.lit(i);
                 let (x, y) = center(*s);
                 if lit {
                     self.glow(x, y, 34.0, c(1.0, 0.8, 0.3, 0.8));
                     self.streak(x, y - 30.0, 18.0, 70.0, 0.0, c(1.0, 0.85, 0.4, 0.5));
                 }
+            }
+        }
+        // the wisp and the lights of what got done: a bright head, and behind it where it was
+        for k in (0..12).rev() {
+            let fade = 1.0 - k as f32 / 12.0;
+            for (x, y) in g.lights_px(k as f32 * 0.022) {
+                self.glow(x, y, 4.0 + 8.0 * fade, c(1.0, 0.85, 0.45, 0.6 * fade));
+                if k > 0 { continue; }
+                self.glow(x, y, 40.0, c(1.0, 0.8, 0.4, 0.6));
+                self.streak(x, y, 30.0 + 8.0 * (t * 9.0).sin(), 3.0, 0.0, c(1.0, 0.95, 0.8, 0.8));
+                self.streak(x, y, 30.0 - 8.0 * (t * 9.0).sin(), 3.0, TAU / 4.0, c(1.0, 0.95, 0.8, 0.8));
+                self.glow(x, y, 8.0, c(1.0, 1.0, 1.0, 1.0));
             }
         }
         // spells in flight
@@ -1092,13 +1052,10 @@ impl Art {
             let e = 1.0 - (1.0 - k) * (1.0 - k);
             let r = w.r * e;
             let a = (1.0 - k) * w.c.a;
-            draw_circle_lines(w.x, w.y, r, w.width, with_alpha(w.c, a));
-            // a soft luminous band behind the bright edge
-            let n = (r * 0.35).clamp(12.0, 90.0) as usize;
-            for j in 0..n {
-                let ang = j as f32 / n as f32 * TAU;
-                self.glow(w.x + ang.cos() * r * 0.97, w.y + ang.sin() * r * 0.97, w.width * 4.0 + 4.0, with_alpha(w.c, a * 0.22));
-            }
+            // A hot edge, and a luminous band behind it.
+            self.ring(w.x, w.y, r * 0.97, w.width * 7.0, with_alpha(w.c, a * 0.45));
+            self.ring(w.x, w.y, r, w.width * 1.2, with_alpha(w.c, a));
+            self.ring(w.x, w.y, r, w.width * 0.5, c(1.0, 1.0, 1.0, a * 0.7));
             if w.glyphs {
                 let n = 12;
                 for j in 0..n {
@@ -1115,10 +1072,11 @@ impl Art {
             let a = if k < 0.15 { k / 0.15 } else { 1.0 - (k - 0.15) / 0.85 };
             let h = 260.0;
             let wob = 1.0 + 0.08 * (t * 30.0).sin();
-            self.streak(p.x, p.y - h / 2.0 + 8.0, p.w * 3.5 * wob, h * 1.2, 0.0, with_alpha(p.c, 0.35 * a));
+            // (No wider: who stands beside the stone has to stay in sight.)
+            self.streak(p.x, p.y - h / 2.0 + 8.0, p.w * 2.4 * wob, h * 1.2, 0.0, with_alpha(p.c, 0.35 * a));
             self.streak(p.x, p.y - h / 2.0 + 8.0, p.w * 1.6, h, 0.0, with_alpha(p.c, 0.7 * a));
             self.streak(p.x, p.y - h / 2.0 + 8.0, p.w * 0.6, h, 0.0, c(1.0, 1.0, 0.95, 0.9 * a));
-            self.glow(p.x, p.y, p.w * 2.6, with_alpha(p.c, 0.8 * a));
+            self.glow(p.x, p.y, p.w * 1.6, with_alpha(p.c, 0.6 * a));
             self.glow(p.x, p.y, p.w * 0.9, c(1.0, 1.0, 1.0, a));
         }
         for p in &m.parts {
@@ -1158,7 +1116,7 @@ impl Art {
     /// the cellar fades up behind it.
     fn draw_title_card(&self, blip: &Blip, g: &Game) {
         let left = g.intro / INTRO_SECS; // 1 → 0
-        let dark = if left > 0.55 { 1.0 } else { left / 0.55 };
+        let dark = (left / CARD_DARK).min(1.0);
         let ink = (if left > 0.25 { 1.0 } else { left / 0.25 }).min(((1.0 - left) * 6.0).min(1.0));
         let top = HUD_H as f32;
         let h = (ROWS as i32 * CELL) as f32;
@@ -1188,12 +1146,16 @@ impl Art {
         let y0 = (HUD_H + ROWS as i32 * CELL) as f32;
         let h = PANEL_H as f32;
         // a carved stone slab with a gilt edge
-        for k in 0..(WIN_W / CELL) {
-            for j in 0..3 {
-                self.tile_part(3 + (k as u32 % 3), 1, 0.0, 32.0, (k * CELL) as f32, y0 + j as f32 * 32.0);
-            }
+        // (The cellar's own wall, under its brink.)
+        for j in 0..3 {
+            draw_texture_ex(&self.stone, 0.0, y0 + j as f32 * 32.0, c(2.4, 2.4, 2.4, 1.0), DrawTextureParams {
+                dest_size: Some(vec2(WIN_W as f32, 32.5)),
+                source: Some(Rect::new(0.0, (stone::H - 48) as f32, stone::W as f32, 48.0)),
+                flip_x: j == 1,
+                ..Default::default()
+            });
         }
-        draw_rectangle(0.0, y0, WIN_W as f32, h, c(0.02, 0.02, 0.04, 0.72));
+        draw_rectangle(0.0, y0, WIN_W as f32, h, c(0.02, 0.02, 0.04, 0.30));
         draw_rectangle(0.0, y0, WIN_W as f32, 2.0, c(0.79, 0.63, 0.29, 1.0));
         draw_rectangle(0.0, y0 + 2.0, WIN_W as f32, 1.0, c(0.3, 0.22, 0.1, 1.0));
 
@@ -1264,14 +1226,15 @@ impl Art {
             let col = if idx == 0 { WIZ_ROBE } else { WIZ_ROBE2 };
             blip.draw_text(if idx == 0 { "P1" } else { "P2" }, x0, yy - 4.0, 2.0, col);
             for k in 0..g.lives[idx].clamp(0, 6) {
-                self.sprite_sized(1 + idx as u32, 5, x0 + 40.0 + k as f32 * 18.0, yy + 3.0, 22.0, false, macroquad::color::WHITE);
+                self.frame(sheet::HAT, idx as u32, (x0 + 40.0 + k as f32 * 18.0, yy + 1.0), 22.0, false, 0.0, BLIP_WHITE);
             }
             // reveal: a crystal that fills as it recharges
             let cd = g.wizards[idx].reveal_cd;
             let frac = if cd <= 0.0 { 1.0 } else { 1.0 - cd / REVEAL_CD };
             let (ox, oy) = (x0 + 8.0, yy + 34.0);
-            blip.draw_text("REVEAL", x0 + 24.0, oy - 6.0, 2.0, if frac >= 1.0 { REVEAL_C } else { BLIP_GRAY });
-            draw_circle_lines(ox, oy, 8.0, 1.5, c(0.5, 0.45, 0.35, 1.0));
+            let lance = g.wizards[idx].combo_t > 0.0;
+            blip.draw_text(if lance { "LANCE!" } else { "REVEAL" }, x0 + 24.0, oy - 6.0, 2.0, if lance { BLIP_WHITE } else if frac >= 1.0 { REVEAL_C } else { BLIP_GRAY });
+            self.ring(ox, oy, 8.0, 1.5, c(0.5, 0.45, 0.35, 1.0));
             self.additive(true);
             self.glow(ox, oy, 7.0 * frac, with_alpha(REVEAL_C, 0.9));
             if frac >= 1.0 {
@@ -1280,15 +1243,15 @@ impl Art {
             self.additive(false);
         }
         // right: what is left to do here
-        if !g.two_player {
+        if !g.two_player && g.bonus.is_none() {
             let x0 = WIN_W as f32 - 150.0;
             let yy = y0 + 30.0;
             let monsters = g.enemies.iter().filter(|e| !e.gone).count() as i32
                 + if g.warlock.as_ref().is_some_and(|w| w.wards > 0) { 1 } else { 0 };
             let runes = g.runes.iter().filter(|r| !r.cleansed).count() as i32;
-            self.sprite_sized(0, 2, x0 + 10.0, yy + 3.0, 26.0, false, macroquad::color::WHITE);
+            self.frame(sheet::IMP, 1, (x0 + 10.0, yy + 3.0), 28.0, false, 0.0, BLIP_WHITE);
             blip.draw_number(monsters, x0 + 28.0, yy - 4.0, 2.0, BLIP_WHITE);
-            self.sprite_sized(3, 4, x0 + 76.0, yy + 3.0, 26.0, false, macroquad::color::WHITE);
+            self.frame(sheet::STONE, 0, (x0 + 76.0, yy + 1.0), 28.0, false, 0.0, BLIP_WHITE);
             blip.draw_number(runes, x0 + 94.0, yy - 4.0, 2.0, BLIP_WHITE);
             let (msg, col) = if g.whelp.is_some() {
                 ("WHELP!", FIREBALL)
@@ -1398,7 +1361,7 @@ impl Art {
         // his circle on the flagstones: a ring of turning script, breathing
         let (cx, cy, rx, ry) = (250.0f32, 452.0f32, 62.0f32, 15.0f32);
         let breath = 0.65 + 0.35 * (t * 1.7).sin();
-        let ring = |r: f32, col: Color, w: f32| {
+        let hoop = |r: f32, col: Color, w: f32| {
             let n = 48;
             for k in 0..n {
                 let a0 = k as f32 / n as f32 * TAU;
@@ -1411,9 +1374,9 @@ impl Art {
             let a = k as f32 / 10.0 * TAU;
             self.glow(cx + a.cos() * rx * 0.92, cy + a.sin() * ry * 0.92, 18.0, c(0.6, 0.2, 1.0, 0.25 * breath));
         }
-        ring(1.0, c(0.75, 0.35, 1.0, 0.85 * breath), 1.5);
-        ring(0.84, c(0.6, 0.25, 1.0, 0.6 * breath), 1.0);
-        ring(0.63, c(0.8, 0.5, 1.0, 0.7 * breath), 1.0);
+        hoop(1.0, c(0.75, 0.35, 1.0, 0.85 * breath), 1.5);
+        hoop(0.84, c(0.6, 0.25, 1.0, 0.6 * breath), 1.0);
+        hoop(0.63, c(0.8, 0.5, 1.0, 0.7 * breath), 1.0);
         for k in 0..16 {
             let a = k as f32 / 16.0 * TAU + t * 0.35;
             let (gx, gy) = (cx + a.cos() * rx * 0.92, cy + a.sin() * ry * 0.92);
@@ -1464,7 +1427,7 @@ impl Art {
         self.additive(false);
         draw_circle(hx, hy, 8.5 * swell, c(0.02, 0.0, 0.04, 1.0));
         self.additive(true);
-        draw_circle_lines(hx, hy, 9.0 * swell, 1.5, c(0.9, 0.6, 1.0, 0.9));
+        self.ring(hx, hy, 9.0 * swell, 1.5, c(0.9, 0.6, 1.0, 0.9));
         for k in 0..3 {
             let a = t * 4.0 + k as f32 * TAU / 3.0;
             self.streak(hx + a.cos() * 9.0, hy + a.sin() * 9.0, 10.0, 2.5, a + 1.57, c(1.0, 0.7, 1.0, 0.8));
@@ -1588,7 +1551,7 @@ impl Art {
         let by = web::controls();
         blip.draw_start_prompt(440.0);
         blip.draw_centered_outlined(
-            by.pick("ARROWS MOVE  SPACE BOLT  Z REVEAL", "STICK MOVE  A BOLT  B REVEAL", "DRAG TO MOVE  TAP BOLT OR REVEAL"),
+            by.pick("ARROWS MOVE  SPACE BOLT  Z REVEAL", "STICK MOVE  RED BOLT  BLUE REVEAL", "DRAG TO MOVE  TAP BOLT OR REVEAL"),
             WIN_W as f32 / 2.0,
             500.0,
             2.0,
@@ -1640,14 +1603,25 @@ pub fn proj_px(p: &Projectile) -> (f32, f32) {
     (lerp(a.0, b.0, p.lerp.min(1.0)), lerp(a.1, b.1, p.lerp.min(1.0)))
 }
 
-/// The staff crystal's offset from a wizard's centre, for the pose he holds.
+/// A chamber's title card is black until this share of it is left.
+const CARD_DARK: f32 = 0.55;
+
+/// The candles' wicks, in game pixels from the middle of their cell.
+const WICKS: [(f32, f32); 5] = [(-6.2, 1.2), (-1.6, -5.4), (3.4, -0.6), (7.4, 4.4), (-3.4, 6.6)];
+
+/// How tall the Warlock is, in game pixels, how he sways, and how high the whelp flies.
+const WARLOCK_TALL: f32 = 44.0;
+fn warlock_sway(t: f32) -> f32 { (t * 2.5).sin() * 1.5 }
+fn whelp_rise(t: f32) -> f32 { (t * 7.0).sin() * 3.0 - 6.0 }
+
+/// The staff crystal's offset from a wizard's centre, for the pose they hold.
 pub fn staff_tip(w: &Wizard) -> (f32, f32) {
     let cast = w.cast_t > 0.0;
     match w.facing {
-        Dir::Down => if cast { (9.0, -15.0) } else { (8.0, -12.0) },
-        Dir::Up => (-8.0, -12.0),
-        Dir::Right => if cast { (13.0, -10.0) } else { (8.0, -12.0) },
-        Dir::Left => if cast { (-13.0, -10.0) } else { (-8.0, -12.0) },
+        Dir::Down => if cast { (8.4, -6.0) } else { (8.4, -10.6) },
+        Dir::Up => if cast { (-5.4, -16.0) } else { (-7.6, -13.0) },
+        Dir::Right => if cast { (14.8, -12.0) } else { (5.6, -14.0) },
+        Dir::Left => if cast { (-14.8, -12.0) } else { (-5.6, -14.0) },
     }
 }
 
@@ -1702,8 +1676,17 @@ fn clear_line(walls: &Walls, x: f32, y: f32, px: f32, py: f32) -> bool {
     true
 }
 
-/// The samples a light of radius `r` reaches, with their falloff weights.
-fn reach(walls: &Walls, x: f32, y: f32, r: f32) -> Vec<(u32, f32)> {
+fn brightness([r, g, b]: [f32; 3]) -> f32 { r * 0.35 + g * 0.45 + b * 0.2 }
+
+/// Light `col` as `ray` brings it.
+fn shed(light: &mut [[f32; 3]], from: &mut [[f32; 2]], &(i, much, way): &Ray, col: [f32; 3]) {
+    let (l, f) = (&mut light[i as usize], &mut from[i as usize]);
+    for k in 0..3 { l[k] += col[k] * much; }
+    for k in 0..2 { f[k] += way[k] * brightness(col) * much; }
+}
+
+/// The samples a light of radius `r` reaches, how strongly, and the way to it from each.
+fn reach(walls: &Walls, x: f32, y: f32, r: f32) -> Vec<Ray> {
     let mut out = Vec::new();
     let lx0 = (((x - r) / SUB_PX).floor() as i32).max(0);
     let lx1 = (((x + r) / SUB_PX).ceil() as i32).min(LW as i32 - 1);
@@ -1721,14 +1704,16 @@ fn reach(walls: &Walls, x: f32, y: f32, r: f32) -> Vec<(u32, f32)> {
                 continue;
             }
             let f = 1.0 - d / r;
-            out.push(((ly as usize * LW + lx as usize) as u32, f * f));
+            // (A light hangs a little over the floor: right under it nothing is lit from the side.)
+            let near = 1.0 / (d + 12.0);
+            out.push(((ly as usize * LW + lx as usize) as u32, f * f, [(x - px) * near, (y - py) * near]));
         }
     }
     out
 }
 
 /// A band of light `w` wide around radius `r`, ignoring walls.
-fn add_ring(light: &mut [[f32; 3]], x: f32, y: f32, r: f32, w: f32, col: [f32; 3]) {
+fn add_ring(light: &mut [[f32; 3]], from: &mut [[f32; 2]], x: f32, y: f32, r: f32, w: f32, col: [f32; 3]) {
     for ly in 0..LH {
         for lx in 0..LW {
             let px = (lx as f32 + 0.5) * SUB_PX;
@@ -1739,21 +1724,19 @@ fn add_ring(light: &mut [[f32; 3]], x: f32, y: f32, r: f32, w: f32, col: [f32; 3
                 let k = 1.0 - off / w;
                 // inside the band the light lingers a little
                 let k = if d < r { k.max(0.25) } else { k };
-                let l = &mut light[ly * LW + lx];
-                l[0] += col[0] * k;
-                l[1] += col[1] * k;
-                l[2] += col[2] * k;
+                shed(light, from, &((ly * LW + lx) as u32, k, [(x - px) / (d + 12.0), (y - py) / (d + 12.0)]), col);
             }
         }
     }
 }
 
-fn add_light(light: &mut [[f32; 3]], walls: &Walls, x: f32, y: f32, r: f32, col: [f32; 3]) {
-    for (i, w) in reach(walls, x, y, r) {
-        let l = &mut light[i as usize];
-        l[0] += col[0] * w;
-        l[1] += col[1] * w;
-        l[2] += col[2] * w;
+/// The frame a monster is struck down in.
+pub fn portrait(kind: EnemyKind) -> (At, u32) {
+    match kind {
+        EnemyKind::Imp => (sheet::IMP, 0),
+        EnemyKind::Wraith => (sheet::WRAITH, 3),
+        EnemyKind::Spellhound => (sheet::HOUND, 2),
+        EnemyKind::Gargoyle => (sheet::GARGOYLE, 2),
     }
 }
 

@@ -242,10 +242,12 @@ pub fn dungeon() -> Vec<u8> {
         for b in 0..16 {
             let (root, minor) = ROUND[(b / 2) % 8];
             let t0 = b as f32 * bar;
+            let hush = (4..8).contains(&b);
             for (k, iv) in fig.iter().enumerate() {
                 let at = secs(t0 + k as f32 * beat / 2.0);
                 let accent = if k == 0 { 1.0 } else { 0.7 };
-                bowed(buf, at, beat * 0.45, root + iv, 1400.0 * accent, 0.35);
+                // (Four bars of the sixteen are nearly nothing: a plucked string where the cellos were, and no drums.)
+                if hush { harp(buf, at, root + 12 + iv, 1500.0 * accent, rng); } else { bowed(buf, at, beat * 0.45, root + iv, 1400.0 * accent, 0.35); }
             }
             // the choir and low strings hold the chord through every two bars
             if b % 2 == 0 {
@@ -256,11 +258,11 @@ pub fn dungeon() -> Vec<u8> {
                 bowed(buf, secs(t0), bar * 2.0 - 0.2, root, 900.0, 0.2);
             }
             // drums: a deep stroke on one, a softer pair leading into the next bar
-            drum(buf, secs(t0), 52.0, 9000.0, 0.45, rng);
+            if !hush { drum(buf, secs(t0), 58.0, 7000.0, 0.32, rng); }
             if b % 4 == 3 {
                 drum(buf, secs(t0 + beat * 2.0), 60.0, 5500.0, 0.3, rng);
                 drum(buf, secs(t0 + beat * 2.5), 64.0, 6000.0, 0.3, rng);
-            } else if b % 2 == 1 {
+            } else if b % 2 == 1 && !hush {
                 drum(buf, secs(t0 + beat * 2.0), 58.0, 4000.0, 0.3, rng);
             }
             // harp sparks on the off-beats of the first half
@@ -291,9 +293,11 @@ pub fn tower() -> Vec<u8> {
                 let acc = if k % 4 == 0 { 1.0 } else { 0.6 };
                 stroke(buf, secs(t0 + k as f32 * beat / 4.0), root + iv, 3200.0 * acc);
             }
-            drum(buf, secs(t0), 50.0, 9000.0, 0.35, rng);
-            drum(buf, secs(t0 + beat * 1.5), 56.0, 6000.0, 0.25, rng);
-            drum(buf, secs(t0 + beat * 2.0), 50.0, 8000.0, 0.35, rng);
+            // (Two bars of strings alone, before the horns answer.)
+            if (6..8).contains(&b) { continue; }
+            drum(buf, secs(t0), 58.0, 7500.0, 0.26, rng);
+            drum(buf, secs(t0 + beat * 1.5), 62.0, 5500.0, 0.2, rng);
+            drum(buf, secs(t0 + beat * 2.0), 58.0, 6500.0, 0.26, rng);
             slap(buf, secs(t0 + beat), 3000.0, rng);
             slap(buf, secs(t0 + beat * 3.0), 3000.0, rng);
             if b % 4 == 3 {
@@ -388,8 +392,8 @@ pub fn theme() -> Vec<u8> {
                 choir(buf, secs(t0), bar - 0.05, root + iv, 800.0 * lift);
             }
             // timpani on one and three, a roll into every fourth bar
-            drum(buf, secs(t0), 49.0, 9000.0, 0.5, rng);
-            drum(buf, secs(t0 + beat * 2.0), 55.0, 6000.0, 0.4, rng);
+            drum(buf, secs(t0), 58.0, 7500.0, 0.36, rng);
+            drum(buf, secs(t0 + beat * 2.0), 62.0, 5000.0, 0.3, rng);
             if b % 4 == 3 {
                 for k in 0..6 {
                     let q = k as f32 / 6.0;
@@ -497,8 +501,10 @@ pub fn depths() -> Vec<u8> {
                 let acc = if k % 3 == 0 { 1.0 } else { 0.55 };
                 stroke(buf, secs(t0 + k as f32 * beat / 3.0), root + iv, 2600.0 * acc);
             }
-            drum(buf, secs(t0), 48.0, 8000.0, 0.45, rng);
-            drum(buf, secs(t0 + beat * 2.0 + beat / 3.0), 54.0, 5000.0, 0.3, rng);
+            // (Every eighth bar pair the pulse goes on alone.)
+            if b % 8 >= 6 { continue; }
+            drum(buf, secs(t0), 56.0, 6500.0, 0.32, rng);
+            drum(buf, secs(t0 + beat * 2.0 + beat / 3.0), 60.0, 4500.0, 0.24, rng);
             slap(buf, secs(t0 + beat), 2200.0, rng);
             slap(buf, secs(t0 + beat * 3.0), 2200.0, rng);
             slap(buf, secs(t0 + beat * 3.0 + beat * 2.0 / 3.0), 1400.0, rng);
@@ -532,19 +538,60 @@ fn effect(len: f32, room: (f32, f32, f32), seed: u32, play: impl FnOnce(&mut [f3
     encode_pcm16_half(&limit_pcm16(&buf, 2.0))
 }
 
-/// A cast bolt: a crack of air and a bright arcing zap that sings upward.
-fn bolt_sfx() -> Vec<u8> {
-    effect(0.5, (0.6, 0.6, 0.2), 0xb017, |b, rng| {
-        wind(b, 0, 0.22, 2500.0, 6000.0, 9000.0, rng);
-        let n = secs(0.25);
-        let mut ph = 0.0f32;
-        lay_n(b, 0, n, |_, t| {
-            let f = 600.0 + 2200.0 * (t / 0.25);
-            ph = (ph + f / SR).fract();
-            let crackle = if rng.next_f32() < 0.08 { rng.noise() } else { 0.0 };
-            let s = ((TAU * ph).sin() + 0.4 * (TAU * ph * 2.01).sin()) * (-t * 14.0).exp() + crackle * 0.7 * (-t * 10.0).exp();
-            s * 7000.0
+/// A throat: a rough saw through a mouth that opens and closes. `pitch` and `mouth` give its hertz at a share of the way
+/// through; `rough` is how fast it rattles.
+fn throat(buf: &mut [f32], at: usize, dur: f32, vol: f32, rough: f32, pitch: impl Fn(f32) -> f32, mouth: impl Fn(f32) -> f32, rng: &mut Rng) {
+    let n = secs(dur);
+    let (mut ph, mut a, mut b) = (0.0f32, 0.0f32, 0.0f32);
+    lay_n(buf, at, n, |i, t| {
+        let k = i as f32 / n as f32;
+        ph = (ph + pitch(k) * (1.0 + 0.04 * rng.noise()) / SR).fract();
+        let raw = 2.0 * ph - 1.0 + rng.noise() * 0.5;
+        // (Two low-passes an octave apart: what is between them is the mouth's own ring.)
+        let g = (TAU * mouth(k) / SR).min(0.9);
+        a += g * (raw - a);
+        b += g * 0.5 * (a - b);
+        let rattle = 0.6 + 0.4 * (TAU * rough * t).sin();
+        (a - b * 0.6) * rattle * (k * 14.0).min(1.0) * (1.0 - k).powf(0.8) * vol
+    });
+}
+
+/// Stones knocked about: `n` dull clicks within `dur`, fewer and softer toward its end.
+fn rubble(buf: &mut [f32], at: usize, dur: f32, n: usize, vol: f32, rng: &mut Rng) {
+    for _ in 0..n {
+        let k = rng.next_f32().powf(1.6);
+        let (f, loud) = (180.0 + 700.0 * rng.next_f32(), (1.0 - k) * (0.4 + 0.6 * rng.next_f32()));
+        let mut lp = 0.0f32;
+        lay_n(buf, at + secs(k * dur), secs(0.09), |_, t| {
+            lp += 0.25 * (rng.noise() - lp);
+            ((TAU * f * t).sin() * 0.6 + lp * 1.6) * (-t * 60.0).exp() * loud * vol
         });
+    }
+}
+
+/// A cast bolt: a crack of air, a sizzle that falls away, and the staff's wood knocking under it.
+fn bolt_sfx() -> Vec<u8> {
+    effect(0.4, (0.6, 0.6, 0.2), 0xb017, |b, rng| {
+        wind(b, 0, 0.16, 5200.0, 1100.0, 11000.0, rng);
+        let mut lp = 0.0f32;
+        lay_n(b, 0, secs(0.3), |_, t| {
+            // Sparks: clicks that come thinner and thinner.
+            let spark = if rng.next_f32() < 0.05 * (-t * 9.0).exp() { rng.noise() } else { 0.0 };
+            lp += 0.5 * (spark - lp);
+            lp * 16000.0
+        });
+        stroke(b, 0, 50, 6000.0);
+        stroke(b, 0, 57, 3500.0);
+    })
+}
+
+/// A lance: the bolt's crack, and a struck string and bell that ring on through the corridor.
+fn lance_sfx() -> Vec<u8> {
+    effect(1.0, (0.9, 0.8, 0.4), 0x1a7c, |b, rng| {
+        wind(b, 0, 0.3, 6000.0, 700.0, 12000.0, rng);
+        for m in [38, 50, 57] { stroke(b, 0, m, 5000.0); }
+        harp(b, 0, 62, 5000.0, rng);
+        bell(b, 0, 69, 2200.0, 1.0);
     })
 }
 
@@ -572,11 +619,111 @@ fn cleanse_sfx() -> Vec<u8> {
     })
 }
 
-/// A monster unmade: a burst of flame and a thud that drops away.
-fn kill_sfx() -> Vec<u8> {
-    effect(0.7, (0.7, 0.5, 0.2), 0x4111, |b, rng| {
-        wind(b, 0, 0.35, 4000.0, 500.0, 12000.0, rng);
-        drum(b, 0, 70.0, 9000.0, 0.15, rng);
+/// What every struck monster has in common: a puff of flame and a muffled blow.
+fn blow(b: &mut [f32], rng: &mut Rng) {
+    wind(b, 0, 0.22, 3000.0, 500.0, 7000.0, rng);
+    drum(b, 0, 95.0, 4500.0, 0.08, rng);
+}
+
+/// An imp unmade: two croaks and a last flap of leather.
+fn imp_sfx() -> Vec<u8> {
+    effect(0.6, (0.7, 0.5, 0.2), 0x4111, |b, rng| {
+        blow(b, rng);
+        throat(b, secs(0.02), 0.13, 15000.0, 46.0, |k| 330.0 - 90.0 * k, |k| 1500.0 - 700.0 * k, rng);
+        throat(b, secs(0.17), 0.24, 12000.0, 38.0, |k| 260.0 - 130.0 * k, |k| 1200.0 - 800.0 * k, rng);
+        for k in 0..3 { wind(b, secs(0.25 + k as f32 * 0.07), 0.06, 900.0, 300.0, 5000.0 - k as f32 * 1300.0, rng); }
+    })
+}
+
+/// A wraith unmade: all its breath at once, and two voices sinking apart under it.
+fn wraith_sfx() -> Vec<u8> {
+    effect(1.1, (1.1, 0.9, 0.5), 0x3a17, |b, rng| {
+        blow(b, rng);
+        wind(b, 0, 0.9, 1900.0, 260.0, 12000.0, rng);
+        choir(b, 0, 0.3, 57, 2000.0);
+        choir(b, secs(0.18), 0.4, 53, 1800.0);
+        choir(b, secs(0.18), 0.4, 50, 1500.0);
+    })
+}
+
+/// A hound unmade: one yelp, and a breath let go.
+fn hound_sfx() -> Vec<u8> {
+    effect(0.7, (0.8, 0.6, 0.2), 0x40d, |b, rng| {
+        blow(b, rng);
+        throat(b, secs(0.02), 0.17, 16000.0, 24.0, |k| 300.0 + 170.0 * (k * 3.0).min(1.0) - 210.0 * k, |k| 700.0 + 1300.0 * (1.0 - k), rng);
+        throat(b, secs(0.24), 0.3, 6000.0, 17.0, |k| 210.0 - 80.0 * k, |_| 600.0, rng);
+    })
+}
+
+/// A gargoyle unmade: it cracks, and comes down in pieces.
+fn gargoyle_sfx() -> Vec<u8> {
+    effect(1.1, (1.0, 0.7, 0.3), 0x6a56, |b, rng| {
+        blow(b, rng);
+        rubble(b, 0, 0.9, 34, 6500.0, rng);
+    })
+}
+
+/// A hound that has seen the light: a growl low in the chest.
+fn growl_sfx() -> Vec<u8> {
+    effect(0.8, (0.9, 0.6, 0.2), 0x960, |b, rng| {
+        throat(b, 0, 0.75, 15000.0, 27.0, |k| 82.0 + 26.0 * (k * std::f32::consts::PI).sin(), |k| 420.0 + 380.0 * k, rng);
+    })
+}
+
+/// A wraith about to pounce: it draws breath.
+fn gasp_sfx() -> Vec<u8> {
+    effect(0.45, (0.9, 0.8, 0.3), 0x9a5, |b, rng| {
+        let mut buf = vec![0.0; secs(0.4)];
+        wind(&mut buf, 0, 0.4, 420.0, 1500.0, 9000.0, rng);
+        buf.reverse();
+        for (out, v) in b.iter_mut().zip(buf) { *out += v; }
+    })
+}
+
+/// A gargoyle raises its wings: stone dragged over stone, by jerks.
+fn grind_sfx() -> Vec<u8> {
+    effect(0.9, (1.0, 0.6, 0.2), 0x9d1, |b, rng| {
+        let n = secs(0.8);
+        let (mut a, mut c, mut slip) = (0.0f32, 0.0f32, 0.0f32);
+        lay_n(b, 0, n, |i, _| {
+            let k = i as f32 / n as f32;
+            if rng.next_f32() < 45.0 / SR { slip = 1.0; }
+            slip *= 1.0 - 26.0 / SR;
+            let w = rng.noise();
+            a += 0.11 * (w - a);
+            c += 0.03 * (a - c);
+            (a - c) * (0.25 + slip) * (k * 5.0).min(1.0) * (1.0 - k).powf(0.6) * 15000.0
+        });
+        rubble(b, secs(0.55), 0.3, 7, 2600.0, rng);
+    })
+}
+
+/// A soft shoe on stone.
+fn step_sfx() -> Vec<u8> {
+    effect(0.1, (0.8, 0.5, 0.15), 0x57e9, |b, rng| {
+        let mut lp = 0.0f32;
+        lay_n(b, 0, secs(0.08), |_, t| {
+            lp += 0.13 * (rng.noise() - lp);
+            lp * (t / 0.004).min(1.0) * (-t * 55.0).exp() * 9000.0
+        });
+    })
+}
+
+/// A drop of water, somewhere at the back of the cellar.
+fn drip_sfx() -> Vec<u8> {
+    effect(0.3, (1.5, 1.6, 0.9), 0xd41, |b, _| {
+        for (at, f, vol) in [(0.0, 410.0, 5000.0), (0.11, 520.0, 2200.0)] {
+            lay_n(b, secs(at), secs(0.07), |_, t| (TAU * f * (1.0 + 1.5 * t) * t).sin() * (-t * 60.0).exp() * (t / 0.002).min(1.0) * vol);
+        }
+    })
+}
+
+/// A gate takes the wizard across: air drawn in here and let out there.
+fn gate_sfx() -> Vec<u8> {
+    effect(0.9, (1.2, 0.9, 0.4), 0x9a7e, |b, rng| {
+        wind(b, 0, 0.35, 250.0, 1600.0, 8000.0, rng);
+        wind(b, secs(0.28), 0.5, 1500.0, 260.0, 9000.0, rng);
+        for m in [45, 52] { choir(b, 0, 0.35, m, 2400.0); }
     })
 }
 
@@ -587,7 +734,7 @@ fn death_sfx() -> Vec<u8> {
         bowed(b, 0, 0.5, 57, 3500.0, 0.5);
         bowed(b, secs(0.45), 0.5, 53, 3500.0, 0.45);
         bowed(b, secs(0.9), 0.9, 50, 3800.0, 0.4);
-        drum(b, 0, 45.0, 8000.0, 0.5, rng);
+        drum(b, 0, 66.0, 5000.0, 0.2, rng);
     })
 }
 
@@ -619,13 +766,14 @@ fn chamber_sfx() -> Vec<u8> {
     })
 }
 
-/// A ward crystal shatters: a burst of glassy rings over a heavy boom.
+/// A ward crystal shatters: glass that rings and falls, over a dry blow.
 fn ward_sfx() -> Vec<u8> {
     effect(1.6, (1.1, 0.8, 0.4), 0x3a7d, |b, rng| {
-        drum(b, 0, 40.0, 11000.0, 0.6, rng);
-        wind(b, 0, 0.3, 7000.0, 3000.0, 9000.0, rng);
+        drum(b, 0, 72.0, 7000.0, 0.16, rng);
+        wind(b, 0, 0.3, 5000.0, 1800.0, 9000.0, rng);
+        rubble(b, secs(0.05), 0.7, 12, 2600.0, rng);
         for k in 0..7 {
-            let m = 88 + (rng.next_f32() * 12.0) as i32;
+            let m = 78 + (rng.next_f32() * 12.0) as i32;
             bell(b, secs(k as f32 * 0.025), m, 900.0, 0.7);
         }
     })
@@ -661,24 +809,17 @@ fn fire_sfx() -> Vec<u8> {
 /// The cellar's heartbeat: a soft lub-dub that quickens as the chamber empties.
 fn pulse_sfx() -> Vec<u8> {
     effect(0.7, (1.0, 0.0, 0.0), 0x91, |b, rng| {
-        drum(b, 0, 46.0, 7000.0, 0.16, rng);
-        drum(b, secs(0.17), 42.0, 5000.0, 0.16, rng);
+        // (High enough for a phone's speaker: at 46 Hz it was felt on a big one and gone on a small one.)
+        drum(b, 0, 84.0, 6000.0, 0.09, rng);
+        drum(b, secs(0.17), 74.0, 4500.0, 0.09, rng);
     })
 }
 
-/// A dragon whelp: a rising, rasping screech.
+/// A dragon whelp: a rasping little roar, and wings that shake out after it.
 fn whelp_sfx() -> Vec<u8> {
-    effect(0.9, (0.9, 0.7, 0.3), 0xd2a6, |b, rng| {
-        let n = secs(0.55);
-        let (mut ph, mut lp) = (0.0f32, 0.0f32);
-        lay_n(b, 0, n, |_, t| {
-            let f = 500.0 + 900.0 * (t / 0.2).min(1.0) - 300.0 * (t / 0.55);
-            ph = (ph + f * (1.0 + 0.03 * (TAU * 33.0 * t).sin()) / SR).fract();
-            let raw = (2.0 * ph - 1.0) + (rng.next_f32() - 0.5) * 0.6;
-            lp += 0.3 * (raw - lp);
-            let e = (t / 0.03).min(1.0) * (1.0 - t / 0.55);
-            lp * e * 9000.0
-        });
+    effect(0.8, (0.9, 0.7, 0.3), 0xd2a6, |b, rng| {
+        throat(b, 0, 0.45, 15000.0, 33.0, |k| 240.0 + 240.0 * (k * 2.6).min(1.0) - 200.0 * k, |k| 900.0 + 1500.0 * (1.0 - k), rng);
+        for k in 0..3 { wind(b, secs(0.4 + k as f32 * 0.1), 0.09, 800.0, 260.0, 6000.0 - k as f32 * 1500.0, rng); }
     })
 }
 
@@ -692,13 +833,44 @@ fn potion_sfx() -> Vec<u8> {
     })
 }
 
+/// A light lands on the way down: one plucked string and its bell.
+fn light_sfx() -> Vec<u8> {
+    effect(1.0, (0.9, 0.7, 0.4), 0x119, |b, rng| {
+        harp(b, 0, 69, 5000.0, rng);
+        bell(b, secs(0.02), 81, 1500.0, 0.9);
+    })
+}
+
+/// The way down opens: iron falls away under a harp that climbs into a held chord.
+fn open_sfx() -> Vec<u8> {
+    effect(2.2, (1.0, 0.8, 0.5), 0x09e, |b, rng| {
+        drum(b, 0, 82.0, 5000.0, 0.14, rng);
+        rubble(b, 0, 0.4, 9, 3500.0, rng);
+        for (k, m) in [50, 57, 62, 64, 66, 69, 74].iter().enumerate() {
+            harp(b, secs(0.06 + k as f32 * 0.075), *m, 4200.0, rng);
+        }
+        for m in [62, 66, 69] { choir(b, secs(0.5), 0.8, m, 2000.0); }
+        bell(b, secs(0.6), 86, 1500.0, 1.4);
+    })
+}
+
 /// The effects.
 pub fn sounds() -> Vec<Asset> {
     blip::assets([
         ("bolt", bolt_sfx()),
         ("reveal", reveal_sfx()),
         ("cleanse", cleanse_sfx()),
-        ("kill", kill_sfx()),
+        ("lance", lance_sfx()),
+        ("imp", imp_sfx()),
+        ("wraith", wraith_sfx()),
+        ("hound", hound_sfx()),
+        ("gargoyle", gargoyle_sfx()),
+        ("growl", growl_sfx()),
+        ("gasp", gasp_sfx()),
+        ("grind", grind_sfx()),
+        ("step", step_sfx()),
+        ("drip", drip_sfx()),
+        ("gate", gate_sfx()),
         ("death", death_sfx()),
         ("over", over_sfx()),
         ("chamber", chamber_sfx()),
@@ -708,6 +880,8 @@ pub fn sounds() -> Vec<Asset> {
         ("pulse", pulse_sfx()),
         ("whelp", whelp_sfx()),
         ("potion", potion_sfx()),
+        ("light", light_sfx()),
+        ("open", open_sfx()),
     ])
 }
 

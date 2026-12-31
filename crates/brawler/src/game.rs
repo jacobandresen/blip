@@ -100,12 +100,23 @@ pub(crate) const POP_SECS: f32 = 0.9;
 /// at the whole stage ours fill 30%); it pulls back to the whole stage as the two part or leap. Scenery only:
 /// walls, reach and boxes are the same at any zoom.
 #[derive(Copy, Clone)]
-pub(crate) struct View { pub(crate) x: f32, pub(crate) zoom: f32 }
+pub(crate) struct View {
+    pub(crate) x: f32,
+    pub(crate) zoom: f32,
+    /// How far the eye has moved aside with the fight, and how far down: what is behind the fight shifts against it by that, more the
+    /// farther off it is, and the fight itself stays where it is on the screen.
+    pub(crate) eye: (f32, f32),
+}
+/// How high the eye is on the picture when it stands still: where the ground would end.
+pub(crate) const EYE: f32 = 244.0;
+/// How far the eye goes aside for each pixel that the middle of the fight is off the middle of the stage: 80 px at most, which at the
+/// horizon is an eighth of the picture.
+const EYE_ASIDE: f32 = 0.34;
 /// The tightest the camera closes in.
 pub(crate) const ZOOM_MAX: f32 = 1.3;
 
 impl View {
-    pub(crate) const WIDE: Self = Self { x: WIN_W as f32 / 2.0, zoom: 1.0 };
+    pub(crate) const WIDE: Self = Self { x: WIN_W as f32 / 2.0, zoom: 1.0, eye: (0.0, 0.0) };
 
     /// Where the camera wants to be: both fighters in, with room ahead of each for a kick, and the top of a leap
     /// clear of the health bars.
@@ -119,8 +130,9 @@ impl View {
         let zoom = (w / span).min(tall).clamp(1.0, ZOOM_MAX);
         // BLIP_BOT_NEAR draws hit boxes in canvas pixels, so its frames keep the whole stage.
         let zoom = if blip::bot::var("BLIP_BOT_NEAR").is_some() { 1.0 } else { zoom };
-        let half = w / 2.0 / zoom;
-        Self { x: ((p[0].x + p[1].x) / 2.0).clamp(half, w - half), zoom }
+        let (half, mid) = (w / 2.0 / zoom, (p[0].x + p[1].x) / 2.0);
+        // (Close in it looks up at them a little.)
+        Self { x: mid.clamp(half, w - half), zoom, eye: ((mid - w / 2.0) * EYE_ASIDE, (zoom - 1.0) * 50.0) }
     }
 
     /// Ease toward the aim: about a fifth of a second to settle, so a jump swells the view instead of jolting it.
@@ -128,19 +140,32 @@ impl View {
         let aim = Self::aim(p);
         let k = 1.0 - (-dt * 7.0).exp();
         self.zoom += (aim.zoom - self.zoom) * k;
+        // (Aside it drifts, at half that speed.)
+        let slow = 1.0 - (-dt * 3.5).exp();
+        self.eye.0 += (aim.eye.0 - self.eye.0) * slow;
+        self.eye.1 += (aim.eye.1 - self.eye.1) * slow;
+        // (However fast they part, and however close a blow has drawn it in, both are in the picture, one lying down as well.)
+        let ends = p.map(|f| {
+            let (back, front) = if matches!(f.act, Act::Knockdown | Act::Defeat) { (110.0, 40.0) } else { (50.0, 50.0) };
+            let (a, b) = (f.x - f.facing * back * f.size(), f.x + f.facing * front * f.size());
+            (a.min(b).max(0.0), a.max(b).min(WIN_W as f32))
+        });
+        let (lo, hi) = (ends[0].0.min(ends[1].0), ends[0].1.max(ends[1].1));
+        self.zoom = self.zoom.min(WIN_W as f32 / (hi - lo)).max(1.0);
         let half = WIN_W as f32 / 2.0 / self.zoom;
-        self.x = (self.x + (aim.x - self.x) * k).clamp(half, WIN_W as f32 - half);
+        self.x = (self.x + (aim.x - self.x) * k).max(hi - half).min(lo + half).clamp(half, WIN_W as f32 - half);
     }
 
-    /// The canvas rect shown for a layer `depth` back (1 the floor and fighters, less for scenery further off):
-    /// further layers zoom and pan less, and every layer keeps the floor line at the same height on screen.
-    pub(crate) fn rect(self, depth: f32) -> (f32, f32, f32, f32) {
+    /// The part of the picture shown of what stands so far off that it is `size` times as big as at the fight: 1 there, 0 at the horizon,
+    /// more in front of it. The camera closes in by going nearer, so what is far off hardly grows, and all of it is seen from one eye.
+    pub(crate) fn rect(self, size: f32) -> (f32, f32, f32, f32) {
         let (w, h) = (WIN_W as f32, WIN_H as f32);
-        let floor = (FLOOR_Y - (h - h / self.zoom)) * self.zoom;
-        let z = 1.0 + (self.zoom - 1.0) * depth;
-        let cx = w / 2.0 + (self.x - w / 2.0) * depth;
-        let x = (cx - w / 2.0 / z).clamp(0.0, w - w / z);
-        (x, FLOOR_Y - floor / z, w / z, h / z)
+        let floor = h - (h - FLOOR_Y) * self.zoom;
+        let z = self.zoom / (self.zoom - (self.zoom - 1.0) * size);
+        let (mid, (aside, low)) = (w / 2.0, self.eye);
+        let x = mid + size * aside - (mid + self.zoom * (aside - self.x + mid)) / z;
+        let y = EYE + size * low - (floor - self.zoom * (FLOOR_Y - EYE - low)) / z;
+        (x, y, w / z, h / z)
     }
 
     /// A point on the floor plane as a point on screen.
@@ -150,6 +175,12 @@ impl View {
         ((x - vx) * z, (y - vy) * z)
     }
 }
+
+/// A body thrown against what stands at the end of the stage: where it hit, and when (`now`). For the picture.
+/// `hits`: how often it has been at either end.
+#[derive(Copy, Clone)]
+pub(crate) struct Crash { pub(crate) x: f32, pub(crate) y: f32, pub(crate) at: f32, pub(crate) hits: [u32; 2] }
+impl Crash { pub(crate) const NONE: Self = Self { x: 0.0, y: 0.0, at: f32::NEG_INFINITY, hits: [0; 2] }; }
 
 /// The bonus fruit on the boards: where, how long it has left, and which of
 /// the eight it is.
@@ -182,6 +213,18 @@ pub(crate) struct DriveBy {
     pub(crate) start_x: f32,
     pub(crate) facing: f32,
     pub(crate) damage: i32,
+}
+
+impl DriveBy {
+    /// Which round is leaving the gun, if one is: a flash is over well before the next.
+    pub(crate) fn round(&self) -> Option<usize> {
+        let since = (self.t - DRIVEBY_SHOT_TIMES[0]) / DRIVEBY_BEAT;
+        (self.active && since >= 0.0 && since < DRIVEBY_ROUNDS as f32 && since.fract() < 0.6).then_some(since as usize)
+    }
+    /// Letting go, or the last of it ringing in the street.
+    pub(crate) fn firing(&self) -> bool {
+        self.active && (0.0..DRIVEBY_ROUNDS as f32 * DRIVEBY_BEAT + 0.3).contains(&(self.t - DRIVEBY_SHOT_TIMES[0]))
+    }
 }
 
 /// Which screen the game is on.
@@ -250,8 +293,8 @@ pub(crate) struct Game {
     pub(crate) locked: [bool; 2],
     /// Each player's colours: false the fighter's own, true the alternate (picked with the kick).
     pub(crate) costume: [bool; 2],
-    /// When each fighter last shouted (`now`): one cry at a time.
-    pub(crate) yelled: [f32; 2],
+    /// What each fighter feels, for the ear.
+    pub(crate) nerves: [Nerves; 2],
     /// Which line of the title menu is highlighted.
     pub(crate) menu: usize,
     /// Which of the other two fighters this match is against, 0 then 1.
@@ -282,6 +325,7 @@ pub(crate) struct Game {
     /// The crowd's last roar: when (`now`), how loud (the shake that set it off), and a count so each one
     /// is answered differently.
     pub(crate) roar: Roar,
+    pub(crate) crash: Crash,
     /// The fight camera: the middle of what it shows and how far it is zoomed in.
     pub(crate) view: View,
     /// Frames where everything stops on contact: it gives a hit weight, and
@@ -396,7 +440,7 @@ impl Game {
             pick2: 1,
             locked: [false; 2],
             costume: [false; 2],
-            yelled: [-9.0; 2],
+            nerves: [Nerves::default(); 2],
             menu: 0,
             opponent_index: 0,
             stage: 0,
@@ -415,6 +459,7 @@ impl Game {
             hitspark: [Spark { x: 0.0, y: 0.0, ttl: 0.0, life: 1.0, blocked: false }; 4],
             shake: 0.0,
             roar: Roar::QUIET,
+            crash: Crash::NONE,
             view: View::WIDE,
             hitstop: 0.0,
             bowed: false,
@@ -584,6 +629,7 @@ impl Game {
         self.p[0] = Fighter { spirit: self.p[0].spirit, ..Fighter::new(self.pick, 200.0, 1.0) };
         self.p[1] = Fighter::new(foe, 440.0, -1.0);
         self.round = 1;
+        self.crash = Crash::NONE;
         self.start_round();
     }
 
@@ -593,11 +639,14 @@ impl Game {
         let (a, b) = (self.p[0].who, self.p[1].who);
         let (r0, r1) = (self.p[0].rounds, self.p[1].rounds);
         let spirit = [self.p[0].spirit, self.p[1].spirit];
+        let ways = [self.p[0].ways, self.p[1].ways];
         self.p[0] = Fighter::new(a, 200.0, 1.0);
         self.p[1] = Fighter::new(b, 440.0, -1.0);
+        self.nerves = [Nerves::default(); 2];
         self.p[0].rounds = r0;
         self.p[1].rounds = r1;
         (self.p[0].spirit, self.p[1].spirit) = (spirit[0], spirit[1]);
+        (self.p[0].ways, self.p[1].ways) = (ways[0], ways[1]);
         for b in &mut self.bolts {
             b.active = false;
         }
@@ -706,10 +755,12 @@ impl Game {
         self.sounds.push((s, volume));
     }
 
-    /// A word over (`x`, `y`) for a moment.
-    pub(crate) fn pop(&mut self, text: &'static str, x: f32, y: f32) {
+    /// A word over (`x`, `y`) for a moment, or over the words that are there already.
+    pub(crate) fn pop(&mut self, text: &'static str, x: f32, mut y: f32) {
+        // (18 px is a word's height with its ink; it has risen 22 px a second since it came up.)
+        while self.pops.iter().any(|w| w.ttl > 0.0 && w.text != text && (w.x - x).abs() < 130.0 && (w.y - (POP_SECS - w.ttl) * 22.0 - y).abs() < 18.0) { y -= 18.0; }
         let fresh = Pop { text, x, y, ttl: POP_SECS };
-        let slot = self.pops.iter().position(|w| w.ttl <= 0.0).unwrap_or(0);
+        let slot = self.pops.iter().position(|w| w.ttl <= 0.0 || w.text == text).unwrap_or(0);
         self.pops[slot] = fresh;
     }
 

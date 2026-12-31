@@ -734,7 +734,7 @@ blip::game!("KUBO", WIN_W, WIN_H, run_game);
 
 async fn run_game(mut blip: Blip) {
     // Bright filled cube tops twitter under the full interlace, as Bubbler's blocks did.
-    blip.set_interlace(0.55);
+    blip.set_interlace(0.84);
     blip.set_bloom(0.35);
     blip::bot::arena(0.0, BOARD_TOP, WIN_W as f32, WIN_H as f32 - BOARD_TOP);
     let mut g = Game::new();

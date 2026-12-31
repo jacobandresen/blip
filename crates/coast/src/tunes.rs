@@ -1,28 +1,27 @@
 // Compiled by build.rs, and by the game for its tests: each uses part of this file.
 #![allow(dead_code)]
 
-//! COAST's sound, made at build time: a radio in the dashboard (five stations of three songs each and the title's
-//! ballad; here each station's first, arranged for FM electric piano, synth brass, an octave synth bass and a
-//! gated-reverb drum machine, with steel pan, synth, overdriven guitar and saxophone leads; the others, each in a style
-//! of its own, in songs.rs), the effects, and the loops the game mixes live: the engine at sixteen speeds, tyres,
-//! brakes, gravel, wind, surf and traffic.
+//! COAST's sound, made at build time: a radio in the dashboard (songs.rs, played by band.rs's instruments: five stations
+//! of the 1960s' rock and roll and pop, three songs each, and the title's), the effects, and the loops the game mixes
+//! live: the engine at its bands of revs, tyres, brakes, gravel, wind, surf and traffic.
 
-use blip::cosy::{self, Tone, Voice, H as HOLD};
+use blip::cosy::{self, Tone};
 use blip::wav::{
-    encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, fold_tail, lay, lay_n, limit_pcm16,
-    mix_into_f32 as put, samples, secs, Rng,
+    encode_pcm16_half, encode_pcm16_mono, encode_pcm16_music, limit_pcm16, mix_into_f32 as put, samples, secs, Rng,
 };
 use blip::Asset;
 use std::f32::consts::{PI, TAU};
 
+#[path = "band.rs"]
+pub(crate) mod band;
 #[path = "songs.rs"]
-mod songs;
+pub(crate) mod songs;
 
 const SR: f32 = cosy::SR;
 const H: i32 = cosy::H;
 const R: i32 = -1;
 
-// ---- the synth kit ----------------------------------------------------------------------------------------------
+// ---- what every sound is made from ----------------------------------------------------------------------------------------------
 
 fn hz(midi: f32) -> f32 { 440.0 * 2f32.powf((midi - 69.0) / 12.0) }
 
@@ -78,770 +77,6 @@ fn loop_wav(mut buf: Vec<f32>) -> Vec<u8> {
     normalize(&mut buf, 1.0);
     encode_pcm16_music(&limit_pcm16(&buf, 22_000.0))
 }
-
-// ---- the 80s band -------------------------------------------------------------------------------------------------
-
-/// A note held for `len` samples that rings on for `ring` seconds once let go, down to a third every `fade` seconds:
-/// `voice(t, left)` is its sample `t` seconds in, `left` how much of it there still is (1 while held).
-fn held(buf: &mut [f32], at: usize, len: usize, ring: f32, fade: f32, mut voice: impl FnMut(f32, f32) -> f32) {
-    lay_n(buf, at, len + secs(ring), |i, t| voice(t, if i > len { (-((i - len) as f32 / SR) / fade).exp() } else { 1.0 }));
-}
-
-/// A held note's vibrato `t` seconds in: `depth` semitones, `rate` times a second, coming in `after` seconds and full
-/// `over` seconds later.
-fn vibrato(t: f32, depth: f32, rate: f32, after: f32, over: f32) -> f32 {
-    depth * ((t - after) / over).clamp(0.0, 1.0) * (TAU * rate * t).sin()
-}
-
-/// FM electric piano: a sine bent by its own octave, brighter the harder struck, a glassy tine on the front.
-fn epiano(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
-    let f = hz(midi as f32);
-    let tine = if f * 14.0 < 9000.0 { 14.0 } else { 7.0 };
-    held(buf, at, len, 0.35, 0.07, |t, left| {
-        let index = 1.6 * (-t / 0.35).exp() + 0.25;
-        let y = (TAU * f * t + index * (TAU * f * t).sin()).sin() + (TAU * f * tine * t).sin() * 0.14 * (-t / 0.02).exp();
-        y * (t / 0.002).min(1.0) * (-t / 1.6).exp() * left * vol
-    });
-}
-
-/// A steel pan, by FM: bright and short, with an out-of-tune shimmer above it.
-fn steel(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
-    let f = hz(midi as f32);
-    held(buf, at, len, 0.3, 0.09, |t, left| {
-        let y = (TAU * f * t + 1.3 * (-t / 0.2).exp() * (TAU * 2.0 * f * t).sin()).sin() * (-t / 0.7).exp()
-            + (TAU * f * 2.98 * t).sin() * 0.28 * (-t / 0.16).exp() + (TAU * f * 4.07 * t).sin() * 0.12 * (-t / 0.07).exp();
-        y * (t / 0.003).min(1.0) * left * vol
-    });
-}
-
-/// Voices in close harmony singing "ooh": three a few cents apart, each a saw breathed through the vowel's two
-/// formants (about 320 and 800 Hz), with a singer's vibrato that comes in as the note is held.
-fn choir(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
-    let (mut f1, mut f2, mut f3) = (Svf::default(), Svf::default(), Svf::default());
-    let mut ph = [0.0f32, 0.37, 0.71];
-    let det = [-0.08, 0.0, 0.07];
-    let mut rng = Rng(midi as u32 * 131 + at as u32);
-    held(buf, at, len, 0.25, 0.12, |t, left| {
-        let vib = vibrato(t, 0.16, 5.4, 0.15, 0.3);
-        let env = (t / 0.07).min(1.0) * left;
-        let mut x = 0.0;
-        for k in 0..3 { let d = hz(midi as f32 + det[k] + vib) / SR; ph[k] += d; x += saw(ph[k], d); }
-        let x = x / 3.0 + rng.noise() * 0.04;
-        let y = f1.step(x, 320.0, 0.25).1 + f2.step(x, 800.0, 0.3).1 * 0.45 + f3.step(x, 2500.0, 0.5).1 * 0.08;
-        y * env * vol
-    });
-}
-
-/// The surf guitar: a plucked string, bright on the pick and fading quick, its pitch dipped and back by the
-/// tremolo arm as it rings, for the reverb to wash.
-fn twang(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
-    let mut flt = Svf::default();
-    let mut ph = 0.0f32;
-    held(buf, at, len, 0.25, 0.06, |t, left| {
-        let dip = -0.25 * ((t - 0.12) / 0.15).clamp(0.0, 1.0) * (1.0 - ((t - 0.3) / 0.2).clamp(0.0, 1.0));
-        let d = hz(midi as f32 + dip) / SR;
-        ph += d;
-        let x = saw(ph, d) * 0.7 + square(ph + 0.25, d, 0.3) * 0.3;
-        let y = flt.step(x, 900.0 + 3800.0 * (-t / 0.09).exp(), 0.45).0;
-        (y * 1.8).tanh() * (t / 0.002).min(1.0) * (0.45 + 0.55 * (-t / 0.35).exp()) * left * vol
-    });
-}
-
-/// Synth brass: three saws a few cents apart through a low-pass that opens with the note's swell.
-fn brass(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
-    let f = hz(midi as f32);
-    let mut flt = Svf::default();
-    let mut ph = [0.0f32, 0.33, 0.71];
-    let det = [0.9954, 1.0, 1.004];
-    held(buf, at, len, 0.14, 0.05, |t, left| {
-        let env = (t / 0.012).min(1.0) * left;
-        let open = (t / 0.03).min(1.0) * (0.45 + 0.55 * (-t / 0.18).exp());
-        let mut x = 0.0;
-        for k in 0..3 { let d = f * det[k] / SR; ph[k] += d; x += saw(ph[k], d); }
-        let y = flt.step(x / 3.0, 450.0 + 2600.0 * open, 0.6).0;
-        y * env * vol
-    });
-}
-
-/// A soft string-machine pad: two saws apart, darkly filtered, slow in and slow out.
-fn pad(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
-    let f = hz(midi as f32);
-    let mut flt = Svf::default();
-    let (mut a, mut b) = (0.0f32, 0.5f32);
-    held(buf, at, len, 0.45, 0.15, |t, left| {
-        let env = (t / 0.18).min(1.0) * left;
-        let (da, db) = (f * 0.994 / SR, f * 1.006 / SR);
-        a += da; b += db;
-        let y = flt.step((saw(a, da) + saw(b, db)) * 0.5, 1100.0, 0.9).0;
-        y * env * vol
-    });
-}
-
-/// The synth bass: a saw over a square sub through a resonant filter that snaps shut: the octave-bouncing pluck.
-fn bass(buf: &mut [f32], at: usize, len: usize, midi: i32, vol: f32) {
-    let f = hz(midi as f32);
-    let mut flt = Svf::default();
-    let (mut a, mut s) = (0.0f32, 0.0f32);
-    held(buf, at, len, 0.03, 0.008, |t, left| {
-        let env = (t / 0.003).min(1.0) * (0.7 + 0.3 * (-t / 0.1).exp()) * left;
-        let d = f / SR;
-        a += d; s += d * 0.5;
-        let x = saw(a, d) * 0.6 + square(s, d * 0.5, 0.5) * 0.5;
-        let y = flt.step(x, 160.0 + 1700.0 * (-t / 0.07).exp(), 0.35).0;
-        y * env * vol
-    });
-}
-
-/// The lead synth: a pulse and a saw, gliding from the note before, vibrato coming in as a note is held.
-fn lead(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32) {
-    let mut flt = Svf::default();
-    let (mut a, mut b) = (0.0f32, 0.25f32);
-    held(buf, at, len, 0.1, 0.035, |t, left| {
-        let glide = from as f32 + (midi - from) as f32 * (t / 0.04).min(1.0);
-        let vib = vibrato(t, 0.22, 5.6, 0.25, 0.3);
-        let f = hz(glide + vib);
-        let d = f / SR;
-        a += d; b += d * 1.003;
-        let env = (t / 0.008).min(1.0) * left;
-        let y = flt.step(square(a, d, 0.32) * 0.5 + saw(b, d) * 0.5, 3200.0, 0.7).0;
-        y * env * vol
-    });
-}
-
-/// An overdriven guitar for the solos: a saw and a square driven hard into a speaker's roll-off, each note bent up
-/// into pitch from a semitone under, vibrato widening as it is held.
-fn guitar(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32) {
-    let (mut flt, mut body) = (Svf::default(), Svf::default());
-    let (mut a, mut b) = (0.0f32, 0.4f32);
-    let start = if (midi - from).abs() <= 2 { from as f32 } else { midi as f32 - 1.0 };
-    held(buf, at, len, 0.12, 0.05, |t, left| {
-        let bend = start + (midi as f32 - start) * (t / 0.06).min(1.0);
-        let vib = vibrato(t, 0.35, 5.2, 0.2, 0.4);
-        let f = hz(bend + vib);
-        let d = f / SR;
-        a += d; b += d * 1.002;
-        let env = (t / 0.004).min(1.0) * (0.75 + 0.25 * (-t / 0.25).exp()) * left;
-        let x = ((saw(a, d) * 0.6 + square(b, d, 0.5) * 0.4) * 4.5).tanh();
-        let y = flt.step(x, 2600.0, 0.5).0 + body.step(x, 900.0, 0.4).1 * 0.4;
-        y * env * vol
-    });
-}
-
-/// A tenor saxophone: a saw breathed through two formants of the bore and the mouth, scooping up into each note,
-/// with breath noise and a slow vibrato.
-fn sax(buf: &mut [f32], at: usize, len: usize, midi: i32, from: i32, vol: f32) {
-    let (mut f1, mut f2, mut br) = (Svf::default(), Svf::default(), Svf::default());
-    let mut ph = 0.0f32;
-    let mut rng = Rng(midi as u32 * 77 + at as u32);
-    let start = if (midi - from).abs() <= 3 { from as f32 } else { midi as f32 - 0.6 };
-    held(buf, at, len, 0.1, 0.04, |t, left| {
-        let scoop = start + (midi as f32 - start) * (t / 0.05).min(1.0);
-        let vib = vibrato(t, 0.18, 4.8, 0.25, 0.3);
-        let f = hz(scoop + vib);
-        let d = f / SR;
-        ph += d;
-        let env = (t / 0.03).min(1.0) * left;
-        let src = saw(ph, d) + rng.noise() * 0.12 * (0.5 + 0.5 * (-t / 0.08).exp());
-        let y = f1.step(src, 650.0, 0.5).1 + f2.step(src, 1550.0, 0.6).1 * 0.7 + br.step(src, 3000.0, 0.9).1 * 0.15;
-        (y * 1.4).tanh() * env * vol
-    });
-}
-
-fn kick(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
-    let mut ph = 0.0f32;
-    lay(buf, at, 0.32, |t| {
-        ph += (50.0 + 140.0 * (-t / 0.02).exp()) / SR;
-        let y = ((TAU * ph).sin() * 1.8).tanh() * (-t / 0.2).exp() + rng.noise() * 0.25 * (-t / 0.002).exp();
-        y * vol
-    });
-}
-
-/// The gated snare: a crack and its big room, cut off short.
-fn snare(dry: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
-    let (mut bp, mut room) = (Svf::default(), Svf::default());
-    lay(dry, at, 0.32, |t| {
-        let gate = if t < 0.22 { 1.0 } else { (-(t - 0.22) / 0.012).exp() };
-        let crack = bp.step(rng.noise(), 2600.0, 0.8).1 * (-t / 0.06).exp() + (TAU * 185.0 * t).sin() * 0.7 * (-t / 0.04).exp();
-        let tail = room.step(rng.noise(), 4500.0, 1.2).0 * 0.55 * (-t / 0.45).exp() * (t / 0.01).min(1.0);
-        (crack + tail) * gate * vol
-    });
-}
-
-fn clap(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
-    let mut bp = Svf::default();
-    lay(buf, at, 0.2, |t| {
-        let burst = [0.0, 0.009, 0.019].iter().map(|&s| if t >= s && t < s + 0.005 { 1.0 } else { 0.0 }).sum::<f32>()
-            + if t >= 0.019 { (-(t - 0.019) / 0.06).exp() } else { 0.0 };
-        bp.step(rng.noise(), 1200.0, 0.9).1 * burst * vol
-    });
-}
-
-fn hat(buf: &mut [f32], at: usize, vol: f32, open: bool, rng: &mut Rng) {
-    let mut hp = Svf::default();
-    let decay = if open { 0.16 } else { 0.022 };
-    lay(buf, at, decay * 4.0, |t| hp.step(rng.noise(), 7500.0, 1.0).2 * (-t / decay).exp() * vol);
-}
-
-fn tom(buf: &mut [f32], at: usize, f: f32, vol: f32) {
-    let mut ph = 0.0f32;
-    lay(buf, at, 0.4, |t| {
-        ph += f * (1.0 + 0.7 * (-t / 0.03).exp()) / SR;
-        ((TAU * ph).sin() * 1.5).tanh() * (-t / 0.22).exp() * vol
-    });
-}
-
-fn crash(buf: &mut [f32], at: usize, vol: f32, rng: &mut Rng) {
-    let (mut hp, mut bp) = (Svf::default(), Svf::default());
-    lay(buf, at, 2.2, |t| {
-        let n = rng.noise();
-        (hp.step(n, 5000.0, 1.0).2 * 0.6 + bp.step(n, 8000.0, 0.5).1 * 0.4) * (-t / 0.9).exp() * vol
-    });
-}
-
-fn cowbell(buf: &mut [f32], at: usize, vol: f32) {
-    let mut bp = Svf::default();
-    lay(buf, at, 0.25, |t| {
-        let x = square(587.0 * t, 587.0 / SR, 0.5) + square(845.0 * t, 845.0 / SR, 0.5);
-        bp.step(x, 800.0, 0.6).1 * (-t / 0.07).exp() * vol
-    });
-}
-
-/// A chorus: the signal plus itself a wavering 12 ms later.
-fn chorus(buf: &mut [f32]) {
-    let src = buf.to_vec();
-    for (i, v) in buf.iter_mut().enumerate() {
-        let d = (0.012 + 0.003 * (TAU * 0.7 * i as f32 / SR).sin()) * SR;
-        let j = i as f32 - d;
-        if j < 1.0 { continue; }
-        let (k, fr) = (j.floor() as usize, j.fract());
-        *v += (src[k] * (1.0 - fr) + src[k + 1] * fr) * 0.6;
-    }
-}
-
-/// A plate-like reverb (Schroeder: four damped combs, two all-passes): the wet signal only.
-fn reverb(send: &[f32]) -> Vec<f32> {
-    let mut wet = vec![0.0f32; send.len()];
-    for (ms, fb) in [(29.7, 0.8), (37.1, 0.79), (41.1, 0.78), (43.7, 0.77)] {
-        let d = (ms / 1000.0 * SR) as usize;
-        let mut line = vec![0.0f32; d];
-        let mut damp = 0.0f32;
-        for i in 0..send.len() {
-            let out = line[i % d];
-            damp += (out - damp) * 0.45;
-            line[i % d] = send[i] + damp * fb;
-            wet[i] += out * 0.25;
-        }
-    }
-    for ms in [5.0, 1.7] {
-        let d = (ms / 1000.0 * SR) as usize;
-        let mut line = vec![0.0f32; d];
-        for v in &mut wet {
-            let k = line.len();
-            let idx = (v as *const f32 as usize / 4) % k;
-            let _ = idx;
-            let delayed = line[0];
-            let x = *v + delayed * 0.7;
-            line.rotate_left(1);
-            line[k - 1] = x;
-            *v = delayed - x * 0.7;
-        }
-    }
-    wet
-}
-
-type Ch = (i32, [i32; 4]);
-const G: Ch = (43, [0, 4, 7, 12]);
-const C: Ch = (48, [0, 4, 7, 12]);
-const D: Ch = (50, [0, 4, 7, 12]);
-const E: Ch = (40, [0, 4, 7, 12]);
-const AMIN: Ch = (45, [0, 3, 7, 12]);
-const GMAJ7: Ch = (43, [0, 4, 7, 11]);
-const CMAJ7: Ch = (48, [0, 4, 7, 11]);
-const FMAJ7: Ch = (41, [0, 4, 7, 11]);
-const EMIN7: Ch = (40, [0, 3, 7, 10]);
-const AMIN7: Ch = (45, [0, 3, 7, 10]);
-const DMIN7: Ch = (50, [0, 3, 7, 10]);
-
-/// The chord's notes from G3 up, close together.
-fn voiced(ch: Ch) -> [i32; 4] { ch.1.map(|iv| { let mut n = ch.0 + iv; while n < 55 { n += 12; } n }) }
-
-/// Jazz chords for the smooth station, voiced without their roots (the bass has them): major and minor ninths, the
-/// dominant ninth.
-const FMAJ9: Ch = (41, [4, 7, 11, 14]);
-const BBMAJ9: Ch = (46, [4, 7, 11, 14]);
-const AMIN9: Ch = (45, [3, 7, 10, 14]);
-const DMIN9: Ch = (50, [3, 7, 10, 14]);
-const GMIN9: Ch = (43, [3, 7, 10, 14]);
-const C9: Ch = (48, [4, 10, 14, 19]);
-const A: Ch = (45, [0, 4, 7, 12]);
-const BMIN: Ch = (47, [0, 3, 7, 12]);
-
-#[derive(Clone, Copy, PartialEq)]
-enum LeadVoice { Synth, Steel, Piano, Guitar, Sax, Twang }
-
-/// A song's parts: the intro, the verse (A), the chorus (B) with its own tune, chords, groove and bass line, a solo
-/// over the chorus's chords, and the breakdown (the chorus's chords, no tune, the drums out and building back).
-#[derive(Clone, Copy, PartialEq)]
-enum Part { Intro, A, B, Solo, Break }
-
-/// One part as played: whether the band plays full (clap, sixteenth hats, brass on every stab, the tune doubled an
-/// octave up), whether the tune is varied (ornamented, on the song's second voice), and its key shift in semitones.
-#[derive(Clone, Copy)]
-struct Play { part: Part, full: bool, vary: bool, shift: i32 }
-
-const fn play(part: Part, full: bool, vary: bool, shift: i32) -> Play { Play { part, full, vary, shift } }
-
-/// The form: a two-bar intro, verse and chorus, a solo, the breakdown, then the verse again ornamented on another
-/// voice and the last chorus a whole tone up. Played as one loop, it runs back into the intro.
-const FORM: [Play; 7] = [
-    play(Part::Intro, false, false, 0), play(Part::A, false, false, 0), play(Part::B, false, false, 0), play(Part::Solo, true, false, 0),
-    play(Part::Break, false, false, 0), play(Part::A, true, true, 0), play(Part::B, true, false, 2),
-];
-const BREAK_BARS: usize = 4;
-const INTRO_BARS: usize = 2;
-
-/// A song for the radio: a verse and a chorus of eight bars each, arranged by FORM.
-struct Tune {
-    bpm: f32,
-    /// The key's tonic (pitch class, C = 0) and whether it is minor: the scale the solo and the ornaments keep to.
-    key: i32,
-    minor: bool,
-    melody: &'static [[i32; 8]],
-    chords: &'static [[Ch; 2]],
-    chorus: &'static [[i32; 8]],
-    chorus_chords: &'static [[Ch; 2]],
-    /// The tune's voice, its voice the second time round, and the solo's.
-    lead: LeadVoice,
-    alt: LeadVoice,
-    solo: LeadVoice,
-    /// Sixteenth-note octave bass, else eighths; brass stabs; a cowbell on the off-beats; how hard the drums play.
-    bass16: bool,
-    brass: bool,
-    /// Close-harmony "ooh"s on the chords, a falsetto over them in the chorus (surf pop).
-    oohs: bool,
-    cowbell: bool,
-    drums: f32,
-    seed: u32,
-}
-
-/// A note of a line: its start and length in sixteenths of the bar, and its pitch.
-type Note = (usize, usize, i32);
-
-impl Tune {
-    fn part_bars(&self, p: Part) -> usize {
-        match p { Part::Intro => INTRO_BARS, Part::A => self.melody.len(), Part::B | Part::Solo => self.chorus.len(), Part::Break => BREAK_BARS }
-    }
-
-    /// The song's length in bars.
-    fn bars(&self) -> usize { FORM.iter().map(|p| self.part_bars(p.part)).sum() }
-
-    /// Is `midi` in the song's scale?
-    fn in_key(&self, midi: i32) -> bool {
-        let steps: [i32; 7] = if self.minor { [0, 2, 3, 5, 7, 8, 10] } else { [0, 2, 4, 5, 7, 9, 11] };
-        steps.contains(&(midi - self.key).rem_euclid(12))
-    }
-
-    /// The scale note next to `midi`, up or down.
-    fn step(&self, midi: i32, up: bool) -> i32 {
-        let mut m = midi;
-        loop { m += if up { 1 } else { -1 }; if self.in_key(m) { return m; } }
-    }
-
-    /// A written bar as notes.
-    fn notes(line: &[i32; 8]) -> Vec<Note> {
-        cosy::held(line).map(|(k, len, n)| (k * 2, len * 2, n)).collect()
-    }
-
-    /// A bar of the tune ornamented: some held notes broken into the note and a neighbour, some long ones given a
-    /// turn up and back, as a singer varies a second verse.
-    fn vary(&self, line: &[i32; 8], rng: &mut Rng) -> Vec<Note> {
-        let mut out = Vec::new();
-        for (at, len, m) in Self::notes(line) {
-            if len >= 4 && rng.next_f32() < 0.6 {
-                let half = len / 2;
-                out.push((at, half, m));
-                out.push((at + half, len - half, self.step(m, rng.next_f32() < 0.5)));
-            } else if len >= 6 {
-                out.push((at, 2, m));
-                out.push((at + 2, 1, self.step(m, true)));
-                out.push((at + 3, len - 3, m));
-            } else {
-                out.push((at, len, m));
-            }
-        }
-        out
-    }
-
-    /// A bar of solo over `chords`: a rhythm picked from a player's stock (eighths, syncopations, sixteenth runs,
-    /// long notes), the notes walking the scale, landing on the chord's tones on the beats, every fourth bar ending a
-    /// phrase on a held chord tone. `at` is the pitch it walks from; returns the notes and where it ended.
-    fn solo_bar(&self, bar: usize, chords: [Ch; 2], at: i32, rng: &mut Rng) -> (Vec<Note>, i32) {
-        const RHYTHMS: [&str; 7] = ["1010101010101010", "1011101010111010", "1000100010001000", "1001001010010010",
-            "1111101011111010", "1000001010000000", "1010110110101000"];
-        let pat = if bar % 4 == 3 { "1010100000000000" } else { RHYTHMS[(rng.next_f32() * RHYTHMS.len() as f32) as usize % RHYTHMS.len()] };
-        let on: Vec<usize> = pat.bytes().enumerate().filter(|(_, b)| *b == b'1').map(|(k, _)| k).collect();
-        let mut p = at;
-        let mut out = Vec::new();
-        for (k, &s) in on.iter().enumerate() {
-            let len = on.get(k + 1).copied().unwrap_or(16) - s;
-            let ch = chords[s / 8];
-            let tones: Vec<i32> = (60..96).filter(|m| ch.1.iter().any(|iv| (ch.0 + iv - m).rem_euclid(12) == 0)).collect();
-            // Drift back toward the middle of the range.
-            let up = if p > 84 { false } else if p < 72 { true } else { rng.next_f32() < 0.5 };
-            p = if s % 4 == 0 || len >= 4 {
-                let want = p + if up { 2 } else { -2 };
-                *tones.iter().min_by_key(|&&m| (m - want).abs()).unwrap_or(&p)
-            } else {
-                let mut q = self.step(p, up);
-                if rng.next_f32() < 0.3 { q = self.step(q, up); }
-                q
-            };
-            out.push((s, len, p));
-        }
-        (out, p)
-    }
-
-    fn render(&self) -> Vec<u8> {
-        let e = (60.0 / self.bpm / 2.0 * SR) as usize;
-        let bar = e * 8;
-        // Each bar: how its part is played, its bar within the part, whether it ends the part.
-        let plan: Vec<(Play, usize, bool)> = FORM.iter().flat_map(|&p| {
-            let len = self.part_bars(p.part);
-            (0..len).map(move |bb| (p, bb, bb == len - 1))
-        }).collect();
-        let total = bar * plan.len();
-        let n = total + secs(2.5);
-        let mut rng = Rng(self.seed | 1);
-        let (mut drums, mut low, mut pads, mut keys, mut tune) = (vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n]);
-        let mut prev = 0;
-        let mut solo_at = 76 + (self.key - 4).rem_euclid(12) - 6;
-        for (b, &(pl, bb, last)) in plan.iter().enumerate() {
-            let b0 = b * bar;
-            let dv = self.drums;
-            let full = pl.full;
-            let shift = |ch: Ch| (ch.0 + pl.shift, ch.1);
-            let chords = match pl.part { Part::A | Part::Intro => self.chords, _ => self.chorus_chords };
-            let here = [shift(chords[bb % chords.len()][0]), shift(chords[bb % chords.len()][1])];
-            if pl.part == Part::Break {
-                self.breakdown(b0, e, bb, here, &mut drums, &mut low, &mut pads, &mut keys, &mut rng);
-                continue;
-            }
-            if pl.part == Part::Intro {
-                self.intro(b0, e, bb, here, &mut drums, &mut low, &mut pads, &mut rng);
-                continue;
-            }
-            let chorus = pl.part != Part::A;
-            // Drums. The chorus pushes: a kick on the and of two, the hats opening on every off-beat.
-            if bb == 0 { crash(&mut drums, b0, 0.22 * dv, &mut rng); }
-            for beat in 0..4 {
-                let t0 = b0 + beat * 2 * e;
-                if beat % 2 == 0 { kick(&mut drums, t0, 0.7 * dv, &mut rng); }
-                if beat == 1 && (self.bass16 || chorus) { kick(&mut drums, t0 + e, 0.45 * dv, &mut rng); }
-                let fill = last && beat == 3;
-                if beat % 2 == 1 && !fill {
-                    snare(&mut drums, t0, 0.42 * dv, &mut rng);
-                    if full { clap(&mut drums, t0, 0.25 * dv, &mut rng); }
-                }
-                let per = if full { 4 } else { 2 };
-                for s in 0..per {
-                    let at = t0 + s * e * 2 / per;
-                    let off = s == per / 2;
-                    let open = if chorus { off } else { beat == 3 && off };
-                    hat(&mut drums, at, if s % 2 == 1 || !full { 0.10 } else { 0.06 } * dv, open, &mut rng);
-                }
-                if self.cowbell { cowbell(&mut drums, t0 + e, 0.10); }
-                // Into the chorus down the toms; out of it, a snare roll.
-                if fill && !chorus { for (k, f) in [190.0, 150.0, 118.0, 92.0].iter().enumerate() { tom(&mut drums, t0 + k * e / 2, *f, 0.38 * dv); } }
-                if fill && chorus { for k in 0..4 { snare(&mut drums, t0 + k * e / 2, (0.2 + 0.08 * k as f32) * dv, &mut rng); } }
-            }
-            // Bass, pads, keys and brass, per half bar. The verse's bass rocks root and octave; the chorus's drives
-            // twice on the root, up the octave and down to the fifth.
-            for (half, &ch) in here.iter().enumerate() {
-                let h0 = b0 + half * 4 * e;
-                let root = ch.0 - 12 + if ch.0 < 45 { 12 } else { 0 };
-                let steps = if self.bass16 { 8 } else { 4 };
-                for s in 0..steps {
-                    let len = 4 * e / steps;
-                    let up = s % 2 == 1;
-                    let note = if chorus { root + [0, 0, 12, 7][s % 4] }
-                        else if s == steps - 1 && half == 1 { root + 7 } else if up { root + 12 } else { root };
-                    bass(&mut low, h0 + s * len, len * 4 / 5, note, if up && self.bass16 { 0.28 } else { 0.38 });
-                }
-                if self.oohs {
-                    let v = voiced(ch);
-                    for nn in v { choir(&mut pads, h0, 4 * e - e / 3, nn, if chorus { 0.06 } else { 0.04 }); }
-                    if chorus { choir(&mut pads, h0, 4 * e - e / 3, v[3] + 12, 0.035); }
-                } else {
-                    for nn in voiced(ch) { pad(&mut pads, h0, 4 * e, nn, if full { 0.07 } else { 0.05 }); }
-                }
-                // The electric piano on the off-beats.
-                for s in [1, 3] {
-                    for nn in voiced(ch) { epiano(&mut keys, h0 + s * e, e, nn + 12, if self.lead == LeadVoice::Piano { 0.035 } else { 0.06 }); }
-                }
-                if self.brass && (full || half == 0) {
-                    let hits: &[(usize, usize)] = if full { &[(0, 3), (3, 1)] } else { &[(0, 2)] };
-                    for &(s, l) in hits { for nn in voiced(ch) { brass(&mut pads, h0 + s * e, l * e - e / 4, nn, 0.07); } }
-                }
-            }
-            // The tune: written, ornamented, or the solo.
-            let (line, voice): (Vec<Note>, LeadVoice) = match pl.part {
-                Part::Solo => { let (l, end) = self.solo_bar(bb, here, solo_at, &mut rng); solo_at = end; (l, self.solo) }
-                Part::A if pl.vary => (self.vary(&self.melody[bb], &mut rng), self.alt),
-                Part::A => (Self::notes(&self.melody[bb]), self.lead),
-                _ => (Self::notes(&self.chorus[bb]), self.lead),
-            };
-            let s16 = e / 2;
-            for (at16, len16, m) in line {
-                let m = m + pl.shift;
-                let (at, l) = (b0 + at16 * s16, len16 * s16 - s16 / 3);
-                let from = if prev == 0 { m } else { prev };
-                match voice {
-                    LeadVoice::Synth => lead(&mut tune, at, l, m, from, 0.2),
-                    LeadVoice::Steel => steel(&mut tune, at, l, m, 0.32),
-                    LeadVoice::Piano => epiano(&mut tune, at, l, m, 0.3),
-                    LeadVoice::Guitar => guitar(&mut tune, at, l, m, from, 0.2),
-                    LeadVoice::Sax => sax(&mut tune, at, l, m, from, 0.26),
-                    LeadVoice::Twang => twang(&mut tune, at, l, m, 0.3),
-                }
-                if full && pl.part != Part::Solo { steel(&mut tune, at, l, m + 12, 0.08); }
-                prev = m;
-            }
-        }
-        chorus(&mut pads);
-        chorus(&mut keys);
-        // A dotted-eighth echo on the tune.
-        let d = e * 3 / 2;
-        for i in (d..n).rev() { tune[i] += tune[i - d] * 0.28; }
-        let send: Vec<f32> = (0..n).map(|i| drums[i] * 0.12 + tune[i] * 0.35 + keys[i] * 0.4 + pads[i] * 0.3).collect();
-        let wet = reverb(&send);
-        let mix: Vec<f32> = (0..n).map(|i| drums[i] + low[i] + pads[i] + keys[i] + tune[i] + wet[i] * 0.5).collect();
-        let mut mix = fold_tail(mix, total);
-        normalize(&mut mix, 1.0);
-        // Glue: a little tape-like saturation.
-        for v in &mut mix { *v = (*v * 1.3).tanh() / 1.3f32.tanh(); }
-        encode_pcm16_music(&limit_pcm16(&mix, 21_000.0))
-    }
-
-    /// A bar of the intro: the hats alone, then the kick and the bass coming in under the pads' swell, a fill into
-    /// the verse.
-    fn intro(&self, b0: usize, e: usize, bb: usize, chords: [Ch; 2], drums: &mut [f32], low: &mut [f32], pads: &mut [f32], rng: &mut Rng) {
-        let dv = self.drums;
-        for s in 0..8 { hat(drums, b0 + s * e, if s % 2 == 1 { 0.1 } else { 0.06 } * dv, false, rng); }
-        for (half, ch) in chords.iter().enumerate() {
-            let h0 = b0 + half * 4 * e;
-            for nn in voiced(*ch) { pad(pads, h0, 4 * e, nn, 0.03 + 0.02 * bb as f32); }
-            if bb > 0 {
-                let root = ch.0 - 12 + if ch.0 < 45 { 12 } else { 0 };
-                for s in 0..4 { bass(low, h0 + s * e, e * 4 / 5, root + if s % 2 == 1 { 12 } else { 0 }, 0.34); }
-            }
-        }
-        if bb > 0 {
-            for beat in 0..3 { kick(drums, b0 + beat * 2 * e, 0.6 * dv, rng); }
-            for k in 0..4 { snare(drums, b0 + 6 * e + k * e / 2, (0.18 + 0.07 * k as f32) * dv, rng); }
-        }
-    }
-
-    /// A bar of the breakdown: pads swelling, the piano on the off-beats and the bass held, the drums gone, then a
-    /// kick on every beat and a snare rolling up into the verse.
-    fn breakdown(&self, b0: usize, e: usize, bb: usize, chords: [Ch; 2], drums: &mut [f32], low: &mut [f32], pads: &mut [f32],
-        keys: &mut [f32], rng: &mut Rng) {
-        let dv = self.drums;
-        if bb == 0 { crash(drums, b0, 0.18 * dv, rng); }
-        for (half, ch) in chords.iter().enumerate() {
-            let h0 = b0 + half * 4 * e;
-            let root = ch.0 - 12 + if ch.0 < 45 { 12 } else { 0 };
-            bass(low, h0, 4 * e * 9 / 10, root, 0.34);
-            for nn in voiced(*ch) { pad(pads, h0, 4 * e, nn, 0.05 + 0.01 * bb as f32); }
-            for s in [1, 3] { for nn in voiced(*ch) { epiano(keys, h0 + s * e, e, nn + 12, 0.05); } }
-        }
-        if bb + 2 >= BREAK_BARS { for beat in 0..4 { kick(drums, b0 + beat * 2 * e, 0.55 * dv, rng); } }
-        if bb + 1 == BREAK_BARS {
-            for k in 0..16 { snare(drums, b0 + k * e / 2, (0.06 + 0.022 * k as f32) * dv, rng); }
-        }
-    }
-}
-
-/// Sea Breeze: G major, a steel pan over brass stabs, a cowbell and "ooh"s in harmony: the sunny one.
-/// High Tide: D major and quick, surf pop: a twanging guitar on the tune over voices in close harmony, a falsetto
-/// over them in the chorus; an original hook on the old I, vi, IV, V.
-const HIGH_TIDE: Tune = Tune {
-    bpm: 162.0,
-    key: 2, minor: false,
-    melody: &[
-        [81, H, 78, H, 81, 83, 81, H],
-        [78, H, 74, H, 78, H, R, R],
-        [79, 81, 83, H, 81, H, 79, H],
-        [76, H, H, H, R, R, 81, H],
-        [81, H, 78, H, 81, 83, 86, H],
-        [83, H, 81, H, 78, H, R, R],
-        [79, H, 78, 76, 81, H, 79, 76],
-        [74, H, H, H, R, R, R, R],
-    ],
-    chords: &[[D, D], [BMIN, BMIN], [G, G], [A, A], [D, D], [BMIN, BMIN], [EMIN7, A], [D, D]],
-    chorus: &[
-        [83, H, H, 81, 79, H, 81, H],
-        [85, H, H, 83, 81, H, R, R],
-        [86, H, H, 85, 83, H, 81, H],
-        [78, H, 81, H, 83, H, R, R],
-        [83, H, H, 81, 79, H, 81, H],
-        [85, H, 86, H, 88, H, 86, H],
-        [83, H, 81, H, 79, H, 78, 76],
-        [81, H, H, H, R, R, R, R],
-    ],
-    chorus_chords: &[[G, G], [A, A], [D, D], [BMIN, BMIN], [G, G], [A, A], [EMIN7, EMIN7], [A, A]],
-    lead: LeadVoice::Twang, alt: LeadVoice::Steel, solo: LeadVoice::Twang,
-    bass16: false, oohs: true, brass: false, cowbell: false, drums: 0.85, seed: 0xC0A5_0006,
-};
-
-const SEA_BREEZE: Tune = Tune {
-    bpm: 138.0,
-    key: 7, minor: false,
-    melody: &[
-        [74, H, 79, H, 78, 76, 74, H],
-        [71, H, 72, 74, H, R, 76, H],
-        [79, H, 78, 76, 74, H, 71, H],
-        [72, H, 74, H, 76, H, R, R],
-        [74, H, 79, H, 81, 79, 78, H],
-        [76, H, 74, 72, 71, H, 72, H],
-        [74, H, 76, 78, 79, H, 81, H],
-        [79, H, H, H, R, R, 74, H],
-    ],
-    chords: &[[GMAJ7, GMAJ7], [CMAJ7, D], [EMIN7, EMIN7], [CMAJ7, D], [GMAJ7, GMAJ7], [CMAJ7, AMIN7], [D, D], [GMAJ7, GMAJ7]],
-    chorus: &[
-        [76, H, H, 79, H, 76, 74, H],
-        [78, H, H, 74, H, R, R, R],
-        [79, H, H, 83, H, 81, 79, H],
-        [81, H, 79, 78, H, R, 74, H],
-        [76, H, H, 79, H, 81, 83, H],
-        [83, H, 81, 79, H, 78, 79, H],
-        [76, H, 79, H, 81, H, 83, H],
-        [81, H, H, H, 78, H, 74, H],
-    ],
-    chorus_chords: &[[CMAJ7, CMAJ7], [D, D], [EMIN7, EMIN7], [AMIN7, D], [CMAJ7, D], [EMIN7, AMIN7], [CMAJ7, D], [D, D]],
-    lead: LeadVoice::Steel, alt: LeadVoice::Piano, solo: LeadVoice::Steel,
-    bass16: false, oohs: true, brass: true, cowbell: true, drums: 0.9, seed: 0xC0A5_0001,
-};
-
-/// Sunny Side: C major, the electric piano carrying a skipping tune over "ooh"s, the bass bouncing: windows down.
-const SUNNY_SIDE: Tune = Tune {
-    bpm: 124.0,
-    key: 0, minor: false,
-    melody: &[
-        [72, R, 76, 79, H, 76, 79, 81],
-        [79, H, 77, 76, 74, H, R, R],
-        [74, R, 77, 81, H, 79, 77, 76],
-        [76, H, 74, 72, 71, H, R, R],
-        [72, R, 76, 79, H, 81, 84, H],
-        [83, H, 81, 79, 77, H, 76, 77],
-        [79, H, 76, 74, 72, H, 74, H],
-        [72, H, H, H, R, R, R, R],
-    ],
-    chords: &[[CMAJ7, CMAJ7], [FMAJ7, G], [DMIN7, DMIN7], [G, G], [CMAJ7, CMAJ7], [FMAJ7, FMAJ7], [AMIN7, G], [CMAJ7, CMAJ7]],
-    chorus: &[
-        [76, R, 72, 76, H, 79, H, 76],
-        [77, H, 74, R, 79, H, 77, 74],
-        [76, H, 79, H, 83, H, 84, H],
-        [81, H, H, 77, H, 76, 77, R],
-        [76, R, 72, 76, H, 81, H, 79],
-        [77, H, 74, 72, H, 74, 77, H],
-        [81, H, 79, 77, 79, H, 74, H],
-        [79, H, H, H, R, R, R, R],
-    ],
-    chorus_chords: &[[AMIN7, AMIN7], [DMIN7, G], [CMAJ7, CMAJ7], [FMAJ7, FMAJ7], [AMIN7, AMIN7], [DMIN7, DMIN7], [FMAJ7, G], [G, G]],
-    lead: LeadVoice::Piano, alt: LeadVoice::Steel, solo: LeadVoice::Sax,
-    bass16: false, oohs: true, brass: true, cowbell: false, drums: 0.85, seed: 0xC0A5_0002,
-};
-
-/// Coast Line: A minor at a gallop, a gliding synth lead over sixteenth octaves: the fast one.
-const COAST_LINE: Tune = Tune {
-    bpm: 148.0,
-    key: 9, minor: true,
-    melody: &[
-        [69, 72, 76, H, 74, 72, 74, H],
-        [76, H, 79, H, 77, 76, 74, H],
-        [72, 76, 79, H, 77, 76, 77, H],
-        [79, H, 81, H, 83, H, R, R],
-        [81, H, 79, 76, H, 74, 76, H],
-        [77, H, 76, 74, H, 72, 74, H],
-        [76, H, 74, 72, 71, H, 69, H],
-        [69, H, H, H, R, R, R, R],
-    ],
-    chords: &[[AMIN, AMIN], [FMAJ7, G], [C, C], [G, E], [FMAJ7, FMAJ7], [DMIN7, G], [AMIN, E], [AMIN, AMIN]],
-    chorus: &[
-        [81, H, 77, H, 72, H, 77, H],
-        [79, H, 74, H, 71, H, 74, 79],
-        [76, H, 72, H, 69, H, 72, 76],
-        [81, H, H, H, 79, H, H, H],
-        [81, H, 84, H, 81, 77, 72, H],
-        [83, H, 79, H, 74, H, 79, 83],
-        [80, H, H, H, 83, H, H, H],
-        [88, H, 86, H, 83, H, 80, H],
-    ],
-    chorus_chords: &[[FMAJ7, FMAJ7], [G, G], [AMIN, AMIN], [AMIN, G], [FMAJ7, FMAJ7], [G, G], [E, E], [E, E]],
-    lead: LeadVoice::Synth, alt: LeadVoice::Guitar, solo: LeadVoice::Guitar,
-    bass16: true, oohs: false, brass: false, cowbell: false, drums: 1.0, seed: 0xC0A5_0003,
-};
-
-/// Smooth FM: F major at an easy walk, jazz-funk in the way of a racing game's menus: ninth chords on the electric
-/// piano, sixteenth bass, a saxophone carrying the tune and the piano taking the solo.
-const SMOOTH_FM: Tune = Tune {
-    bpm: 100.0,
-    key: 5, minor: false,
-    melody: &[
-        [72, H, 69, 72, H, 74, 76, H],
-        [77, H, H, 76, 74, H, R, R],
-        [74, R, 74, 77, H, 79, 77, 74],
-        [76, H, H, H, R, R, 72, 74],
-        [76, H, 74, 72, H, 69, 72, H],
-        [74, H, 72, 69, H, R, 67, 69],
-        [70, H, 74, 77, H, 81, 79, 77],
-        [79, H, H, H, R, R, R, R],
-    ],
-    chords: &[[FMAJ9, FMAJ9], [DMIN9, DMIN9], [GMIN9, GMIN9], [C9, C9], [FMAJ9, FMAJ9], [AMIN9, AMIN9], [BBMAJ9, BBMAJ9], [C9, C9]],
-    chorus: &[
-        [81, H, 79, 77, H, 74, 77, H],
-        [76, H, H, 72, H, R, 69, 72],
-        [74, H, 77, 79, H, 77, 74, H],
-        [77, H, H, H, R, R, 72, 74],
-        [81, H, 79, 77, H, 74, 77, 79],
-        [81, H, 84, H, 81, 79, 76, H],
-        [79, H, 77, 74, H, 76, 77, H],
-        [77, H, H, H, R, R, R, R],
-    ],
-    chorus_chords: &[[BBMAJ9, BBMAJ9], [AMIN9, AMIN9], [GMIN9, GMIN9], [FMAJ9, FMAJ9], [BBMAJ9, BBMAJ9], [AMIN9, AMIN9], [GMIN9, C9], [FMAJ9, FMAJ9]],
-    lead: LeadVoice::Sax, alt: LeadVoice::Piano, solo: LeadVoice::Piano,
-    bass16: true, oohs: false, brass: true, cowbell: false, drums: 0.75, seed: 0xC0A5_0005,
-};
-
-/// Postcard, over the title: a slow ballad, the electric piano alone over pads and a soft gated snare.
-const POSTCARD: Tune = Tune {
-    bpm: 96.0,
-    key: 0, minor: false,
-    melody: &[
-        [76, H, 79, H, 84, H, 83, 81],
-        [79, H, H, 76, 77, H, R, R],
-        [74, H, 77, H, 81, H, 79, 77],
-        [76, H, H, 74, 72, H, R, R],
-        [76, H, 79, H, 84, H, 86, 84],
-        [83, H, 81, 79, 81, H, R, R],
-        [77, H, 76, 74, 76, H, 79, H],
-        [72, H, H, H, R, R, R, R],
-    ],
-    chords: &[[CMAJ7, CMAJ7], [FMAJ7, FMAJ7], [DMIN7, DMIN7], [G, CMAJ7], [CMAJ7, CMAJ7], [AMIN7, AMIN7], [FMAJ7, G], [CMAJ7, CMAJ7]],
-    chorus: &[
-        [72, H, 76, H, 79, H, 81, H],
-        [79, H, H, H, 76, H, R, R],
-        [77, H, 81, H, 84, H, 83, 81],
-        [79, H, H, H, R, R, R, R],
-        [72, H, 76, H, 79, H, 84, H],
-        [81, H, H, H, 77, H, R, R],
-        [76, H, 77, H, 81, H, 79, 77],
-        [79, H, H, H, 74, H, R, R],
-    ],
-    chorus_chords: &[[AMIN7, AMIN7], [EMIN7, EMIN7], [FMAJ7, FMAJ7], [CMAJ7, G], [AMIN7, AMIN7], [DMIN7, DMIN7], [FMAJ7, FMAJ7], [G, G]],
-    lead: LeadVoice::Piano, alt: LeadVoice::Sax, solo: LeadVoice::Sax,
-    bass16: false, oohs: false, brass: false, cowbell: false, drums: 0.55, seed: 0xC0A5_0004,
-};
 
 // ---- the live loops: engine, tyres, brakes, gravel, wind, surf, traffic ------------------------------------------
 
@@ -1020,16 +255,24 @@ fn noise_loop(secs_long: f32, seed: u32, mut shape: impl FnMut(f32, f32) -> f32)
     seamless(&buf, body)
 }
 
-/// Tyres past their grip: a howl near 1.4 kHz, its pitch shaking, with a hiss of rubber (one second, whole cycles).
+/// Tyres past their grip: two of them crying a little apart (700 and 830 Hz, their pitch wandering as the load does), rich
+/// in overtones as stick-slip is, over the dry tear of rubber on asphalt.
 fn squeal_wave() -> Vec<f32> {
-    let mut bp = Svf::default();
-    let hiss = noise_loop(1.0, 11, |_, w| bp.step(w, 3200.0, 0.7).1);
-    (0..hiss.len()).map(|i| {
-        let t = i as f32 / SR;
-        let th = TAU * 1400.0 * t - (180.0 / 7.0) * (TAU * 7.0 * t).cos() - (70.0 / 23.0) * (TAU * 23.0 * t).cos();
-        let tone = th.sin() + (2.0 * th).sin() * 0.3 + (3.0 * th).sin() * 0.1;
-        tone * 0.7 * (0.75 + 0.25 * (TAU * 13.0 * t).sin()) + hiss[i] * 0.5
-    }).collect()
+    let len = secs(2.4);
+    let (mut body, mut tear) = (Svf::default(), Svf::default());
+    let sway: [Vec<f32>; 3] = [gusts(len, 11, 5.0), gusts(len, 12, 6.0), gusts(len, 14, 9.0)];
+    let (mut ph, mut i) = ([0.0f32; 2], 0);
+    noise_loop(2.0, 11, |_, w| {
+        let mut y = 0.0;
+        for (k, hz) in [700.0, 830.0].into_iter().enumerate() {
+            let dt = hz * (0.94 + 0.12 * sway[k][i] + 0.012 * w) / SR;
+            ph[k] += dt;
+            y += saw(ph[k], dt) * (0.35 + 0.65 * sway[1 - k][i]);
+        }
+        let y = body.step(y, 1250.0, 0.9).1 + tear.step(w, 2300.0, 0.9).1 * 0.55 * (0.6 + 0.4 * sway[2][i]);
+        i += 1;
+        y
+    })
 }
 
 /// The brakes: pads on discs, a dry hiss with a judder.
@@ -1038,12 +281,15 @@ fn brake_wave() -> Vec<f32> {
     noise_loop(1.5, 13, |t, w| (bp.step(w, 2200.0, 0.9).1 + lp.step(w, 300.0, 0.7).0 * 0.6) * (0.8 + 0.2 * (TAU * 8.0 * t).sin()))
 }
 
-/// A brake squeak as the car comes to a stop: a thin whistle near 3 kHz.
-fn squeak_wave() -> Vec<f32> {
-    samples(1.0, |t, _| {
-        let th = TAU * 3100.0 * t - (30.0 / 6.0) * (TAU * 6.0 * t).cos();
-        (th.sin() + (2.0 * th).sin() * 0.15) * (0.7 + 0.3 * (TAU * 3.0 * t).sin())
-    })
+/// The drum brakes' last word as the car comes to a stop: a short soft moan, 900 Hz falling to 700.
+fn squeak_sfx() -> Vec<u8> {
+    let (mut ph, mut mouth, mut rng) = (0.0f32, Svf::default(), Rng(0x59EA));
+    let buf = samples(0.45, |t, _| {
+        let dt = (700.0 + 200.0 * (1.0 - t / 0.45).powi(2) + rng.noise() * 14.0) / SR;
+        ph += dt;
+        mouth.step(saw(ph, dt), 1300.0, 0.8).1 * (t / 0.05).min(1.0) * ((0.45 - t) / 0.2).min(1.0)
+    });
+    one_shot(buf, 15_000.0)
 }
 
 /// Gravel under the tyres: stones crackling over a low rumble.
@@ -1119,10 +365,10 @@ fn rush_wave() -> Vec<f32> {
     seamless(&buf, body)
 }
 
-/// The heart pounding in the ears: a low lub and a softer dub, felt more than heard.
+/// The heart pounding in the ears: a low lub and a softer dub, high enough for a phone to play.
 fn heart_sfx() -> Vec<u8> {
-    let lub = cosy::glide(0.12, 62.0, 44.0, Tone::Sine, 2.0, 0.0);
-    let dub = cosy::glide(0.1, 56.0, 40.0, Tone::Sine, 2.0, 0.0);
+    let lub = cosy::glide(0.12, 112.0, 84.0, Tone::Sine, 2.0, 0.0);
+    let dub = cosy::glide(0.1, 100.0, 76.0, Tone::Sine, 2.0, 0.0);
     cosy::sfx(&cosy::mix(cosy::mix(lub, &cosy::snap(0.03, 160.0, 5), 0.0, 0.3), &dub, 0.2, 0.6))
 }
 
@@ -1152,7 +398,7 @@ fn wind_whistle_wave() -> Vec<f32> {
 }
 
 /// The sea on a beach, two waves a loop four seconds apart (the waves drawn break to the same beat, draw.rs): under
-/// it all the far wash; each wave the swell's low rumble building, the crash (a deep thump in a burst of white water),
+/// it all the far wash; each wave the swell's low rumble building, the crash (a burst of white water with some weight under it),
 /// then the backwash: fizzing foam and the pebbles rattling as the water draws back down the shore.
 fn surf_wave() -> Vec<f32> {
     let (mut bed, mut swell, mut brk, mut thump, mut fizz_hp, mut peb) = (Svf::default(), Svf::default(), Svf::default(), Svf::default(), Svf::default(), Svf::default());
@@ -1172,7 +418,7 @@ fn surf_wave() -> Vec<f32> {
             let v = u - 1.3;
             if (0.0..3.0).contains(&v) {
                 y += b * (v / 0.025).min(1.0) * (-v / 0.55).exp() * 1.2 * size;
-                y += lowb * (v / 0.01).min(1.0) * (-v / 0.25).exp() * 1.6 * size;
+                y += lowb * (v / 0.01).min(1.0) * (-v / 0.25).exp() * 0.5 * size;
             }
             let x = u - 1.5;
             if (0.0..2.5).contains(&x) {
@@ -1299,21 +545,40 @@ fn static_sfx() -> Vec<u8> {
 
 // ---- effects ----------------------------------------------------------------------------------------------------
 
-/// A start light: a round beep. GO: an octave up with the chord under it.
+/// Notes played by the radio's own instruments, in a little of its chamber.
+fn played(len: f32, loud: f32, play: impl FnOnce(&mut [f32], &mut Rng)) -> Vec<u8> {
+    let mut buf = vec![0.0f32; secs(len)];
+    play(&mut buf, &mut Rng(0x7A6E));
+    let hall = band::chamber(&buf, 0.7, 0.012, 4200.0);
+    let n = buf.len();
+    for (i, v) in buf.iter_mut().enumerate() { *v = (*v + hall[i] * 0.25) * ((n - i) as f32 / SR / 0.15).min(1.0); }
+    one_shot(buf, loud)
+}
+
+/// A start light: a round beep. GO: an octave up, a guitar's chord struck under it.
 fn beep_sfx() -> Vec<u8> { cosy::sfx(&cosy::glide(0.22, 660.0, 660.0, Tone::Pulse(0.5), 0.6, 0.0)) }
 fn go_sfx() -> Vec<u8> {
     let hi = cosy::glide(0.5, 1320.0, 1320.0, Tone::Pulse(0.5), 0.8, 0.0);
-    cosy::sfx(&cosy::mix(hi, &cosy::run(&[72, 76, 79, 84], 0.0, Voice::Keys, 0.4), 0.0, 1.0))
+    played(0.9, 24_000.0, |buf, rng| {
+        for (k, m) in [48, 55, 60, 64, 67, 72].into_iter().enumerate() { band::string(buf, secs(0.009 * k as f32), secs(0.75), m as f32, 0.5, &band::RHYTHM, rng, |_| 0.0); }
+        let peak = |b: &[f32]| b.iter().fold(1e-6f32, |m, v| m.max(v.abs()));
+        let g = 0.55 * peak(buf) / peak(&hi);
+        for (v, h) in buf.iter_mut().zip(&hi) { *v += h * g; }
+    })
 }
 
-/// A checkpoint: the piano runs up a major arpeggio and a bell answers, the time added.
+/// A checkpoint: the vibraphone runs up a major arpeggio and the glockenspiel answers, the time added.
 fn checkpoint_sfx() -> Vec<u8> {
-    let run = cosy::run(&[67, 71, 74, 79, 83, 86], 0.06, Voice::Keys, 0.55);
-    cosy::sfx(&cosy::mix(run, &cosy::run(&[91, 95], 0.12, Voice::Bell, 0.3), 0.36, 1.0))
+    played(1.5, 22_000.0, |buf, _| {
+        for (k, m) in [67, 71, 74, 79, 83, 86].into_iter().enumerate() { band::vibes(buf, secs(0.06 * k as f32), secs(0.9), m, 0.5); }
+        for (k, m) in [91, 95].into_iter().enumerate() { band::glock(buf, secs(0.36 + 0.12 * k as f32), m, 0.22); }
+    })
 }
 
-/// The fork taken: two notes, a step apart, like a turn signal's chime.
-fn fork_sfx() -> Vec<u8> { cosy::sfx(&cosy::run(&[79, 84], 0.12, Voice::Keys, 0.5)) }
+/// The fork taken: two notes a fourth apart, like a turn signal's chime.
+fn fork_sfx() -> Vec<u8> {
+    played(0.7, 18_000.0, |buf, _| for (k, m) in [79, 84].into_iter().enumerate() { band::vibes(buf, secs(0.12 * k as f32), secs(0.45), m, 0.5); })
+}
 
 /// A knock from another car: a dull bodywork thump.
 fn bump_sfx() -> Vec<u8> {
@@ -1321,18 +586,41 @@ fn bump_sfx() -> Vec<u8> {
     cosy::sfx(&cosy::mix(thump, &cosy::snap(0.08, 500.0, 3), 0.0, 0.7))
 }
 
-/// A crash into the scenery: a heavy thud, a crunch and a spin's falling whine.
+/// A crash into the scenery: the body's dull blow, sheet steel folding in three crunches, and grit and a hub cap's edge
+/// scattering after it. The blow stays short (70 ms) and above 90 Hz: a knock, not a boom.
 fn crash_sfx() -> Vec<u8> {
-    let thud = cosy::bloop(0.4, 140.0, 45.0, 9);
-    let crunch = cosy::mix(cosy::snap(0.25, 700.0, 17), &cosy::snap(0.2, 300.0, 23), 0.06, 0.8);
-    let whine = cosy::glide(0.9, 900.0, 260.0, Tone::Tri, 1.2, 12.0);
-    cosy::sfx(&cosy::mix(cosy::mix(thud, &crunch, 0.0, 0.9), &whine, 0.12, 0.25))
+    let mut rng = Rng(0xC2A5);
+    let mut buf = vec![0.0f32; secs(0.95)];
+    let len = buf.len();
+    for (at, vol) in [(0.0, 1.0f32), (0.055, 0.6), (0.13, 0.42)] {
+        let modes: Vec<(f32, f32, f32)> = (0..14).map(|k| (190.0 * (1.0 + k as f32 * 0.83) * (0.92 + 0.16 * rng.next_f32()), vol * 0.5 / (1.0 + k as f32 * 0.3), 0.10 / (1.0 + k as f32 * 0.18))).collect();
+        band::struck(&mut buf, secs(at), len - secs(at), 0.05, &modes);
+        let (mut fold, mut s) = (Svf::default(), 0.0f32);
+        for i in 0..secs(0.16) {
+            let t = i as f32 / SR;
+            // Steel folds in jerks: the noise holds a value for a few samples, then jumps.
+            if rng.next_f32() < 0.25 { s = rng.noise(); }
+            buf[secs(at) + i] += fold.step(s, 1100.0, 0.9).1 * vol * 1.5 * (t / 0.002).min(1.0) * (-t / 0.045).exp();
+        }
+    }
+    for (i, v) in buf.iter_mut().enumerate().take(secs(0.2)) { let t = i as f32 / SR; *v += (TAU * (92.0 * t + 4.0 * (1.0 - (-t / 0.02).exp()))).sin() * 1.1 * (t / 0.003).min(1.0) * (-t / 0.07).exp(); }
+    for k in 0..26 {
+        let at = 0.16 + 0.6 * (k as f32 / 26.0).powf(1.4) + 0.02 * rng.next_f32();
+        band::struck(&mut buf, secs(at), secs(0.03), 0.01, &[(1500.0 + 2200.0 * rng.next_f32(), 0.16 * (1.0 - k as f32 / 30.0) * rng.next_f32(), 0.008)]);
+    }
+    one_shot(buf.iter().map(|v| (v * 0.9).tanh()).collect(), 26_000.0)
 }
 
-/// Along a rail: a metal scrape.
+/// Along a rail: steel dragged on steel, its own notes rung by the roughness.
 fn scrape_sfx() -> Vec<u8> {
-    let a = cosy::snap(0.25, 2400.0, 31);
-    cosy::sfx(&cosy::mix(a, &cosy::glide(0.25, 1800.0, 1500.0, Tone::Pulse(0.2), 1.0, 40.0), 0.0, 0.15))
+    let (mut rng, mut ring, mut rough) = (Rng(0x5C4A), [Svf::default(); 4], 0.0f32);
+    let buf = samples(0.28, |t, _| {
+        if rng.next_f32() < 0.03 { rough = rng.next_f32(); }
+        let w = rng.noise() * (0.35 + 0.65 * rough);
+        let y: f32 = ring.iter_mut().zip([640.0, 1130.0, 1790.0, 2850.0]).map(|(f, hz)| f.step(w, hz, 0.12).1).sum();
+        y * (t / 0.01).min(1.0) * ((0.28 - t) / 0.08).min(1.0)
+    });
+    one_shot(buf, 20_000.0)
 }
 
 /// A close pass: the other car's whoosh going by, and a sparkle.
@@ -1344,22 +632,50 @@ fn close_sfx() -> Vec<u8> {
 /// A postcard: a camera's click and a twinkle.
 fn card_sfx() -> Vec<u8> {
     let click = cosy::mix(cosy::snap(0.03, 2000.0, 7), &cosy::snap(0.03, 1500.0, 9), 0.07, 1.0);
-    cosy::sfx(&cosy::mix(click, &cosy::run(&[84, 88, 91, 96], 0.05, Voice::Keys, 0.4), 0.1, 1.0))
+    played(1.0, 20_000.0, |buf, _| {
+        for (v, c) in buf.iter_mut().zip(&click) { *v += c * 0.5; }
+        for (k, m) in [84, 88, 91, 96].into_iter().enumerate() { band::glock(buf, secs(0.1 + 0.05 * k as f32), m, 0.3); }
+    })
 }
 
-/// The goal: the hook of the journey home, a fanfare on the piano and bell.
+/// A little brass section in thirds and a bass note under each: `tune` in tenths of a second (start, length, note).
+fn brass(len: f32, step: f32, tune: &[(i32, i32, i32, i32)]) -> Vec<u8> {
+    played(len, 24_000.0, |buf, rng| for &(at, long, top, under) in tune {
+        let (at, long) = (secs(at as f32 * step), secs(long as f32 * step * 0.92));
+        band::wind(buf, at, long, top, top, 0.5, 0.75, &band::TRUMPET, rng);
+        band::wind(buf, at, long, under, under, 0.4, 0.7, &band::TRUMPET, rng);
+        band::wind(buf, at, long, under - 12, under - 12, 0.4, 0.7, &band::TROMBONE, rng);
+    })
+}
+
+/// The goal: the brass's fanfare for the journey's end. TIME UP: the vibraphone stepping down to rest.
 fn goal_sfx() -> Vec<u8> {
-    cosy::jingle_with(&[67, 71, 74, HOLD, 79, HOLD, 74, 79, 83, HOLD, 86, HOLD, HOLD, HOLD], 0.1, Voice::Keys, 0, Some((Voice::Bell, 0)))
+    brass(2.1, 0.1, &[(0, 1, 67, 62), (1, 1, 71, 67), (2, 2, 74, 71), (4, 2, 79, 74), (6, 1, 74, 71), (7, 1, 79, 74), (8, 2, 83, 79), (10, 7, 86, 83)])
 }
-
 fn time_up_sfx() -> Vec<u8> {
-    cosy::jingle_with(&[79, HOLD, 76, HOLD, 72, HOLD, 67, HOLD, HOLD, HOLD], 0.14, Voice::Keys, 0, Some((Voice::Bell, -1)))
+    played(2.2, 22_000.0, |buf, _| for (k, m) in [79, 76, 72, 67].into_iter().enumerate() {
+        band::vibes(buf, secs(0.28 * k as f32), secs(1.0), m, 0.5);
+        if k == 3 { for m in [48, 55, 64] { band::vibes(buf, secs(0.84), secs(1.2), m, 0.35); } }
+    })
 }
 
-/// An oncoming driver finding the roadster in their lane: two short blasts of a two-tone horn, a major third apart.
+/// An oncoming driver finding the roadster in their lane: two short blasts of a car's pair of horns, a major third apart
+/// (A4 less a semitone, and C5), each a steel diaphragm's buzz through its trumpet.
 fn horn_sfx() -> Vec<u8> {
-    let blast = || cosy::mix(cosy::glide(0.16, 415.0, 410.0, Tone::Pulse(0.3), 0.15, 0.0), &cosy::glide(0.16, 523.0, 518.0, Tone::Pulse(0.3), 0.15, 0.0), 0.0, 1.0);
-    cosy::sfx(&cosy::mix(blast(), &blast(), 0.22, 1.0))
+    let (mut ph, mut bell) = ([0.0f32; 2], [Svf::default(); 2]);
+    let buf = samples(0.56, |t, _| {
+        let (since, left) = if t < 0.24 { (t, 0.17 - t) } else { (t - 0.24, 0.52 - t) };
+        let env = (since / 0.012).min(1.0) * (left / 0.03).clamp(0.0, 1.0);
+        let mut y = 0.0;
+        for (k, hz) in [415.0, 523.0].into_iter().enumerate() {
+            let dt = hz * (1.0 - 0.03 * (-since / 0.02).exp()) / SR;
+            ph[k] += dt;
+            let x = square(ph[k], dt, 0.22);
+            y += bell[k].step(x, 1500.0, 0.8).1 + x * 0.25;
+        }
+        (y * 0.6).tanh() * env
+    });
+    one_shot(buf, 22_000.0)
 }
 
 /// The clock's last ten seconds: a short tick.
@@ -1426,7 +742,8 @@ fn clutch_sfx() -> Vec<u8> {
     one_shot(buf, 28_000.0)
 }
 
-/// Her nitrous lighting: a crack and a boom, then a turbine's howl climbing and tearing off into the distance.
+/// Her nitrous lighting: a crack and a short punch (at 34 Hz for half a second it held 69 % of its energy under 80 Hz: a
+/// boom on big speakers, nothing on a phone), then a turbine's howl climbing and tearing off into the distance.
 fn blast_sfx() -> Vec<u8> {
     const SECS: f32 = 2.3;
     let mut rng = Rng(0xB1A5);
@@ -1434,11 +751,11 @@ fn blast_sfx() -> Vec<u8> {
     let (mut sub, mut howl) = (0.0f32, 0.0f32);
     let buf = samples(SECS, |t, _| {
         let w = rng.noise();
-        sub += (34.0 + 80.0 * (-t / 0.12).exp()) / SR;
+        sub += (88.0 + 110.0 * (-t / 0.05).exp()) / SR;
         // Up through the gears for half a second, then falling as she leaves (the Doppler shift).
         let hz = 260.0 * (1.0 + 3.2 * (t / 0.5).min(1.0)) * (1.0 - 0.35 * ((t - 0.5) / 1.5).clamp(0.0, 1.0));
         howl += hz / SR;
-        let boom = (TAU * sub).sin() * (-t / 0.45).exp() * 1.5 + w * (-t / 0.02).exp();
+        let boom = (TAU * sub).sin() * (-t / 0.13).exp() * 1.1 + w * (-t / 0.02).exp();
         let away = (t / 0.12).min(1.0) * (-(t - 0.45).max(0.0) / 0.6).exp() * ((SECS - t) / 0.2).min(1.0);
         let whine = ((TAU * howl).sin() + 0.4 * (TAU * howl * 2.01).sin()) * 0.22;
         ((boom + (whine + roar.step(w, 420.0 + hz * 0.6, 0.6).1 * 0.9 + air.step(w, 4200.0, 0.9).1 * 0.25) * away) * 1.3).tanh()
@@ -1466,7 +783,7 @@ pub fn sounds() -> Vec<Asset> {
         ("static", static_sfx()),
         ("squeal", loop_wav(squeal_wave())),
         ("brake", loop_wav(brake_wave())),
-        ("squeak", loop_wav(squeak_wave())),
+        ("squeak", squeak_sfx()),
         ("gravel", loop_wav(gravel_wave())),
         ("traffic_far", loop_wav(engine_wave(2700.0, 1.0))),
         ("pass", pass_sfx()),
@@ -1487,7 +804,7 @@ pub fn sounds() -> Vec<Asset> {
 }
 
 /// The background sounds the game fetches once it is up (`blip::LateSound`), beside the music.
-fn late() -> Vec<Asset> {
+pub(crate) fn late_sounds() -> Vec<Asset> {
     blip::assets([
         ("wind_low", loop_wav(wind_low_wave())),
         ("wind_high", loop_wav(wind_high_wave())),
@@ -1500,27 +817,19 @@ fn late() -> Vec<Asset> {
     ])
 }
 
-/// The music: each tune as a WAV to play, and the late sounds.
+/// The music: each song as a WAV to play, and the late sounds. The songs are made a few at a time.
 pub fn music() -> Vec<Asset> {
-    let mut out = blip::assets([
-        ("SEA_BREEZE", SEA_BREEZE.render()),
-        ("HIGH_TIDE", HIGH_TIDE.render()),
-        ("SUNNY_SIDE", SUNNY_SIDE.render()),
-        ("COAST_LINE", COAST_LINE.render()),
-        ("SMOOTH_FM", SMOOTH_FM.render()),
-        ("POSTCARD", POSTCARD.render()),
-        ("ISLAND_TIME", songs::ISLAND_TIME.render()),
-        ("MANGO", songs::MANGO.render()),
-        ("SATURDAY", songs::SATURDAY.render()),
-        ("LEMONADE", songs::LEMONADE.render()),
-        ("NIGHT_DRIVE", songs::NIGHT_DRIVE.render()),
-        ("OPEN_ROAD", songs::OPEN_ROAD.render()),
-        ("SANDBAR", songs::SANDBAR.render()),
-        ("AFTER_HOURS", songs::AFTER_HOURS.render()),
-        ("CURL", songs::CURL.render()),
-        ("TWIST", songs::TWIST.render()),
-    ]);
-    out.extend(late());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let made = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|s| for _ in 0..3 {
+        s.spawn(|| while let Some((name, song)) = songs::ALL.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+            let wav = song.render();
+            made.lock().unwrap().push(((*name).to_string(), wav));
+        });
+    });
+    let mut out = made.into_inner().unwrap();
+    out.sort();
+    out.extend(late_sounds());
     out
 }
 
@@ -1532,9 +841,9 @@ mod tests {
 
     #[test]
     fn every_loop_runs_on_into_its_start_without_a_click() {
-        let all = sounds().into_iter().chain(late());
+        let all = sounds().into_iter().chain(late_sounds());
         for (name, wav) in all.filter(|(n, _)| n.contains("engine") || n.contains("overrun") || n.contains("wind") || n.contains("surf")
-            || n.contains("squeal") || n.contains("brake") || n.contains("squeak") || n.contains("gravel") || n.contains("traffic") || n.contains("rush")) {
+            || n.contains("squeal") || n.contains("brake") || n.contains("gravel") || n.contains("traffic") || n.contains("rush")) {
             let s = pcm(&wav);
             let step = |a: i16, b: i16| (a as f32 - b as f32).abs();
             let typical = s.windows(2).map(|w| step(w[0], w[1])).sum::<f32>() / s.len() as f32;
@@ -1569,12 +878,22 @@ mod tests {
     }
 
     #[test]
-    fn the_songs_are_their_bars_long_and_do_not_clip() {
-        let wav = POSTCARD.render();
+    fn a_song_is_as_long_as_it_says_keeps_within_its_peak_and_ends_in_silence() {
+        let wav = songs::POSTCARD.render();
         let s = pcm(&wav);
-        let want = POSTCARD.bars() as f32 * 4.0 * 60.0 / POSTCARD.bpm;
-        let got = s.len() as f32 / (SR / 2.0);
+        let (want, got) = (songs::POSTCARD.seconds(), s.len() as f32 / (SR / 2.0));
         assert!((got - want).abs() < 0.02, "{got} s for {want}");
         assert!(s.iter().map(|v| v.unsigned_abs()).max().unwrap() < 32_000);
+        assert!(s[s.len() - 200..].iter().all(|v| v.unsigned_abs() < 200), "the next song starts from silence");
+    }
+
+    /// Writes the radio to the folder COAST_WAV, to listen to:
+    /// `COAST_WAV=/tmp/radio cargo test --profile fast -p coast the_radio_on_disk -- --ignored`.
+    #[test]
+    #[ignore]
+    fn the_radio_on_disk() {
+        let dir = std::path::PathBuf::from(std::env::var("COAST_WAV").unwrap_or("radio".into()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, wav) in music() { std::fs::write(dir.join(name).with_extension("wav"), wav).unwrap(); }
     }
 }

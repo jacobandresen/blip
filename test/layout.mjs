@@ -49,7 +49,6 @@ const PIECES = {
   button: '[part~="button"]',
   stick: '[part~="stick"]',
   strip: '.ts-glass',
-  creditLamp: '.deck-credit-lamp',
   homeSwitch: '#home-switch-btn',
 };
 
@@ -63,7 +62,7 @@ const HOME_PIECES = {
 };
 
 // The visible part of a piece: round buttons, the cross and the stick's boot do not fill their boxes.
-const CORE = { dpad: 0.2, button: 0.14, stick: 0.25, creditLamp: 0.2 };
+const CORE = { dpad: 0.2, button: 0.14, stick: 0.25 };
 
 // What a thumb needs, in CSS pixels. The deck is tilted back, so a cap is a little shorter than it is wide.
 const THUMB = { button: { w: 38, h: 34 }, dpad: { w: 52, h: 46 }, stick: { w: 52, h: 46 } };

@@ -94,7 +94,7 @@ void main() {
     b += texture2D(Texture, cuv + vec2( 1.5, -2.5) * px * 4.0).rgb;
     b += texture2D(Texture, cuv + vec2(-1.5,  2.5) * px * 4.0).rgb;
     b *= 0.125;
-    col += max(b - 0.25, 0.0) * 1.4 * Bloom;
+    col += max(b - 0.5, 0.0) * 0.7 * Bloom;
 
     // ---- tube vignette ----
     // Radial, easing only the last sliver near the glass edge, so corner HUD
@@ -108,10 +108,10 @@ void main() {
     // over the black background it stays exactly black and can't band.
     float glare = smoothstep(0.7, 0.05,
         distance(fuv * vec2(1.0, 1.3), vec2(0.32, 0.30 * 1.3)));
-    col += glare * 0.18 * dot(col, vec3(0.333));
+    col += glare * 0.1 * dot(col, vec3(0.333));
 
-    // gentle mains-hum brightness flicker + a touch of gain
-    col *= 1.08 + 0.002 * sin(_Time.x * 10.7);
+    // gentle mains-hum brightness flicker
+    col *= 1.0 + 0.002 * sin(_Time.x * 10.7);
 
     // dither the near-black gradients so the vignette doesn't step
     col += (dither(gl_FragCoord.xy) - 0.5) * (1.0 / 255.0);
@@ -135,17 +135,18 @@ varying lowp vec4 color;
 
 uniform sampler2D Texture;
 uniform float InterlaceField; // 0.0 or 1.0, flips every frame (Blip::interlace_field)
-uniform float FieldDim;       // brightness of the fading field's rows (Blip::set_interlace)
+uniform float FieldDim;       // the fading field's share of its light (Blip::set_interlace)
+uniform float Row;            // how many of the screen's pixels a line is high: 3 on a phone of three to a point
 
 void main() {
     vec3 col = texture2D(Texture, uv).rgb;
 
-    // Alternate light and dark fields each frame; `composite` corrects parity for the target.
-    float parity = mod(floor(gl_FragCoord.y), 2.0);
-    float dim = (parity == InterlaceField) ? FieldDim : (1.0 - 60.0 / 255.0);
-    col *= dim;
+    // The light a fading row gives up goes to the lit one, up to white, as a tube's beam widens where it is bright:
+    // two rows together keep the picture's own brightness. (Only dimmed, Brawler lost a third of its light.)
+    vec3 lit = min(col * (2.0 - FieldDim), 1.0);
+    if (mod(floor(gl_FragCoord.y / Row), 2.0) == InterlaceField) lit = 2.0 * col - lit;
 
-    gl_FragColor = vec4(col * color.rgb, 1.0);
+    gl_FragColor = vec4(lit * color.rgb, 1.0);
 }
 ";
 
@@ -186,6 +187,7 @@ pub(crate) fn scanlines() -> Option<Material> {
             uniforms: vec![
                 UniformDesc::new("InterlaceField", UniformType::Float1),
                 UniformDesc::new("FieldDim", UniformType::Float1),
+                UniformDesc::new("Row", UniformType::Float1),
             ],
             ..Default::default()
         },

@@ -50,13 +50,15 @@ Never edit these by hand; regenerate them:
 - Search-engine text (titles, descriptions, structured data, the hidden heading and links) in the game pages and
   `web/index.html`, and `web/sitemap.xml`: `node tools/make_page_info.mjs` (run by `build:web`); a game's description is
   in `tools/lib/page_info.mjs`
-- `web/<game>/music/*.blp`: packed sound (`crates/blip/src/pack.rs`), built from `tunes.rs` by the game's `build.rs`; a background loop too big for the download goes there too (`blip::LateSound`, as in Coast) — do not read, inspect, or analyze sound files; work in `tunes.rs` instead
+- `web/<game>/music/*.blp`: packed sound (`crates/blip/src/pack.rs`), built from `tunes.rs` by the game's `build.rs`; a background loop too big for the download goes there too (`blip::LateSound`, as in Coast) — do not read, inspect, or analyze sound files; work in `tunes.rs` instead (Brawler: `tunes/songs.rs`, and `kit.rs` for what the device makes itself before a fight)
 - `web/<game>/icon-*`, `manifest.json`: `node tools/make_game_icons.mjs`
 - `web/<game>/share.jpg`, `web/share.jpg` (what a shared link shows): `node tools/make_share_images.mjs [game]`
 - `web/<game>/attract.webp`: `node tools/make_attract_strips.mjs <game>`
 - `web/marquee.svg` (the pictures beside the marquees' names): `node tools/make_marquee_art.mjs`
 - Brawler's card, poster and the fighters on it (`crates/brawler/art/*.png`): `node tools/make_brawler_art.mjs`
 - `crates/brawler/art/figures/*` (the bodies of its fighters and bystanders): `node tools/make_brawler_figures.mjs <assets> [name ...]`; who wears what is in `tools/lib/brawlers.mjs` and `bystanders.mjs`
+- `crates/brawler/art/moves.bin` (the recorded motion they strike with) and `crates/brawler/CREDITS.md` (whose it is, file by file): `node
+  tools/make_brawler_moves.mjs <recordings>`; who strikes how is in `tools/lib/brawler_moves.mjs`. Credit every new recording there
 
 A change under `web/` needs `node tools/bump_web_versions.mjs` (before a push; it compares with `origin/main`: the service worker's cache
 and the `?v=` links), then `npm run build:web` to copy `game.html` to the game pages.

@@ -48,9 +48,9 @@ pub(crate) fn mack_calls_a_slow_counterable_drive_by() {
     assert_eq!(STAGE_NAMES[home_of(who)], "THE HOOD");
     let mut g = Game::new();
     g.p[0] = at(who, 220.0, 1.0);
-    let stop = driveby_car_x(&g.p[0], DRIVEBY_ARRIVE);
+    let stop = driveby_car_x(&g.p[0], DRIVEBY_COMES.1);
     assert_eq!(stop, 90.0, "the car pulls in beside MACK and pauses");
-    assert!(driveby_car_x(&g.p[0], DRIVEBY_ARRIVE - 0.1) < stop);
+    assert!(driveby_car_x(&g.p[0], DRIVEBY_COMES.1 - 0.1) < stop && DRIVEBY_COMES.1 < DRIVEBY_SHOT_TIMES[0]);
     assert!(driveby_car_x(&g.p[0], DRIVEBY_TOTAL) > WIN_W as f32 + 64.0,
         "the car drives off the far edge after firing");
     let mut reversed = g.p[0];
@@ -149,21 +149,25 @@ pub(crate) fn drakes_nunchaku_run_on_until_blocked_or_the_last() {
 }
 
 #[test]
-pub(crate) fn lancer_spins_into_his_heel_kick_and_drake_plucks_him() {
+pub(crate) fn lancer_turns_his_back_in_his_kick_and_drake_plucks_him() {
     let who = |n: &str| FIGHTERS.iter().position(|a| a.name == n).unwrap();
     let (lancer, drake) = (who("LANCER"), who("DRAKE"));
     assert_eq!(STAGE_NAMES[home_of(lancer)], "THE COLOSSEUM");
     let mut f = Fighter::new(lancer, 300.0, 1.0);
     f.start_attack(MoveId::Special);
-    assert!(draw::kick_style(&f) == draw::KickStyle::Spin, "the special is not the spinning heel kick");
     let m = f.scaled(move_data(MoveId::Special));
-    f.t = m.startup * F * 0.5;
-    assert!(draw::spin_turn(&f) > 0.5, "no back turned in the spin: {}", draw::spin_turn(&f));
+    let turned = (0..20).map(|i| {
+        f.t = m.startup * F * i as f32 / 20.0;
+        draw::pose_now(0.0, &f, 0).body.map_or(1.0, |b| b.chest().x)
+    }).fold(1.0, f32::min);
+    assert!(turned < -0.3, "no back turned in the spin: {turned}");
     // DRAKE plucks the chest hair over LANCER, and only over him.
     let mut d = Fighter::new(drake, 300.0, 1.0);
     d.act = Act::Victory;
     d.foe = lancer;
     assert!(draw::plucking(&d));
-    d.foe = 0;
+    d.rounds = ROUNDS_TO_WIN;
+    assert!(!draw::plucking(&d) && draw::over_lancer(&d), "the match won, he kneels to him");
+    (d.foe, d.rounds) = (0, 0);
     assert!(!draw::plucking(&d));
 }

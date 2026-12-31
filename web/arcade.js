@@ -227,7 +227,7 @@ async function openMachine(card,machineSlug) {
   // The machine's monitor onto the game page's.
   prerender(gameCardUrl(card));
   // Where the game page's canvas is known, the walk ends with the cabinet's picture on its picture; else monitor on monitor.
-  var machine=gameMachine(),shotEl=card.querySelector('.card-shot'),aspect=shotEl&&shotEl.naturalWidth?shotEl.naturalWidth/shotEl.naturalHeight:0;
+  var game=blipGameFromPath('/'+gameCardUrl(card)),machine=gameMachine(game&&game.shape),shotEl=card.querySelector('.card-shot'),aspect=shotEl&&shotEl.naturalWidth?shotEl.naturalWidth/shotEl.naturalHeight:0;
   var walk=machine.box&&aspect?[pictureBox(machine.box,aspect),function(c){return cardPicture(c,aspect);}]:[machine.monitor,cardMonitor];
   arcadeWalk(card,walk[0],walk[1],WALK_MS,false).then(function(){window.location.href=gameCardUrl(card);});
 }
@@ -270,17 +270,19 @@ function prerender(url) {
   document.head.appendChild(rules);
 }
 // The game page's machine at this window size: its monitor and deck, as it last measured itself here (game.js,
-// blip-screen-box), or else as it lays itself out on a computer: the deck as deep as it last was (180 at first)
+// blip-screen-box), or else as it lays itself out on a computer: the deck as deep as it last was (162 at first)
 // along the bottom, the marquee bar's 78 above, and between them the monitor: on a computer in the cabinet's shape, at
 // most 960; on a phone the width less 16 each side.
-function gameMachine() {
+function gameMachine(shape) {
   var saved=null;
   try { saved=JSON.parse(localStorage.getItem('blip-screen-box')||'null'); } catch(e) {}
-  if(saved&&saved.w===innerWidth&&saved.h===innerHeight&&saved.monitor&&saved.panel)
+  var phone=blipPhone(),tall=innerWidth/(shape||.885); // (on a phone a deck is as deep as its game's picture leaves)
+  if(saved&&!phone&&saved.w===innerWidth&&saved.h===innerHeight&&saved.monitor&&saved.panel)
     return {monitor:{x:saved.monitor[0],y:saved.monitor[1],w:saved.monitor[2],h:saved.monitor[3]},panel:{x:saved.panel[0],y:saved.panel[1],w:saved.panel[2],h:saved.panel[3]},
       box:saved.box&&{x:saved.box[0],y:saved.box[1],w:saved.box[2],h:saved.box[3]}};
   // A deck depth that could not be the page's (a stale record) is not taken.
-  var wide=innerWidth>=1017,phone=blipPhone(),deck=saved&&saved.deck>=100&&saved.deck<=innerHeight*.4?saved.deck:(wide?180:150);
+  var wide=innerWidth>=1017,deck=phone?Math.max(134,Math.min(innerHeight-60-tall,innerWidth*.56)): // (--blip-deck-cap in blip.css, 3.2 of it)
+    saved&&saved.deck>=100&&saved.deck<=innerHeight*.4?saved.deck:162;
   var top=phone?60:78,h=innerHeight-top-deck,w=wide?blipCabinetWidth(h):innerWidth-(phone?0:32),x=(innerWidth-w)/2;
   return {monitor:{x:x,y:top,w:w,h:h},panel:{x:x,y:top+h,w:w,h:deck}};
 }

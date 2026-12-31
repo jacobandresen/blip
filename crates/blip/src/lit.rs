@@ -67,6 +67,8 @@ void main() {
     vec4 own = texture2D(Texture, uv, -0.9);
     float alpha = own.a * tint.a;
     if (alpha < 0.3) discard;
+    // (A clear place of a picture is white: its share comes off again, or hair had white specks along its edges.)
+    own.rgb = max(own.rgb - (1.0 - own.a), 0.0) / own.a;
     vec3 n = normalize(way.xyz);
     // (A little past edge on is still the front: turned over, the outline sparkled.)
     if (n.z < -0.3) n = -n;

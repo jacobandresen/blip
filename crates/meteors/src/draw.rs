@@ -416,11 +416,10 @@ pub(super) fn draw_title(blip: &Blip, art: &[Texture2D; 3]) {
     blip.draw_logo("METEORS", (WIN_W / 2) as f32, (WIN_H / 4) as f32, 6.0, BLIP_PLUM);
     // METEORS is sz=6 (42px tall) — clear its bottom by a real margin.
     blip.draw_attract_bar();
-    // No touch surface here: a phone plays on the pad.
-    let keys = web::controls() == web::Controls::Keys;
+    let by = web::controls();
     blip.draw_start_prompt((WIN_H / 2) as f32);
-    let (l1, l2) = if keys { ("ARROWS/WASD ROTATE+THRUST", "SPACE FIRE  ·  Z HYPERSPACE") }
-        else { ("PAD TURNS   UP THRUSTS", "BUTTONS FIRE AND HYPERSPACE") };
+    let l1 = by.pick("ARROWS/WASD ROTATE+THRUST", "STICK TURNS   UP THRUSTS", "DRAG TURNS   UP THRUSTS");
+    let l2 = by.pick("SPACE FIRE  ·  Z HYPERSPACE", "BUTTONS FIRE AND HYPERSPACE", "BUTTONS FIRE AND HYPERSPACE");
     blip.draw_panel(WIN_W as f32 * 0.12, (WIN_H * 2 / 3) as f32 - 14.0, WIN_W as f32 * 0.76, 66.0, 1.0);
     blip.draw_centered(l1, (WIN_H * 2 / 3) as f32, 2.0, BLIP_CREAM);
     blip.draw_centered(l2, (WIN_H * 2 / 3) as f32 + 24.0, 2.0, BLIP_CREAM);

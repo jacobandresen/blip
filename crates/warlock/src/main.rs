@@ -9,15 +9,18 @@ mod bot;
 mod scene;
 mod levels;
 mod art;
+mod sheet;
+mod stone;
 mod magic;
 mod runes;
 mod monsters;
 mod bonus;
 mod hud;
 mod potions;
+mod wisp;
 use hud::*;
 mod wizards;
-use wizards::{bolt_pressed, reveal_pressed};
+use wizards::bolt_pressed;
 mod foes;
 use monsters::*;
 
@@ -94,6 +97,13 @@ const DIRS: [Dir; 4] = [Dir::Up, Dir::Down, Dir::Left, Dir::Right];
 pub struct Cell {
     pub c: i32,
     pub r: i32,
+}
+impl Cell {
+    /// The cell one step that way.
+    fn next(self, d: Dir) -> Self {
+        let (dc, dr) = d.delta();
+        Self { c: self.c + dc, r: self.r + dr }
+    }
 }
 
 /// The solid/floor bitmap, indexed `r * COLS + c`.
@@ -187,6 +197,11 @@ struct Projectile {
     lerp: f32,
     dir: Dir,
     gone: bool,
+    /// What the next monster it meets pays, times its worth: a lance doubles it with each.
+    pays: i32,
+}
+impl Projectile {
+    fn new(proj: Proj, tile: Cell, dir: Dir) -> Self { Self { proj, tile, from: tile, lerp: 0.0, dir, gone: false, pays: 1 } }
 }
 
 struct Rune {
@@ -260,6 +275,8 @@ struct Wizard {
     haste: f32,
     /// Just after a reveal: a bolt cast now combines with it into a lance.
     combo_t: f32,
+    /// A way pressed during a step, taken when it ends.
+    tapped: Option<Dir>,
 }
 
 impl Wizard {
@@ -279,6 +296,7 @@ impl Wizard {
             cast_t: 0.0,
             haste: 0.0,
             combo_t: 0.0,
+            tapped: None,
         }
     }
 }
@@ -297,18 +315,26 @@ struct Whelp {
 }
 
 struct Bonus {
+    /// The stones, in the order they light up and are to be stepped on.
     stones: Vec<Cell>,
-    seq: Vec<usize>,
-    expect: usize,
-    showing: bool,
-    show_i: usize,
-    show_t: f32,
-    /// Seconds left to repeat the sequence; the round ends when they run out.
-    left: f32,
+    /// How many have been.
+    done: usize,
+    /// Seconds into the round: first the stones light up, then the wizards have BONUS_TIME.
+    t: f32,
 }
 
-/// Time to repeat the spell circle's sequence, so an idle round never stalls the game.
+/// Each stone's time to light up, and the time to repeat them all, so an idle round never stalls the game.
+const SHOW_EACH: f32 = 0.7;
 const BONUS_TIME: f32 = 20.0;
+
+impl Bonus {
+    /// Seconds left to step on the stones; more than BONUS_TIME while they still show their order.
+    fn left(&self) -> f32 { self.stones.len() as f32 * SHOW_EACH + BONUS_TIME - self.t }
+
+    fn showing(&self) -> bool { self.left() > BONUS_TIME }
+
+    fn lit(&self, i: usize) -> bool { if self.showing() { i == (self.t / SHOW_EACH) as usize } else { i < self.done } }
+}
 
 #[derive(Copy, Clone, PartialEq, Eq)]
 enum State {
@@ -323,7 +349,17 @@ enum Sfx {
     Bolt,
     Reveal,
     Cleanse,
-    Kill,
+    Lance,
+    Imp,
+    Wraith,
+    Hound,
+    Gargoyle,
+    Growl,
+    Gasp,
+    Grind,
+    Step,
+    Drip,
+    Gate,
     Death,
     Over,
     Chamber,
@@ -333,9 +369,11 @@ enum Sfx {
     Pulse,
     Whelp,
     Potion,
+    Light,
+    Open,
 }
 
-blip::sounds!(Sounds { bolt, reveal, cleanse, kill, death, over, chamber, ward, warlock, fire, pulse, whelp, potion });
+blip::sounds!(Sounds { bolt, reveal, cleanse, lance, imp, wraith, hound, gargoyle, growl, gasp, grind, step, drip, gate, death, over, chamber, ward, warlock, fire, pulse, whelp, potion, light, open });
 
 struct Game {
     state: State,
@@ -344,6 +382,7 @@ struct Game {
     player_spawn: Cell,
     exit: Cell,
     exit_open: bool,
+    wisp: wisp::Wisp,
     runes: Vec<Rune>,
     enemies: Vec<Enemy>,
     bolts: Vec<Projectile>,
@@ -400,6 +439,7 @@ impl Game {
             player_spawn: Cell { c: 1, r: 1 },
             exit: Cell { c: 1, r: 1 },
             exit_open: false,
+            wisp: wisp::Wisp::default(),
             runes: Vec::new(),
             enemies: Vec::new(),
             bolts: Vec::new(),
@@ -443,7 +483,18 @@ impl Game {
             Bolt => &sounds.bolt,
             Reveal => &sounds.reveal,
             Cleanse => &sounds.cleanse,
-            Kill => &sounds.kill,
+            Lance => &sounds.lance,
+            Imp => &sounds.imp,
+            Wraith => &sounds.wraith,
+            Hound => &sounds.hound,
+            Gargoyle => &sounds.gargoyle,
+            Growl => &sounds.growl,
+            Gasp => &sounds.gasp,
+            Grind => &sounds.grind,
+            // (Heard, not listened to.)
+            Step => return blip::audio::play_sfx_volume(&sounds.step, 0.8),
+            Drip => return blip::audio::play_sfx_volume(&sounds.drip, 0.5),
+            Gate => &sounds.gate,
             Death => &sounds.death,
             Over => &sounds.over,
             Chamber => &sounds.chamber,
@@ -453,6 +504,8 @@ impl Game {
             Pulse => &sounds.pulse,
             Whelp => &sounds.whelp,
             Potion => &sounds.potion,
+            Light => &sounds.light,
+            Open => &sounds.open,
         };
         blip::play_sfx(target);
     }
@@ -479,6 +532,7 @@ impl Game {
         self.player_spawn = Cell { c: room.player.0, r: room.player.1 };
         self.exit = Cell { c: room.exit.0, r: room.exit.1 };
         self.exit_open = false;
+        self.wisp = wisp::Wisp::default();
         self.runes = room.runes.iter().map(|&(c, r)| Rune { tile: Cell { c, r }, cleansed: false }).collect();
         self.enemies = self.spawn_monsters(room);
         self.start_monsters = self.enemies.len().max(1);
@@ -496,6 +550,7 @@ impl Game {
         self.bolts.clear();
         self.fires.clear();
         self.sightings.clear();
+        self.banner = None;
         self.taunt = Some((room_taunt(self.sess.level), 3.0));
         self.died_this_room = false;
         self.place_wizard(0, self.player_spawn);
@@ -707,7 +762,7 @@ impl Game {
         }
         let (x, y) = self.wizard_px(idx);
         self.magic.fall(x, y, if idx == 0 { REVEAL_C } else { WIZ_ROBE2 });
-        self.magic.corpse(x, y, 0, idx as u32, false, 1.1, if idx == 0 { REVEAL_C } else { WIZ_ROBE2 });
+        self.magic.corpse(x, y - 2.0, (sheet::WIZARD[idx], 0), 33.0, false, 1.1);
         blip::bot::add("deaths", 1.0);
         self.sfx(Sfx::Death);
         self.died_this_room = true;
@@ -771,19 +826,6 @@ impl Game {
         }
     }
 
-    fn check_exit(&mut self) {
-        let monsters_alive = self.enemies.iter().any(|e| !e.gone) || self.whelp.is_some();
-        let warlock_alive = self.warlock.as_ref().is_some_and(|wl| wl.wards > 0);
-        let runes_left = self.runes.iter().any(|r| !r.cleansed);
-        let was_open = self.exit_open;
-        self.exit_open = !monsters_alive && !warlock_alive && !runes_left;
-        if self.exit_open && !was_open {
-            let (x, y) = center(self.exit);
-            self.magic.open(x, y, RUNE_CLEAN);
-            self.banner = Some(("THE WAY DOWN IS OPEN".to_string(), 2.2));
-        }
-    }
-
     /// Pays for the chamber, brings a downed partner back, and goes on (after the Warlock, to the bonus).
     fn finish_chamber(&mut self) {
         self.cleared_no_death += 1;
@@ -818,8 +860,10 @@ impl Game {
     /// Embers rising from the torches and the spells' own update.
     fn update_ambience(&mut self, dt: f32) {
         self.magic.update(dt);
-        // dust and ash hanging in the air, catching the light
-        if rand_int(0, 1000) < (dt * 9000.0) as i32 {
+        // Dust and ash hang in the air and catch the light, and every seven seconds or so water drips somewhere.
+        let luck = rand_int(0, 1000);
+        if luck > 1000 - (dt * 150.0).ceil() as i32 { self.sfx(Sfx::Drip); }
+        if luck < (dt * 9000.0) as i32 {
             let x = rand_int(0, WIN_W) as f32;
             let y = (HUD_H + rand_int(0, ROWS as i32 * CELL)) as f32;
             let c = BlipColor { r: 1.0, g: 0.8, b: 0.55, a: 0.3 };
@@ -929,8 +973,8 @@ fn room_name(level: i32) -> &'static str {
     if level > wing() { DEEP[(level - 1).rem_euclid(wing()) as usize % DEEP.len()] } else { &room_for(level).name }
 }
 
-/// A short original line the Warlock drops between chambers; once the
-/// tower has been cleared he gets chattier (and stranger).
+/// What the Warlock says as a chamber begins: he gives its lesson away, boasting. Once the tower has been cleared he
+/// gets chattier (and stranger).
 fn room_taunt(level: i32) -> String {
     let n = (level - 1).rem_euclid(6);
     if level > 6 {
@@ -945,12 +989,12 @@ fn room_taunt(level: i32) -> String {
             .to_string();
     }
     [
-        "Who wanders my tower?",
-        "Mind the ghosts.",
-        "Who let slip the hounds?",
-        "My runes are not for you.",
-        "The stone will not save you.",
-        "At last, a rival.",
+        "My stone fears only light!",
+        "Only light shows my ghosts.",
+        "My hounds run to any light.",
+        "Step on a gate. I dare you.",
+        "Wings up? Then comes fire.",
+        "Do not strike while I rest!",
     ][n as usize]
         .to_string()
 }
@@ -966,6 +1010,8 @@ async fn run_game(mut blip: Blip) {
     g.sfx = Some(Sounds::load().await);
     let mut music = Jukebox::new("warlock", &["DUNGEON", "TOWER", "THEME", "DEPTHS"]);
     let mut art = art::Art::new();
+    blip.set_fine(stone::FINE as u32);
+    let mut loud = 1.0;
     // the title shows the first cellar, torchlit and empty
     g.load_room();
 
@@ -1017,9 +1063,14 @@ async fn run_game(mut blip: Blip) {
             w[1].tile.r as f32, w[1].lerp, g.sess.score as f32, g.enemies.len() as f32, g.lives[0] as f32, g.lives[1] as f32]);
 
         music.play(g.track());
+        // The music holds its breath while a chamber opens and while somebody lies dead.
+        let part = if g.state == State::Dead || g.state == State::Play && g.in_intro() { 0.35 } else { 1.0 };
+        loud += (part - loud) * (dt * 2.5).min(1.0);
+        music.dip(loud);
 
         blip.clear(BLIP_BLACK);
-        art.draw_frame(&blip, &g, t);
+        // (Drawing changes nothing in the game, so a frame nobody sees is left out.)
+        if !blip::unseen() { art.draw_frame(&blip, &g, t); }
 
         blip.next_frame().await;
     }

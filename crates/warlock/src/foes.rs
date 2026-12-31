@@ -26,7 +26,7 @@ impl Game {
                 let (from, dir) = (wl.aim_from, wl.aim_dir);
                 wl.state = WState::Pausing;
                 wl.timer = 1.1;
-                self.fires.push(Projectile { proj: Proj::Warlock, tile: from, from, lerp: 0.0, dir, gone: false });
+                self.fires.push(Projectile::new(Proj::Warlock, from, dir));
                 self.sfx(Sfx::Warlock);
             }
             WState::Pausing => self.warlock_advance(),
@@ -76,11 +76,8 @@ impl Game {
         self.fx.popup(x, y - 8.0, &format!("+{SCORE_WARD}"), WARLOCK_C);
         blip::bot::add("ward", 1.0);
         self.sfx(Sfx::Ward);
-        if wards_left > 0 {
-            self.warlock_advance();
-        } else {
-            self.check_exit();
-        }
+        self.got_done(x, y);
+        if wards_left > 0 { self.warlock_advance(); }
     }
 
     /// The last monster down: a whelp may burst in for its few seconds.
@@ -114,7 +111,7 @@ impl Game {
             self.magic.burst(x, y, 16, 100.0, FIREBALL, magic::Kind::Mote);
             self.magic.wave(x, y, 30.0, 0.4, 2.0, FIREBALL, false);
             self.banner = Some(("IT FLEW AWAY".to_string(), 1.2));
-            self.check_exit();
+            self.got_done(x, y);
             return;
         }
         w.step_t -= dt;
@@ -162,12 +159,12 @@ impl Game {
         self.add_points(SCORE_WHELP);
         self.double_next = true;
         self.magic.dissolve(x, y, FIREBALL);
-        self.magic.corpse(x, y, 0, 4, false, 0.8, FIREBALL);
+        self.magic.corpse(x, y - 6.0, (sheet::WHELP, 0), 32.0, false, 0.9);
         self.magic.wave(x, y, 80.0, 0.7, 3.0, RUNE_CLEAN, true);
         self.fx.popup(x, y - 22.0, &format!("+{SCORE_WHELP}"), RUNE_CLEAN);
         self.banner = Some(("NEXT CHAMBER PAYS DOUBLE".to_string(), 2.0));
         self.sfx(Sfx::Chamber);
         blip::bot::add("whelp_hit", 1.0);
-        self.check_exit();
+        self.got_done(x, y);
     }
 }

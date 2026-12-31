@@ -50,6 +50,8 @@ pub struct Blip {
     /// What takes the steps out of edges on a fine canvas.
     smooth:      Option<Material>,
     speed_rt:    std::cell::RefCell<Option<RenderTarget>>,
+    /// What `glimpse` fills.
+    glimpsed:    std::cell::RefCell<Option<RenderTarget>>,
     // ---- the HUD's score multiple: the last one drawn, and seconds since it last rose or broke ----
     pub(crate) multiple: std::cell::Cell<(i32, i32, f32)>, // (shown, before the change, seconds since)
     /// Seconds since this run's score passed the best (infinite while it has not): the HUD's HI follows it then.
@@ -105,6 +107,7 @@ impl Blip {
             speed: crt::speed(),
             smooth: crt::smooth(),
             speed_rt: Default::default(),
+            glimpsed: Default::default(),
             multiple: std::cell::Cell::new((1, 1, f32::INFINITY)),
             past_best: std::cell::Cell::new(f32::INFINITY),
             board: Default::default(),
@@ -133,7 +136,7 @@ impl Blip {
     /// Point the camera at the render target so subsequent game draws land there.
     fn use_camera(&self, mut cam: Camera2D) {
         cam.render_target = Some(self.rt.clone());
-        if crate::bot::unseen() { cam.viewport = Some((0, 0, 1, 1)); }
+        if crate::unseen() { cam.viewport = Some((0, 0, 1, 1)); }
         set_camera(&cam);
     }
 
@@ -141,7 +144,7 @@ impl Blip {
     /// to 1, the middle kept sharp, the colour drained and the light dimmed toward the edges. Call between the scene
     /// and what must stay sharp over it (the HUD), outside `shaken`. Without the shader it does nothing.
     pub fn speed_blur(&self, k: f32, cx: f32, cy: f32) {
-        if k <= 0.0 || crate::bot::unseen() { return; }
+        if k <= 0.0 || crate::unseen() { return; }
         let Some((copy, blur)) = &self.speed else { return };
         let (w, h) = (self.width as f32, self.height as f32);
         blur.set_uniform("Centre", vec2(cx / w, 1.0 - cy / h));
@@ -153,10 +156,32 @@ impl Blip {
     /// Take the steps out of the edges of what is drawn so far on a fine canvas (`set_fine`). Call it after the shaded scene and
     /// before what is to stay sharp over it, outside `shaken`.
     pub fn smooth_edges(&self) {
-        if !self.glass.fine() || crate::bot::unseen() { return; }
+        if !self.glass.fine() || crate::unseen() { return; }
         let (Some(smooth), Some((copy, _))) = (&self.smooth, &self.speed) else { return };
         smooth.set_uniform("Texel", vec2(1.0 / self.rt.texture.width(), 1.0 / self.rt.texture.height()));
         self.through(smooth, copy);
+    }
+
+    /// What is drawn so far, half as fine, to be seen again in water or glass: its top row at 0, its bottom one at 1. Nothing without the
+    /// shaders. Set the view again after it.
+    pub fn glimpse(&self) -> Option<macroquad::texture::Texture2D> {
+        let (copy, _) = self.speed.as_ref()?;
+        if crate::unseen() { return None; }
+        let (w, h) = (self.width as f32, self.height as f32);
+        let mut kept = self.glimpsed.borrow_mut();
+        let target = kept.get_or_insert_with(|| {
+            let rt = render_target_ex(self.width as u32, self.height as u32, RenderTargetParams { sample_count: 0, ..Default::default() });
+            rt.texture.set_filter(FilterMode::Linear);
+            rt
+        });
+        let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, w, h));
+        cam.render_target = Some(target.clone());
+        set_camera(&cam);
+        gl_use_material(copy);
+        draw_texture_ex(&self.rt.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+        gl_use_default_material();
+        self.apply_camera();
+        Some(target.texture.clone())
     }
 
     /// The canvas as it looks through `material`.
@@ -303,8 +328,9 @@ impl Blip {
         self.apply_camera();
         clear_background(macroquad::color::BLACK);
 
-        let raw = get_frame_time();
-        self.delta_time = if raw > 0.1 { 0.1 } else { raw };
+        // Never back: a clock set back (a phone waking) gave a step below zero, which crossed a clamp's bounds in Raider.
+        let raw = get_frame_time().max(0.0);
+        self.delta_time = raw.min(0.1);
         if let Some(fixed) = crate::bot::after_present() { self.delta_time = fixed; }
         if crate::net::active() { self.delta_time = 1.0 / 60.0; }
         self.glass.tick(raw, self.delta_time);
@@ -351,10 +377,10 @@ impl Blip {
         Some((p.x / self.width as f32, p.y / self.height as f32, down))
     }
 
-    /// How bright the interlace's fading rows stay, 0.25 (the default: lines
-    /// on black) to 0.76 (no interlace). Rows swap between this and 0.76
-    /// every frame, which twitters on a game of bright filled scenes.
-    pub fn set_interlace(&mut self, dim: f32) { self.glass.set_interlace(dim); }
+    /// The share of their light the interlace's fading rows keep, 0.5 (the default: lines on black) to 1.0 (no
+    /// interlace); the rows between get the rest. The two swap every frame, which twitters on a game of bright filled
+    /// scenes.
+    pub fn set_interlace(&mut self, share: f32) { self.glass.set_interlace(share); }
 
     /// The device could not hold the frame rate and the post-process has
     /// stepped down: a game can spend less on its own effects too.

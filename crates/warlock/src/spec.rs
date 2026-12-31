@@ -111,7 +111,7 @@ impl Tower {
 
     fn slay(&mut self) {
         self.crowd = false;
-        for i in 0..self.g.enemies.len() { self.g.kill_enemy(i); }
+        for i in 0..self.g.enemies.len() { self.g.kill_enemy(i, 1); }
         self.g.potions.clear();
     }
 
@@ -149,15 +149,17 @@ impl Tower {
         met as f64
     }
 
-    /// Reveal beside a stone of the spell circle: the next one, or another.
+    /// A step onto a stone of the spell circle: the next one, or another.
     fn stone(&mut self, right: bool) {
-        while self.g.bonus.as_ref().is_some_and(|b| b.showing) { self.frame(&[]); }
+        while self.g.bonus.as_ref().is_some_and(Bonus::showing) { self.frame(&[]); }
         let Some(b) = &self.g.bonus else { return };
-        let next = b.seq[b.expect];
-        let at = b.stones[if right { next } else { (next + 1) % b.stones.len() }];
-        self.stand(at.c, at.r, Dir::Right);
-        self.tap(&[BLIP_KEY_G]);
+        let at = b.stones[b.done + usize::from(!right)];
+        self.stand(at.c - 1, at.r, Dir::Right);
+        self.step(BLIP_KEY_D);
     }
+
+    /// The wisp has something of this kind for its goal.
+    fn wisp_at(&self, mut kind: impl Iterator<Item = (f32, f32)>) -> f64 { yes(self.g.wisp_goal().is_some_and(|goal| kind.any(|at| at == goal))) }
 }
 
 fn kind(name: &str) -> Option<EnemyKind> {
@@ -170,7 +172,7 @@ fn kind(name: &str) -> Option<EnemyKind> {
     })
 }
 
-fn fire(tile: Cell, dir: Dir) -> Projectile { Projectile { proj: Proj::Fireball, tile, from: tile, lerp: 0.0, dir, gone: false } }
+fn fire(tile: Cell, dir: Dir) -> Projectile { Projectile::new(Proj::Fireball, tile, dir) }
 
 fn steps(a: Cell, b: Cell) -> f64 { f64::from((a.c - b.c).abs() + (a.r - b.r).abs()) }
 
@@ -257,7 +259,7 @@ impl blip::spec::Rules for Tower {
             "slay many" => {
                 for _ in 0..40_000 {
                     self.put(EnemyKind::Imp, Cell { c: 7, r: 3 });
-                    self.g.kill_enemy(0);
+                    self.g.kill_enemy(0, 1);
                     self.g.enemies.clear();
                     (self.g.fx, self.g.magic) = (Fx::new(), Magic::default());
                     self.pockets[3] += 1;
@@ -350,6 +352,12 @@ impl blip::spec::Rules for Tower {
             "lives in ten" => share(self.pockets[2], potions, 10.0),
             "stones left" => g.runes.iter().filter(|r| !r.cleansed).count() as f64,
             "way down is open" => yes(g.exit_open),
+            "the way down says" => g.left_to_do() as f64,
+            "what to press shows" => yes(g.stone_beside(0).is_some()),
+            "wisp" => yes(g.wisp_goal().is_some()),
+            "wisp at a stone" => self.wisp_at(g.runes.iter().map(|r| center(r.tile))),
+            "wisp at a monster" => self.wisp_at(g.enemies.iter().map(enemy_px)),
+            "wisp at the way down" => self.wisp_at(std::iter::once(center(g.exit))),
             "whelp" => yes(g.whelp.is_some()),
             "whelp steps" => self.whelp_steps as f64,
             "next chamber pays double" => yes(g.double_next),
@@ -361,7 +369,7 @@ impl blip::spec::Rules for Tower {
             "circle" => g.warlock.as_ref()?.circle as f64 + 1.0,
             "circles sealed" => g.warlock.as_ref()?.sealed.iter().filter(|s| **s).count() as f64,
             "in the spell circle" => yes(g.state == State::Bonus),
-            "stones are showing" => yes(g.bonus.as_ref()?.showing),
+            "stones are showing" => yes(g.bonus.as_ref()?.showing()),
             "mirrored" => yes(g.player_spawn.c > COLS as i32 / 2),
             "extra imps" => {
                 let room = room_for(g.sess.level);

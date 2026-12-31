@@ -43,7 +43,7 @@ register_plugin = function (importObject) {
     importObject.env.blip_crt = function () { return clean ? 0 : 1; };
     importObject.env.blip_glitch = function () { return clean ? 0 : 1; };
     var setupCanvas = importObject.env.setup_canvas_size;
-    if (clean && typeof setupCanvas === 'function') {
+    if ((clean || blipPhone()) && typeof setupCanvas === 'function') {
         importObject.env.setup_canvas_size = function () { return setupCanvas.call(this, true); };
     }
     importObject.env.blip_picture = function (w, h) {
@@ -73,10 +73,13 @@ miniquad_add_plugin({ register_plugin: register_plugin });
 (function () {
 'use strict';
 
-// Game-page touches are input; iOS still pinches to zoom despite `touch-action: none`.
-['gesturestart', 'gesturechange', 'gestureend'].forEach(function (t) {
-  document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
-});
+// Every touch here is the game's but one on a link, a button or a card: iOS would show its magnifier or, from the
+// screen's side, swipe back to the page before.
+document.addEventListener('touchstart', function (e) { if (!onPageControl(e) && e.cancelable) e.preventDefault(); }, { passive: false });
+/** Whether an event is on something of the page's own, not the game's. */
+function onPageControl(e) {
+  return e.target.closest && e.target.closest('a, button, input, textarea, #need-coin-overlay, #net-card, #controls-card, #install-sheet, .swipe-hint');
+}
 
 // The vendored runtime reports its failures with alert(), a dialog nobody
 // at a kiosk can dismiss. They go to the console instead.
@@ -102,8 +105,10 @@ window.alert = function (msg) { try { console.error('[blip] ' + msg); } catch (e
       if (Howler.ctx) { if (on) Howler.ctx.suspend(); else Howler.ctx.resume(); }
     } catch (e) {}
     if (window.BlipController && on) window.BlipController.releaseAll();
-    if (!on) { var q = held; held = []; q.forEach(function (cb) { raf(cb); }); }
+    if (!on) window.blipFrame();
   };
+  /** One frame of a paused game: a screen of another size is blank until it is drawn. */
+  window.blipFrame = function () { var q = held; held = []; q.forEach(function (cb) { raf(cb); }); };
 }());
 
 var TOPBAR_H   = 56;
@@ -178,7 +183,7 @@ function returnToCabinet(event) {
   sign.dataset.title = game.name.charAt(0) + game.name.slice(1).toLowerCase();
   showBest(sign);
   // An app's launch screen shows its icon while the game loads.
-  document.documentElement.style.setProperty('--app-icon', 'url("' + new URL('icon-512.png?v=35', location.href).href + '")');
+  document.documentElement.style.setProperty('--app-icon', 'url("' + new URL('icon-512.png?v=36', location.href).href + '")');
   // The cabinet's own marquee (blip.css), as it stands in the arcade: the same machine.
   sign.classList.add('machine-marquee');
   sign.appendChild(Object.assign(document.createElement('b'), { className: 'machine-marquee-name', textContent: game.name }));
@@ -282,7 +287,7 @@ window.blipSpendCoin = function () {
   return inPlay(true);
 };
 // Play with a friend sits on the top bar, right of the game's title (just its two-player mark where the words do not
-// fit before the bar's next control). Without a top bar (fullscreen) it keeps off the picture: the band above it or a
+// fit before the bar's next control). A phone held upright has no room there: it sits on the deck's top edge, over the buttons. Without a top bar (fullscreen) it keeps off the picture: the band above it or a
 // margin beside it; in play with no room anywhere it steps aside till the game ends.
 function inPlay(on) {
   var was = document.documentElement.hasAttribute('data-in-play');
@@ -296,9 +301,16 @@ function placeFriend() {
   var tab = document.querySelector('.friend-tab'), root = document.documentElement;
   if (!tab || !canvas) return;
   tab.style.left = tab.style.right = tab.style.top = '';
-  tab.classList.remove('docked', 'in-bar', 'mini');
+  tab.classList.remove('docked', 'in-bar', 'mini', 'on-deck');
   root.removeAttribute('data-friend-off');
   var play = root.hasAttribute('data-in-play'), gap = 4;
+  var deck = blipPhone() && !blipLandscape() && !root.hasAttribute('data-touch') && document.querySelector('blip-deck');
+  var panel = deck && deck.shadowRoot && deck.shadowRoot.querySelector('[part~="panel"]'), edge = panel && panel.getBoundingClientRect();
+  if (edge && edge.height) {
+    tab.classList.add('on-deck');
+    tab.style.left = 'auto'; tab.style.right = (innerWidth - edge.right + 12) + 'px'; tab.style.top = (edge.top - tab.offsetHeight / 2) + 'px';
+    return;
+  }
   var bar = document.getElementById('marquee-bar'), title = bar && (bar.querySelector('.machine-marquee-name') || bar.querySelector('#marquee-name'));
   var tb = title && title.getBoundingClientRect();
   if (tb && tb.width && getComputedStyle(bar).display !== 'none' && getComputedStyle(bar).visibility !== 'hidden') {
@@ -487,6 +499,7 @@ function coinIn() {
 }
 
 document.getElementById('insert-coin-btn').addEventListener('click', function () {
+  canvas.focus();
   if (returningToCabinet) return;
   if (getCoins() >= MAX_COINS) playNoRoom();
   else coinIn();
@@ -543,18 +556,20 @@ var cardApi = (function () {
     // Rally's dial is its own control: nothing to name after a stick or a pad.
     if (!noTouch && !touch && GAME.slug !== 'rally') {
       var drive = blipControls() === 'stick' ? 'JOYSTICK' : 'D-PAD';
-      var button = { TAP: 'RED BUTTON', HOLD: 'RED BUTTON', 'FLICK UP': 'BLUE BUTTON',
-        'TOUCH FIRE': 'RED BUTTON', 'TOUCH PUNCH': 'RED BUTTON',
-        'TOUCH HYPERSPACE': 'BLUE BUTTON', 'TOUCH KICK': 'BLUE BUTTON' };
+      var second = GAME.buttons && GAME.buttons[1] && GAME.buttons[1].label;
       list = list.map(function (row) {
-        return [row[0], row[1].map(function (key) { return button[key] || (/^(SWIPE|DRAG|SLIDE)$/.test(key) ? drive : key); })];
+        return [row[0], row[1].map(function (key) {
+          if (/^(SWIPE|DRAG|SLIDE)$/.test(key)) return drive;
+          if (key === 'FLICK UP' || (second && key.indexOf('TOUCH ' + second) === 0)) return 'BLUE BUTTON';
+          return /^(TAP|HOLD|TOUCH .*)$/.test(key) ? 'RED BUTTON' : key;
+        })];
       });
     }
     // A game in its own app has no Home to tap, only Escape or Backspace back to its title.
     if (!noExit && (noTouch || !blipAppMode())) list.push([exitLabel, noTouch ? ['ESC'] : [appStyle ? 'TAP ‹ HOME' : 'TAP BLIP LOGO'], noTouch ? ['BACKSPACE'] : null]);
     return legendHtml(list);
   }
-  var canChoose = !noTouch && GAME.slug !== 'rally';
+  var canChoose = !noTouch && FREE_PLAY && GAME.slug !== 'rally';
   var choices = canChoose ? '<div class="cc-control-options" role="group" aria-label="Control style">' +
     [['touch', 'TOUCH'], ['stick', 'JOYSTICK'], ['pad', 'D-PAD']].map(function (entry) {
       return '<button type="button" data-control-choice="' + entry[0] + '" aria-pressed="' + (blipControls() === entry[0]) + '">' + entry[1] + '</button>';
@@ -568,7 +583,9 @@ var cardApi = (function () {
   var api = blipControlsCard({
     label: 'HOW TO PLAY', name: GAME.name, html: choices + '<div class="pc-legend">' + cardLegend() + '</div>' + install,
     after: function (open) {
-      if (document.documentElement.hasAttribute('data-appstyle')) window.blipPause(open);
+      // On a phone the card covers the game: it waits (an arcade's own machine, unattended, plays on to its attract).
+      var root = document.documentElement;
+      if (!open || root.hasAttribute('data-appstyle') || blipPhone() && root.hasAttribute('data-in-play') && !root.hasAttribute('data-net')) window.blipPause(open);
       try { canvas.focus({ preventScroll: true }); } catch (e) {}
     }
   });
@@ -613,7 +630,7 @@ function showInstallSheet() {
   var body = blipIOS()
     ? '<ol class="install-steps"><li>Tap ' + share + ' <b>Share</b> in Safari\'s toolbar.</li><li>Choose <b>Add to Home Screen</b>.</li></ol>'
     : '<p class="install-wait">Use your browser\'s menu: <b>Install app</b> or <b>Add to Home screen</b>.</p>';
-  sheet.innerHTML = '<div class="install-card"><img class="install-icon" src="icon-180.png?v=34" alt="">' +
+  sheet.innerHTML = '<div class="install-card"><img class="install-icon" src="icon-180.png?v=35" alt="">' +
     '<h2 id="install-title">Add ' + name + ' to your Home Screen</h2>' +
     '<p class="install-lede">Its icon opens ' + name + ' straight away, full screen, free to play.</p>' + body +
     '<div class="install-actions"><button type="button" class="install-go" hidden>INSTALL</button><button type="button" class="install-close">NOT NOW</button></div></div>';
@@ -683,10 +700,34 @@ function introduceControls() {
 // A hidden app is a paused one: no music from a tab in the background.
 document.addEventListener('visibilitychange', function () {
   var root = document.documentElement;
-  if (!root.hasAttribute('data-appstyle')) return;
+  if (!root.hasAttribute('data-appstyle') && !blipPhone()) return;
   if (document.hidden) window.blipPause(true);
-  else if (!root.hasAttribute('data-card')) window.blipPause(false);
+  else if (!root.hasAttribute('data-card') && !waitForThumbs()) window.blipPause(false);
 });
+
+/** A phone turned round, or back from another app, in the middle of a game: no thumb is on the controls, so the game
+ * waits for a touch. A match goes on, as it does on the friend's device. */
+function waitForThumbs() {
+  var root = document.documentElement;
+  if (!blipPhone() || !root.hasAttribute('data-in-play') || root.hasAttribute('data-net')) return false;
+  if (root.hasAttribute('data-waiting')) return true;
+  root.setAttribute('data-waiting', '');
+  window.blipPause(true);
+  phoneHint('wait-hint', 'Tap to go on');
+  var types = ['touchstart', 'pointerdown', 'keydown'];
+  function go() {
+    types.forEach(function (type) { window.removeEventListener(type, go, true); });
+    root.removeAttribute('data-waiting');
+    window.blipPause(false);
+  }
+  types.forEach(function (type) { window.addEventListener(type, go, true); });
+  return true;
+}
+/** A word to somebody holding a phone; blip.css says when it shows. */
+function phoneHint(name, html) {
+  return document.querySelector('.' + name)
+    || document.body.appendChild(Object.assign(document.createElement('div'), { className: 'phone-hint ' + name, innerHTML: html }));
+}
 
 // Mirror the overlay onto <body> (body.need-coin lights the coin button).
 // When it closes, a coin just went in: give focus back to the canvas so the
@@ -749,14 +790,18 @@ function bareScreen() {
   return root.hasAttribute('data-bare') || (root.hasAttribute('data-fullscreen') && !blipHasTouch());
 }
 
-/** The notch's and rounded corners' widths at the screen's sides. */
-function sideInsets() {
+/** Fullscreen on a touch screen: no top bar, the picture to the edges, and sideways the controls over them. */
+function fullscreenTouch() {
+  return document.documentElement.hasAttribute('data-fullscreen') && blipHasTouch();
+}
+/** What the notch and the rounded corners take of the screen's top and sides. */
+function screenInsets() {
   var probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;visibility:hidden;padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)';
+  probe.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)';
   document.body.appendChild(probe);
-  var s = getComputedStyle(probe), both = { left: parseFloat(s.paddingLeft) || 0, right: parseFloat(s.paddingRight) || 0 };
+  var s = getComputedStyle(probe), all = { top: parseFloat(s.paddingTop) || 0, left: parseFloat(s.paddingLeft) || 0, right: parseFloat(s.paddingRight) || 0 };
   probe.remove();
-  return both;
+  return all;
 }
 
 // App mode needs no deck where nothing plays on it: a PC (keys or a pad),
@@ -779,8 +824,12 @@ function sideInsets() {
 
 function fillCanvas() {
   blipApplyLayout();
+  var turned = fillCanvas.landscape === !blipLandscape();
+  fillCanvas.landscape = blipLandscape();
+  if (turned) waitForThumbs();
   var tb = document.getElementById('topbar');
-  var bare = bareScreen(), phone = !bare && blipPhone();
+  var bare = bareScreen(), full = !bare && fullscreenTouch(), phone = !bare && (blipPhone() || full);
+  var inset = phone ? screenInsets() : null;
   document.documentElement.toggleAttribute('data-phone', phone);
   // The frame is FRAME_PAD wide; without it the picture needs no margin.
   var PAD = bare || phone ? 0 : FRAME_PAD;
@@ -793,14 +842,14 @@ function fillCanvas() {
   var mb = document.getElementById('marquee-bar');
   // Fullscreen on a PC has no top bar: the picture takes the whole screen (blip.css).
   // Sideways on a phone the sign goes while a game is played: it took an eighth of the height.
-  if (mb && !fullscreenPC() && !(phone && blipLandscape() && document.documentElement.hasAttribute('data-in-play'))) {
+  if (mb && !full && !fullscreenPC() && !(phone && blipLandscape() && document.documentElement.hasAttribute('data-in-play'))) {
     MARQUEE_H = Math.max(mb.offsetHeight, 28);
-  } else MARQUEE_H = 0;
+  } else MARQUEE_H = full ? inset.top : 0;
   // Sideways the controls stand in the two gutters; keep the picture out
   // of them (a wide game like Brawler would otherwise run under the cross).
   var gl = PAD, gr = PAD;
-  if (phone && blipLandscape()) { var side = sideInsets(); gl = side.left; gr = side.right; }
-  if (blipLandscape() && tb) {
+  if (phone && blipLandscape()) { gl = inset.left; gr = inset.right; }
+  if (blipLandscape() && tb && !full) {
     var mid = window.innerWidth / 2;
     var ctl = deckControls(tb);
     for (var i = 0; i < ctl.length; i++) {
@@ -864,7 +913,7 @@ function fillCanvas() {
   // The controls position themselves off --topbar-h, the bar's real height.
   document.documentElement.style.setProperty('--topbar-h', TOPBAR_H + 'px');
   // Where the screen is, for the arcade's walk up to its cabinet to end on (openMachine in arcade.js).
-  if (!bare && document.documentElement.hasAttribute('data-machine')) {
+  if (!bare && !full && document.documentElement.hasAttribute('data-machine')) {
     // And its monitor and deck, for the arcade to build its cabinet as this machine seen from farther (cabinet.js).
     var monitor = bezel && bezel.getBoundingClientRect(), deck = tb && tb.getBoundingClientRect();
     var box = function (r) { return r ? [r.left, r.top, r.width, r.height].map(Math.round) : null; };
@@ -872,10 +921,28 @@ function fillCanvas() {
       monitor: box(monitor), panel: box(deck) })); } catch (e) {}
   }
   syncBuffer();
+  if (document.documentElement.hasAttribute('data-paused')) window.blipFrame();
   placeFullscreenToggle();
+  offerSwipe(full);
 }
 
-// Fullscreen on a PC: a faint corner button by the picture's top-right corner, never over the game's hearts there:
+/** An iPhone's browser puts its bars away only for a finger that scrolls. Fullscreen and sideways, where they cost an
+ * eighth of the height, the page is taller than the screen, and a word over the stick asks for the swipe until they have
+ * gone; out of play, or tapped away. */
+function offerSwipe(full) {
+  var root = document.documentElement, tall = full && blipLandscape() && blipIOS() && !blipStandalone();
+  var bars = Math.min(screen.width, screen.height) - innerHeight > 20;
+  root.toggleAttribute('data-tall', tall);
+  root.toggleAttribute('data-swipe', tall && bars && !offerSwipe.declined);
+  if (tall) phoneHint('swipe-hint', '▲<br>Swipe up<br>for the<br>whole<br>screen').onclick = function () { offerSwipe.declined = true; root.removeAttribute('data-swipe'); };
+}
+// A wide picture is small on an upright phone.
+window.addEventListener('blip-picture', function () {
+  if (blipHasTouch() && window.blipPicture.w > window.blipPicture.h * 1.2) phoneHint('tilt-hint', '<i></i>Tilt for a bigger picture');
+});
+
+// The fullscreen button. A touch screen has it on the top bar, and in a corner while fullscreen (blip.css). On a PC it
+// is a faint corner button by the picture's top-right corner, never over the game's hearts there:
 // beside the picture where its screen (the monitor, or the whole screen when bare) has room, else above it, else inside
 // it below the HUD (a tenth down).
 var fsToggle = null;
@@ -894,6 +961,7 @@ function placeFullscreenToggle() {
   var on = document.documentElement.hasAttribute('data-fullscreen');
   fsToggle.title = on ? 'Leave fullscreen' : 'Fullscreen';
   fsToggle.setAttribute('aria-label', fsToggle.title);
+  if (blipHasTouch()) return;
   var cr = canvas.getBoundingClientRect(), pic = window.blipPicture, a = pic && pic.h ? pic.w / pic.h : cr.width / cr.height;
   var pw = Math.min(cr.width, cr.height * a), ph = pw / a, pl = cr.left + (cr.width - pw) / 2, pt = cr.top + (cr.height - ph) / 2, pr = pl + pw;
   var monitor = !bareScreen() && document.getElementById('arcade-bezel'), mr = monitor && monitor.getBoundingClientRect();
@@ -979,7 +1047,11 @@ function dropLaunchFrame() {
 }
 
 window.addEventListener('resize', fillCanvas);
-window.addEventListener('orientationchange', function () { setTimeout(fillCanvas, 60); });
+// iOS knows the new size a moment after the turn, and may leave the page scrolled.
+window.addEventListener('orientationchange', function () {
+  [60, 400].forEach(function (ms) { setTimeout(function () { if (!document.documentElement.hasAttribute('data-tall')) window.scrollTo(0, 0); fillCanvas(); }, ms); });
+});
+if (window.visualViewport) visualViewport.addEventListener('resize', fillCanvas);
 fillCanvas();
 if (!launchFrame) {
   document.documentElement.removeAttribute('data-launching');
@@ -1291,11 +1363,6 @@ window.addEventListener('keydown', function (e) {
       void arrow.offsetWidth;
       arrow.classList.add('flash');
     }
-    function ignored(e) {
-      return e.target && e.target.closest &&
-        e.target.closest('a, button, input, textarea, #need-coin-overlay, #net-card, #controls-card, #install-sheet');
-    }
-
     // A PC plays the trackpad like a laptop's: the pointer moves the paddle
     // just by hovering over it (or the picture), a click is the tap.
     function onSurface(e) {
@@ -1408,7 +1475,7 @@ window.addEventListener('keydown', function (e) {
       if (!steer && !Object.keys(actionFingers).length) strip.classList.remove('held');
     }
     function actionDown(e) {
-      if (kind !== 'action' || blipControls() !== 'touch' || ignored(e) || coinGated()) return false;
+      if (kind !== 'action' || blipControls() !== 'touch' || onPageControl(e) || coinGated()) return false;
       var zone = e.target.closest && e.target.closest('.ts-action');
       if (zone) {
         var button = Number(zone.dataset.button);
@@ -1464,7 +1531,7 @@ window.addEventListener('keydown', function (e) {
 
     window.addEventListener('pointerdown', function (e) {
       if (kind !== 'platform') return;
-      if (blipControls() !== 'touch' || ignored(e) || coinGated()) return;
+      if (blipControls() !== 'touch' || onPageControl(e) || coinGated()) return;
       e.preventDefault();
       platDown(e);
     }, { passive: false });
@@ -1477,7 +1544,7 @@ window.addEventListener('keydown', function (e) {
       if (kind === 'platform' || kind === 'action') return;
       var on = blipControls() === 'touch';
       if (!on && !(kind === 'swipe' && e.target === canvas && e.pointerType !== 'mouse')) return;
-      if (ignored(e) || coinGated()) return;
+      if (onPageControl(e) || coinGated()) return;
       e.preventDefault();
       rect = surfaceRect(e);
       if (kind === 'swipe') {
@@ -1582,15 +1649,13 @@ window.addEventListener('keydown', function (e) {
   }
 
   // ---- Rally: the deck's dial steers the bat ----
+  // A tap on the picture starts the game that waits for it, and serves in Rally. (The strip and a swipe game's picture
+  // read their own taps.)
+  if (blipHasTouch()) canvas.addEventListener('touchstart', function () {
+    if (blipControls() === 'touch' || (game && game.touch && game.touch.kind === 'swipe') || coinGated()) return;
+    if (isRally || !root.hasAttribute('data-in-play')) pressStart();
+  }, { passive: true });
   if (isRally) {
-    if (blipHasTouch()) {
-      // A tap on the canvas = Space — start 1P / launch / any-key during a rally.
-      canvas.addEventListener('touchstart', function (e) {
-        if (blipControls() === 'touch') return;
-        e.preventDefault();
-        if (!coinGated()) { dispatch({ key: ' ', code: 'Space' }, 'keydown'); dispatch({ key: ' ', code: 'Space' }, 'keyup'); }
-      }, { passive: false });
-    }
     // a finger, a mouse or a pen
     BlipController.bindDial(document.querySelector('blip-deck'), {
       up:   { key: 'ArrowUp',   code: 'ArrowUp' },
@@ -1625,41 +1690,3 @@ window.addEventListener('keydown', function (e) {
 
 
 })();
-
-// ---- The deck's credit lamp ---- P1 lit while there is a credit. The deck carries no
-// coin mechanism: the cabinet's coin door, the coin wall over a game and the keys drop credits through the hidden button.
-(function () {
-  var coin = document.getElementById('insert-coin-btn'), panel = document.querySelector('blip-deck');
-  if (!coin || !panel) return;
-  var root = document.documentElement;
-  function el(tag, cls, text, attrs) {
-    var e = document.createElement(tag); e.className = cls; e.textContent = text;
-    for (var k in attrs) e.setAttribute(k, attrs[k]);
-    return e;
-  }
-  try { root.toggleAttribute('data-credit', blipPowered()); } catch (e) {}
-  var lamp=el('span','deck-credit-lamp','P1',{'aria-label':'Player one credit'});
-  var bar=panel.parentElement;panel.append(lamp);
-  var placementFrame=0;
-  function placeLamp() {
-    placementFrame=0;
-    var bounds=panel.getBoundingClientRect();
-    // over a station's stick, cross or dial (the deck's documented parts), else the touch strip's half
-    function center(who,selector,fallback) {
-    var station=panel.shadowRoot&&panel.shadowRoot.querySelectorAll('[part~="station"]')[who];
-    var control=!root.matches('[data-touch]')&&station&&Array.prototype.find.call(station.querySelectorAll('[part~="stick"],[part~="dpad"],[part~="dial"]'),function(e){return e.getBoundingClientRect().width>0;});
-    var part=control||bar.querySelector(selector),rect=part&&part.getBoundingClientRect();
-    var x=rect&&rect.width>0?(rect.left+rect.right)/2:bounds.left+bounds.width*fallback;
-    return Math.max(22,Math.min(bounds.width-22,x-bounds.left));
-    }
-    lamp.style.left=center(0,'#touch-strip .ts-half[data-slot="0"]',.25)+'px';
-  }
-  function scheduleLamp(){if(!placementFrame)placementFrame=requestAnimationFrame(placeLamp);}
-  window.addEventListener('resize',scheduleLamp);
-  new MutationObserver(scheduleLamp).observe(root,{attributes:true,attributeFilter:['data-controls','data-layout','data-dials','data-touch','data-fullscreen','data-has-touch']});
-  new MutationObserver(scheduleLamp).observe(bar,{childList:true,subtree:true});
-  if(typeof ResizeObserver==='function')new ResizeObserver(scheduleLamp).observe(panel);
-  scheduleLamp();
-  coin.addEventListener('pointerdown',function(event){event.preventDefault();event.stopPropagation();});
-  coin.addEventListener('click',function(){var canvas=document.getElementById('glcanvas');if(canvas)canvas.focus();});
-}());

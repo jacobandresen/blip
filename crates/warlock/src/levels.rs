@@ -19,7 +19,9 @@ pub const BOLT_INTERVAL: f32 = 0.05; // a bolt crosses a tile in 50ms
 pub const BOLT_MAX: usize = 3; // live bolts, so firing can't fill a corridor
 pub const BOLT_RATE: f32 = 0.16; // hold A: a bolt every 160ms
 pub const REVEAL_CD: f32 = 2.5; // reveal cooldown, shown as a ring
-pub const LANCE_WINDOW: f32 = 0.45; // bolt this soon after reveal and the two combine
+// A bolt this soon after a reveal joins it. (At 0.45 s a player a quarter of a second late cast nine in 32 minutes, over the
+// three levels of AI; at 0.8 s more than 40.)
+pub const LANCE_WINDOW: f32 = 0.8;
 pub const REVEAL_SECS: f32 = 3.5; // how long a revealed wraith stays visible
 pub const RUNE_LIGHT: f32 = 2.4; // a cleansed stone forces wraiths visible within this
 pub const SIGHTING_FADE: f32 = 2.5; // a reveal's "last seen" outline lingers this long

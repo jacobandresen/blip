@@ -417,7 +417,6 @@ fn run_out(f: &mut Fighter, dt: f32) {
                     f.lose_footing(match f.mv {
                         _ if !clumsy(f.who) => Slip::Wobble,
                         MoveId::Sweep | MoveId::Special => Slip::Skid,
-                        MoveId::LowKick | MoveId::HighKick | MoveId::Roundhouse | MoveId::Roundkick => Slip::Hop,
                         _ => Slip::Topple,
                     });
                 }
@@ -446,34 +445,13 @@ fn run_out(f: &mut Fighter, dt: f32) {
     }
 }
 
-/// Capture the previous pose when an action changes, so drawing can blend across the handover.
+/// What drawing goes by between one action and the next: whether they walk, and how far they have gone over.
 pub(crate) fn note_handover(f: &mut Fighter, dt: f32) {
-    if f.act != f.shown {
-        let was_low = Fighter::is_low(f.shown, f.shown_mv, f.crouch_block);
-        f.prev_act = f.shown;
-        f.prev_t = f.shown_t;
-        // Freeze the move with the action it belonged to. Assigned on
-        // every unchanged frame, it was overwritten one frame after
-        // each handover, so blends collapsed to the target on frame two.
-        f.prev_mv = f.shown_mv;
-        f.prev_air = f.shown_air;
-        f.prev_vy = f.shown_vy;
-        f.blend = 1.0;
-        // Getting up is the slow direction, and a landing is the same
-        // kind of event: the feet arrive, the body takes a moment.
-        let landed = f.land >= LAND_ABSORB;
-        f.blend_len = if f.prev_act == Act::Bow { BOW_TO_GUARD }
-            else if (was_low && !f.crouching()) || landed { RISE_BLEND } else { POSE_BLEND };
-        f.shown = f.act;
-    } else {
-        // `shown_t` has to keep the *old* action's final timer until
-        // the handover has been noted, so it is only refreshed on the
-        // frames where nothing changed.
-        f.shown_t = f.t;
-        f.shown_mv = f.mv;
-        f.shown_air = f.airborne();
-        f.shown_vy = f.vy;
-    }
+    (f.strode, f.shown_x) = (f.x - f.shown_x, f.x);
+    // (Up against somebody or driven back over the boards, they stand; a tenth of a second from one to the other.)
+    let walks = f.strode.abs() > 0.2 && (f.act == Act::Walk || (f.act == Act::Block && !f.crouch_block && f.stun <= 0.0));
+    f.tread = if walks { (f.tread + dt / 0.1).min(1.0) } else { (f.tread - dt / 0.1).max(0.0) };
+    hand_over(f);
     if f.blend > 0.0 { f.blend = (f.blend - dt / f.blend_len).max(0.0); }
     if f.facing != f.shown_facing {
         f.shown_facing = f.facing;
@@ -481,6 +459,26 @@ pub(crate) fn note_handover(f: &mut Fighter, dt: f32) {
     } else if f.turn > 0.0 {
         f.turn = (f.turn - dt / TURN_BLEND).max(0.0);
     }
+}
+
+/// Note what `f` was drawn doing when that changes, or a blow follows a blow, so that drawing can go over from the one into the other.
+/// (Again once the blows of a tick have landed: the frame is held on them, and showed the body in its guard for as long.)
+pub(crate) fn hand_over(f: &mut Fighter) {
+    let again = f.act == f.shown.act && matches!(f.act, Act::Attack | Act::Hitstun | Act::Knockdown) && f.t < f.shown.t;
+    if f.act != f.shown.act || again {
+        let was_low = Fighter::is_low(f.shown.act, f.shown.mv, f.crouch_block);
+        (f.prev, f.blend) = (f.shown, 1.0);
+        if matches!(f.act, Act::Hitstun | Act::Knockdown | Act::Defeat) { f.met = f.shown; }
+        // Getting up is the slow direction, and a landing is the same
+        // kind of event: the feet arrive, the body takes a moment.
+        let landed = f.land >= LAND_ABSORB;
+        f.blend_len = if f.prev.act == Act::Bow { BOW_TO_GUARD }
+            // A blow out of a blow: the one runs on while the next is on its way out, and never stops at the guard.
+            else if again && f.act == Act::Attack { (0.8 * f.scaled(move_data(f.mv)).startup * F).clamp(POSE_BLEND, RISE_BLEND) }
+            else if (was_low && !f.crouching()) || landed || f.act == Act::Victory || (f.prev.act == Act::Attack && f.toss.is_some()) { RISE_BLEND }
+            else { POSE_BLEND };
+    }
+    f.shown = Seen { act: f.act, mv: f.mv, way: f.way, t: f.t, air: f.airborne(), vy: f.vy, struck: f.struck, by: f.downed_by, fall: f.fall, fell: f.fell, crashed: f.crashed };
 }
 
 
@@ -529,6 +527,7 @@ fn parried(attacker: &mut Fighter, defender: &mut Fighter) -> bool {
         (attacker.turned, attacker.act, attacker.t, attacker.y) = (true, Act::Knockdown, 0.0, FLOOR_Y);
         attacker.downed_by = MoveId::Throw;
         attacker.launch(-attacker.facing, 40.0, 110.0);
+        attacker.toss = Some(Toss::Trip);
         (defender.act, defender.t) = (Act::Idle, 0.0);
         return true;
     }
@@ -552,7 +551,7 @@ fn blocked(attacker: &mut Fighter, defender: &mut Fighter, hold: Input, m: &Move
     }
     defender.act = Act::Block;
     defender.crouch_block = hold.down;
-    defender.stun = m.blockstun * F;
+    (defender.stun, defender.t) = (m.blockstun * F, 0.0);
     let chip = if attacker.mv == MoveId::Special { (m.damage / CHIP_DIVISOR).max(1) } else { 0 };
     if chip > 0 { defender.hurt(chip); }
     true
@@ -593,30 +592,47 @@ fn land_blow(attacker: &mut Fighter, defender: &mut Fighter, m: &MoveData) -> (i
         attacker.vy = attacker.vy.max(0.0);
     }
     let floored = m.knockdown;
-    if floored || defender.airborne() { floor(attacker, defender); } else { rock(defender, m, damage, counter); }
+    // (Whatever it was, a knockout goes down by it.)
+    defender.downed_by = match attacker.mv {
+        _ if defender.airborne() => MoveId::LowPunch,
+        _ if attacker.grabbing() => MoveId::Throw,
+        _ if attacker.rising() => MoveId::Uppercut,
+        mv => mv,
+    };
+    if floored || defender.airborne() {
+        floor(attacker, defender);
+    } else {
+        // (Every other strike of a routine is thrown at the head, and each rocks them as a kick does, however little it takes off.)
+        let strike = attacker.stick_strike().map(|(k, _)| k);
+        let head = m.level == Level::Overhead || strike.is_some_and(|k| k % 2 == 1);
+        defender.struck(if head { defender.height() } else { m.height }, if strike.is_some() { damage.max(10) } else { damage });
+        rock(defender, m, damage, counter);
+    }
     (damage, floored)
 }
+
+/// How high BRUTUS goes with whoever he has caught.
+pub(crate) const DRIVE_UP: f32 = 84.0;
+/// How far ahead of the thrower somebody comes down off the shoulder: the head by the thrower's feet.
+const OVER_LANDS: f32 = 82.0;
 
 /// Knocked down (anyone hit in the air is too).
 fn floor(attacker: &mut Fighter, defender: &mut Fighter) {
     let again = defender.act == Act::Knockdown && defender.loft == Loft::Open;
     attacker.juggled = again;
-    let up = attacker.mv == MoveId::Uppercut || attacker.throwing(Special::Rise);
-    defender.loft = if again { Loft::Spent } else if up { Loft::Open } else { Loft::Closed };
+    defender.loft = if again { Loft::Spent } else if attacker.rising() { Loft::Open } else { Loft::Closed };
     defender.act = Act::Knockdown;
     // Somebody DRAKE put down gets the thumb across the nose while they lie there (1.4 s, about their time down).
     if formless(attacker.who) { attacker.taunt = 1.4; }
     let one_inch = attacker.mv == MoveId::Special && attacker.special() == Special::OneInch;
-    defender.downed_by = if defender.airborne() { MoveId::LowPunch } else if attacker.grabbing() { MoveId::Throw } else { attacker.mv };
     defender.t = 0.0;
     // How each blow throws a body, after SF2's: a sweep drops it where it stood, most lift it to the waist, an
     // uppercut to the shoulders, and the one-inch punch drives it low and far.
+    let behind = if attacker.facing > 0.0 { attacker.x - WALL_MARGIN } else { WIN_W as f32 - WALL_MARGIN - attacker.x };
+    let toss = attacker.toss_of(behind > 100.0);
     let (height, speed) = match attacker.mv {
         _ if one_inch => (26.0, 330.0),
-        // (At 60 px/s they landed at the thrower's feet and a crouched guard outlived standing still by 7% of
-        // rounds, not the 9% it had been.)
-        MoveId::Throw => (34.0, 130.0),
-        _ if attacker.grabbing() => (60.0, 120.0),
+        _ if attacker.grabbing() => toss.flight(),
         MoveId::Sweep => (14.0, 120.0),
         // (High enough to meet on the way down with the feet back on the floor: at 84 there was no time for it.)
         MoveId::Uppercut => (110.0, 45.0),
@@ -629,25 +645,21 @@ fn floor(attacker: &mut Fighter, defender: &mut Fighter) {
         _ => (32.0, 130.0),
     };
     defender.launch(attacker.facing, height, speed);
+    if attacker.grabbing() { (attacker.toss, defender.toss) = (Some(toss), Some(toss)); }
     // BRUTUS goes up with whoever he has caught, and comes down on top of them.
-    if attacker.mv == MoveId::Special && attacker.grabbing() && attacker.arch().build == Build::Bare {
-        attacker.vy = -(2.0 * GRAVITY * 84.0).sqrt();
+    if defender.toss == Some(Toss::Drive) {
+        attacker.vy = -(2.0 * GRAVITY * DRIVE_UP).sqrt();
         attacker.vx = attacker.facing * 60.0;
         defender.x = attacker.x + attacker.facing * (attacker.width() + defender.width()) * 0.42;
-        (defender.vx, defender.vy, defender.driven) = (attacker.vx, attacker.vy, true);
-        defender.fall = defender.air_time();
+        (defender.vx, defender.vy) = (attacker.vx, attacker.vy);
+        defender.falls();
         return;
     }
-    // A judo throw goes over the hip and lands them behind the thrower: RYUKA's throw and LANCER's grab, room allowing.
-    let judo = match attacker.arch().build {
-        Build::Gi => attacker.mv == MoveId::Throw,
-        Build::Duelist => attacker.grabbing(),
-        _ => false,
-    };
-    let behind = if attacker.facing > 0.0 { attacker.x - WALL_MARGIN } else { WIN_W as f32 - WALL_MARGIN - attacker.x };
-    if judo && behind > 100.0 {
-        defender.launch(-attacker.facing, 62.0, 230.0);
-        defender.facing = attacker.facing;
+    // Over the shoulder: the thrower turns their back and puts them down where they were looking away from.
+    if defender.toss == Some(Toss::Over) {
+        // (The throw itself turns them round.)
+        (attacker.facing, attacker.shown_facing) = (-attacker.facing, -attacker.facing);
+        defender.vx = attacker.facing * ((defender.x - attacker.x).abs() + OVER_LANDS) / defender.fall;
         return;
     }
     // With the wall behind the body it has nowhere to fly, and the attacker is the one who gives ground.
@@ -660,7 +672,6 @@ fn floor(attacker: &mut Fighter, defender: &mut Fighter) {
 /// a heavy clean blow.
 fn rock(defender: &mut Fighter, m: &MoveData, damage: i32, counter: bool) {
     defender.act = Act::Hitstun;
-    defender.struck(if m.level == Level::Overhead { defender.height() } else { m.height }, damage);
     defender.stun = m.hitstun * F + if counter { COUNTER_STUN } else { 0.0 };
     defender.t = 0.0;
     // The blow that finds a dizzy fighter wakes them; the one that fills
@@ -678,6 +689,21 @@ fn rock(defender: &mut Fighter, m: &MoveData, damage: i32, counter: bool) {
         if defender.stagger <= 0.0 { blip::bot::add("staggers", 1.0); }
         defender.stagger = STAGGER_SECS;
     }
+}
+
+/// Two blows out within this long of each other, and no farther apart in height, meet in the air. (About one in a round; at twice the
+/// time it was one in five blows against a blow.)
+const CLASH_WITHIN: f32 = 3.0 * F;
+const CLASH_LEVEL: f32 = 30.0;
+/// How many frames both need to get over it, whatever they threw.
+pub(crate) const CLASH_BACK: f32 = 10.0;
+
+/// Whether the two blows under way, plain ones from the ground, meet each other before either has reached a body.
+pub(crate) fn blows_meet(p: &[Fighter; 2]) -> bool {
+    let plain = |f: &Fighter| f.act == Act::Attack && !f.airborne() && !f.hit_done && !matches!(f.mv, MoveId::Special | MoveId::Throw);
+    if !p.iter().all(plain) || p[0].facing == p[1].facing { return false; }
+    let m = [0, 1].map(|i| p[i].scaled(move_data(p[i].mv)));
+    (0..2).all(|i| (m[i].startup * F - CLASH_WITHIN..=(m[i].startup + m[i].active) * F).contains(&p[i].t)) && (m[0].height - m[1].height).abs() < CLASH_LEVEL
 }
 
 /// Judge both blows before either can interrupt the other: active windows trade.
@@ -727,7 +753,8 @@ pub(crate) fn shove(p: &mut [Fighter; 2], amount: f32) {
 pub(crate) fn separate(p: &mut [Fighter; 2]) {
     let min = nearest(p);
     let d = p[1].x - p[0].x;
-    if d.abs() >= min || (p[0].y - p[1].y).abs() > STAND_H / 2.0 { return; }
+    let over = p.iter().any(|f| f.toss == Some(Toss::Over) && f.airborne());
+    if over || d.abs() >= min || (p[0].y - p[1].y).abs() > STAND_H / 2.0 { return; }
     let fix = ((min - d.abs()) / 2.0).min(PUSH_OUT) * if d >= 0.0 { 1.0 } else { -1.0 };
     let (lo, hi) = (WALL_MARGIN, WIN_W as f32 - WALL_MARGIN);
     p[0].x = clamp(p[0].x - fix, lo, hi);

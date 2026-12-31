@@ -4,7 +4,7 @@
 //! monster, the Warlock's circle or the open exit, through a sigil when that
 //! is the short way or a monster is at its heels (and once a run anyway). Paths never step onto a monster, so deaths
 //! are real monster contact, not pathing mistakes. In the bonus room it
-//! walks to each stone in the order shown and touches it.
+//! steps on each stone in the order shown.
 
 use super::*;
 use blip::bot::rollout::Mover;
@@ -112,9 +112,8 @@ fn play(g: &Game, pad: &mut Pad) {
         }
     }
     let spell_ready = me.reveal_cd <= 0.0;
-    let rune_in_reach = g.runes.iter().any(|r| !r.cleansed && distance_lt(me.tile, r.tile, 1.5));
     let hidden_wraith = g.enemies.iter().any(|e| !e.gone && e.kind == EnemyKind::Wraith && !e.visible);
-    if rune_in_reach {
+    if g.stone_beside(0).is_some() {
         // The spell key cleanses it; wait for the spell to recharge.
         if spell_ready { pad.tap(SPELL); }
     } else if hidden_wraith && spell_ready {
@@ -169,14 +168,11 @@ fn flee(g: &Game) -> Option<Dir> {
         .map(|(d, _)| d)
 }
 
-/// The bonus room: walk to the next stone in the order shown, and touch it.
+/// The bonus room: step on the next stone in the order shown, round the others.
 fn bonus(g: &Game, pad: &mut Pad) {
     let Some(b) = &g.bonus else { return };
-    if b.showing { return; }
-    let stone = b.stones[b.seq[b.expect]];
-    if distance_lt(g.wizards[0].tile, stone, 1.5) {
-        pad.tap(SPELL);
-    } else if let Some((_, d)) = bfs_next(&g.walls, &[], g.wizards[0].tile, stone) {
+    if b.showing() { return; }
+    if let Some((_, d)) = bfs_next(&g.walls, &b.stones[b.done + 1..], g.wizards[0].tile, b.stones[b.done]) {
         pad.hold(dir_key(d));
     }
 }

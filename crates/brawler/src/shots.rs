@@ -12,7 +12,7 @@
 //! | 7 | the bonus round after BLIP_FIGHT of them (0 to 2), a barrel already gone and one cracked |
 //! | 8 | a knockout |
 //! | 9 | training |
-//! | 10 | a trick as it plays (BLIP_WHO the fighter, BLIP_TRICK 0 to 2 or a plain blow of `BLOWS` from 3, BLIP_AT frames in, BLIP_GAP how far apart) |
+//! | 10 | a trick as it plays (BLIP_WHO the fighter, BLIP_TRICK 0 to 2 or a plain blow of `BLOWS` from 3, BLIP_AT frames in, BLIP_GAP how far apart; with BLIP_BOTH=n the other throws it too, n - 1 frames later) |
 //! | 11 | a super as it plays (as 10; the first 33 frames stand still) |
 //! | 12 | a round won: the tally and its letter |
 //! | 13 | the shadow |
@@ -28,8 +28,8 @@ use super::*;
 fn env_number(name: &str) -> usize { std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(0) }
 
 /// The plain blows scene 10 can show.
-const BLOWS: [MoveId; 8] = [MoveId::LowPunch, MoveId::HighPunch, MoveId::LowKick, MoveId::HighKick, MoveId::Uppercut, MoveId::Hook, MoveId::Haymaker,
-    MoveId::FlyingKick];
+const BLOWS: [MoveId; 9] = [MoveId::LowPunch, MoveId::HighPunch, MoveId::LowKick, MoveId::HighKick, MoveId::Uppercut, MoveId::Hook, MoveId::Haymaker,
+    MoveId::FlyingKick, MoveId::Sweep];
 
 /// Two fighters in the middle of a round, the second standing still.
 fn face(g: &mut Game, who: usize, foe: usize, stage: usize) {
@@ -98,7 +98,7 @@ pub(crate) fn pose(g: &mut Game, shot_frame: &mut u32) {
     }
 }
 
-/// A trick, a plain blow or a super, BLIP_AT frames in.
+/// A trick, a plain blow or a super, BLIP_AT frames in; with BLIP_KO=1 it ends the round, with 2 the match.
 fn trick(g: &mut Game, who: usize, all_out: bool) {
     // (A grab or a rising fist starts closer.)
     let blow = env_number("BLIP_TRICK").checked_sub(3).map(|n| BLOWS[n % BLOWS.len()]);
@@ -113,12 +113,15 @@ fn trick(g: &mut Game, who: usize, all_out: bool) {
     };
     settle(g);
     if all_out { g.p[0].spirit = SPIRIT_FULL; }
+    if env_number("BLIP_KO") > 0 { (g.p[1].health, g.p[0].rounds) = (1, env_number("BLIP_KO") as i32 - 1); }
     g.p[0].start_attack(if all_out { MoveId::Special } else { blow.unwrap_or(MoveId::Trick(trick as u8)) });
+    // (The other throws it too, BLIP_BOTH frames later less one.)
+    let both = env_number("BLIP_BOTH");
     // (A counter needs a blow to answer.)
     if blow.is_none() && FIGHTERS[who].trick(trick).0 == Special::Counter { g.p[1].start_attack(MoveId::Haymaker); }
-    for _ in 0..env_number("BLIP_AT") {
-        if g.state != State::Fight { break; }
-        step_fight(g, F, Input::default(), Input::default());
+    for at in 0..env_number("BLIP_AT") {
+        if at + 1 == both { g.p[1].start_attack(g.p[0].mv); }
+        if g.state == State::Fight { step_fight(g, F, Input::default(), Input::default()); } else { update_round_end(g, F); }
         settle(g);
     }
 }

@@ -112,7 +112,10 @@ pub(crate) struct Hold {
     pub open: bool,
     /// How far each heel is off the floor: the leading (far) foot's and the other's.
     pub heels: (f32, f32),
-    pub mood: Mood,
+    /// What the face is doing, and how much of it.
+    pub mood: (Mood, f32),
+    /// The body in the round, where there is one: it goes before the skeleton.
+    pub body: Option<Body>,
 }
 
 /// Somebody who stands about and is not side on.
@@ -142,7 +145,7 @@ impl Arm {
 }
 
 /// The middle joint and the end of a limb of two bones from `root` toward `want`, bending toward `out`.
-fn jointed(root: Vec3, want: Vec3, (a, b): (f32, f32), out: Vec3) -> (Vec3, Vec3) {
+pub(crate) fn jointed(root: Vec3, want: Vec3, (a, b): (f32, f32), out: Vec3) -> (Vec3, Vec3) {
     let way = want - root;
     let (d, way) = (way.length().clamp((a - b).abs() + 1.0, a + b - 0.05), way.normalize_or_zero());
     let along = (a * a - b * b + d * d) / (2.0 * d);
@@ -169,6 +172,7 @@ fn swing(a: Vec3, b: Vec3) -> Quat { Quat::from_rotation_arc(a.normalize_or_zero
 
 /// Where every bone of `fig` is for the skeleton `k`.
 fn bend(fig: &Figure, k: &Skeleton, l: &Look, hold: &Hold) -> Vec<Held> {
+    if let Some(b) = &hold.body { return embody(fig, b, l); }
     let (z, fwd) = (hold.rig.scale, hold.rig.fwd);
     let o = k.hip;
     let at = |v: V| vec3((v.0 - o.0) * fwd / z, (o.1 - v.1) / z, 0.0);
@@ -232,14 +236,63 @@ fn bend(fig: &Figure, k: &Skeleton, l: &Look, hold: &Hold) -> Vec<Held> {
 
         // The leg: the knee turned out a little, the sole on the floor where the pose has the ankle.
         let hip = deep(hip, s * b(LEG).at.z * hip_side.z.max(0.4));
-        let foot = foot_at(fig, n, joints[3], joints[4], joints[5], heel, hold.rig);
+        let foot = foot_at(([b(SOLE).at, b(TOE).at, b(TOE).end], fig.low), joints[3], joints[4], joints[5], heel, hold.rig);
         let (knee, ankle, ball, toe) = (deep(at(foot.0), hip.z + s * 2.2), deep(at(foot.1), hip.z + s * 1.0), at(foot.2), at(foot.3));
         hold_leg(rest, &mut out, n, (hip, knee, ankle), vec3(-0.18 * s, 0.0, 1.0));
         let side = vec3(-0.30 * s, 0.0, 1.0);
         out[n + SOLE] = Held { turn: turned(b(SOLE).end - b(SOLE).at, Vec3::Z, deep(ball, 0.0) - deep(ankle, 0.0), side), from: b(SOLE).at, to: ankle, ..out[PELVIS] };
         out[n + TOE] = Held { turn: turned(b(TOE).end - b(TOE).at, Vec3::Z, toe - ball, side), from: b(TOE).at, to: out[n + SOLE].put(b(TOE).at), ..out[PELVIS] };
     }
-    let_hang(rest, &mut out, l);
+    let_hang(rest, &mut out, l, (o.1 - hold.rig.ground) / z);
+    out
+}
+
+/// Where every bone of `fig` is for a body in the round.
+fn embody(fig: &Figure, body: &Body, l: &Look) -> Vec<Held> {
+    let rest = &fig.bones;
+    let mut out = vec![Held::STILL; rest.len()];
+    let o = body.hips() * vec3(1.0, 1.0, 0.0);
+    let (hips, neck) = (body.hips() - o, body.neck() - o);
+    let hip_side = (body.hip(0) - body.hip(1)).normalize_or_zero();
+    let seat = (body.waist() - body.hips()).normalize_or_zero();
+    out[PELVIS] = Held { turn: turned(Vec3::Y, Vec3::Z, seat, hip_side), from: Vec3::ZERO, to: hips, ..Held::STILL };
+    let up = (neck - hips).normalize_or_zero();
+    // (Of how one shoulder is over the other, a little over half is the ribs; the rest is the collar bones.)
+    let chest_side = ((body.arm(0)[0] - body.arm(1)[0]) * vec3(1.0, 0.55, 1.0)).normalize_or_zero();
+    let belly = turned(Vec3::Y, Vec3::Z, seat + (up * 2.0 - seat).normalize_or_zero(), hip_side + chest_side);
+    out[BELLY] = Held { turn: belly, from: rest[BELLY].at, to: out[PELVIS].put(rest[BELLY].at), ..Held::STILL };
+    let (run, was) = (neck - out[BELLY].put(rest[CHEST].at), rest[NECK].at - rest[CHEST].at);
+    let chest = turned(was, Vec3::Z, run, chest_side);
+    out[CHEST] = Held { turn: chest, from: rest[NECK].at, to: neck, axis: was.normalize(), long: (run.length() / was.length()).clamp(0.85, 1.2) };
+    // The head, turned a little to the viewer from where it looks; the neck between.
+    let face = Quat::from_axis_angle(body.crown(), -0.35) * body.face();
+    let head = turned(Vec3::Y, Vec3::X, body.crown(), face);
+    let along = rest[HEAD].at - rest[NECK].at;
+    out[NECK] = Held { turn: chest.slerp(head, 0.5), from: rest[NECK].at, to: neck, ..Held::STILL };
+    out[HEAD] = Held { turn: head, from: rest[HEAD].at, to: neck + out[NECK].turn * along, ..Held::STILL };
+    for (side, n) in [NEAR, NEAR + SIDE].into_iter().enumerate() {
+        let s = if side == 0 { 1.0 } else { -1.0 };
+        let b = |i: usize| &rest[n + i];
+        let [sh, elbow, hand] = body.arm(side).map(|v| v - o);
+        // (The figure's own shoulders, as wide as they are; the hand where it is in the picture.)
+        let socket = out[CHEST].put(b(UPPER).at);
+        let socket = socket + vec3(0.0, 0.35 * (sh.y - socket.y).clamp(-6.0, 6.0), 0.0);
+        let (elbow, hand) = jointed(socket, hand + vec3(0.0, 0.0, socket.z - sh.z), (UARM, FARM), elbow - sh.lerp(hand, 0.5));
+        let reach = ((hand - socket).length() / (UARM + FARM)).clamp(0.0, 1.0);
+        let (fore, flat) = (hand - elbow, ((reach - 0.62) / 0.3).clamp(0.0, 1.0));
+        hold_arm(rest, &mut out, n, (socket, elbow, hand), vec3(0.0, 0.0, -s) * (1.0 - flat) + (vec3(0.0, -1.0, 0.0) + 0.3 * vec3(-fore.y, 0.0, 0.0)) * flat, false);
+        let [knee, ankle, ball, toe] = body.leg(side).map(|v| v - o);
+        let hip = out[PELVIS].put(b(LEG).at);
+        let (knee, ankle) = (knee + (hip - (body.hip(side) - o)) * 0.5, ankle);
+        // A knee is a hinge: the way it bends says which way the leg is turned, the hips where it is straight.
+        let (thigh, shin) = ((knee - hip).normalize_or_zero(), (ankle - knee).normalize_or_zero());
+        let hinge = shin.cross(thigh);
+        let side = hinge + (hip_side + vec3(-0.18 * s, 0.0, 0.0)) * (0.45 - hinge.length()).max(0.04);
+        hold_leg(rest, &mut out, n, (hip, knee, ankle), side);
+        out[n + SOLE] = Held { turn: turned(b(SOLE).end - b(SOLE).at, Vec3::Z, ball - ankle, side), from: b(SOLE).at, to: ankle, ..Held::STILL };
+        out[n + TOE] = Held { turn: turned(b(TOE).end - b(TOE).at, Vec3::Z, toe - ball, side), from: b(TOE).at, to: out[n + SOLE].put(b(TOE).at), ..Held::STILL };
+    }
+    let_hang(rest, &mut out, l, -o.y);
     out
 }
 
@@ -279,7 +332,7 @@ fn stand(fig: &Figure, l: &Look, s: &Stand) -> Vec<Held> {
     }
     let turn = Quat::from_rotation_y(-s.turn);
     for h in &mut out { (h.turn, h.to) = (turn * h.turn, turn * h.to); }
-    let_hang(rest, &mut out, l);
+    let_hang(rest, &mut out, l, fig.low);
     out
 }
 
@@ -328,23 +381,29 @@ fn hold_leg(rest: &[Bone], out: &mut [Held], n: usize, (hip, knee, ankle): (Vec3
     out[n + CALF] = Held { turn: turned(b(CALF).end - b(CALF).at, Vec3::Z, shin, side), from: b(CALF).at, to: knee, axis, long };
 }
 
-/// What hangs loose hangs down from its bone, blown by the wind, the far half after the near one.
-fn let_hang(rest: &[Bone], out: &mut [Held], l: &Look) {
+/// What hangs loose hangs down from its bone, blown by the wind, the far half after the near one; none of it lower than `floor`,
+/// where the feet are, or the boards under those.
+fn let_hang(rest: &[Bone], out: &mut [Held], l: &Look, floor: f32) {
     for i in BODY..rest.len() {
         let (b, first) = (&rest[i], (i - BODY).is_multiple_of(2));
         let held = out[b.parent];
         let was = b.end - b.at;
         let blown = if first { vec3(l.wind.0 * 1.3, -l.wind.1, 0.0) } else { vec3(l.whip.0 * 1.6, -l.whip.1 * 1.2, 0.0) };
         let now = (out[b.along].turn * was).normalize_or_zero() * if first { 0.9 } else { 0.45 } + vec3(0.0, if first { -0.5 } else { -0.9 }, 0.0) + blown;
-        out[i] = Held { turn: swing(held.turn * was, now) * held.turn, from: b.at, to: held.put(b.at), ..Held::STILL };
+        let (from, long) = (held.put(b.at), was.length());
+        let (now, lowest) = (now.normalize_or_zero(), ((floor - l.over + 1.5 - from.y) / long).clamp(-1.0, 0.4));
+        // (On the boards it lies along them.)
+        let now = if now.y >= lowest { now } else {
+            (now * vec3(1.0, 0.0, 1.0)).normalize_or(Vec3::NEG_X) * (1.0 - lowest * lowest).sqrt() + Vec3::Y * lowest
+        };
+        out[i] = Held { turn: swing(held.turn * was, now) * held.turn, from: b.at, to: from, ..Held::STILL };
     }
 }
 
 /// The knee, ankle, ball and toes of a leg on the screen: the pose has the ankle on the sole, and the drawn one is over it.
-fn foot_at(fig: &Figure, n: usize, hip: V, knee: V, sole: V, heel: f32, rig: Rig) -> (V, V, V, V) {
+pub(crate) fn foot_at(([a, b, t], low): ([Vec3; 3], f32), hip: V, knee: V, sole: V, heel: f32, rig: Rig) -> (V, V, V, V) {
     let z = rig.scale;
-    let (a, b, t) = (fig.bones[n + SOLE].at, fig.bones[n + TOE].at, fig.bones[n + TOE].end);
-    let high = a.y - fig.low;
+    let high = a.y - low;
     let (dx, dy, k) = foot_dir(knee, sole, rig.fwd, rig.ground, z);
     let rest = rig.ground - high * z;
     let planted = sole.1 - high * z * (1.0 - k) >= rest - 0.5;
@@ -360,8 +419,9 @@ fn foot_at(fig: &Figure, n: usize, hip: V, knee: V, sole: V, heel: f32, rig: Rig
     (V(hip.0 + kx * c - ky * s, hip.1 + kx * s + ky * c), ankle, ball, toe)
 }
 
-/// The light on the stage being drawn (see `tint_light`): from above and a little in front of the picture, on both fighters alike.
-fn stage_light((air, flash): (BlipColor, f32)) -> Light {
+/// The light on the stage being drawn (see `tint_light`): from above and a little in front of the picture, on both fighters alike; the
+/// `air` before the far ones, the `glow` of who gathers their strength, and the `lamp` they stand under.
+fn stage_light((air, glow): (Option<BlipColor>, f32), lamp: f32) -> Light {
     let (light, dusk) = light_tint();
     // (Half of the stage's colour: in all of a blue night's, skin was a corpse's.)
     let c = |c: BlipColor, k: f32| {
@@ -375,28 +435,34 @@ fn stage_light((air, flash): (BlipColor, f32)) -> Light {
         let mix = |a: BlipColor, b: BlipColor, k: f32| blend(a, b, k);
         (c(mix(dusk, light, 0.45), 0.55), c(mix(dusk, light, 0.30), 0.38))
     };
-    Light { way: (way.x, way.y, way.z), key: c(light, 1.55), sky, ground, rim: c(blend(light, BLIP_WHITE, 0.3), 0.5), toward: (air.r, air.g, air.b, flash) }
+    let rim = c(blend(light, BLIP_WHITE, 0.3), 0.5);
+    // (A flame's light, from over and behind them.)
+    let flame = |v: (f32, f32, f32), k: f32| (v.0 + k * lamp, v.1 + 0.46 * k * lamp, v.2 + 0.13 * k * lamp);
+    let (sky, rim) = (flame(sky, 0.95), flame(rim, 3.2));
+    Light { way: (way.x, way.y, way.z), key: c(light, 1.55), sky, ground, rim: (rim.0 + 14.0 * glow, rim.1 + 9.0 * glow, rim.2 + 3.0 * glow),
+        toward: air.map_or((0.0, 0.0, 0.0, 0.0), |a| (a.r, a.g, a.b, 0.30)) }
 }
 
 /// A figure in a pose, ready to be drawn.
-pub(crate) struct Posed { fig: Rc<Figure>, corners: Vec<Vertex>, triangles: Vec<u16>, toward: (BlipColor, f32) }
+pub(crate) struct Posed { fig: Rc<Figure>, corners: Vec<Vertex>, triangles: Vec<u16>, light: (Option<BlipColor>, f32), x: f32 }
 
 impl Posed {
     pub(crate) fn draw(&self, blip: &Blip) { self.draw_at(blip, V(0.0, 0.0)); }
     fn draw_at(&self, blip: &Blip, by: V) {
         let mut corners = self.corners.clone();
         for v in &mut corners { (v.position.x, v.position.y) = (v.position.x + by.0, v.position.y + by.1); }
-        blip.draw_solid(&self.fig.picture, corners, &self.triangles, &stage_light(self.toward));
+        blip.draw_solid(&self.fig.picture, corners, &self.triangles, &stage_light(self.light, lamplight(self.x + by.0)));
     }
     /// Only the triangles that `keep` says yes to for one of their points.
     fn only(mut self, keep: impl Fn(&Self, usize) -> bool) -> Self {
         self.triangles = self.triangles.chunks_exact(3).filter(|t| t.iter().any(|v| keep(&self, *v as usize))).flatten().copied().collect();
         self
     }
+    /// The near arm alone.
+    pub(crate) fn arm(self) -> Self { self.only(|p, v| (NEAR + UPPER..NEAR + LEG).contains(&p.fig.held[v][0].0)) }
     /// The arm (or the leg) with the leading joints alone, half gone: where it was a moment ago.
     pub(crate) fn blur(self, leg: bool) -> Self {
-        let bones = if leg { NEAR + SIDE + LEG..NEAR + 2 * SIDE } else { NEAR + UPPER..NEAR + LEG };
-        let mut limb = self.only(|p, v| bones.contains(&p.fig.held[v][0].0));
+        let mut limb = if leg { self.only(|p, v| (NEAR + SIDE + LEG..NEAR + 2 * SIDE).contains(&p.fig.held[v][0].0)) } else { self.arm() };
         for v in &mut limb.corners { v.color[3] = 110; }
         limb
     }
@@ -416,7 +482,7 @@ pub(crate) fn portrait(blip: &Blip, who: usize, l: &Look, (x, y, w, h): (f32, f3
             let at = Stand { turn: 0.95, head: -0.1, lean: 0.0, breath: 0.0, bow: 0.0, dip: 0.0, arms: [Arm::DOWN; 2] };
             // (What the frame does not show is not drawn at all.)
             let seen = |p: &Posed, v: usize| { let at = p.corners[v].position; at.x > -4.0 && at.x < w + 4.0 && at.y > -4.0 && at.y < h + 4.0 };
-            let mut whole = standing(&figure_of(who), l, &Hold { rig, open: false, heels: (0.0, 0.0), mood }, &at);
+            let mut whole = standing(&figure_of(who), l, &Hold { rig, open: false, heels: (0.0, 0.0), mood: (mood, 1.0), body: None }, &at);
             // Some are a head taller than others: each crown goes to the same place.
             let crown = whole.corners.iter().map(|v| v.position.y).fold(f32::MAX, f32::min);
             for v in &mut whole.corners { v.position.y += 0.14 * HEAD_TALL * z - crown; }
@@ -433,6 +499,16 @@ pub(crate) fn posed(fig: &Rc<Figure>, k: &Skeleton, l: &Look, hold: &Hold) -> Po
 /// `fig` standing about, their feet where the rig has them.
 pub(crate) fn standing(fig: &Rc<Figure>, l: &Look, hold: &Hold, s: &Stand) -> Posed { skinned(fig, &stand(fig, l, s), hold.rig.at(p(0.0, -fig.low)), l, hold) }
 
+/// The same on the way to a `body` in the round and `much` of the way there, that body turned `away` from the viewer by so many radians.
+pub(crate) fn leaping(fig: &Rc<Figure>, l: &Look, hold: &Hold, s: &Stand, body: &Body, away: f32, much: f32) -> Posed {
+    let (turn, lift) = (Quat::from_rotation_y(away), vec3(0.0, body.hips().y + fig.low, 0.0));
+    let bones: Vec<Held> = stand(fig, l, s).into_iter().zip(embody(fig, body, l)).map(|(a, b)| {
+        let to = turn * b.to + lift;
+        Held { turn: a.turn.slerp(turn * b.turn, much), to: a.put(b.from).lerp(to, much), long: 1.0 + (b.long - 1.0) * much, ..b }
+    }).collect();
+    skinned(fig, &bones, hold.rig.at(p(0.0, -fig.low)), l, hold)
+}
+
 /// `fig` with its bones held so, from `from` on the screen.
 fn skinned(fig: &Rc<Figure>, bones: &[Held], from: V, l: &Look, hold: &Hold) -> Posed {
     let z = hold.rig.scale;
@@ -441,14 +517,16 @@ fn skinned(fig: &Rc<Figure>, bones: &[Held], from: V, l: &Look, hold: &Hold) -> 
         let t = h.to - h.turn * h.from;
         (h.turn, Quat::from_xyzw(t.x, t.y, t.z, 0.0) * h.turn * 0.5)
     }).collect();
-    let mood = match hold.mood { Mood::Calm => None, Mood::Shout => Some(0), Mood::Hurt => Some(1), Mood::Happy => Some(2) };
+    let much_mood = hold.mood.1;
+    let mood = match hold.mood.0 { Mood::Calm => None, Mood::Shout => Some(0), Mood::Hurt => Some(1), Mood::Happy => Some(2) };
     let hands = fig.open.len();
     let mut corners = Vec::with_capacity(fig.at.len());
     for (i, held) in fig.held.iter().enumerate() {
         let (mut p, mut n) = if hold.open && i < hands { fig.open[i] } else { (fig.at[i], fig.way[i]) };
         if let Some(face) = i.checked_sub(hands).and_then(|j| fig.faces.get(j)) {
-            if let Some(m) = mood { p += face[m]; }
-            if l.blink && mood != Some(1) { p += face[3]; }
+            if let Some(m) = mood { p += face[m] * much_mood; }
+            // (Eyes screwed up in pain are shut already.)
+            if l.blink && (mood != Some(1) || much_mood < 0.6) { p += face[3]; }
         }
         let first = duals[held[0].0].0;
         let (mut r, mut d, mut far) = (Quat::from_xyzw(0.0, 0.0, 0.0, 0.0), Quat::from_xyzw(0.0, 0.0, 0.0, 0.0), Vec3::ZERO);
@@ -487,5 +565,5 @@ fn skinned(fig: &Rc<Figure>, bones: &[Held], from: V, l: &Look, hold: &Hold) -> 
     }
     order.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
     let triangles: Vec<u16> = order.into_iter().flat_map(|(_, t)| t).collect();
-    Posed { fig: fig.clone(), corners, triangles, toward: (l.air, l.flash) }
+    Posed { fig: fig.clone(), corners, triangles, light: (l.air, l.glow), x: from.0 }
 }

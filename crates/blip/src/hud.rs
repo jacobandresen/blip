@@ -172,7 +172,7 @@ impl Blip {
         self.draw_ai_choice(y + 34.0);
         // It blinks, as a cabinet waiting for a coin does: lit two thirds of each 1.2 s, so it is read at a glance.
         if crate::now() % 1.2 > 0.8 { return; }
-        let prompt = crate::web::controls().pick("PRESS START", "PRESS START", "TAP TO START");
+        let prompt = crate::web::controls().pick("PRESS START", "TAP TO START", "TAP TO START");
         self.draw_centered_outlined(prompt, self.width as f32 / 2.0, y, 3.0, BLIP_WHITE, BLIP_BLACK);
     }
 
@@ -209,7 +209,7 @@ impl Blip {
         self.draw_centered(&format!("SCORE {score}"), h / 2.0, 3.0, BLIP_WHITE);
         self.draw_best(score, hi, h / 2.0 + 28.0, best);
         if ready {
-            let again = crate::web::controls().pick("PRESS START", "PRESS START", "TAP TO PLAY");
+            let again = crate::web::controls().pick("PRESS START", "TAP TO PLAY", "TAP TO PLAY");
             self.draw_centered(again, Self::game_over_prompt_y(h), 3.0, prompt);
             self.draw_ai_choice(Self::game_over_prompt_y(h) + 57.0); // under the panel
         }

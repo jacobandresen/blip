@@ -79,19 +79,18 @@ pub(crate) fn draw_hud(blip: &Blip, g: &Game) {
 
     let secs = g.clock.max(0.0).ceil() as i32;
     let cx = WIN_W as f32 / 2.0;
-    blip.draw_panel(cx - 28.0, y - 8.0, 56.0, 38.0, 1.0);
+    blip.draw_panel(cx - 30.0, y - 9.0, 60.0, 41.0, 1.0);
     let tc = if secs <= 10 { BlipColor { r: 1.0, g: 0.35, b: 0.3, a: 1.0 } } else { BLIP_WHITE };
     let text = format!("{secs}");
-    blip.draw_text(&text, cx - text_w(&text, 4.0) / 2.0, 20.0, 4.0, tc);
+    // (What is seen of a text is one dot narrower than its width.)
+    blip.draw_text(&text, cx - text_w(&text, 4.0) / 2.0 + 2.0, 20.0, 4.0, tc);
 
     // The stage's name gives way at the round's end to whose round it was, which is written there.
     if g.state == State::RoundEnd { return; }
     let foe = g.survival.map(|beaten| format!("FOE {}", beaten + 1));
     let stage = foe.as_deref().unwrap_or(STAGE_NAMES[g.stage % STAGES]);
-    // A tight blip box: the round's calls land just under it.
-    let tw = text_w(stage, 2.0);
-    blip.draw_panel(cx - tw / 2.0 - 10.0, 59.0, tw + 18.0, 24.0, 1.0);
-    blip.draw_text(stage, (cx - tw / 2.0).round(), 64.0, 2.0, PALE);
+    // On the score's line, in the same letters: the round's calls land just under it.
+    blip.draw_text_outlined(stage, (cx - text_w(stage, 2.0) / 2.0).round() + 1.0, 70.0, 2.0, PALE, INK);
 }
 
 /// The spirit gauge: a thin blue bar hung under the health, filling away from the clock's side as the health does, in
@@ -151,22 +150,24 @@ pub(crate) fn draw_banner(blip: &Blip, g: &Game) {
             }
         }
         State::RoundEnd => {
-            stamp(blip, g.banner, cy, 5.0, blip::BLIP_GOLD);
+            // (All of it over the fighters: the winner's fists go up to 165, and the loser may still be in the air.)
+            let cy = 96.0;
+            stamp(blip, g.banner, cy, if g.banner.len() > 5 { 4.0 } else { 5.0 }, blip::BLIP_GOLD);
             // The verdict lands once the slow motion is over.
             if !g.call.is_empty() && g.slow <= 0.0 {
-                // (Above the banner: below it is where the fighters' heads are.)
-                stamp(blip, g.call, cy - 84.0, 3.0, BLIP_WHITE);
+                stamp(blip, g.call, cy - 29.0, 3.0, BLIP_WHITE);
             } else if g.slow <= 0.0 && g.result != RoundResult::Draw {
                 // Whose round it was, in their colour.
                 let a = g.p[(g.result == RoundResult::P2) as usize].arch();
                 let name = if g.shadow.is_some() && g.result == RoundResult::P2 { "SHADOW" } else { a.name };
-                stamp(blip, &format!("{name} WINS"), cy - 84.0, 3.0, rgb(a.accent()));
+                stamp(blip, &format!("{name} WINS"), cy - 29.0, 3.0, rgb(a.accent()));
             }
-            // The tally, once the fighters have settled.
+            // The tally, on the side the fighters are not.
             if g.bonus != [0; 3] && g.slow <= 0.0 {
                 // The three bonuses count in one after another, and then the letter lands beside them.
                 let age = ROUND_END - SLOW_MO_SECS * SLOW_MO - g.phase.remaining();
-                let (x, top) = (WIN_W as f32 * 0.74, 108.0);
+                let mid = g.p.iter().map(|f| g.view.screen(f.x, f.y).0).sum::<f32>() / 2.0;
+                let (x, top) = (if mid < WIN_W as f32 / 2.0 { 502.0 } else { 104.0 }, 146.0);
                 blip.draw_panel(x - 92.0, top - 10.0, 218.0, 74.0, 1.0);
                 for (k, name) in ["TIME", "VITAL", "STYLE"].into_iter().enumerate() {
                     let run = ((age - k as f32 * 0.2) / 0.2).clamp(0.0, 1.0);
@@ -235,14 +236,14 @@ pub(crate) fn draw_banner(blip: &Blip, g: &Game) {
             let beaten = g.survival.map_or(String::new(), |n| format!("{n} BEATEN   "));
             let s = format!("{beaten}SCORE {}", g.sess.score);
             stamp(blip, &s, cy + 50.0, 2.0, BLIP_WHITE);
-            if !g.phase.active() { blip.draw_centered(web::controls().pick("PRESS START", "PRESS START", "PRESS PUNCH"), cy + 86.0, 2.0, blip::BLIP_GOLD); }
+            if !g.phase.active() { blip.draw_centered(web::controls().pick("PRESS START", "PRESS PUNCH", "PRESS PUNCH"), cy + 86.0, 2.0, blip::BLIP_GOLD); }
         }
         State::Won => {
             blip.draw_medals(g.sess.run_best(), cy - 62.0);
             stamp(blip, "CHAMPION", cy, 5.0, blip::BLIP_GOLD);
             let s = format!("SCORE {}", g.sess.score);
             stamp(blip, &s, cy + 50.0, 2.0, BLIP_WHITE);
-            if !g.phase.active() { blip.draw_centered(web::controls().pick("PRESS START", "PRESS START", "PRESS PUNCH"), cy + 86.0, 2.0, blip::BLIP_GOLD); }
+            if !g.phase.active() { blip.draw_centered(web::controls().pick("PRESS START", "PRESS PUNCH", "PRESS PUNCH"), cy + 86.0, 2.0, blip::BLIP_GOLD); }
         }
         _ => {}
     }

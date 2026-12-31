@@ -1,7 +1,7 @@
 // Draws the fighters on Brawler's poster, its card, screenshot and icons by running the game itself, then builds its page:
 // node tools/make_brawler_art.mjs
 // CARD=poster puts the poster on the card instead of the fight. Needs Rust, and on Linux a display or xvfb-run.
-import { access, copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { deflateSync, inflateSync } from 'node:zlib';
@@ -155,7 +155,4 @@ try {
   await rm(captures, { recursive: true, force: true });
 }
 await run(process.execPath, ['tools/make_game_icons.mjs']);
-await run('cargo', ['build', '--release', '--target', 'wasm32-unknown-unknown', '-p', 'brawler']);
-await copyFile(join(root, 'target', 'wasm32-unknown-unknown', 'release', 'brawler.wasm'),
-  join(root, 'web', 'brawler', 'index.wasm'));
-await copyFile(join(root, 'web', 'game.html'), join(root, 'web', 'brawler', 'index.html'));
+await run(process.execPath, ['tools/build_web.mjs']);

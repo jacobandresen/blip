@@ -16,6 +16,9 @@ use crate::math::{scatter, wrap};
 use crate::Blip;
 use std::f32::consts::TAU;
 
+/// A point of a sheet with a picture on it: where it is, where on the picture that is (0 to 1 each way) and the colour it is multiplied by.
+pub type SheetPoint = ((f32, f32), (f32, f32), Color);
+
 impl Blip {
     /// Fill the canvas with a solid colour. Call this at the start of your draw pass.
     pub fn clear(&self, c: Color) { clear_background(c); crate::lit::cleared(); }
@@ -117,19 +120,12 @@ impl Blip {
     /// A sheet of points, `rows` to a column, each with its own colour and the colours blended between them: a rounded,
     /// lit surface. Later columns lie over earlier ones.
     pub fn fill_sheet(&self, rows: usize, points: &[((f32, f32), Color)]) {
-        if rows < 2 { return; }
-        // (A draw call holds 5000 indices; a longer sheet goes in pieces that share a column.)
-        let step = (4900 / (6 * (rows - 1))).max(1);
-        let cols = points.len() / rows;
-        for from in (0..cols.saturating_sub(1)).step_by(step) {
-            let to = (from + step).min(cols - 1);
-            let vertices = points[from * rows..(to + 1) * rows].iter()
-                .map(|&((x, y), c)| Vertex::new(x, y, 0.0, 0.0, 0.0, c)).collect();
-            let r = rows as u16;
-            let mut indices = Vec::with_capacity(6 * (to - from) * (rows - 1));
-            for a in (0..(to - from) as u16).flat_map(|c| c * r..(c + 1) * r - 1) { indices.extend([a, a + r, a + 1, a + r, a + r + 1, a + 1]); }
-            draw_mesh(&Mesh { vertices, indices, texture: None });
-        }
+        sheet(None, rows, points.iter().map(|&((x, y), c)| Vertex::new(x, y, 0.0, 0.0, 0.0, c)).collect());
+    }
+
+    /// The same with a `picture` on it.
+    pub fn draw_sheet(&self, picture: &Texture2D, rows: usize, points: &[SheetPoint]) {
+        sheet(Some(picture), rows, points.iter().map(|&((x, y), (u, v), c)| Vertex::new(x, y, 0.0, u, v, c)).collect());
     }
 
     /// Fill the triangle `a`, `b`, `c`.
@@ -287,6 +283,21 @@ impl Blip {
     }
 }
 
+fn sheet(texture: Option<&Texture2D>, rows: usize, points: Vec<Vertex>) {
+    if rows < 2 { return; }
+    // (A draw call holds 5000 indices; a longer sheet goes in pieces that share a column.)
+    let step = (4900 / (6 * (rows - 1))).max(1);
+    let cols = points.len() / rows;
+    for from in (0..cols.saturating_sub(1)).step_by(step) {
+        let to = (from + step).min(cols - 1);
+        let vertices = points[from * rows..(to + 1) * rows].to_vec();
+        let r = rows as u16;
+        let mut indices = Vec::with_capacity(6 * (to - from) * (rows - 1));
+        for a in (0..(to - from) as u16).flat_map(|c| c * r..(c + 1) * r - 1) { indices.extend([a, a + r, a + 1, a + r, a + r + 1, a + 1]); }
+        draw_mesh(&Mesh { vertices, indices, texture: texture.cloned() });
+    }
+}
+
 fn glow_colors(c: Color, halo_alpha: f32) -> (Color, Color) {
     (with_alpha(c, c.a * halo_alpha), with_alpha(c, c.a * 0.35))
 }
@@ -314,5 +325,19 @@ pub fn load_png_shrunk(bytes: &[u8]) -> Texture2D {
     let gl = unsafe { macroquad::window::get_internal_gl() }.quad_context;
     gl.texture_generate_mipmaps(tex.raw_miniquad_id());
     gl.texture_set_min_filter(tex.raw_miniquad_id(), FilterMode::Linear, MipmapFilterMode::Linear);
+    tex
+}
+
+/// A smooth picture that goes on for ever: past one edge it begins again at the other. Its sides are powers of two.
+pub fn load_tile(w: u16, h: u16, rgba: &[u8]) -> Texture2D {
+    use macroquad::miniquad::{FilterMode, MipmapFilterMode, TextureWrap};
+    let tex = Texture2D::from_rgba8(w, h, rgba);
+    let id = tex.raw_miniquad_id();
+    // SAFETY: the context lives as long as the window, and nothing else holds it here.
+    let gl = unsafe { macroquad::window::get_internal_gl() }.quad_context;
+    gl.texture_generate_mipmaps(id);
+    gl.texture_set_wrap(id, TextureWrap::Repeat, TextureWrap::Repeat);
+    gl.texture_set_mag_filter(id, FilterMode::Linear);
+    gl.texture_set_min_filter(id, FilterMode::Linear, MipmapFilterMode::Linear);
     tex
 }

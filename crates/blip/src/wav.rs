@@ -69,6 +69,23 @@ pub fn low_pass(buf: &mut [f32], hz: f32) {
 /// keeps what would alias out of it. The edge of a saw or a snare stays.
 pub(crate) fn bright(buf: &mut [f32]) { low_pass(buf, 7500.0); }
 
+/// A few early reflections off the walls, low-passed: places the sound in
+/// a room instead of in your ear (`wet` 1.0 is a hall, 0.0 the ear).
+pub fn room(buf: &mut Vec<f32>, wet: f32) {
+    let taps = [(0.011, 0.30), (0.017, 0.22), (0.026, 0.15), (0.037, 0.10), (0.051, 0.06)];
+    let extra = (0.06 * SAMPLE_RATE as f32) as usize;
+    let dry = buf.clone();
+    buf.resize(dry.len() + extra, 0.0);
+    for (d, g) in taps {
+        let off = (d * SAMPLE_RATE as f32) as usize;
+        let mut lp = 0.0f32;
+        for (i, x) in dry.iter().enumerate() {
+            lp += (x - lp) * 0.35;
+            buf[i + off] += lp * g * wet;
+        }
+    }
+}
+
 /// Fade the last `samples` to silence.
 pub fn fade_out(buf: &mut [f32], samples: usize) {
     let n = samples.min(buf.len());

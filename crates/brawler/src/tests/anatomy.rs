@@ -8,9 +8,6 @@ use super::*;
 // their length, hinges neither over-fold nor bend backwards, and nothing
 // sinks through the floor. A failure names the joint and the frame.
 
-/// REGENT's rush: off his feet, stretched out level.
-fn flying_level(f: &Fighter) -> bool { f.throwing(Special::BullRush) && f.arch().build == Build::Uniform }
-
 /// Every pose the game can put a fighter in, as (label, fighter state).
 pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
     let mut out = Vec::new();
@@ -25,6 +22,7 @@ pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
                 f.act = Act::Knockdown;
                 f.downed_by = by;
                 f.t = step as f32 / 11.0 * 0.3;
+                f.y = FLOOR_Y - f.height_at(f.t);
                 out.push((format!("{} downed by {by:?} t={:.2}", fi.name, f.t), f));
             }
         }
@@ -39,8 +37,17 @@ pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
                     Act::Bow => step as f32 / 11.0 * BOW_TIME,
                     _ => step as f32 / 11.0,
                 };
+                if act == Act::Knockdown { f.y = FLOOR_Y - f.height_at(f.t); }
                 if act == Act::Walk { f.x = 300.0 + step as f32 * 7.0; }
                 out.push((format!("{} {:?} t={:.2}", fi.name, act, f.t), f));
+                // Every mood, and short of breath in each.
+                if matches!(act, Act::Idle | Act::Walk | Act::Block) {
+                    for mood in 0..4 {
+                        let mut v = f;
+                        (v.bearing[0], v.bearing[mood]) = (1.0, 1.0);
+                        out.push((format!("{} {act:?} mood {mood} t={:.2}", fi.name, v.t), v));
+                    }
+                }
                 // DRAKE's two guards, whichever his roll picks.
                 if act == Act::Block && formless(who) {
                     let mut v = f;
@@ -97,10 +104,10 @@ pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
                 // Struck in the body, hard: folded over the blow instead of snapped back.
                 if act == Act::Hitstun {
                     let mut b = f;
-                    (b.struck_body, b.struck_force) = (true, 1.4);
+                    (b.struck.body, b.struck.force) = (true, 1.4);
                     out.push((format!("{} body blow t={:.2}", fi.name, b.t), b));
                     let mut s = f;
-                    (s.struck_legs, s.struck_force) = (true, 1.4);
+                    (s.struck.legs, s.struck.force) = (true, 1.4);
                     out.push((format!("{} shin kick t={:.2}", fi.name, s.t), s));
                 }
                 if act == Act::Block {
@@ -159,12 +166,8 @@ pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
                         out.push((format!("{} {} t={:.3}", fi.name, v.special_name(), v.t), v));
                     }
                 }
-                // The other low kick, and the other high one.
-                if matches!(mv, MoveId::LowKick | MoveId::HighKick) {
-                    let mut v = f;
-                    (v.stumble_roll, v.alt_kick) = (1, true);
-                    out.push((format!("{} other {:?} t={:.3}", fi.name, mv, v.t), v));
-                }
+                // Every other way it is thrown.
+                for way in 1..draw::ways_of(&f) as u8 { out.push((format!("{} {mv:?} way {way} t={:.3}", fi.name, f.t), Fighter { way, ..f })); }
                 // DRAKE's technique (and special) comes off his per-attack roll: every one of them.
                 if formless(who) {
                     for roll in 0..6u8 {
@@ -187,8 +190,56 @@ pub(crate) fn every_pose() -> Vec<(String, Fighter)> {
     out
 }
 
+/// Those drawn from a flat skeleton. (A body in the round has bones that look short where they point at the viewer:
+/// `a_recorded_body_holds_together` and `a_struck_body_holds_together` judge it.)
+fn flat_poses() -> impl Iterator<Item = (String, Fighter)> {
+    every_pose().into_iter().filter(|(_, f)| draw::pose_of(0.37, f, 0).body.is_none())
+}
+
+/// What is wrong with `frames`, a body in the round 60 times a second and how high over the floor it is: bones as long as they are,
+/// hinges no more shut than they go, knees over the toes, feet on the floor or over it, and nothing from one place to another in a
+/// frame. (`low` is how near the floor a knee may come.)
+fn faults(frames: impl Iterator<Item = (draw::Body, f32)>, low: f32) -> Vec<String> {
+    let mut bad = vec![];
+    let mut last: Option<[macroquad::math::Vec3; 8]> = None;
+    for (frame, (b, high)) in frames.enumerate() {
+        let mut now = vec![];
+        for n in [0, 1] {
+            let ([sh, elbow, hand], [knee, ankle, ball, toe]) = (b.arm(n), b.leg(n));
+            for (name, root, joint, end, long, shut) in [("arm", sh, elbow, hand, (draw::UARM, draw::FARM), draw::ELBOW_SHUT),
+                                                         ("leg", b.hip(n), knee, ankle, (28.0, 27.0), draw::KNEE_SHUT)] {
+                let (a, c) = ((root - joint).length(), (end - joint).length());
+                if (a - long.0).abs() > 0.3 || (c - long.1).abs() > 0.3 { bad.push(format!("{name} {n} is {a:.1} and {c:.1} long")); }
+                if (root - joint).angle_between(end - joint) < shut - 0.03 { bad.push(format!("{name} {n} folds too far")); }
+            }
+            // (The front of a shin is where its foot points.)
+            let shin = (ankle - knee).normalize_or_zero();
+            let front = (toe - ankle) - shin * shin.dot(toe - ankle);
+            let over = (knee - b.hip(n).lerp(ankle, 0.5)).dot(front.normalize_or_zero());
+            // (A foot stretched out along its shin points nowhere.)
+            if over < -7.0 && front.length() > 0.35 * (toe - ankle).length() { bad.push(format!("knee {n} bends {:.0} backwards at {frame}", -over)); }
+            if knee.y + high < low { bad.push(format!("kneels on knee {n} at {frame}, {:.0}px up", knee.y + high)); }
+            let sole = ankle.y.min(ball.y).min(toe.y) + high;
+            if sole < -0.1 { bad.push(format!("foot {n} is {:.1}px under the floor at {frame}", -sole)); }
+            now.extend([elbow, hand, knee, ankle]);
+        }
+        let now: [_; 8] = now.try_into().unwrap();
+        if let Some(was) = last {
+            for (i, (a, b)) in was.iter().zip(&now).enumerate() {
+                if (*a - *b).length() > 47.0 { bad.push(format!("point {i} goes {:.0}px at frame {frame}", (*a - *b).length())); }
+            }
+        }
+        last = Some(now);
+    }
+    bad
+}
+
 fn posed(f: &Fighter, size: f32) -> draw::Skeleton {
     draw::skeleton(draw::Rig::upright(f.x, f.y, f.facing, f.facing, size), &draw::pose_of(0.37, f, 0))
+}
+/// How far across the screen the end of the fist or foot that `f` strikes with is.
+fn tip_of(f: &Fighter, now: f32, idx: usize) -> f32 {
+    draw::tip_of(draw::Rig::upright(f.x, f.y, f.facing, f.facing, f.size()), f, &draw::pose_of(now, f, idx)).0
 }
 /// The skeleton as it is drawn, at the fighter's own size.
 pub(crate) fn drawn(f: &Fighter) -> draw::Skeleton { posed(f, f.size()) }
@@ -198,7 +249,7 @@ pub(crate) fn bones_of(f: &Fighter) -> draw::Skeleton { posed(f, 1.0) }
 #[test]
 pub(crate) fn bones_never_change_length() {
     let mut bad = vec![];
-    for (label, f) in every_pose() {
+    for (label, f) in flat_poses() {
         let k = bones_of(&f);
         for (name, a, b, want) in k.bones() {
             let got = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
@@ -214,9 +265,92 @@ pub(crate) fn bones_never_change_length() {
 }
 
 #[test]
+pub(crate) fn a_body_in_a_blow_holds_together() {
+    let mut bad = std::collections::BTreeSet::new();
+    let tricks = [0, 1, 2].map(MoveId::Trick);
+    for (who, fi) in FIGHTERS.iter().enumerate() {
+        for mv in [MoveId::LowPunch, MoveId::HighPunch, MoveId::Hook, MoveId::Haymaker, MoveId::Uppercut, MoveId::LowKick, MoveId::HighKick,
+                   MoveId::Roundhouse, MoveId::Roundkick, MoveId::JumpPunch, MoveId::JumpKick, MoveId::FlyingKick, MoveId::Sweep].into_iter().chain(tricks) {
+            let air = matches!(mv, MoveId::JumpPunch | MoveId::JumpKick | MoveId::FlyingKick);
+            for ways in 0..32 {
+                let mut f = at(who, 300.0, 1.0);
+                (f.act, f.mv, f.alt_punch, f.far_leads, f.way) = (Act::Attack, mv, ways & 1 == 1, ways & 2 > 0, ways >> 2);
+                if let MoveId::Trick(n) = mv { (f.mv, f.trick) = (MoveId::Special, n); }
+                if usize::from(f.way) >= draw::ways_of(&f) { continue; }
+                // (What is done with sticks and a car is drawn flat, and whoever takes hold has a test of their own.)
+                if f.throwing(Special::Nunchaku) || f.throwing(Special::DriveBy) || f.grabbing() { continue; }
+                let leap = if f.throwing(Special::TalonKick) { JUMP_VY * 0.82 } else if f.throwing(Special::Rise) { RISE_VY } else { 0.0 };
+                let m = f.scaled(move_data(f.mv));
+                let frames = (0..(m.startup + m.active + m.recovery) as usize).map(|frame| {
+                    let t = frame as f32 * F;
+                    let up = (t - m.startup * F).max(0.0);
+                    let (rise, vy) = if air { (-60.0, GRAVITY * t - 100.0) } else { ((leap + GRAVITY * 0.5 * up) * up, leap + GRAVITY * up) };
+                    let f = Fighter { t, y: FLOOR_Y + rise.min(0.0), vy, ..f };
+                    let high = if air { 0.0 } else { -rise.min(0.0) };
+                    (draw::pose_of(0.37, &f, 0).body.unwrap_or_else(|| panic!("{} {mv:?} has no body", fi.name)), high)
+                });
+                let low = if mv == MoveId::Sweep || f.throwing(Special::Slide) || f.throwing(Special::Quake) { 1.0 } else { 9.0 };
+                bad.extend(faults(frames, low).into_iter().map(|what| format!("{} {mv:?} {ways}: {what}", fi.name)));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} faults:\n  {}", bad.len(), bad.into_iter().collect::<Vec<_>>().join("\n  "));
+}
+
+#[test]
+pub(crate) fn a_struck_body_holds_together() {
+    // Thrown by every kind of blow, down and up again; and struck where it stands.
+    let mut bad = std::collections::BTreeSet::new();
+    for (who, fi) in FIGHTERS.iter().enumerate() {
+        for ways in 0..4 {
+            let mut f = at(who, 300.0, 1.0);
+            (f.stumble_roll, f.far_leads) = (ways & 1, ways > 1);
+            for (by, height) in [(MoveId::Sweep, 14.0), (MoveId::Roundkick, 40.0), (MoveId::HighKick, 66.0), (MoveId::Uppercut, 110.0)] {
+                let mut f = f;
+                (f.act, f.downed_by) = (Act::Knockdown, by);
+                f.launch(-1.0, height, 100.0);
+                let frames = (0..69).map(|frame| {
+                    let t = frame as f32 * F;
+                    (draw::pose_of(0.37, &Fighter { t, ..f }, 0).body.expect("a body"), f.height_at(t))
+                });
+                bad.extend(faults(frames, 1.0).into_iter().map(|what| format!("{} down by {by:?} {ways}: {what}", fi.name)));
+            }
+            // Struck once more on the way down.
+            {
+                let mut f = f;
+                f.launch(-1.0, 110.0, 45.0);
+                f.met = Seen { act: Act::Knockdown, by: MoveId::Uppercut, t: f.fall * 0.75, fall: f.fall, air: true, ..Seen::default() };
+                f.y = FLOOR_Y - f.height_at(f.met.t);
+                (f.act, f.downed_by) = (Act::Knockdown, MoveId::HighKick);
+                f.launch(-1.0, 32.0, 130.0);
+                let frames = (0..69).map(|frame| {
+                    let t = frame as f32 * F;
+                    (draw::pose_of(0.37, &Fighter { t, ..f }, 0).body.expect("a body"), f.height_at(t))
+                });
+                bad.extend(faults(frames, 1.0).into_iter().map(|what| format!("{} caught in the air {ways}: {what}", fi.name)));
+            }
+            for (name, body, legs) in [("head", false, false), ("body", true, false), ("shin", false, true)] {
+                let f = Fighter { act: Act::Hitstun, struck: Struck { body, legs, low: false, force: 1.5 }, ..f };
+                // (Out of the guard, still reeling from the last one, in the middle of a kick, and crouching.)
+                let reeling = Seen { act: Act::Hitstun, t: 9.0 * F, struck: Struck { body: !body, legs, low: false, force: 1.0 }, ..Seen::default() };
+                let kicking = Seen { act: Act::Attack, mv: MoveId::HighKick, t: 12.0 * F, ..Seen::default() };
+                let down = Struck { low: true, ..f.struck };
+                for f in [f, Fighter { met: reeling, ..f }, Fighter { met: kicking, ..f }, Fighter { struck: down, met: Seen { act: Act::Crouch, ..Seen::default() }, ..f }] {
+                    let frames = (0..30).map(|frame| (draw::pose_of(0.37, &Fighter { t: frame as f32 * F, ..f }, 0).body.expect("a body"), 0.0));
+                    // (JADE crouches with a knee as low as this.)
+                    bad.extend(faults(frames, if f.struck.low { 5.0 } else { 9.0 }).into_iter().map(|what| format!("{} {name} {ways}: {what}", fi.name)));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} faults:\n  {}", bad.len(), bad.into_iter().collect::<Vec<_>>().join("\n  "));
+}
+
+
+#[test]
 pub(crate) fn hinges_stay_inside_their_range() {
     let mut bad = vec![];
-    for (label, f) in every_pose() {
+    for (label, f) in flat_poses() {
         let k = bones_of(&f);
         for (name, j, a, b, shut) in k.hinges() {
             let (ax, ay) = (a.0 - j.0, a.1 - j.1);
@@ -296,21 +430,8 @@ pub(crate) fn what_you_see_is_what_can_hit_you() {
             for step in 0..5 {
                 f.t = (m.startup + m.active * step as f32 / 4.0) * F;
                 let Some((hx, _, hw, _)) = f.hit_box() else { continue };
-                let k = drawn(&f);
-                let leg = matches!(mv, MoveId::LowKick | MoveId::HighKick
-                    | MoveId::Sweep | MoveId::Roundhouse | MoveId::Roundkick);
-                // The tip is the end of the foot or the front of the fist,
-                // scaled with the fighter like the drawing.
                 let size = f.size();
-                let bulk = fi.bulk * size;
-                let tip = if leg {
-                    // The roundhouse comes off the back leg.
-                    let (knee, ankle) = if mv == MoveId::Roundhouse { (k.knee_rear, k.ankle_rear) } else { (k.knee_lead, k.ankle_lead) };
-                    let (dx, _, _) = draw::foot_dir(knee, ankle, f.facing, f.y, size);
-                    ankle.0 + dx * draw::FOOT * bulk
-                } else {
-                    k.hand_lead.0 + draw::FIST * bulk
-                };
+                let tip = tip_of(&f, 0.37, 0);
                 let far = hx + hw;
                 let short = far - tip;
                 if short > 14.0 * size {
@@ -336,8 +457,8 @@ pub(crate) fn a_standing_fighter_is_standing_on_something() {
     // do not.
     let mut bad = vec![];
     for (label, f) in every_pose() {
-        // (Losing their footing is being off balance.)
-        if flying_level(&f) || f.airborne() || f.stumble > 0.0 || matches!(f.act, Act::Knockdown | Act::Defeat) { continue; }
+        // (Losing their footing is being off balance, and so is throwing oneself into the air.)
+        if f.throwing(Special::TalonKick) || f.airborne() || f.stumble > 0.0 || matches!(f.act, Act::Knockdown | Act::Defeat) { continue; }
         let k = bones_of(&f);
         // Segment masses, roughly anthropometric: the trunk and head
         // are half of a person, the legs a third, the arms the rest.
@@ -366,7 +487,7 @@ pub(crate) fn knees_bend_forwards_and_elbows_bend_backwards() {
     // A hinge has a direction as well as a limit: a knee on the wrong side
     // passes the length and range tests.
     let mut bad = vec![];
-    for (label, f) in every_pose() {
+    for (label, f) in flat_poses() {
         // A fighter on their back has no meaningful forward, and their
         // limbs are folded under them; the rule is about standing.
         if f.act == Act::Knockdown { continue; }
@@ -450,7 +571,7 @@ pub(crate) fn nothing_teleports_between_one_frame_and_the_next() {
                 if f.act != act && (act != Act::Air || f.airborne()) {
                     f.act = act;
                     f.t = held;
-                    f.shown = act;
+                    (f.shown.act, f.shown.t) = (act, held);
                     f.blend = 0.0;
                 }
                 let k = bones_of(&f);
@@ -520,9 +641,9 @@ pub(crate) fn a_waiting_fighter_has_their_knees_bent() {
                 let lb = (bx * bx + by * by).sqrt().max(0.001);
                 let ang = ((ax * bx + ay * by) / (la * lb)).clamp(-1.0, 1.0).acos();
                 // 180 degrees is a locked leg. A guard bends the knee
-                // well past twenty.
+                // well past twenty; a stride comes down on one nearly straight.
                 let bend = 180.0 - ang.to_degrees();
-                if bend < 20.0 {
+                if bend < if act == Act::Idle { 20.0 } else { 10.0 } {
                     bad.push(format!("{} {:?}: {name} knee bent only {bend:.0} degrees",
                         fi.name, act));
                 }
@@ -544,7 +665,7 @@ pub(crate) fn no_limb_is_folded_up_to_nothing() {
     let arm_min = shut(24.0, 21.0, 0.61);
     let leg_min = shut(30.0, 29.0, 0.52);
     let mut bad = vec![];
-    for (label, f) in every_pose() {
+    for (label, f) in flat_poses() {
         let k = bones_of(&f);
         for (name, root, end, min) in
             [("arm-lead", k.sh_lead, k.hand_lead, arm_min),
@@ -569,9 +690,7 @@ pub(crate) fn no_elbow_sticks_out_behind_the_back() {
     // reads as a plank bolted to the shoulder. Each arm is measured from its
     // own shoulder.
     let mut bad = vec![];
-    for (label, f) in every_pose() {
-        // Turned round in a spinning kick, the back is toward the opponent.
-        if draw::spin_turn(&f) > 0.15 { continue; }
+    for (label, f) in flat_poses() {
         if f.act == Act::Knockdown { continue; }
         let k = bones_of(&f);
         for (n, from, el, hd, most) in [("lead", k.sh_lead, k.elbow_lead, k.hand_lead, 19.0),
@@ -594,12 +713,10 @@ pub(crate) fn the_far_hand_stays_in_front_of_the_body() {
     // thick reads as a hand growing out of the back. (Thrown off the feet or
     // beaten, the arms go where they go.)
     let mut bad = vec![];
-    for (label, f) in every_pose() {
+    for (label, f) in flat_poses() {
         if matches!(f.act, Act::Knockdown | Act::Defeat) { continue; }
         // Turned over in a somersault, the body's back is not the screen's.
         if draw::flip_of(&f) != 0.0 { continue; }
-        // Turned round in a spinning back kick, the back is toward the opponent: the far hand is behind it.
-        if draw::spin_turn(&f) > 0.15 { continue; }
         let k = bones_of(&f);
         if k.hand_rear.1 < k.neck.1 { continue; }
         let t = ((k.hip.1 - k.hand_rear.1) / (k.hip.1 - k.neck.1).max(1.0)).clamp(0.0, 1.0);
@@ -620,13 +737,11 @@ pub(crate) fn a_fighter_has_two_arms_two_legs_and_one_torso() {
     // as someone else's (two fists in one place, or a fist by the skull
     // reading as a second head).
     let mut bad = vec![];
-    for (label, f) in every_pose() {
+    for (label, f) in flat_poses() {
         // A body rolling up off the floor passes its own limbs across
         // each other, which is what getting up is; standing to attention
         // side on, one arm hangs in front of the other.
         if matches!(f.act, Act::Knockdown | Act::Bow) { continue; }
-        // Edge-on in the middle of a spinning back kick, the limbs line up one behind the other.
-        if draw::spin_turn(&f) > 0.15 { continue; }
         let k = bones_of(&f);
         let gap = |a: draw::V, b: draw::V| ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt();
         // One fist passing the other on its way somewhere is a punch going
@@ -1013,20 +1128,13 @@ pub(crate) fn what_you_see_is_what_can_hit_you_in_the_air_too() {
                 for _ in 0..8 { advance(&mut f, F); }
             }
             f.start_attack(mv);
-            let leg = is_kick(&f);
             for _ in 0..60 {
                 advance(&mut f, F);
                 let Some((hx, hy, hw, hh)) = f.hit_box() else { continue };
                 let k = drawn(&f);
                 let size = f.size();
-                let bulk = fi.bulk * size;
-                let (joint, tip) = if leg {
-                    // The toes point the way the foot is drawn.
-                    let (dx, _, _) = draw::foot_dir(k.knee_lead, k.ankle_lead, f.facing, f.y, size);
-                    (k.ankle_lead, k.ankle_lead.0 + dx * draw::FOOT * bulk)
-                } else {
-                    (k.hand_lead, k.hand_lead.0 + draw::FIST * bulk)
-                };
+                let joint = [k.hand_lead, k.hand_rear, k.ankle_rear, k.ankle_lead][draw::striker(&f)];
+                let tip = tip_of(&f, 0.37, 0);
                 let far = hx + hw;
                 if far - tip > 15.0 * size {
                     bad.push(format!("{} {mv:?}: reaches {:.0}px short of its hitbox",
@@ -1139,97 +1247,30 @@ pub(crate) fn wav_seconds(wav: &[u8]) -> f32 {
     bytes / 2.0 / rate
 }
 
-#[test]
-pub(crate) fn a_theme_outlasts_the_round_it_plays_under() {
-    // A stage theme longer than the round, so no loop seam is heard (a
-    // four-bar loop repeats six times in a round).
-    for which in 0..2 {
-        let secs = wav_seconds(&tunes::theme_wav(which));
-        assert!(secs > ROUND_SECS,
-            "stage theme {which} is {secs:.0}s against a {ROUND_SECS:.0}s round");
-    }
-    // The menu is not a round, but it is somewhere people sit.
-    let secs = wav_seconds(&tunes::theme_wav(2));
-    assert!(secs > 25.0, "the select theme is only {secs:.0}s");
-}
-
-#[test]
-pub(crate) fn the_three_themes_are_actually_different() {
-    // Three calls to the same synthesiser could easily be three copies.
-    let w: Vec<Vec<u8>> = (0..3).map(tunes::theme_wav).collect();
-    for i in 0..3 {
-        for j in i + 1..3 {
-            assert_ne!(w[i], w[j], "themes {i} and {j} are the same audio");
-            let (a, b) = (wav_seconds(&w[i]), wav_seconds(&w[j]));
-            assert!((a - b).abs() > 1.0,
-                "themes {i} and {j} are both {a:.0}s — same tempo and length");
-        }
-    }
-}
-
-#[test]
-pub(crate) fn building_the_themes_is_quick_enough_to_do_at_startup() {
-    // They are synthesised on the device instead of shipped, which is
-    // only a good trade if the player does not wait for it.
-    let t = std::time::Instant::now();
-    for which in 0..3 { std::hint::black_box(tunes::theme_wav(which)); }
-    let ms = t.elapsed().as_millis();
-    // Generous, because this runs in a debug build too; release is
-    // about a quarter of a second for all three.
-    assert!(ms < 4000, "synthesising three themes took {ms}ms");
-    println!("three themes in {ms}ms");
-}
-
 // ---- the walk and the idle bounce ---------------------------------
 
 #[test]
 pub(crate) fn a_planted_foot_stays_where_it_was_put() {
-    // While a foot is planted it slides back at exactly the walk speed, so in
-    // the world it stays put (out of step, the fighter moonwalked a quarter
-    // of every step).
-    let mut worst: f32 = 0.0;
-    let mut planted = 0;
-    let mut x = 0.0f32;
-    let mut prev: Option<f32> = None;
-    while x < 400.0 {
-        x += 132.0 * F; // RYUKA's walk speed
-        let ph = x * draw::STRIDE;
-        let (off, lift) = draw::foot_cycle(ph, 9.0);
-        if lift > 0.0 { prev = None; continue; }
-        planted += 1;
-        if let Some(p) = prev { worst = worst.max((x + off - p).abs()); }
-        prev = Some(x + off);
+    // Out of step, a fighter moonwalks: one foot or the other stays where it was put, forward and back.
+    for (who, arch) in FIGHTERS.iter().enumerate() {
+        for (act, speed) in [(Act::Walk, arch.walk), (Act::Block, -arch.back_walk)] {
+            let mut f = at(who, 300.0, 1.0);
+            f.act = act;
+            let (mut slid, mut steps, mut was) = (0.0, 0.0f32, None);
+            for _ in 0..180 {
+                f.x += speed * F;
+                let b = draw::Body::of(&draw::pose_now(0.0, &f, 0));
+                let balls = [0, 1].map(|n| b.leg(n)[2].x * f.size() + f.x);
+                if let Some(was) = was.replace(balls) {
+                    let by = [0, 1].map(|n: usize| (balls[n] - was[n]).abs());
+                    slid += by[0].min(by[1]);
+                    steps += by[0].max(by[1]);
+                }
+            }
+            println!("{} {act:?}: slides {slid:.0} px of the {steps:.0} it steps", arch.name);
+            assert!(slid < 0.15 * steps, "{} {act:?}: a planted foot slides {slid:.0} px of the {steps:.0} it steps", arch.name);
+        }
     }
-    assert!(planted > 60, "the foot is hardly ever down: {planted} frames");
-    assert!(worst < 0.05, "a planted foot slid {worst:.2}px in one frame");
-}
-
-#[test]
-pub(crate) fn a_step_is_a_step_and_not_a_hop() {
-    // The swinging foot has to leave the floor and come back to it,
-    // once, and travel forward twice as far as it slid back — anything
-    // else and the two halves of the cycle do not meet.
-    let mut up = 0;
-    let mut high: f32 = 0.0;
-    let mut lo: f32 = f32::MAX;
-    let mut hi: f32 = f32::MIN;
-    for k in 0..400 {
-        let ph = k as f32 * std::f32::consts::TAU / 400.0;
-        let (off, lift) = draw::foot_cycle(ph, 9.0);
-        if lift > 0.01 { up += 1; }
-        high = high.max(lift);
-        lo = lo.min(off);
-        hi = hi.max(off);
-    }
-    assert!((150..250).contains(&up), "the foot is off the floor {up}/400 of the time");
-    assert!((high - 9.0).abs() < 0.2, "the foot lifts {high:.1}px, not the 9 it was asked for");
-    assert!((hi - draw::STEP).abs() < 0.1 && (lo + draw::STEP).abs() < 0.1,
-        "the step runs {lo:.1}..{hi:.1}, not -{0}..{0}", draw::STEP);
-    // Continuous across the seam, or the foot teleports once a stride.
-    let a = draw::foot_cycle(-0.0001, 9.0);
-    let b = draw::foot_cycle(0.0001, 9.0);
-    assert!((a.0 - b.0).abs() < 0.1 && (a.1 - b.1).abs() < 0.1,
-        "the foot jumps at the top of the cycle: {a:?} to {b:?}");
 }
 
 #[test]
@@ -1278,10 +1319,10 @@ pub(crate) fn punches_thrown_quickly_change_hands() {
 
 #[test]
 pub(crate) fn a_walk_leaves_whichever_foot_it_stopped_on_in_front_and_the_kick_comes_off_it() {
-    // Over a stride each foot takes its turn in front.
+    // Over a stride each foot takes its turn in front (JADE's: some step up behind the front one).
     let mut seen = [false; 2];
     for step in 0..60 {
-        let mut f = at(0, 200.0 + step as f32, 1.0);
+        let mut f = at(3, 200.0 + 2.0 * step as f32, 1.0);
         f.act = Act::Walk;
         advance(&mut f, F);
         seen[f.far_leads as usize] = true;
@@ -1293,34 +1334,39 @@ pub(crate) fn a_walk_leaves_whichever_foot_it_stopped_on_in_front_and_the_kick_c
     }
     assert!(seen[0] && seen[1], "a walk never changed the front foot");
 
-    // The kick is thrown with the front leg, whichever it is.
-    for far in [false, true] {
+    // Whoever has the other foot in front kicks with the other leg.
+    let kicking = [false, true].map(|far| {
         let mut f = at(0, 300.0, 1.0);
         f.far_leads = far;
         wind_to_active(&mut f, MoveId::HighKick);
-        f.alt_kick = false;
         let k = bones_of(&f);
-        let (kicking, standing) = if far { (k.ankle_rear, k.ankle_lead) } else { (k.ankle_lead, k.ankle_rear) };
+        let near = k.ankle_rear.1 < k.ankle_lead.1;
+        let (kicking, standing) = if near { (k.ankle_rear, k.ankle_lead) } else { (k.ankle_lead, k.ankle_rear) };
         assert!(kicking.1 < standing.1 - 40.0 && kicking.0 > standing.0 + 30.0,
             "far_leads {far}: the kicking foot is at {kicking:?}, the standing one at {standing:?}");
-    }
+        near
+    });
+    assert_ne!(kicking[0], kicking[1], "the same leg kicks whichever is in front");
 }
 
 #[test]
-pub(crate) fn grounded_high_kicks_alternate_legs_and_a_whiff_can_stumble() {
+pub(crate) fn a_second_high_kick_is_another_kick_and_a_whiff_can_stumble() {
+    for (who, fi) in FIGHTERS.iter().enumerate() {
+        let mut f = at(who, 300.0, 1.0);
+        let mut kick = || {
+            f.act = Act::Idle;
+            f.start_attack(MoveId::HighKick);
+            f.mv = MoveId::HighKick;
+            f.t = f.scaled(move_data(MoveId::HighKick)).startup * F;
+            bones_of(&f)
+        };
+        let (first, second) = (kick(), kick());
+        let apart = [(first.hand_lead, second.hand_lead), (first.hand_rear, second.hand_rear), (first.head, second.head), (first.ankle_lead, second.ankle_lead)]
+            .into_iter().map(|(a, b)| draw::dist(a, b)).fold(0.0, f32::max);
+        assert!(apart > 10.0, "{}'s second high kick is the first again: {apart:.0}px apart", fi.name);
+    }
+
     let mut f = at(0, 300.0, 1.0);
-    f.start_attack(MoveId::HighKick);
-    f.t = 12.0 * F;
-    let first = bones_of(&f);
-    assert!(f.alt_kick);
-    f.act = Act::Idle;
-    f.start_attack(MoveId::HighKick);
-    f.t = 12.0 * F;
-    let second = bones_of(&f);
-    assert!(!f.alt_kick);
-    assert!((first.ankle_lead.0 - second.ankle_lead.0).abs() > 20.0
-        || (first.ankle_rear.0 - second.ankle_rear.0).abs() > 20.0,
-        "successive high kicks did not switch the extended leg");
 
     f.act = Act::Idle;
     f.stumble = 0.17;
@@ -1338,9 +1384,9 @@ pub(crate) fn no_leg_is_curled_up_behind_the_back() {
     // the backside, which balls up the figure. Each alone is real (a trailing
     // leg, a chambered knee), so the product is bounded.
     let mut bad = Vec::new();
-    for (name, f) in every_pose() {
+    for (name, f) in flat_poses() {
         // A somersault, or being thrown, turns the whole body over: its legs are judged unturned.
-        if flying_level(&f) || draw::flip_of(&f) != 0.0 || (f.downed_by == MoveId::Throw && f.act == Act::Knockdown) { continue; }
+        if draw::flip_of(&f) != 0.0 || (f.downed_by == MoveId::Throw && f.act == Act::Knockdown) { continue; }
         let k = bones_of(&f);
         for (side, ankle) in [("lead", k.ankle_lead), ("rear", k.ankle_rear)] {
             let behind = (k.hip.0 - ankle.0) * f.facing;
@@ -1373,13 +1419,14 @@ pub(crate) fn down_tapped_twice_changes_the_front_leg() {
     press(&mut f, (SWITCH_TAP / F) as usize + 4);
     press(&mut f, (SWITCH_TAP / F) as usize + 4);
     assert_eq!(f.far_leads, front);
-    // The kick then comes off the new front leg.
-    let mut g = at(0, 300.0, 1.0);
-    g.far_leads = !front;
-    wind_to_active(&mut g, MoveId::LowKick);
-    let k = bones_of(&g);
-    let (kicking, standing) = if g.far_leads { (k.ankle_rear, k.ankle_lead) } else { (k.ankle_lead, k.ankle_rear) };
-    assert!(kicking.0 > standing.0 + 20.0, "the low kick comes off the front leg");
+    // The kick then comes off the other leg.
+    let out = |far_leads| {
+        let mut g = Fighter { far_leads, ..at(0, 300.0, 1.0) };
+        wind_to_active(&mut g, MoveId::LowKick);
+        let k = bones_of(&g);
+        k.ankle_lead.0 - k.ankle_rear.0
+    };
+    assert!(out(false).abs() > 20.0 && out(false) * out(true) < 0.0, "{} and {}", out(false), out(true));
 }
 
 #[test]
@@ -1403,11 +1450,7 @@ pub(crate) fn a_blow_stops_at_the_body_it_hits() {
                     while g.hitstop <= 0.0 && g.p[0].act == Act::Attack { before = g.p; step_fight(&mut g, F, Input::default(), Input::default()); }
                     if g.hitstop <= 0.0 { continue; }
                     let f = &g.p[0];
-                    let k = drawn(f);
-                    let (size, bulk) = (f.size(), f.arch().bulk * f.size());
-                    // (Either leg may be the one that kicks.)
-                    let (knee, ankle) = if k.ankle_lead.1 < k.ankle_rear.1 { (k.knee_lead, k.ankle_lead) } else { (k.knee_rear, k.ankle_rear) };
-                    let tip = if is_kick(f) { ankle.0 + draw::foot_dir(knee, ankle, 1.0, f.y, size).0 * draw::FOOT * bulk } else { k.hand_lead.0 + draw::FIST * bulk };
+                    let (size, tip) = (f.size(), tip_of(f, g.now, 0));
                     let body = f.x + draw::body_ahead(g.now, f, &before[1], 0) * size;
                     seen += 1;
                     if !(-16.0..=12.0).contains(&(tip - body)) {

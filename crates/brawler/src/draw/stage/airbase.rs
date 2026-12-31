@@ -2,13 +2,17 @@
 
 use super::*;
 
-const HORIZON: f32 = 238.0;
+/// Where what stands far off across the field has its foot, and how far off that is; and the jet's.
+const HORIZON: f32 = 252.0;
+const ACROSS: f32 = 0.093;
+const JET: f32 = 0.18;
 const LOW: Paint = [0.74, 0.84, 0.92];
+const SKY: Sky = Sky { horizon: 246.0, cols: [[0.16, 0.36, 0.68], [0.40, 0.62, 0.86], LOW],
+    sun: Sun { at: V(160.0, -30.0), r: 16.0, col: [1.0, 0.98, 0.90], glare: 0.35 }, clouds: Clouds { much: 0.52, lit: [1.0, 1.0, 1.0], dark: [0.62, 0.70, 0.80], wind: 1.4 } };
 
 pub(super) fn paint(s: &mut Set) {
-    let sun = Sun { at: V(160.0, -30.0), r: 16.0, col: [1.0, 0.98, 0.90], glare: 0.35 };
-    let back = &mut s.back;
-    sky(back, HORIZON, [[0.16, 0.36, 0.68], [0.40, 0.62, 0.86], LOW], &sun, &Clouds { much: 0.60, lit: [1.0, 1.0, 1.0], dark: [0.62, 0.70, 0.80] });
+    SKY.paint(s);
+    let back = s.card(0.02, 176.0, 78.0);
     for (k, points) in [[(0.0, 206.0), (110.0, 186.0), (210.0, 214.0), (350.0, 192.0), (470.0, 216.0), (640.0, 190.0)],
                         [(0.0, 226.0), (130.0, 220.0), (250.0, 230.0), (390.0, 218.0), (520.0, 230.0), (640.0, 222.0)]].iter().enumerate() {
         let near = k as f32;
@@ -18,6 +22,7 @@ pub(super) fn paint(s: &mut Set) {
         });
     }
     // A hangar of ribbed tin with its doors open, and the control tower.
+    let back = s.card(ACROSS, 100.0, HORIZON - 98.0);
     back.lay(hull(&[(484.0, 214.0, HORIZON), (490.0, 196.0, HORIZON), (506.0, 180.0, HORIZON), (530.0, 170.0, HORIZON), (552.0, 167.0, HORIZON), (574.0, 170.0, HORIZON), (598.0, 180.0, HORIZON), (614.0, 196.0, HORIZON), (620.0, 214.0, HORIZON)]),
         |x, y| mix(times([0.56, 0.60, 0.63], (0.80 + 0.16 * (x * 1.9).sin()) * (0.80 + 0.36 * fbm(x / 14.0, y / 30.0, 53)) * (1.15 - 0.5 * ((x - 552.0) / 68.0).abs())), LOW, 0.14));
     back.lay(hull(&[(500.0, 200.0, HORIZON), (512.0, 188.0, HORIZON), (552.0, 180.0, HORIZON), (592.0, 188.0, HORIZON), (604.0, 200.0, HORIZON)]), |x, y| {
@@ -31,24 +36,25 @@ pub(super) fn paint(s: &mut Set) {
     for (x, y, w, h) in [(48.0, 135.0, 60.0, 7.0), (55.0, 161.0, 46.0, 4.0), (62.0, 129.0, 26.0, 6.0)] { back.lay(rect(x, y, w, h), |_, py| mix(times([0.86, 0.85, 0.82], 1.1 - 0.06 * (py - y)), LOW, 0.12)); }
     back.lay(bar(V(75.0, 104.0), V(75.0, 130.0), 0.7), |_, _| [0.42, 0.45, 0.50]);
 
-    // Grass, then the apron.
-    back.lay(rect(-2.0, HORIZON - 1.0, W + 4.0, 100.0), |x, y| {
-        let far = 30.0 / (y - HORIZON + 4.0);
-        if y < 248.0 { return mix(times([0.46, 0.50, 0.28], 0.8 + 0.4 * noise(x * far * 0.2, far * 20.0, 57)), LOW, 0.30); }
-        let line = (y - 288.0).abs() < 1.3;
-        times(if line { [0.88, 0.72, 0.20] } else { [0.62, 0.62, 0.60] }, 0.86 + 0.24 * fbm((x - 320.0) * far * 0.06, far * 5.0, 58) + 0.06 * ease(300.0, 250.0, y))
-    });
-    jet(back);
+    jet(s.card(JET, 146.0, 120.0));
 
-    // Concrete in great slabs, their joints filled with tar, a stain of oil here and there.
-    ground(&mut s.floor, |u, v, s| {
+    // Grass, then concrete in great slabs to the fight and past it, their joints filled with tar, a yellow line across, a stain of oil here and there.
+    ground(s.floor(FIELD), FIELD, |u, v, s| {
+        if v < -6200.0 { return mix(times([0.46, 0.50, 0.28], 0.8 + 0.4 * noise(u / 160.0, v / 260.0, 57)), LOW, 0.34); }
         let (i, j, edge, _) = laid(u, v + 40.0, 176.0, 130.0, 0.0);
-        let grain = 0.86 + 0.28 * fbm(u * 0.35, v * 0.22, 60);
-        let oil = ease(0.60, 0.74, fbm(u / 54.0, v / 46.0, 61));
+        // (Far off its grain is finer than the picture.)
+        let close = ease(0.06, 0.40, s);
+        let grain = 1.0 + (0.28 * coarse(3, u * 0.35, v * 0.22, 60) - 0.14) * close;
+        let oil = ease(0.60, 0.74, coarse(3, u / 54.0, v / 46.0, 61)) * close;
         let gap = 1.5 / s.max(0.3);
-        times([0.64, 0.63, 0.60], (0.92 + 0.12 * dice(i, j, 62)) * grain * (0.42 + 0.58 * ease(gap * 0.6, gap * 1.5, edge)) * (1.0 - 0.40 * oil) * (0.86 + 0.28 * fbm(u / 80.0, v / 60.0, 63)))
+        let seam = 1.0 - 0.58 * (1.0 - ease(gap * 0.6, gap * 1.5, edge)) * ease(0.10, 0.45, s);
+        let c = if (v + 440.0).abs() < 11.0 { [0.88, 0.72, 0.20] } else { [0.64, 0.63, 0.60] };
+        let c = times(c, (0.92 + 0.12 * dice(i, j, 62)) * grain * seam * (1.0 - 0.40 * oil) * (0.86 + 0.28 * coarse(2, u / 80.0, v / 60.0, 63)));
+        mix(c, LOW, 0.30 * ease(0.30, 0.05, s))
     });
 }
+/// The row where the field begins.
+const FIELD: f32 = 246.5;
 
 /// The jet, its nose to the left: a long needle of a body in bare metal, the glass forward, wing, tail and a red stripe.
 fn jet(cv: &mut Canvas) {
@@ -98,7 +104,12 @@ fn jet(cv: &mut Canvas) {
     for k in 0..3 { cv.lay(rect(196.0 + k as f32 * 6.0, LINE + 4.0, 3.6, 5.5), |_, _| [0.22, 0.24, 0.28]); }
 }
 
-pub(super) fn draw(blip: &Blip, show: Show, set: &Stills) {
-    set.back.draw(blip, 0.0, 0.0);
-    draw_far(blip, 2, 280.0, 50.0, LOW, show);
+pub(super) fn draw(s: &Scene) {
+    s.card(0);
+    s.clouds(&SKY);
+    s.card(1);
+    s.ground(4);
+    s.card(2);
+    s.card(3);
+    s.crowd(2, (0.30, 0.56), None, 0.0, LOW);
 }
