@@ -682,9 +682,9 @@ fn scene(g: &mut Game) {
 fn card_scene(g: &mut Game) {
     g.start_trip(0);
     g.set(State::Play);
+    g.trip_t = CARD_SECS;
     for _ in 0..(CARD_SECS / STEP) as usize { let c = bot::autopilot(g); g.drive(c, STEP); }
     g.state_t = CARD_SECS;
-    g.trip_t = CARD_SECS;
     g.time -= CARD_SECS;
     g.fx = Fx::new();
     let z = g.car.z + SEG * 22.0;
