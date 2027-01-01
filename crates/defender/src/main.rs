@@ -111,8 +111,8 @@ const DIVE_MIN_ALIENS: i32 = 6;         // the last few stay in formation
 // one multiple more, up to this. A miss starts the count again.
 const STREAK_PER: i32 = 3;
 // At 5 the bot scored five times what random fire did (skill 0.36 in the fun report): a steady eye kept x5 for most of
-// a wave while random fire seldom passed x2, so a higher cap pays the aim that earns it.
-const STREAK_MAX: i32 = 8;
+// a wave while random fire seldom passed x2, so a higher cap pays the aim that earns it (8 to 12: fun +0.01 on every seed).
+const STREAK_MAX: i32 = 12;
 /// Every tenth hit in a row loads a lance: the next shot goes through everything in its column. Random fire seldom gets
 /// ten in a row, so it is the eye that earns it, and the fullest column that makes the most of it.
 const LANCE_EVERY: i32 = 10;
