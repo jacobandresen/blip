@@ -60,6 +60,8 @@ impl<T> EffectParticles<T> {
 /// How long a popup stays up, and how far it rises (px).
 const POPUP_SECS: f32 = 0.8;
 const POPUP_RISE: f32 = 28.0;
+/// From one line of popups to the next (px).
+const POPUP_ROW: f32 = 15.0;
 
 struct Popup { x: f32, y: f32, t: f32, text: String, c: Color }
 struct Spark { x: f32, y: f32, vx: f32, vy: f32, t: f32, life: f32, c: Color, size: f32 }
@@ -132,8 +134,14 @@ impl Fx {
     /// Nothing in the air yet.
     pub fn new() -> Self { Self::default() }
 
-    /// Text (usually points) that rises from `x`, `y` and fades out.
+    /// Text (usually points) that rises from `x`, `y` and fades out. Where it would cover one still bright it starts a row
+    /// lower, up to four: all rise alike, so a crowd of them is a column that can be read.
     pub fn popup(&mut self, x: f32, y: f32, text: &str, c: Color) {
+        let w = font::text_width(text, 2.0);
+        let covers = |p: &Popup, y: f32| p.t < POPUP_SECS * 0.6 && (p.y - y).abs() < POPUP_ROW
+            && (p.x - x).abs() < (w + font::text_width(&p.text, 2.0)) / 2.0;
+        let mut rows = (0..5).map(|k| y + k as f32 * POPUP_ROW);
+        let y = rows.find(|&y| !self.popups.iter().any(|p| covers(p, y))).unwrap_or(y);
         self.popups.push(Popup { x, y, t: 0.0, text: text.to_string(), c });
     }
 
@@ -207,7 +215,16 @@ impl Fx {
 
 #[cfg(test)]
 mod tests {
-    use super::{shake, EffectParticle, EffectParticles};
+    use super::{shake, EffectParticle, EffectParticles, Fx, POPUP_ROW};
+
+    #[test]
+    fn popups_in_one_place_make_a_column() {
+        let mut fx = Fx::new();
+        for text in ["100", "200", "WHOLE SWIRL"] { fx.popup(50.0, 50.0, text, crate::BLIP_GOLD); }
+        fx.popup(300.0, 50.0, "100", crate::BLIP_GOLD);
+        let ys: Vec<f32> = fx.popups.iter().map(|p| p.y).collect();
+        assert_eq!(ys, [50.0, 50.0 + POPUP_ROW, 50.0 + 2.0 * POPUP_ROW, 50.0]);
+    }
 
     #[test]
     fn a_shake_stays_within_its_amplitude_and_ends_still() {
