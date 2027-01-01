@@ -50,15 +50,17 @@ pub fn norm(v: f32, lo: f32, hi: f32) -> f32 {
 }
 
 /// The considerations multiplied, made up for their number: a product of many numbers under 1 sinks, so each is
-/// raised toward 1 a little the more there are (Dave Mark's compensation). Any zero vetoes the option.
+/// raised toward 1 a little the more there are (Dave Mark's compensation). Any zero vetoes the option immediately.
 pub fn score(considerations: &[f32]) -> f32 {
-    let n = considerations.len() as f32;
-    if n == 0.0 { return 0.0; }
-    let fix = 1.0 - 1.0 / n;
-    considerations.iter().map(|&c| {
-        let c = c.clamp(0.0, 1.0);
-        c + (1.0 - c) * fix * c
-    }).product()
+    if considerations.is_empty() { return 0.0; }
+    let fix = 1.0 - 1.0 / considerations.len() as f32;
+    let mut total = 1.0f32;
+    for &raw in considerations {
+        if raw <= 0.0 { return 0.0; }
+        let c = raw.min(1.0);
+        total *= c + (1.0 - c) * fix * c;
+    }
+    total
 }
 
 /// The option with the highest score; none when every score is zero.
@@ -81,10 +83,16 @@ impl<K> Default for Commit<K> {
 impl<K: PartialEq + Copy> Commit<K> {
     /// Of `options` (each a key and its score now), keep the current one while it is still on offer and the best
     /// beats it by no more than `margin` (as a fraction: 0.2 is 20 % better); otherwise take the best.
+    ///
+    /// Runs in a single pass with zero heap allocations.
     pub fn pick(&mut self, options: impl IntoIterator<Item = (K, f32)>, margin: f32) -> Option<K> {
-        let options: Vec<(K, f32)> = options.into_iter().filter(|(_, s)| *s > 0.0).collect();
-        let best = options.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1));
-        let held = self.current.and_then(|k| options.iter().find(|(o, _)| *o == k).copied());
+        let mut best: Option<(K, f32)> = None;
+        let mut held: Option<(K, f32)> = None;
+        for (k, s) in options {
+            if s <= 0.0 { continue; }
+            if self.current == Some(k) && held.is_none() { held = Some((k, s)); }
+            if best.is_none_or(|(_, bs)| s.total_cmp(&bs).is_ge()) { best = Some((k, s)); }
+        }
         self.current = match (held, best) {
             (Some((k, s)), Some((_, b))) if b <= s * (1.0 + margin) => Some(k),
             (_, best) => best.map(|(k, _)| k),

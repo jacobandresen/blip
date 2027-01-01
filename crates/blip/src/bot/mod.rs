@@ -180,17 +180,19 @@ pub fn clock() -> f32 {
     with(|r| r.clock)
 }
 
+fn record_death(r: &mut Run, delta: f64) {
+    let c = r.clock;
+    r.fun.death(c);
+    let level = r.stats.get("level").copied().unwrap_or(1.0);
+    *r.stats.entry(format!("fun_deaths_l{level}")).or_insert(0.0) += delta;
+}
+
 /// Add to a named stat. A rise in `deaths` or a `hit_*` stat is the player being hit, for the fun meter.
 pub fn add(key: &str, n: f64) {
     with(|r| if r.on {
         *r.stats.entry(key.to_string()).or_insert(0.0) += n;
         if n > 0.0 && is_hit(key) { let c = r.clock; r.fun.hit(c, key == "deaths"); }
-        if n > 0.0 && key == "deaths" {
-            let c = r.clock;
-            r.fun.death(c);
-            let level = r.stats.get("level").copied().unwrap_or(1.0);
-            *r.stats.entry(format!("fun_deaths_l{level}")).or_insert(0.0) += n;
-        }
+        if n > 0.0 && key == "deaths" { record_death(r, n); }
     });
 }
 
@@ -199,6 +201,7 @@ pub fn set(key: &str, v: f64) {
     with(|r| if r.on {
         let before = r.stats.insert(key.to_string(), v).unwrap_or(0.0);
         if v > before && is_hit(key) { let c = r.clock; r.fun.hit(c, key == "deaths"); }
+        if v > before && key == "deaths" { record_death(r, v - before); }
     });
 }
 

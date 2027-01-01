@@ -7,9 +7,9 @@ use super::*;
 use blip::ai::{self, Cell, Field, Map, Move, Place, Step};
 
 const WHISPER_SECS: f32 = 1.2;
-/// On their way to their posts at the longest. The longer it takes the less exact they are: a step more in SLOPPY seconds.
+/// On their way to their posts at the longest. The longer it takes the less exact they are: a step more in `sloppy` seconds.
 const SNEAK_SECS: f32 = 9.0;
-const SLOPPY: f32 = 1.6;
+fn sloppy() -> f32 { blip::ai_level().pick(1.6, 1.3, 1.1) }
 /// The whistle: a jump and a "!" over each of them, before any of them comes.
 pub(super) const WHISTLE_SECS: f32 = 0.6;
 const RUSH_SECS: f32 = 4.0;
@@ -71,12 +71,14 @@ pub(super) struct Gang {
     pub(super) rest: f32,
     /// What closing in and luring have been worth on this player.
     pub(super) worth: [u8; 2],
+    /// Recency-weighted escape habits `[Left, Right, Up]` learned via `blip::ai::notice`.
+    pub(super) escapes: [u8; 3],
     /// The ways to where each dragon was last on its feet.
     pub(super) to: [Option<Way>; 2],
 }
 
 impl Gang {
-    pub(super) fn new() -> Self { Self { plan: None, rest: 0.0, worth: [128; 2], to: [None, None] } }
+    pub(super) fn new() -> Self { Self { plan: None, rest: 0.0, worth: [128; 2], escapes: [0; 3], to: [None, None] } }
     /// A new room: what they know of the player stays.
     pub(super) fn move_in(&mut self) { (self.plan, self.rest, self.to) = (None, blip::ai_level().pick(9.0, 4.0, 2.5), [None, None]); }
 }
@@ -128,8 +130,12 @@ pub(super) fn field(tiles: &[[Tile; COLS]; ROWS], water: &[[bool; COLS]; ROWS]) 
 }
 
 /// Where to wait at each way out of `spot` but `not`: along the floor to either side, and on the floor above.
+/// Ordered by the dragon's learned escape habits (`g.gang.escapes`) so the most-used exit is always covered first.
 pub(super) fn ways_out(g: &Game, spot: Cell, not: Option<Step>) -> Vec<Cell> {
-    [Step::Left, Step::Right, Step::Up].into_iter().filter(|&way| Some(way) != not).filter_map(|way| {
+    let mut dirs = [(Step::Left, g.gang.escapes[0]), (Step::Right, g.gang.escapes[1]), (Step::Up, g.gang.escapes[2])];
+    // On CHILL keep the default order (so CHILL still drops the jump when truncated to 2).
+    if blip::ai_level() != blip::AiLevel::Chill { dirs.sort_by(|a, b| b.1.cmp(&a.1)); }
+    dirs.into_iter().map(|(way, _)| way).filter(|&way| Some(way) != not).filter_map(|way| {
         let reach = if way == Step::Up { 1..=3 } else { REACH..=REACH + 3 };
         reach.filter_map(|n| g.field.out(spot, way, n)).find(|&at| floor(&g.tiles, at))
     }).collect()
@@ -179,8 +185,12 @@ type Idea = (bool, Cell, Vec<(usize, Part)>, Vec<Way>);
 
 /// Who goes to which post, so that the last of them is there soon.
 fn share(g: &Game, posts: &[Way], free: &[usize]) -> Vec<(usize, Part)> {
-    let steps: Vec<Vec<_>> = posts.iter().map(|post| free.iter().map(|&i| off(&g.enemies[i], post)).collect()).collect();
-    ai::share(&steps).into_iter().enumerate().filter_map(|(post, who)| Some((free[who?], Part::Post(post)))).collect()
+    let mut flat = Vec::with_capacity(posts.len() * free.len());
+    for post in posts {
+        for &i in free { flat.push(off(&g.enemies[i], post)); }
+    }
+    ai::share_flat(&flat, posts.len(), free.len()).into_iter().enumerate()
+        .filter_map(|(post, who)| Some((free[who?], Part::Post(post)))).collect()
 }
 
 fn posts(g: &Game, cells: Vec<Cell>) -> Vec<Way> { cells.into_iter().map(|at| way(g, at)).collect() }
@@ -228,7 +238,13 @@ fn lure_to(g: &Game, to_dragon: &Way, free: &[usize]) -> Option<Idea> {
 pub(super) fn update(g: &mut Game, dt: f32, sfx: Option<&Sounds>) {
     for who in 0..2 {
         let (p, at) = (&g.p[who], dragon(&g.p[who]));
-        if about(p) && p.on_ground && g.gang.to[who].as_ref().is_none_or(|way| way.0 != at) { g.gang.to[who] = Some(way(g, at)); }
+        if about(p) && p.on_ground {
+            match &mut g.gang.to[who] {
+                Some((cell, map)) if *cell != at => { *cell = at; map.refill(&[at]); }
+                None => g.gang.to[who] = Some(way(g, at)),
+                _ => {}
+            }
+        }
     }
     let Some(mut plan) = g.gang.plan.take() else {
         g.gang.rest -= dt;
@@ -267,7 +283,7 @@ pub(super) fn update(g: &mut Game, dt: f32, sfx: Option<&Sounds>) {
             // The dragon has gone on: so do they.
             if feet && (at.1 != spot.1 || (at.0 - spot.0).abs() > 2) { surround(g, &mut plan, &to_dragon, &here); }
             let steps: Vec<usize> = g.enemies.iter().filter_map(|e| if let Part::Post(k) = e.part { off(e, plan.posts.get(k)?) } else { None }).collect();
-            if !steps.is_empty() && steps.iter().all(|&n| n as f32 <= 1.0 + plan.t / SLOPPY) { next(&mut plan, Stage::Whistle); }
+            if !steps.is_empty() && steps.iter().all(|&n| n as f32 <= 1.0 + plan.t / sloppy()) { next(&mut plan, Stage::Whistle); }
             else if plan.t > SNEAK_SECS { return over(g, plan, Some(Social::Sulk), sfx); }
         }
         Stage::Whistle => if plan.t >= WHISTLE_SECS {
@@ -301,6 +317,12 @@ fn surround(g: &mut Game, plan: &mut Plan, to_dragon: &Way, here: &[usize]) -> b
 /// The plan has ended. `mood` is how those in it take it, and what it was worth: they cheer when the dragon was hurt.
 fn over(g: &mut Game, plan: Plan, mood: Option<Social>, sfx: Option<&Sounds>) {
     let worked = mood == Some(Social::Cheer);
+    // Notice which way the dragon escaped a rush so future plans guard that exit first.
+    if !worked && plan.stage == Stage::Rush && about(&g.p[plan.who]) {
+        let at = dragon(&g.p[plan.who]);
+        let esc = if at.1 < plan.spot.0.1 { 2 } else if at.0 > plan.spot.0.0 { 1 } else { 0 };
+        ai::notice(&mut g.gang.escapes, esc);
+    }
     // To have shut the trap is something, even when the dragon got out.
     ai::learn(&mut g.gang.worth[usize::from(plan.lure)], if worked { 255 } else if plan.stage == Stage::Rush { 90 } else { 0 });
     if worked { blip::bot::add("traps_that_worked", 1.0); }
@@ -325,7 +347,7 @@ pub(super) fn hurt(g: &mut Game, who: usize, sfx: &Sounds) {
 }
 
 /// One plushie's part in the plan, this step.
-pub(super) fn act(g: &Game, e: &mut Enemy, dt: f32) {
+pub(super) fn act(g: &Game, e: &mut Enemy, dt: f32, sfx: Option<&Sounds>) {
     let Some(plan) = &g.gang.plan else { return };
     let Some(to_dragon) = &g.gang.to[plan.who] else { return };
     let (px, py) = (g.p[plan.who].cx(), g.p[plan.who].cy());
@@ -337,11 +359,14 @@ pub(super) fn act(g: &Game, e: &mut Enemy, dt: f32) {
         Stage::Rush => Social::Rush,
     };
     // On the way, not when they come: then three of them can be had in one pop.
-    if plan.stage != Stage::Rush { dodge(g, e, blip::ai_level().pick(f32::INFINITY, 2.5, 1.2)); }
+    if plan.stage != Stage::Rush && dodge(g, e, blip::ai_level().pick(f32::INFINITY, 1.8, 0.9)) && e.part == Part::Bait {
+        // The bait giggles playfully when it hops over a bubble.
+        moods::play(sfx, |s| &s.giggle, 0.45);
+    }
     if spring(e, dt) { return; }
     let pace = 58.0 * monster_pace(g.round);
     let toward = if px > ex { 1.0 } else { -1.0 };
-    let tiptoe = pace * blip::ai_level().pick(1.2, 1.4, 1.5);
+    let tiptoe = pace * blip::ai_level().pick(1.2, 1.45, 1.6);
     let still = |e: &mut Enemy, dir: f32| (e.vx, e.vy, e.dir) = (0.0, if e.kind == Kind::Ghost { 0.0 } else { e.vy }, dir);
     match (plan.stage, e.part) {
         (Stage::Whisper, _) => {
@@ -378,7 +403,8 @@ pub(super) fn act(g: &Game, e: &mut Enemy, dt: f32) {
         }
         (Stage::Sneak, _) => {
             // Grandmother's footsteps: it stands stock still while the dragon looks its way.
-            let seen = g.p.iter().any(|p| about(p) && (ex - p.cx()) * p.face > 0.0 && (e.y - p.y).abs() < 2.0 * TILE && (ex - p.cx()).abs() < 9.0 * TILE);
+            let gaze = blip::ai_level().pick(9.0, 6.5, 5.5) * TILE;
+            let seen = g.p.iter().any(|p| about(p) && (ex - p.cx()) * p.face > 0.0 && (e.y - p.y).abs() < 2.0 * TILE && (ex - p.cx()).abs() < gaze);
             let close = off(e, to_dragon).is_some_and(|n| n <= BEHIND);
             if seen || close { still(e, toward); } else { go(g, e, to_dragon, (px, py), tiptoe, dt); }
         }

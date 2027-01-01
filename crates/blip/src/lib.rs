@@ -15,13 +15,14 @@
 //! | Many things of one kind | [`pool`] |
 //! | Geometry, collisions, randomness | [`math`]; 3D vectors in [`vec3`] |
 //! | Levels drawn as text, and paths on a tile map | [`levels`], [`grid`] |
-//! | The shared look: palette, outlines, HUD | [`look`], [`color`], `frame`, `hud` |
+//! | Opponent AI (`blip-ai`) and CHILL / SHARP / WICKED tiers | [`ai`], [`ai_level`] ([`AiLevel`]) |
+//! | The shared look: palette, outlines, lighting, HUD | [`look`], [`color`], [`lit`], `frame`, `hud` |
 //! | Playing sounds and music | [`audio`] |
 //! | Making pictures at build time | [`image`] |
 //! | Making sounds and music at build time | [`wav`](mod@wav), [`song`], [`cosy`], [`techno`] |
 //! | The web page: coins, best score, touch | [`web`] |
 //! | Play with a friend on two devices | [`net`] |
-//! | A bot that playtests the game | [`bot`], and [`testing`] for unit tests |
+//! | Playtest bots, specs, and unit-test helpers | [`bot`], [`spec`], [`testing`] |
 //!
 //! # A game in four files
 //!

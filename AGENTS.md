@@ -53,6 +53,9 @@ Never edit these by hand; regenerate them:
 - `web/<game>/music/*.blp`: packed sound (`crates/blip/src/pack.rs`), built from `tunes.rs` by the game's `build.rs`; a background loop too big for the download goes there too (`blip::LateSound`, as in Coast) — do not read, inspect, or analyze sound files; work in `tunes.rs` instead (Brawler: `tunes/songs.rs`, and `kit.rs` for what the device makes itself before a fight)
 - `web/<game>/icon-*`, `manifest.json`: `node tools/make_game_icons.mjs`
 - `web/<game>/share.jpg`, `web/share.jpg` (what a shared link shows): `node tools/make_share_images.mjs [game]`
+- `web/<game>/shot-1.png..shot-3.png` (guide gallery action shots): `node tools/make_guide_shots.mjs [game]`
+- `web/martial-arts/<fighter>.png` (Brawler fighter action shots): `node tools/make_fighter_shots.mjs`
+- `docs/screenshots/arcade-front.png`, `docs/screenshots/play-with-a-friend.png` (README screenshots): `node tools/make_readme_shots.mjs`
 - `web/<game>/attract.webp`: `node tools/make_attract_strips.mjs <game>`
 - `web/marquee.svg` (the pictures beside the marquees' names): `node tools/make_marquee_art.mjs`
 - Brawler's card, poster and the fighters on it (`crates/brawler/art/*.png`): `node tools/make_brawler_art.mjs`

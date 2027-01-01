@@ -2,7 +2,7 @@
 
 An 80s arcade hall with thirteen games in the browser, written in Rust on the small `blip` engine and compiled to WebAssembly.
 
-**[Play →](https://jacobandresen.github.io/blip/)** · [Home Screen](https://jacobandresen.github.io/blip/home.html) · [Play with a friend](https://jacobandresen.github.io/blip/lobby.html) · [Rules](https://github.com/jacobandresen/blip-spec) · **[Contribute](CONTRIBUTING.md)**
+**[Play →](https://jacobandresen.github.io/blip/)** · [All Games](https://jacobandresen.github.io/blip/games/) · [How the AI Works](https://jacobandresen.github.io/blip/ai/) · [Home Screen](https://jacobandresen.github.io/blip/home.html) · [Play with a friend](https://jacobandresen.github.io/blip/lobby.html) · [Rules](https://github.com/jacobandresen/blip-spec) · **[Contribute](CONTRIBUTING.md)**
 
 [![The Blip arcade: Rally between Orbit and Bouncer, under a neon sign](docs/screenshots/arcade-front.png)](https://jacobandresen.github.io/blip/)
 
@@ -52,8 +52,7 @@ cargo test --profile fast   # Rust rules and engine
 npm test               # fast unit tests
 ```
 
-The first Rust run downloads the games' rules from [blip-spec](https://github.com/jacobandresen/blip-spec) (needs git
-and a connection); set `BLIP_SPEC` to a checkout's absolute path to use that instead.
+The first Rust run downloads the games' rules from [blip-spec](https://github.com/jacobandresen/blip-spec) and the AI library from [blip-ai](https://github.com/jacobandresen/blip-ai) (needs git and a connection); set `BLIP_SPEC` or `BLIP_AI` to a checkout's absolute path to use local copies instead.
 
 The browser suites, the bots' playthroughs and the fun report are in [AGENTS.md](AGENTS.md#tests).
 

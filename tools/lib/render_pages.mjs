@@ -1017,7 +1017,7 @@ ${topbar('../', 'ai')}
     </nav>
 
     <h2 class="sec-h" id="blip-ai">1. The <a href="${BLIP_AI_REPO}" target="_blank" rel="noopener"><code>blip-ai</code></a> Repository &amp; Walkthroughs</h2>
-    <p class="sec-p"><a href="${BLIP_AI_REPO}" target="_blank" rel="noopener"><code>github.com/jacobandresen/blip-ai</code></a> is a standalone, zero-dependency C99 library that knows nothing about BLIP itself (even 8-bit ports can use it). At build time, <code>crates/blip-ai/build.rs</code> fetches release <code>v2.0.0</code>, compiles its C99 sources with <code>clang</code> straight into WebAssembly, and exposes them through safe, bounds-checked Rust types (<code>Field</code>, <code>Map</code>, <code>Place</code>, <code>Move</code>, <code>steer</code>, <code>share</code>, <code>learn</code>, <code>pick</code>, <code>draw</code>). Because every call is pure integer math with zero floating-point drift, two devices in a lockstep online match always make identical AI decisions.</p>
+    <p class="sec-p"><a href="${BLIP_AI_REPO}" target="_blank" rel="noopener"><code>github.com/jacobandresen/blip-ai</code></a> is a standalone, zero-dependency C99 library that knows nothing about BLIP itself (even 8-bit C64 ports run it unchanged). At build time, <code>crates/blip-ai/build.rs</code> compiles its C99 sources with <code>clang</code> straight into WebAssembly and exposes them through low-allocation, bounds-checked Rust types (<code>Field</code> with O(1) <code>Arc</code> sharing, reusable <code>Map::refill</code>, <code>Place</code>, <code>Move</code>, <code>steer</code>, <code>share</code>/<code>share_flat</code>, <code>way</code>, <code>notice</code>, <code>learn</code>, <code>pick</code>, <code>draw</code>, <code>dice</code>). Because every call is pure integer math with zero floating-point drift, two devices in a lockstep online match always make identical AI decisions.</p>
 
     <div class="walk">
       <article class="walk-card">
@@ -1026,7 +1026,7 @@ ${topbar('../', 'ai')}
         <p>Instead of running a separate A* search for every monster, <code>blip-ai</code> floods outward from the goal(s) once into a flat byte array of step counts. One flood answers every enemy on the board in O(1) lookup time.</p>
         <ol class="walk-steps">
           <li><strong>Encode the board:</strong> <code>Field::new</code> pads the grid with a 1-cell solid wall border (<code>(w + 2) &times; (h + 2)</code>) and stores a 1-byte bitmask per cell (<code>1</code> = wall, <code>2 &lt;&lt; dir</code> = blocked exit).</li>
-          <li><strong>Seed &amp; flood:</strong> <code>ai_map_clear</code> resets every cell to <code>254</code> (unreachable), <code>ai_map_goal</code> marks each target at distance <code>0</code>, and <code>ai_map_flood</code> runs a breadth-first wave around walls.</li>
+          <li><strong>Seed &amp; flood:</strong> <code>ai_map_clear</code> resets every cell to <code>254</code> (unreachable), <code>ai_map_goal</code> marks each target at distance <code>0</code>, and <code>ai_map_flood</code> (or distance-bounded <code>ai_map_limit</code>) runs a breadth-first wave around walls. Re-flooding via <code>Map::refill</code> reuses the step buffer and thread-local queue with zero heap allocations.</li>
           <li><strong>Chase or flee:</strong> <code>ai_map_to(cell)</code> steps downhill toward the nearest goal (<a href="../warlock/index.html">Warlock</a>&rsquo;s corridor monsters, <a href="../kubo/index.html">Kubo</a>&rsquo;s pyramid pursuers); <code>ai_map_from(cell)</code> steps uphill away from danger (<a href="../serpent/index.html">Serpent</a>&rsquo;s fleeing golden mouse).</li>
         </ol>
 <pre>// Example from crates/blip-ai: 5x3 room with a wall at column 2 (open only at row 2)
@@ -1059,7 +1059,7 @@ ${topbar('../', 'ai')}
         <p>If three monsters all chase the player&rsquo;s exact tile, they clump into a single easy target. Instead, games like <a href="../bubbler/index.html">Bubbler</a> and <a href="../warlock/index.html">Warlock</a> pick multiple ambush/flanking spots and hand the step-distance matrix to <code>ai_share</code>.</p>
         <ol class="walk-steps">
           <li><strong>Build the cost table:</strong> <code>off[place][hunter]</code> holds how many flood-fill steps each hunter needs to reach each ambush spot (<code>254</code> if unreachable).</li>
-          <li><strong>Minimize the worst arrival:</strong> Rather than greedy nearest-first assignment, <code>ai_share</code> pairs hunters to places so the <em>last</em> hunter arrives as early as possible &mdash; closing the pincer simultaneously.</li>
+          <li><strong>Minimize the worst arrival:</strong> Rather than greedy nearest-first assignment, <code>ai_share</code> pairs hunters to places (including 2-step chains with unassigned hunters) so the <em>last</em> hunter arrives as early as possible &mdash; closing the pincer simultaneously.</li>
         </ol>
 <pre>// Two ambush spots [A, B], two hunters [H0, H1]:
 //   Spot A distances: H0 = 2 steps, H1 = 3 steps
@@ -1075,7 +1075,7 @@ ${topbar('../', 'ai')}
         <p>Not every game lives on a tile grid. <a href="../adder/index.html">Adder</a>&rsquo;s snakes steer smoothly in 360&deg;, and opponents across the arcade adapt between tactics without needing heavy neural networks.</p>
         <ol class="walk-steps">
           <li><strong>Lazy directional steering:</strong> <code>ai_steer(ways, want, enough, look)</code> fans outward from the desired direction <code>want</code>, calling the game&rsquo;s <code>look(way)</code> callback only as many times as needed to find the nearest heading clear for at least <code>enough</code> units (or the widest gap if boxed in).</li>
-          <li><strong>Eighth-step value updates:</strong> <code>ai_learn(&amp;mut value, reward)</code> moves a tactic&rsquo;s 1-byte score an eighth of the way toward what it just earned (<code>100</code> with reward <code>255</code> &rarr; <code>120</code>), and <code>ai_pick(values, curious, seed)</code> exploits the best option or explores <code>curious/255</code> of the time.</li>
+          <li><strong>Eighth-step value updates &amp; habit tracking:</strong> <code>ai_learn(&amp;mut value, reward)</code> moves a tactic&rsquo;s 1-byte score an eighth of the way toward what it just earned (<code>100</code> with reward <code>255</code> &rarr; <code>120</code>), <code>ai_pick(values, curious, seed)</code> exploits the best option or explores <code>curious/255</code> of the time, and <code>ai_notice(&amp;mut habits, did)</code> tracks recency-weighted player habits so opponents like <a href="../bubbler/index.html">Bubbler</a>&rsquo;s gang cover your favourite escape route first.</li>
         </ol>
 <pre>// 5 fanned headings, want heading 4, need clearance >= 20:
 // clearances = [9, 40, 20, 30, 9]

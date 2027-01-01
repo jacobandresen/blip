@@ -99,7 +99,7 @@ fn back_to_business(e: &mut Enemy, rest: f32) {
 /// One plushie's moment, if it is having one (or starts to tease a dragon): true when it acted on it this step.
 pub(super) fn act(g: &mut Game, e: &mut Enemy, dt: f32, target: Option<(f32, f32)>, sfx: Option<&Sounds>) -> bool {
     if e.part != gang::Part::None {
-        gang::act(g, e, dt);
+        gang::act(g, e, dt, sfx);
         if e.kind == Kind::Ghost { (e.x, e.y) = (e.x + e.vx * dt, e.y + e.vy * dt); } else { step_body(g, e, dt); }
         return true;
     }
@@ -118,10 +118,12 @@ pub(super) fn act(g: &mut Game, e: &mut Enemy, dt: f32, target: Option<(f32, f32
     }
     if idle(e) && e.kind != Kind::Ghost && e.social_cd <= 0.0 {
         let away = target.map_or(f32::MAX, |(px, py)| (px - ex).hypot(py - ey));
-        let friend = g.bubbles.iter().any(|b| b.active && b.trapped.is_some() && b.y < ey && (b.x - ex).abs() < WORRY_REACH);
-        if friend && away > TEASE_NEAR {
+        let friend = g.bubbles.iter().find(|b| b.active && b.trapped.is_some() && b.y < ey && (b.x - ex).abs() < WORRY_REACH);
+        if let Some(b) = friend.filter(|_| away > TEASE_NEAR) {
             e.social = Social::Worry;
             e.social_t = 1.4;
+            e.social_partner = (b.x, b.y);
+            e.dir = if b.x >= ex { 1.0 } else { -1.0 };
             blip::bot::add("worries", 1.0);
         } else if away > NAP_ALONE && !cheeky(e) && blip::rand_range_f32(0.0, 1.0) < dt / NAP_EVERY {
             e.social = Social::Nap;
@@ -173,9 +175,19 @@ pub(super) fn act(g: &mut Game, e: &mut Enemy, dt: f32, target: Option<(f32, f32
             }
         }
         Social::Worry | Social::Cheer | Social::Sulk => {
+            let was_worry = e.social == Social::Worry;
             e.social_t -= dt;
             e.vx = 0.0;
-            if e.social_t <= 0.0 { back_to_business(e, blip::rand_range_f32(3.0, 6.0)); }
+            if e.social_t <= 0.0 {
+                // After worrying over a trapped friend, turn determinedly toward the dragon.
+                if was_worry && blip::ai_level() != blip::AiLevel::Chill {
+                    if let Some((px, _)) = target {
+                        e.dir = if px > ex { 1.0 } else { -1.0 };
+                        e.glint = 0.9;
+                    }
+                }
+                back_to_business(e, blip::rand_range_f32(3.0, 6.0));
+            }
         }
         Social::Meet => go_to_party(g, e, dt),
         Social::Dance => {

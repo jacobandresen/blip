@@ -3,7 +3,7 @@
 use std::{env, path::PathBuf, process::Command};
 
 /// The release of [blip-ai](https://github.com/jacobandresen/blip-ai) the games think with.
-const VERSION: &str = "v2.0.0";
+const VERSION: &str = "v2.1.0";
 
 fn main() {
     println!("cargo:rerun-if-env-changed=BLIP_AI");
