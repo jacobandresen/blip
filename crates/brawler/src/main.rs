@@ -176,9 +176,10 @@ async fn run_game(mut blip: Blip) {
         if quiet { g.sounds.clear(); }
         let left = sfx.hear(g.sounds.drain(..), dt);
         if let Some(track) = track(&g) { music.play(track); }
-        // The band holds its breath under a knockout, a super and a submachine gun, and comes back in over a third of a second.
-        let hush: f32 = if g.slow > 0.0 || g.flash > 0.0 || g.drivebys.iter().any(DriveBy::firing) { 0.3 } else { left };
-        hushed = if hush < hushed { hush } else { (hushed + dt * 2.0).min(hush) };
+        // The band sits slightly under the fight, ducks for blows, knockouts, supers and gunfire, and rises smoothly back.
+        let ceil = if matches!(g.state, State::Fight | State::Training | State::Bonus) { 0.72 } else { 1.0 };
+        let hush: f32 = if g.slow > 0.0 || g.flash > 0.0 || g.drivebys.iter().any(DriveBy::firing) { 0.3 } else { left.min(ceil) };
+        hushed = if hush < hushed { hush } else { (hushed + dt * 0.8).min(hush) };
         music.dip(hushed);
         room.update(&mut g, &sfx, hushed, dt);
 
@@ -311,8 +312,8 @@ fn update_bonus_stage(g: &mut Game, dt: f32) {
     if g.state == State::Vs { g.snd(Sfx::Gong); }
 }
 
-/// How loud a place's bed is, of all there is: some 13 dB under the band, and up to twice that where the band gives way.
-const BED: f32 = 0.2;
+/// How loud a place's bed is between rounds; during a fight it steps back and ducks with the blows.
+const BED: f32 = 0.17;
 
 /// The place under the fight (`around.rs`): its bed, what is heard there now and then, and a heart when the player is nearly out (in
 /// versus, when either of them is).
@@ -322,14 +323,17 @@ struct Room { bed: blip::audio::LoopVoice, at: Option<usize>, due: [f32; 4], ala
 impl Room {
     fn update(&mut self, g: &mut Game, sfx: &Sounds, band: f32, dt: f32) {
         let at = (!g.demo && matches!(g.state, State::Vs | State::RoundIntro | State::Fight | State::Training | State::RoundEnd | State::Bonus)).then_some(g.stage % STAGES);
+        let fighting = matches!(g.state, State::Fight | State::Training | State::Bonus);
         // (The first of them comes early: a place is told by its sounds.)
         if at != self.at { (self.at, self.due) = (at, at.map_or([0.0; 4], |stage| around::EVERY[stage].map(|every| 2.0 + every * 1.6 * sfx.roll()))); }
         match at {
             Some(stage) => {
-                if let Some(bed) = sfx.kit.borrow().bed() { self.bed.set_late(stage, bed, BED * (2.0 - band)); }
+                let bed_vol = if fighting { BED * 0.45 * band } else { BED };
+                if let Some(bed) = sfx.kit.borrow().bed() { self.bed.set_late(stage, bed, bed_vol); }
+                let pace = if fighting { dt * 0.5 } else { dt };
                 for (k, due) in self.due.iter_mut().enumerate() {
-                    *due -= dt;
-                    if *due <= 0.0 { *due = around::EVERY[stage][k] * (1.2 + 1.6 * sfx.roll()); g.snd_at(Sfx::Of(Take::Around(k), 0), 0.7); }
+                    *due -= pace;
+                    if *due <= 0.0 { *due = around::EVERY[stage][k] * (1.8 + 1.8 * sfx.roll()); g.snd_at(Sfx::Of(Take::Around(k), 0), 0.4); }
                 }
             }
             None => self.bed.stop(),

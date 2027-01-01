@@ -8,7 +8,7 @@ use super::{encode_pcm16_half, fold_tail, foley, hall, limit_pcm16, low_pass, mi
 #[derive(Copy, Clone, PartialEq)]
 pub(super) enum Inst {
     // ---- drums: a kit, a sampler's, and what hangs in a temple
-    Kick, Snare, Boom, Bap, Hat, Open, Ride, Crash, Rim, Taiko, Conga, Wood, Gong, Luo, Whip, Jawbone,
+    Kick, Snare, Boom, Bap, Hat, Open, Tamb, Ride, Crash, Rim, Taiko, Conga, Wood, Gong, Luo, Whip, Jawbone,
     // ---- people, and a record player
     Hah, Hey, Scratch, Dust,
     // ---- basses
@@ -16,7 +16,7 @@ pub(super) enum Inst {
     // ---- chords
     Choir, Upright, Guitar, Strum,
     // ---- tunes
-    Clean, Solo, Twang, Bell, Shamisen, Koto, Pipa, Flute, Dizi, Erhu, Whistle, GLead, Trumpet,
+    Piano, Clean, Solo, Twang, Bell, Shamisen, Koto, Pipa, Flute, Dizi, Erhu, Whistle, GLead, Trumpet,
     // ---- the orchestra: violins, the same shivering, cellos, horns; and what is struck in it
     Strings, Shiver, Cellos, Horns, Timpani, Xylophone, Vibes, Clavinet, Wah,
 }
@@ -52,7 +52,7 @@ impl Inst {
     fn drum(self) -> bool { (self as usize) < Sub808 as usize }
 
     /// Plays on where the others stop.
-    fn alone(self) -> bool { matches!(self, Scratch | Pipa | Koto | Shamisen | Upright | Dust | Wood | Gong | Luo | Jawbone | Timpani | Erhu | Dizi | Flute | Whistle) }
+    fn alone(self) -> bool { matches!(self, Scratch | Pipa | Koto | Shamisen | Upright | Piano | Dust | Wood | Gong | Luo | Jawbone | Timpani | Erhu | Dizi | Flute | Whistle) }
 
     /// Slides from one note into the next.
     fn slides(self) -> bool { matches!(self, Strings | Cellos | Erhu | Dizi | Flute) }
@@ -70,7 +70,7 @@ impl Inst {
 
     /// How loud the hand comes down on each of a beat's four steps.
     fn accent(self, step: usize) -> f32 {
-        if matches!(self, Hat | Ride | Conga | Wah | Clavinet | Xylophone) { [1.0, 0.70, 0.86, 0.74][step % 4] } else { 1.0 }
+        if matches!(self, Hat | Tamb | Ride | Conga | Wah | Clavinet | Xylophone) { [1.0, 0.70, 0.86, 0.74][step % 4] } else { 1.0 }
     }
 
     /// Octaves from the song's key to where it plays.
@@ -98,6 +98,7 @@ impl Inst {
             Clean => (0.18, 0.28), Scratch => (0.12, 0.05), Wah => (0.0, 0.08), Clavinet => (0.0, 0.05),
             Hah | Hey => (0.1, 0.28), Whip => (0.2, 0.4), Luo => (0.08, 0.22), Strum => (0.0, 0.14), Guitar => (0.0, 0.07),
             Choir => (0.0, 0.35), Snare => (0.0, 0.10), Taiko => (0.0, 0.22), Jawbone => (0.0, 0.2), Rim | Conga | Wood => (0.0, 0.13), Bap | Upright => (0.0, 0.07),
+            Piano => (0.08, 0.16), Tamb => (0.0, 0.08),
             _ => (0.0, 0.0),
         }
     }
@@ -111,6 +112,7 @@ impl Inst {
             Bap => bap(buf, off, v, rng),
             Hat => hiss(buf, off, 0.0005, 0.018, 0.5, v * 2.6, rng),
             Open => hiss(buf, off, 0.001, 0.09, 0.6, v * 2.2, rng),
+            Tamb => tamb(buf, off, v, rng),
             Ride => { hiss(buf, off, 0.001, 0.16, 1.1, v, rng); wood(buf, off, 2950.0, v * 0.35); }
             Crash => hiss(buf, off, 0.003, 0.42, 0.8, v, rng),
             Rim => rim(buf, off, v * 3.2, rng),
@@ -128,7 +130,7 @@ impl Inst {
             Sub808 => sub808(buf, off, hz, secs, v),
             Bass => bass(buf, off, hz, if how.dead { 0.03 } else { secs }, if how.dead { v * 0.7 } else { v }, rng),
             Choir => sung(buf, off, hz, secs, v * 0.65),
-            Upright => upright(buf, off, hz, secs, v * 2.2, rng),
+            Upright | Piano => upright(buf, off, hz, secs, v * 2.2, rng),
             Guitar => power_chord(buf, off, hz, secs, v, rng),
             Strum => strum(buf, off, hz, secs, v * 2.6, rng),
             Clean => clean(buf, off, hz, secs, v * 1.8, rng),

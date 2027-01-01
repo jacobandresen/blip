@@ -705,7 +705,7 @@ function playArcadeDock() {
     var root = document.documentElement;
     if (!document.body.classList.contains('cabinet-page') || !document.querySelector('.blip-logo') ||
         root.hasAttribute('data-appstyle')) return;
-    var up = blipGameFromPath(location.pathname) ? '../' : '';
+    var game = blipGameFromPath(location.pathname), up = game ? '../' : '';
     function switchButton(id, cls, label, title, html) {
       var b = document.getElementById(id);
       if (b) return b;
@@ -718,6 +718,36 @@ function playArcadeDock() {
     var button = switchButton('home-switch-btn', 'home-switch', 'Switch to the home screen', 'Home screen',
       '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="4" height="4" rx="1.2"/><rect x="7" y="1" width="4" height="4" rx="1.2"/><rect x="1" y="7" width="4" height="4" rx="1.2"/><rect x="7" y="7" width="4" height="4" rx="1.2"/></svg>');
     button.addEventListener('click', function () { blipSetFrontend('home'); location.replace(up + 'home.html'); });
+    // Prominent Share button ("PASS THE COIN!") beside DOCS and GitHub on the arcade and every game page.
+    if (!window.blipOpenShare && !document.querySelector('script[src$="share.js"],script[src*="share.js?"]')) {
+      var shScript = document.createElement('script');
+      shScript.src = up + 'share.js';
+      document.head.appendChild(shScript);
+    }
+    if (!document.getElementById('share-link')) {
+      var share = document.createElement('button');
+      var shareName = game ? game.name.charAt(0) + game.name.slice(1).toLowerCase() : 'BLIP Arcade';
+      share.type = 'button';
+      share.id = 'share-link';
+      share.setAttribute('data-open-share', '');
+      share.setAttribute('aria-label', 'Share ' + shareName + ' on X, Reddit, Bluesky or Mastodon');
+      share.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.5 1.5a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zm-9 4.3a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zm9 4.3a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z"/><path d="M5.4 7.1l5.2-2.6M5.4 8.9l5.2 2.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><i>SHARE</i>' +
+        '<span><b>Pass the Coin!</b>Share ' + shareName + ' on X, Reddit, Bluesky or Mastodon.</span>';
+      document.body.appendChild(share);
+    }
+    // Link to the documentation: on a game page, straight to that game's guide; on the arcade, to the overview.
+    if (!document.getElementById('docs-link')) {
+      var docs = document.createElement('a');
+      var gameTitle = game ? game.name.charAt(0) + game.name.slice(1).toLowerCase() : '';
+      docs.id = 'docs-link';
+      docs.href = game ? '../games/' + game.slug + '/index.html' : 'games/index.html';
+      docs.setAttribute('aria-label', game ? gameTitle + ' guide and documentation' : 'Documentation, games and AI guide');
+      docs.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.2A1.2 1.2 0 0 1 3.2 2h3.3C7.3 2 8 2.6 8 3.4 8 2.6 8.7 2 9.5 2h3.3A1.2 1.2 0 0 1 14 3.2v9.1c0 .6-.5 1.1-1.1 1.1H9.6c-.7 0-1.2.3-1.6.8-.4-.5-.9-.8-1.6-.8H3.1c-.6 0-1.1-.5-1.1-1.1V3.2zm1.5.3v8.4h2.9c.4 0 .8.1 1.1.3V3.8c0-.2-.2-.3-.5-.3H3.5zm9 0H9c-.3 0-.5.1-.5.3v8.4c.3-.2.7-.3 1.1-.3h2.9V3.5z"/></svg><i>DOCS</i>' +
+        (game
+          ? '<span><b>' + gameTitle + ' Guide &amp; Tips</b>Controls, scoring secrets, screenshots, arcade origins, and how the AI works.</span>'
+          : '<span><b>Explore the Arcade Guide!</b>Controls, pro tips, screenshots, arcade origins, and how BLIP\u2019s AI works.</span>');
+      document.body.appendChild(docs);
+    }
     // The way to the source, a lit button in the bar's far corner: its words show as a bubble under it (blip.css).
     var code = document.createElement('a');
     code.id = 'github-link'; code.href = 'https://github.com/jacobandresen/blip'; code.target = '_blank'; code.rel = 'noopener';

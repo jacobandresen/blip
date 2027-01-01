@@ -8,23 +8,26 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BLIP">
-  <title>Coast – Road-trip racing game, free online | BLIP Arcade</title>
+  <title>Coast – Free Online OutRun-Style Retro Racing Game | BLIP Arcade</title>
   <!-- page-info -->
-  <meta name="description" content="Coast, a free road-trip racing game and a tribute to OutRun: race the clock along a sunny coast in an open-top roadster, left or right at every fork.">
+  <meta name="description" content="Play Coast, a free OutRun-style road-trip racing game in your browser: race the clock along a sunny coast in a roadster and choose your route at forks.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
   <link rel="canonical" href="https://jacobandresen.github.io/blip/coast/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="BLIP Arcade">
-  <meta property="og:title" content="Coast – Road-trip racing game, free online | BLIP Arcade">
-  <meta property="og:description" content="Coast, a free road-trip racing game and a tribute to OutRun: race the clock along a sunny coast in an open-top roadster, left or right at every fork.">
+  <meta property="og:title" content="Coast – Free Online OutRun-Style Retro Racing Game | BLIP Arcade">
+  <meta property="og:description" content="Play Coast, a free OutRun-style road-trip racing game in your browser: race the clock along a sunny coast in a roadster and choose your route at forks.">
   <meta property="og:url" content="https://jacobandresen.github.io/blip/coast/">
   <meta property="og:image" content="https://jacobandresen.github.io/blip/coast/share.jpg">
+  <meta property="og:image:alt" content="Coast – Road-trip racing game on BLIP Arcade">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Coast – Road-trip racing game, free online | BLIP Arcade">
-  <meta name="twitter:description" content="Coast, a free road-trip racing game and a tribute to OutRun: race the clock along a sunny coast in an open-top roadster, left or right at every fork.">
+  <meta name="twitter:title" content="Coast – Free Online OutRun-Style Retro Racing Game | BLIP Arcade">
+  <meta name="twitter:description" content="Play Coast, a free OutRun-style road-trip racing game in your browser: race the clock along a sunny coast in a roadster and choose your route at forks.">
   <meta name="twitter:image" content="https://jacobandresen.github.io/blip/coast/share.jpg">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Coast","url":"https://jacobandresen.github.io/blip/coast/","image":"https://jacobandresen.github.io/blip/coast/share.jpg","description":"Coast, a free road-trip racing game and a tribute to OutRun: race the clock along a sunny coast in an open-top roadster, left or right at every fork.","genre":"Road-trip racing game","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","playMode":"SinglePlayer","numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":1},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
+  <meta name="twitter:image:alt" content="Coast – Road-trip racing game on BLIP Arcade">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Coast","url":"https://jacobandresen.github.io/blip/coast/","image":"https://jacobandresen.github.io/blip/coast/share.jpg","screenshot":["https://jacobandresen.github.io/blip/coast/screenshot.png","https://jacobandresen.github.io/blip/coast/shot-1.png","https://jacobandresen.github.io/blip/coast/shot-2.png","https://jacobandresen.github.io/blip/coast/shot-3.png"],"description":"Play Coast, a free OutRun-style road-trip racing game in your browser: race the clock along a sunny coast in a roadster and choose your route at forks.","genre":"Road-trip racing game","keywords":"outrun style racing game, free retro road trip racer online, browser driving game","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","isAccessibleForFree":true,"author":{"@type":"Person","name":"Jacob Andresen"},"playMode":"SinglePlayer","numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":1},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"BLIP Arcade","item":"https://jacobandresen.github.io/blip/"},{"@type":"ListItem","position":2,"name":"Coast","item":"https://jacobandresen.github.io/blip/coast/"}]}</script>
   <!-- /page-info -->
   <!-- The game's own folder: saved to a home screen, it is its own app. -->
@@ -62,10 +65,11 @@
     var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
-  <script src="../cabinet.js?v=128"></script>
-  <link rel="stylesheet" href="../blip.css?v=230">
+  <script src="../cabinet.js?v=129"></script>
+  <script src="../share.js" defer></script>
+  <link rel="stylesheet" href="../blip.css?v=231">
   <script src="../controller.js?v=5" defer></script>
-  <script src="../game.js?v=55" defer blocking="render"></script>
+  <script src="../game.js?v=56" defer blocking="render"></script>
   <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.4.0/dist/blip-net.js" defer></script>
   <script src="../friend.js?v=1" defer></script>
 </head>
@@ -73,9 +77,9 @@
   <!-- page-intro -->
   <header class="page-intro">
     <h1>Coast: road-trip racing game, free to play online</h1>
-    <p>Coast, a free road-trip racing game and a tribute to OutRun: race the clock along a sunny coast in an open-top roadster, left or right at every fork. It has its own name, rules and look.</p>
-    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, for one player. No download or sign-up. Controls: Steer: ← → or A D; Gas: ↑ or W; Nitro: SPACE or F; Brake: Z ↓ or G S.</p>
-    <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a>: <a href="../serpent/" tabindex="-1">Serpent</a> · <a href="../bouncer/" tabindex="-1">Bouncer</a> · <a href="../defender/" tabindex="-1">Defender</a> · <a href="../rally/" tabindex="-1">Rally</a> · <a href="../meteors/" tabindex="-1">Meteors</a> · <a href="../brawler/" tabindex="-1">Brawler</a> · <a href="../bubbler/" tabindex="-1">Bubbler</a> · <a href="../raider/" tabindex="-1">Raider</a> · <a href="../adder/" tabindex="-1">Adder</a> · <a href="../warlock/" tabindex="-1">Warlock</a> · <a href="../kubo/" tabindex="-1">Kubo</a> · <a href="../orbit/" tabindex="-1">Orbit</a></nav>
+    <p>Play Coast, a free OutRun-style road-trip racing game in your browser: race the clock along a sunny coast in a roadster and choose your route at forks. A free, non-commercial fan tribute to OutRun with its own name, rules and look.</p>
+    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, for one player with CHILL, SHARP and WICKED difficulty levels. No ads, download or sign-up. Controls: Steer: ← → or A D; Gas: ↑ or W; Nitro: SPACE or F; Brake: Z ↓ or G S.</p>
+    <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a> · <a href="../games/coast/" tabindex="-1">Coast guide</a> · <a href="../games/" tabindex="-1">All 13 games</a> · <a href="../ai/" tabindex="-1">How the AI works</a>: <a href="../serpent/" tabindex="-1">Serpent (Snake game)</a> · <a href="../bouncer/" tabindex="-1">Bouncer (Brick breaker)</a> · <a href="../defender/" tabindex="-1">Defender (Space shooter)</a> · <a href="../rally/" tabindex="-1">Rally (Tennis game)</a> · <a href="../meteors/" tabindex="-1">Meteors (Space rock shooter)</a> · <a href="../brawler/" tabindex="-1">Brawler (Fighting game)</a> · <a href="../bubbler/" tabindex="-1">Bubbler (Bubble platformer)</a> · <a href="../raider/" tabindex="-1">Raider (Shoot 'em up)</a> · <a href="../adder/" tabindex="-1">Adder (Multiplayer snake arena)</a> · <a href="../warlock/" tabindex="-1">Warlock (Maze shooter)</a> · <a href="../kubo/" tabindex="-1">Kubo (Cube-hopping game)</a> · <a href="../orbit/" tabindex="-1">Orbit (Tube shooter)</a></nav>
   </header>
   <!-- /page-intro -->
 

@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brawler Guide – 10 Fighters, Martial Arts &amp; AI | BLIP Arcade</title>
+  <meta name="description" content="Full guide to Brawler, a free non-commercial Street Fighter II tribute: all 10 fighters, CMU &amp; ACCAD mocap data, frame data, AI, and 2P online versus.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <link rel="canonical" href="https://jacobandresen.github.io/blip/games/brawler/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BLIP Arcade">
+  <meta property="og:title" content="Brawler Guide – 10 Fighters, Martial Arts &amp; AI | BLIP Arcade">
+  <meta property="og:description" content="Full guide to Brawler, a free non-commercial Street Fighter II tribute: all 10 fighters, CMU &amp; ACCAD mocap data, frame data, AI, and 2P online versus.">
+  <meta property="og:url" content="https://jacobandresen.github.io/blip/games/brawler/">
+  <meta property="og:image" content="https://jacobandresen.github.io/blip/brawler/share.jpg">
+  <meta property="og:image:alt" content="Brawler – Fighting game on BLIP Arcade">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Brawler Guide – 10 Fighters, Martial Arts &amp; AI | BLIP Arcade">
+  <meta name="twitter:description" content="Full guide to Brawler, a free non-commercial Street Fighter II tribute: all 10 fighters, CMU &amp; ACCAD mocap data, frame data, AI, and 2P online versus.">
+  <meta name="twitter:image" content="https://jacobandresen.github.io/blip/brawler/share.jpg">
+  <meta name="twitter:image:alt" content="Brawler – Fighting game on BLIP Arcade">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Brawler","url":"https://jacobandresen.github.io/blip/brawler/","mainEntityOfPage":"https://jacobandresen.github.io/blip/games/brawler/","image":"https://jacobandresen.github.io/blip/brawler/share.jpg","screenshot":["https://jacobandresen.github.io/blip/brawler/screenshot.png","https://jacobandresen.github.io/blip/brawler/shot-1.png","https://jacobandresen.github.io/blip/brawler/shot-2.png","https://jacobandresen.github.io/blip/brawler/shot-3.png"],"description":"Play Brawler, a free Street Fighter II-style browser fighting game: ten fighters with special moves, training, and 2-player online versus with a friend.","genre":"Fighting game","keywords":"fighting game online, 2 player browser fighting game, street fighter tribute, retro arcade, street fighter ii tribute, free non-commercial arcade game","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","isAccessibleForFree":true,"author":{"@type":"Person","name":"Jacob Andresen"},"playMode":["SinglePlayer","MultiPlayer"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":2},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is Brawler free to play, and are there ads or microtransactions?","acceptedAnswer":{"@type":"Answer","text":"Yes, Brawler is 100% free in your browser with no downloads, no sign-ups, no ads, and no commercial gain of any kind. BLIP Arcade is a hobby project built purely for the love of classic arcades."}},{"@type":"Question","name":"Is Brawler a clone or ROM of Street Fighter II?","acceptedAnswer":{"@type":"Answer","text":"No. Brawler is an original fan tribute inspired by Street Fighter II (1991), written from scratch with its own name, rules, pixel art, Rust engine code, and procedural sound."}},{"@type":"Question","name":"Can I play Brawler with a friend on two devices?","acceptedAnswer":{"@type":"Answer","text":"Yes! Brawler supports 2-player versus in lockstep across two phones or computers using a 4-letter lobby code, or offline Blip-Beep sound pairing when there is no internet relay."}},{"@type":"Question","name":"How do I get a high score in Brawler?","acceptedAnswer":{"@type":"Answer","text":"Finish your fighter's signature 3-hit combo (like PPK or KKK) — the final strike accelerates to 60% startup inside hitstun and pays a +1,000 style bonus. Aim for Bronze at 20,000, Silver at 75,000, and Gold at 200,000 points."}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"BLIP Arcade","item":"https://jacobandresen.github.io/blip/"},{"@type":"ListItem","position":2,"name":"All Games","item":"https://jacobandresen.github.io/blip/games/"},{"@type":"ListItem","position":3,"name":"Brawler","item":"https://jacobandresen.github.io/blip/games/brawler/"}]}</script>
+  <link rel="preload" href="../../press-start-2p.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" type="image/x-icon" href="../../favicon.ico?v=5">
+  <link rel="icon" type="image/svg+xml" href="../../favicon.svg?v=5">
+  <style>
+    @font-face{font-family:'Press Start 2P';src:url('../../press-start-2p.woff2') format('woff2');font-display:swap}
+    :root{
+      --ink:#221a2e;--cream:#faf0d4;--muted:#d6ccb8;--dim:#a59cb5;
+      --gold:#fac43c;--gold-hi:#ffe39a;--gold-lo:#e5a624;
+      --heart:#e8404c;--leaf:#68be4c;--sea:#48a8d6;--plum:#a85cc8;
+      --night:#1a1e3a;--dusk:#2c2e56;--deep:#13152a;
+      --px:'Press Start 2P','Courier New',monospace;
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth;background:var(--night)}
+    body{margin:0;min-height:100vh;color:var(--cream);font:15.5px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+      background:
+        radial-gradient(900px 440px at 14% -4%,rgba(250,196,60,.15),transparent 60%),
+        radial-gradient(840px 460px at 88% 4%,rgba(72,168,214,.14),transparent 60%),
+        radial-gradient(760px 540px at 50% 100%,rgba(168,92,200,.12),transparent 65%),
+        var(--night)}
+    a{color:var(--gold);text-decoration:none}
+    a:hover{text-decoration:underline;text-underline-offset:3px}
+    a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+    .topbar{position:sticky;top:0;z-index:20;height:52px;
+      background:linear-gradient(180deg,#ffffff12,#fff0 40%),#1c1b20;
+      border-bottom:1px solid #050506;box-shadow:0 1px 0 #ffffff12,0 6px 16px #000b,inset 0 1px #ffffff1f}
+    .topbar-in{width:100%;height:100%;padding:0 24px 0 8px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .logo{width:116px;height:40px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;filter:drop-shadow(0 2px 3px #000a)}
+    .logo img{width:100%;height:auto;display:block}
+    .nav-right{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
+    .nav-link{height:28px;padding:0 11px;display:inline-flex;align-items:center;gap:6px;border-radius:14px;text-decoration:none;
+      font:400 10px/1 var(--px);color:#f7e7be;background:linear-gradient(#2d3142,#161924);
+      box-shadow:0 0 0 1px #000,0 2px 4px #000a,inset 0 1px #ffffff30;transition:background .15s,color .15s,box-shadow .15s}
+    .nav-link svg{width:15px;height:15px;fill:currentColor;flex:none}
+    .nav-link:hover,.nav-link.is-here{color:#fff;background:linear-gradient(#3f465e,#1f2436);
+      box-shadow:0 0 0 1px #000,0 0 10px #ffc85a66,inset 0 1px #ffffff45;text-decoration:none}
+    .nav-link.is-here{color:var(--gold)}
+    .nav-gh{height:28px;padding:0 12px 0 8px;display:inline-flex;align-items:center;gap:7px;border-radius:14px;text-decoration:none;
+      color:var(--ink);background:linear-gradient(#ffe39a,#f2b53c);box-shadow:0 0 0 1px #000,0 2px 4px #000a,inset 0 1px #fff9;transition:background .15s,box-shadow .15s}
+    .nav-gh:hover{background:linear-gradient(#fff0c2,#ffc85a);box-shadow:0 0 0 1px #000,0 0 12px #ffc85a99,inset 0 1px #fff9;text-decoration:none}
+    .nav-gh svg{width:18px;height:18px;fill:currentColor;flex:none}
+    .nav-gh i{font:400 10px/1 var(--px);font-style:normal}
+    .nav-share{position:relative;height:28px;padding:0 12px 0 9px;display:inline-flex;align-items:center;gap:6px;border:0;border-radius:14px;cursor:pointer;
+      color:var(--ink);background:linear-gradient(#ff6eb8,#ff3d9a);box-shadow:0 0 0 1px #000,0 2px 4px #000a,0 0 12px #ff3d9a55,inset 0 1px #fff8;transition:background .15s,box-shadow .15s}
+    .nav-share:hover,.nav-share:focus-visible{background:linear-gradient(#ff94cc,#ff52a8);box-shadow:0 0 0 1px #000,0 0 14px #ff3d9abb,inset 0 1px #fff9}
+    .nav-share svg{width:14px;height:14px;fill:currentColor;flex:none}
+    .nav-share i{font:400 10px/1 var(--px);font-style:normal}
+    .nav-share span{position:absolute;top:calc(100% + 14px);right:-6px;width:230px;padding:12px 14px;border:3px solid var(--ink);border-radius:12px;
+      background:var(--cream);color:var(--ink);font:12px/1.5 'Courier New',monospace;box-shadow:0 4px 0 var(--ink);text-align:left;
+      opacity:0;visibility:hidden;translate:0 -4px;transition:opacity .15s,translate .15s,visibility .15s;pointer-events:none;z-index:40}
+    .nav-share b{display:block;margin-bottom:6px;font:10px/1.5 var(--px)}
+    .nav-share:is(:hover,:focus-visible) span{opacity:1;visibility:visible;translate:0 0}
+    .cta-room{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;font-weight:800;font-size:13.5px;
+      color:var(--ink);background:linear-gradient(180deg,var(--gold-hi),var(--gold));border:3px solid var(--ink);
+      box-shadow:0 4px 0 var(--ink);transition:transform .1s,box-shadow .1s,filter .12s;cursor:pointer;text-decoration:none}
+    .cta-room:hover{filter:brightness(1.06);transform:translateY(-1px);box-shadow:0 5px 0 var(--ink);text-decoration:none}
+    .cta-room:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+    .wrap{max-width:1200px;margin:0 auto;padding:26px 20px 72px}
+    .eyebrow{display:inline-block;font:400 9.5px/1.4 var(--px);letter-spacing:.06em;color:var(--ink);
+      background:var(--gold);border:2px solid var(--ink);box-shadow:0 3px 0 var(--ink);padding:5px 11px;border-radius:999px;margin-bottom:14px}
+    .panel-kicker{font:400 9.5px/1.3 var(--px);color:var(--gold);letter-spacing:.07em;margin-bottom:10px;display:block;text-shadow:2px 2px 0 var(--ink)}
+    .tag{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--deep);color:var(--cream);border:2px solid var(--ink)}
+    .tag-net{color:var(--ink);background:var(--gold)}
+    .tag-free{color:var(--ink);background:var(--leaf)}
+    .marquee{margin:0;font-size:0;background:linear-gradient(180deg,color-mix(in srgb,var(--trim) 88%,#fff),color-mix(in srgb,var(--trim) 80%,#000));
+      border-bottom:3px solid var(--ink);box-shadow:inset 0 2px 0 rgba(255,255,255,.45),inset 0 -5px 9px rgba(0,0,0,.35)}
+    .marquee a,.marquee-in{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 14px;text-decoration:none}
+    .m-name{font:400 15px/1 var(--px);color:var(--cream);letter-spacing:.04em;
+      text-shadow:-2px -2px var(--ink),2px -2px var(--ink),-2px 2px var(--ink),2px 2px var(--ink),0 4px var(--ink)}
+    .m-art{width:30px;height:24px;flex:none;background:url('../../marquee.svg') 0 calc(var(--row) * -24px)/30px auto no-repeat;
+      image-rendering:pixelated;filter:drop-shadow(0 2px 0 var(--ink))}
+    .m-art.flip{transform:scaleX(-1)}
+    .bezel{padding:10px 12px 12px;background:var(--deep);border-bottom:3px solid var(--ink)}
+    .screen{display:block;position:relative;aspect-ratio:4/3;background:#0e1020;border-radius:10px;overflow:hidden;
+      border:3px solid var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--trim) 35%,transparent),0 0 18px color-mix(in srgb,var(--trim) 22%,transparent)}
+    .screen img{width:100%;height:100%;object-fit:cover;object-position:center;display:block;transition:transform .35s ease}
+    .screen::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:7px;
+      background:repeating-linear-gradient(0deg,rgba(0,0,0,.13) 0 1px,transparent 1px 3px),
+        linear-gradient(180deg,rgba(255,255,255,.09),transparent 22%,transparent 82%,rgba(0,0,0,.32));
+      box-shadow:inset 0 0 18px rgba(0,0,0,.4)}
+    .ctrls{display:flex;flex-wrap:wrap;gap:6px 10px;padding:9px 11px;border-radius:11px;
+      background:var(--deep);border:2px solid var(--ink);font-size:12px;color:var(--dim)}
+    .ctrl-row{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+    .ctrl-lbl{color:var(--cream);font-weight:700;margin-right:2px}
+    .ctrl-or{color:var(--dim);font-size:11px;padding:0 1px}
+    kbd{display:inline-block;padding:2px 6px;border-radius:6px;font:700 10.5px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;
+      color:var(--ink);background:var(--cream);border:2px solid var(--ink);box-shadow:0 2px 0 var(--ink)}
+    .btn-play{display:inline-flex;align-items:center;justify-content:center;padding:8px 16px;border-radius:999px;font-weight:800;font-size:13.5px;
+      color:var(--ink);background:color-mix(in srgb,var(--trim) 76%,#fff);border:3px solid var(--ink);
+      box-shadow:0 4px 0 var(--ink);transition:transform .1s,box-shadow .1s,filter .12s;text-decoration:none}
+    .btn-play:hover{filter:brightness(1.06);transform:translateY(-1px);box-shadow:0 5px 0 var(--ink);text-decoration:none}
+    .btn-play:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+    .btn-friend,.btn-ghost{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:999px;font-weight:700;font-size:13px;
+      color:var(--cream);background:var(--dusk);border:2px solid var(--ink);box-shadow:0 3px 0 var(--ink);cursor:pointer;transition:transform .1s,background .14s;text-decoration:none}
+    .btn-friend:hover,.btn-ghost:hover{background:#383b6b;transform:translateY(-1px);text-decoration:none}
+    .btn-friend:active,.btn-ghost:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+    .panel{padding:22px 22px 24px;border-radius:16px;background:linear-gradient(180deg,var(--dusk),#222447);
+      border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink),0 14px 30px rgba(0,0,0,.35)}
+    .panel h3{margin:0 0 8px;font-size:19px;color:var(--cream)}
+    .panel p{margin:0;color:var(--muted);font-size:14.8px}
+    .tiers{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+    .tier{font:400 10px/1 var(--px);padding:6px 10px;border-radius:8px;border:2px solid var(--ink);box-shadow:0 2px 0 var(--ink);color:var(--ink)}
+    .tier.chill{background:var(--leaf)}
+    .tier.sharp{background:var(--gold)}
+    .tier.wicked{background:var(--heart);color:#fff}
+    .tribute-plaque{padding:22px 24px;border-radius:16px;margin:24px 0;
+      background:linear-gradient(135deg,rgba(250,196,60,.16),var(--dusk) 58%);
+      border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink),0 14px 30px rgba(0,0,0,.34)}
+    .tribute-plaque h2{margin:0 0 8px;font-size:20px;color:var(--gold-hi);text-shadow:2px 2px 0 var(--ink)}
+    .tribute-plaque p{margin:0;color:var(--cream);font-size:14.8px}
+    .share-box{padding:22px 24px;border-radius:16px;margin:26px 0 8px;
+      background:linear-gradient(135deg,rgba(72,168,214,.16),var(--dusk) 56%,rgba(250,196,60,.12));
+      border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink),0 14px 30px rgba(0,0,0,.35)}
+    .share-box h2{margin:0 0 8px;font-size:20px;color:var(--cream);text-shadow:2px 2px 0 var(--ink)}
+    .share-box p{margin:0 0 14px;color:var(--muted);font-size:14.6px;max-width:780px}
+    .share-row{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+    .share-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:999px;font:700 13px/1 system-ui,sans-serif;
+      color:var(--cream);background:var(--deep);border:2px solid var(--ink);box-shadow:0 3px 0 var(--ink);cursor:pointer;text-decoration:none;transition:transform .1s,background .14s}
+    .share-btn:hover{background:#383b6b;color:var(--gold);transform:translateY(-1px);text-decoration:none}
+    .share-btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+    .share-btn.primary{background:linear-gradient(180deg,var(--gold-hi),var(--gold));color:var(--ink);border-width:3px}
+    .share-btn.primary:hover{filter:brightness(1.06);color:var(--ink)}
+    .share-btn[hidden]{display:none}
+    .share-status{font:700 12.5px/1 system-ui,sans-serif;color:var(--leaf);min-height:1em}
+    .medals{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+    .medal{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:12.5px;font-weight:800;
+      border:2px solid var(--ink);box-shadow:0 2px 0 var(--ink);color:var(--ink)}
+    .medal.bronze{background:#e29a62}.medal.silver{background:#d7e0ec}.medal.gold{background:var(--gold)}
+    footer{margin-top:48px;padding-top:22px;border-top:3px solid var(--ink);color:var(--dim);font-size:13.5px;
+      display:flex;flex-direction:column;gap:10px}
+    .foot-links{line-height:1.9}.foot-links a{color:var(--cream)}.foot-links a:hover{color:var(--gold)}
+    @media (max-width:700px){
+      .topbar-in{padding:0 8px}.nav-right{gap:7px}.nav-gh{padding:0 5px}.nav-gh i{display:none}
+    }
+    @media (max-width:600px){
+      .logo{width:86px;height:34px}.nav-link.hide-sm{display:none}.nav-link{padding:0 8px;font-size:9px}.wrap{padding:18px 14px 52px}
+      .eyebrow{font-size:8px;letter-spacing:.04em;padding:5px 9px}.m-name{font-size:13px}
+    }
+    body{background:
+      radial-gradient(880px 440px at 18% -6%,color-mix(in srgb,#e0362a 22%,transparent),transparent 62%),
+      radial-gradient(780px 440px at 88% 4%,rgba(250,196,60,.11),transparent 62%),
+      var(--night)}
+    .crumb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--dim);margin-bottom:16px}
+    .crumb a{color:var(--cream)}.crumb a:hover{color:var(--gold)}
+    .hero-cab{display:grid;grid-template-columns:1.05fr 1fr;gap:26px;align-items:center;padding:24px;border-radius:20px;
+      background:linear-gradient(155deg,var(--dusk),#202344);border:3px solid var(--ink);
+      box-shadow:0 7px 0 var(--ink),0 22px 54px rgba(0,0,0,.48),0 0 36px color-mix(in srgb,#e0362a 18%,transparent)}
+    .hero-marquee{border-radius:12px;overflow:hidden;margin-bottom:14px;display:inline-flex;border:3px solid var(--ink);box-shadow:0 4px 0 var(--ink)}
+    .hero-cab h1{margin:0 0 10px;font-size:clamp(24px,3.2vw,36px);line-height:1.15;text-wrap:balance;text-shadow:3px 3px 0 var(--ink)}
+    .hero-lead{margin:0 0 16px;color:var(--muted);font-size:16px}
+    .tags{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}
+    .hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+    .hero-actions .btn-play{padding:11px 22px;font-size:15px}
+    .hero-monitor{border-radius:14px;overflow:hidden;border:3px solid var(--ink);background:var(--deep);
+      box-shadow:0 6px 0 var(--ink),0 0 28px color-mix(in srgb,#e0362a 22%,transparent)}
+    .hero-monitor .bezel{border-bottom:0;padding:12px}
+    .specs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
+    .spec{padding:12px 14px;border-radius:13px;background:var(--deep);border:2px solid var(--ink);box-shadow:0 3px 0 var(--ink)}
+    .spec dt{font:400 8.5px/1.3 var(--px);color:var(--gold);margin:0 0 6px;letter-spacing:.06em}
+    .spec dd{margin:0;color:var(--cream);font-weight:700;font-size:13.8px}
+    .cards2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:20px}
+    .feat-list{margin:0;padding-left:18px;color:var(--muted);display:flex;flex-direction:column;gap:8px;font-size:14.8px}
+    .feat-list li::marker{color:#e0362a}
+    .faq{margin-top:22px;display:flex;flex-direction:column;gap:10px}
+    .faq-item{background:linear-gradient(180deg,var(--dusk),#222447);border:3px solid var(--ink);border-radius:14px;padding:15px 18px;box-shadow:0 4px 0 var(--ink)}
+    .faq-item summary{cursor:pointer;font-weight:700;font-size:15.5px;color:var(--cream);list-style:none}
+    .faq-item summary::-webkit-details-marker{display:none}
+    .faq-item p{margin:8px 0 0;color:var(--muted);font-size:14.5px}
+    .sec-title{margin:34px 0 14px;font-size:21px;text-shadow:2px 2px 0 var(--ink)}
+    .rel-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+    .rel-card{display:flex;flex-direction:column;border-radius:15px;overflow:hidden;background:linear-gradient(180deg,var(--dusk),#212344);
+      border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink);transition:transform .15s,box-shadow .15s}
+    .rel-card:hover{transform:translateY(-3px);box-shadow:0 9px 0 var(--ink),0 0 22px color-mix(in srgb,var(--trim) 28%,transparent)}
+    .rel-body{padding:13px 15px 15px;display:flex;flex-direction:column;gap:9px;flex:1}
+    .rel-body p{margin:0;color:var(--muted);font-size:13.8px}
+    .rel-act{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap;padding-top:4px}
+    .origin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:20px}
+    .dossier-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:14px}
+    .mech-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+    .roster-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+    .f-card{border-radius:15px;overflow:hidden;background:linear-gradient(180deg,var(--dusk),#212344);border:3px solid var(--ink);box-shadow:0 5px 0 var(--ink);display:flex;flex-direction:column}
+    .f-shot{display:block;position:relative;aspect-ratio:16/10;background:var(--deep);border-bottom:3px solid var(--ink);overflow:hidden}
+    .f-shot img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .3s ease}
+    .f-card:hover .f-shot img{transform:scale(1.03)}
+    .f-body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;flex:1}
+    .f-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 10px}
+    .f-name{font:400 13px/1 var(--px);color:var(--gold);text-shadow:2px 2px 0 var(--ink)}
+    .f-style{font-size:12.5px;font-weight:700;color:var(--cream)}
+    .f-stats{display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px}
+    .f-stat{padding:2px 8px;border-radius:999px;background:var(--deep);border:2px solid var(--ink);color:var(--muted)}
+    .f-stat b{color:var(--cream)}
+    .f-moves{font-size:12.8px;color:var(--cream);line-height:1.5}
+    .f-moves span{color:var(--gold);font-weight:700}
+    .f-note{margin:0;font-size:13.5px;color:var(--muted);line-height:1.48}
+    .f-links{margin-top:auto;padding-top:4px;display:flex;flex-wrap:wrap;gap:8px;font-size:12.5px}
+    .aisle-nav{margin-top:34px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;
+      padding:14px 18px;border-radius:14px;background:var(--deep);border:3px solid var(--ink);box-shadow:0 4px 0 var(--ink)}
+    .shot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:14px}
+    .shot-card{margin:0;border-radius:15px;overflow:hidden;background:linear-gradient(180deg,var(--dusk),#212344);
+      border:3px solid var(--ink);box-shadow:0 5px 0 var(--ink);display:flex;flex-direction:column;transition:transform .15s,box-shadow .15s}
+    .shot-card:hover{transform:translateY(-3px);box-shadow:0 8px 0 var(--ink),0 0 22px color-mix(in srgb,#e0362a 26%,transparent)}
+    .shot-btn{display:block;width:100%;padding:0;border:0;background:var(--deep);cursor:zoom-in;border-bottom:3px solid var(--ink);overflow:hidden;aspect-ratio:4/3}
+    .shot-btn img{width:100%;height:100%;object-fit:contain;display:block;background:#0e0c18;transition:transform .25s ease}
+    .shot-card:hover .shot-btn img{transform:scale(1.03)}
+    .shot-card figcaption{padding:11px 14px 13px;font-size:13.2px;color:var(--muted);line-height:1.45}
+    .shot-card figcaption strong{display:block;font:400 8.5px/1.4 var(--px);color:var(--gold);margin-bottom:5px;letter-spacing:.06em}
+    .lb{position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(12,10,22,.88);backdrop-filter:blur(4px)}
+    .lb.is-open{display:flex}
+    .lb-box{max-width:min(920px,94vw);max-height:92vh;display:flex;flex-direction:column;gap:12px;align-items:center;
+      padding:16px;border-radius:18px;background:var(--dusk);border:3px solid var(--ink);box-shadow:0 10px 0 var(--ink),0 24px 60px rgba(0,0,0,.65)}
+    .lb-box img{max-width:100%;max-height:74vh;width:auto;height:auto;border-radius:10px;border:3px solid var(--ink);background:#0e0c18;display:block}
+    .lb-bar{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .lb-cap{margin:0;font-size:14px;color:var(--cream);flex:1;min-width:180px}
+    .lb-btns{display:flex;gap:8px;align-items:center}
+    @media (max-width:900px){.hero-cab,.cards2,.origin-grid,.dossier-grid,.mech-grid,.roster-grid,.rel-grid,.shot-grid{grid-template-columns:1fr}.specs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="logo" href="../../index.html" aria-label="BLIP Arcade home"><img src="../../blip-logo.svg" alt="BLIP Arcade"></a>
+      <nav class="nav-right" aria-label="Primary">
+        <button type="button" class="nav-share" data-open-share aria-label="Share on X, Reddit, Bluesky or Mastodon"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.5 1.5a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zm-9 4.3a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zm9 4.3a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z"/><path d="M5.4 7.1l5.2-2.6M5.4 8.9l5.2 2.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><i>SHARE</i><span><b>Pass the Coin!</b>Share on X, Reddit, Bluesky or Mastodon.</span></button>
+        <a class="nav-link" href="../../ai/index.html">AI</a>
+        <a class="nav-link hide-sm" href="../../lobby.html">LOBBY</a>
+        <a class="nav-gh" href="https://github.com/jacobandresen/blip" target="_blank" rel="noopener" aria-label="Blip on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><i>GitHub</i></a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <nav class="crumb" aria-label="Breadcrumb">
+      <a href="../../index.html">BLIP Arcade</a><span>/</span><a href="../index.html">All Games</a><span>/</span><span>Brawler</span>
+    </nav>
+
+    <section class="hero-cab" style="--trim:#e0362a;--row:6">
+      <div>
+        <div class="marquee hero-marquee"><span class="marquee-in"><span class="m-art" aria-hidden="true"></span><span class="m-name">BRAWLER</span><span class="m-art flip" aria-hidden="true"></span></span></div>
+        <div class="tags">
+          <span class="tag">Fighting game</span>
+          <span class="tag tag-net">2-Player Versus Online</span>
+          <span class="tag tag-free">100% Free &middot; No Ads</span>
+        </div>
+        <h1>Brawler &mdash; Free Online Fighting Game</h1>
+        <p class="hero-lead">Ten original martial artists, real frame-data combat, training mode, custom Hong Kong &amp; boom-bap music, and online versus.</p>
+        <div class="ctrls" aria-label="Controls"><span class="ctrl-row"><span class="ctrl-lbl">Move</span><kbd>←</kbd><kbd>→</kbd><span class="ctrl-or">/</span><kbd>A</kbd><kbd>D</kbd></span><span class="ctrl-row"><span class="ctrl-lbl">Punch</span><kbd>SPACE</kbd><span class="ctrl-or">/</span><kbd>F</kbd></span><span class="ctrl-row"><span class="ctrl-lbl">Kick</span><kbd>Z</kbd><span class="ctrl-or">/</span><kbd>G</kbd></span></div>
+        <div class="hero-actions">
+          <a class="btn-play" href="../../brawler/index.html">Play Brawler Now &rarr;</a>
+          <a class="btn-friend" href="../../brawler/index.html?friend=1">Play with a Friend</a>
+          <a class="btn-ghost" href="../../index.html">3D Arcade Room</a>
+        </div>
+      </div>
+      <div class="hero-monitor">
+        <div class="bezel">
+          <a class="screen" href="../../brawler/index.html" aria-label="Launch Brawler">
+            <img src="../../brawler/screenshot.png" alt="Brawler gameplay screenshot – Fighting game" fetchpriority="high">
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <dl class="specs" aria-label="Cabinet facts">
+      <div class="spec"><dt>INSPIRATION</dt><dd>Street Fighter II (1991 / 1973)</dd></div>
+      <div class="spec"><dt>ORIGINAL STUDIO</dt><dd>Capcom (Street Fighter II) &amp; 1970s Hong Kong Martial Arts Cinema</dd></div>
+      <div class="spec"><dt>PLAYERS</dt><dd>2-Player Versus Online</dd></div>
+      <div class="spec"><dt>PRICE</dt><dd>Free forever &middot; Zero ads</dd></div>
+    </dl>
+
+    <h2 class="sec-title">In-Game Screenshots</h2>
+    <section class="shot-grid" aria-label="Brawler gameplay screenshots">
+      <figure class="shot-card">
+        <button class="shot-btn" type="button" data-lb-src="../../brawler/shot-1.png" data-lb-cap="Brawler — Opening bout: footsies, pokes, and spacing on the first stage" aria-label="Zoom screenshot 1: Opening bout: footsies, pokes, and spacing on the first stage">
+          <img src="../../brawler/shot-1.png" alt="Brawler gameplay screenshot 2: Opening bout: footsies, pokes, and spacing on the first stage" loading="lazy">
+        </button>
+        <figcaption><strong>SHOT 01</strong>Opening bout: footsies, pokes, and spacing on the first stage</figcaption>
+      </figure>
+      <figure class="shot-card">
+        <button class="shot-btn" type="button" data-lb-src="../../brawler/shot-2.png" data-lb-cap="Brawler — Mid-arcade climb: trading specials and combos in a heated round" aria-label="Zoom screenshot 2: Mid-arcade climb: trading specials and combos in a heated round">
+          <img src="../../brawler/shot-2.png" alt="Brawler gameplay screenshot 3: Mid-arcade climb: trading specials and combos in a heated round" loading="lazy">
+        </button>
+        <figcaption><strong>SHOT 02</strong>Mid-arcade climb: trading specials and combos in a heated round</figcaption>
+      </figure>
+      <figure class="shot-card">
+        <button class="shot-btn" type="button" data-lb-src="../../brawler/shot-3.png" data-lb-cap="Brawler — Late-stage clash: high-stakes defense and counter-hits under pressure" aria-label="Zoom screenshot 3: Late-stage clash: high-stakes defense and counter-hits under pressure">
+          <img src="../../brawler/shot-3.png" alt="Brawler gameplay screenshot 4: Late-stage clash: high-stakes defense and counter-hits under pressure" loading="lazy">
+        </button>
+        <figcaption><strong>SHOT 03</strong>Late-stage clash: high-stakes defense and counter-hits under pressure</figcaption>
+      </figure>
+    </section>
+
+    <section class="tribute-plaque" aria-label="Tribute and non-commercial statement">
+      <span class="panel-kicker">FAN TRIBUTE &middot; ZERO COMMERCIAL GAIN</span>
+      <h2>A love letter to Street Fighter II &mdash; built for fun, never for profit.</h2>
+      <p>Brawler is an original browser game inspired by Street Fighter II (1991 / 1973), written from scratch with its own name, rules, pixel art, Rust engine code, and procedural sound. No money is made from BLIP Arcade: there are no ads, no paywalls, no coins to buy, and no accounts &mdash; just a free arcade cabinet you can step up to anytime.</p>
+    </section>
+
+    <section class="origin-grid" aria-label="Arcade origins and studio history">
+      <div class="panel">
+        <span class="panel-kicker">ARCADE ORIGINS &middot; 1991 / 1973</span>
+        <h3>Where the Genre Came From</h3>
+        <p>Capcom's Street Fighter II (1991), directed by Akira Nishitani and Akira Yasuda, invented the grammar of modern one-on-one fighting games: distinct global fighters, special moves, cancels, spacing, and tense mind-games. Beneath it all sits the choreography and spirit of 1970s Hong Kong kung-fu cinema — Enter the Dragon, Way of the Dragon, and Game of Death.</p>
+      </div>
+      <div class="panel">
+        <span class="panel-kicker">THE BRAWLER SPIN</span>
+        <h3>How Brawler Makes It Its Own</h3>
+        <p>Brawler fuses Street Fighter II's honest frame-data fundamentals with real recorded martial arts motion capture (CMU's karateka kata and Ohio State ACCAD's strikes), ten original fighters with signature combos and specials, and a procedural soundtrack blending 1970s Hong Kong film scores with gritty 90s Shaolin boom-bap.</p>
+      </div>
+    </section>
+
+    <h2 class="sec-title">Martial Arts &amp; Motion-Capture Dossier</h2>
+    <p style="margin:-6px 0 14px;color:var(--muted);font-size:15px">Want to dive deeper into each fighter&rsquo;s real-world discipline? <a href="../../martial-arts/index.html">Read the complete Martial Arts of Brawler overview &amp; reading guide &rarr;</a></p>
+    <section class="dossier-grid" aria-label="Motion capture provenance">
+      <div class="panel">
+        <span class="panel-kicker">REAL RECORDED MOTION</span>
+        <h3><a href="http://mocap.cs.cmu.edu" target="_blank" rel="noopener">CMU Graphics Lab Motion Capture Database</a></h3>
+        <p style="font-size:12.5px;color:var(--gold);margin-bottom:8px">NSF EIA-0196217 · BVH conversion by B. Hahne (cgspeed)</p>
+        <p>Supplies Subject 135 — a real karateka performing authentic Shotokan kata and strikes: Bassai, Empi, Heian Shodan, Mawashi-geri (roundhouse kick), Oi-zuki (lunge punch), Shuto-uke (knife-hand block), and Yoko-geri (side kick) — alongside recorded boxing drills and acrobatic spin kicks.</p>
+      </div>
+      <div class="panel">
+        <span class="panel-kicker">REAL RECORDED MOTION</span>
+        <h3><a href="https://accad.osu.edu/research/motion-lab/mocap-system-and-data" target="_blank" rel="noopener">Ohio State University ACCAD Open Motion Project</a></h3>
+        <p style="font-size:12.5px;color:var(--gold);margin-bottom:8px">Male2 martial arts set · CC BY 3.0 (cut, mirrored &amp; retargeted)</p>
+        <p>Drives traditional opening bows (WalkToBow, BowToReady), crisp jabs, crosses, body hooks, backfists, leading side kicks, spinning back kicks, axe kicks, crescent kicks, reverse spin crescents, and double kicks.</p>
+      </div>
+      <div class="panel">
+        <span class="panel-kicker">REAL RECORDED MOTION</span>
+        <h3><a href="http://www.makehumancommunity.org" target="_blank" rel="noopener">MakeHuman Public Domain Anatomy</a></h3>
+        <p style="font-size:12.5px;color:var(--gold);margin-bottom:8px">CC0 community assets fitted to 10 fighter builds</p>
+        <p>Every recorded skeleton is retargeted onto ten distinct body proportions (from Kestrel's agile 0.86 bulk to Brutus's 1.28 heavyweight frame) and packed into art/moves.bin at build time.</p>
+      </div>
+    </section>
+
+    <h2 class="sec-title">Combat System &amp; Frame Data</h2>
+    <section class="mech-grid" aria-label="Fighting game mechanics">
+      <div class="panel">
+        <h3>60 Hz Frame Data</h3>
+        <p>Every normal and special has explicit startup, active, and recovery frames — slow heavy blows are genuinely punishable on block or whiff.</p>
+      </div>
+      <div class="panel">
+        <h3>High, Mid &amp; Low Guard</h3>
+        <p>Standing back blocks mids and overheads; crouching back stops low sweeps. Jump-ins lock their horizontal arc at take-off so anti-airs are honest.</p>
+      </div>
+      <div class="panel">
+        <h3>Signature 3-Hit Combos</h3>
+        <p>Each fighter has a unique 3-button combo (like PPK or KKK) whose finisher accelerates to 60% startup inside hitstun for a +1000 style bonus.</p>
+      </div>
+      <div class="panel">
+        <h3>Stagger, Daze &amp; Spirit</h3>
+        <p>Heavy clean hits (12+ dmg) stagger foes; rapid punishment (46 dmg) triggers dizzy stars. Landing varied moves fills the spirit gauge for supers, while repeating a special within 2 seconds tires it to half damage.</p>
+      </div>
+    </section>
+
+    <h2 class="sec-title">The 10 Fighters &amp; Their Martial Data</h2>
+    <section class="roster-grid" aria-label="Brawler 10-fighter roster">
+      <article class="f-card">
+        <a class="f-shot" href="../../brawler/index.html" tabindex="-1"><img src="../../martial-arts/ryuka.png" alt="RYUKA fighting with Shotokan Karate at The Island" width="640" height="400" loading="lazy"></a>
+        <div class="f-body">
+          <div class="f-head"><span class="f-name">RYUKA</span><span class="f-style">Shotokan Karate &middot; The Island</span></div>
+          <div class="f-stats">
+            <span class="f-stat">HP <b>100</b></span>
+            <span class="f-stat">Power <b>1.00×</b></span>
+            <span class="f-stat">Reach <b>1.00×</b></span>
+            <span class="f-stat">Speed <b>132</b></span>
+          </div>
+          <div class="f-moves"><span>Combo:</span> PPK · Rising Sun<br><span>Specials:</span> Chi Bolt · Rising Fist · Still Water</div>
+          <p class="f-note">Balanced karateka moving from CMU Subject 135 kata (Bassai, Empi, Oi-zuki, Mawashi-geri, Yoko-geri).</p>
+          <div class="f-links"><a href="../../martial-arts/index.html#shotokan-karate">Style guide &rarr;</a> &middot; <a href="https://www.jka.or.jp/en/about-jka/what-is-karate/" target="_blank" rel="noopener">Japan Karate Association (JKA) &nearr;</a></div>
+        </div>
+      </article>
+      <article class="f-card">
+        <a class="f-shot" href="../../brawler/index.html" tabindex="-1"><img src="../../martial-arts/brutus.png" alt="BRUTUS fighting with Dockside Heavyweight at The Docks" width="640" height="400" loading="lazy"></a>
+        <div class="f-body">
+          <div class="f-head"><span class="f-name">BRUTUS</span><span class="f-style">Dockside Heavyweight &middot; The Docks</span></div>
+          <div class="f-stats">
+            <span class="f-stat">HP <b>120</b></span>
+            <span class="f-stat">Power <b>1.28×</b></span>
+            <span class="f-stat">Reach <b>0.88×</b></span>
+            <span class="f-stat">Speed <b>96</b></span>
+          </div>
+          <div class="f-moves"><span>Combo:</span> KPP · Dock Hammer<br><span>Specials:</span> Bull Rush · Anchor Drop · Dock Quake</div>
+          <p class="f-note">Highest HP and raw hitting power on the roster; devastating up close with body hooks and floor-shaking quakes.</p>
+          <div class="f-links"><a href="../../martial-arts/index.html#heavyweight-brawling">Style guide &rarr;</a> &middot; <a href="https://uww.org/about-uww/history" target="_blank" rel="noopener">United World Wrestling (UWW) — Wrestling History &nearr;</a></div>
+        </div>
+      </article>
+      <article class="f-card">
+        <a class="f-shot" href="../../brawler/index.html" tabindex="-1"><img src="../../martial-arts/kestrel.png" alt="KESTREL fighting with Acrobatic Kickboxing at The Air Base" width="640" height="400" loading="lazy"></a>
+        <div class="f-body">
+          <div class="f-head"><span class="f-name">KESTREL</span><span class="f-style">Acrobatic Kickboxing &middot; The Air Base</span></div>
+          <div class="f-stats">
+            <span class="f-stat">HP <b>108</b></span>
+            <span class="f-stat">Power <b>0.96×</b></span>
+            <span class="f-stat">Reach <b>1.12×</b></span>
+            <span class="f-stat">Speed <b>164</b></span>
+          </div>
+          <div class="f-moves"><span>Combo:</span> KKK · Cyclone<br><span>Specials:</span> Talon Kick · Hundred Pecks · Low Pass</div>
+          <p class="f-note">Long-range aerial striker built around axe kicks, reverse spin crescents, and double-kick pressure.</p>
+          <div class="f-links"><a href="../../martial-arts/index.html#kickboxing">Style guide &rarr;</a> &middot; <a href="https://wako.sport/about-kickboxing/" target="_blank" rel="noopener">WAKO — About Kickboxing &nearr;</a></div>
+        </div>
+      </article>
+      <article class="f-card">
+        <a class="f-shot" href="../../brawler/index.html" tabindex="-1"><img src="../../martial-arts/jade.png" alt="JADE fighting with Wushu &amp; Open-Hand Kung Fu at Moonlit Temple" width="640" height="400" loading="lazy"></a>
+        <div class="f-body">
+          <div class="f-head"><span class="f-name">JADE</span><span class="f-style">Wushu &amp; Open-Hand Kung Fu &middot; Moonlit Temple</span></div>
+          <div class="f-stats">
+            <span class="f-stat">HP <b>96</b></span>
+            <span class="f-stat">Power <b>0.94×</b></span>
+            <span class="f-stat">Reach <b>1.14×</b></span>
+            <span class="f-stat">Speed <b>174</b></span>
+          </div>
+          <div class="f-moves"><span>Combo:</span> KPK · Lotus Wheel<br><span>Specials:</span> Lotus Kick · Mirror Palm · Petal Storm</div>
+          <p class="f-note">Longest reach on the roster with razor-sharp knife-hand blocks, spinning jump kicks, and counter-palm traps.</p>
+          <div class="f-links"><a href="../../martial-arts/index.html#wushu-kung-fu">Style guide &rarr;</a> &middot; <a href="https://www.iwuf.org/sport-wushu/about-wushu/" target="_blank" rel="noopener">International Wushu Federation (IWUF) &nearr;</a></div>
+        </div>
+      </article>
+      <article class="f-card">
+        <a class="f-shot" href="../../brawler/index.html" tabindex="-1"><img src="../../martial-arts/regent.png" alt="REGENT fighting with Military Close-Quarters at The Air Base" width="640" height="400" loading="lazy"></a>
+        <div class="f-body">
+          <div class="f-head"><span class="f-name">REGENT</span><span class="f-style">Military Close-Quarters &middot; The Air Base</span></div>
+          <div class="f-stats">
+            <span class="f-stat">HP <b>106</b></span>
+            <span class="f-stat">Power <b>1.06×</b></span>
+            <span class="f-stat">Reach <b>1.02×</b></span>
+            <span class="f-stat">Speed <b>112</b></span>
+          </div>
+          <div class="f-moves"><span>Combo:</span> PPK · Boot Parade<br><span>Specials:</span> Violet Crush · Iron Grip · Ghost March</div>
+          <p class="f-note">Heavy-booted commander mixing stern marches, command grabs, and a vanishing Ghost March ambush.</p>
+          <div class="f-links"><a href="../../martial-arts/index.html#combatives">Style guide &rarr;</a> &middot; <a href="https://www.ijf.org/history" target="_blank" rel="noopener">International Judo Federation (IJF) History &nearr;</a></div>
+        </div>
+      </article>
+      <article class="f-card">
+        <a class="f-shot" href="../../brawler/index.html" tabindex="-1"><img src="../../martial-arts/kite.png" alt="KITE fighting with Commando Muay Thai at The Rooftop" width="640" height="400" loading="lazy"></a>
+        <div class="f-body">
+          <div class="f-head"><span class="f-name">KITE</span><span class="f-style">Commando Muay Thai &middot; The Rooftop</span></div>
+          <div class="f-stats">
+            <span class="f-stat">HP <b>98</b></span>
+            <span class="f-stat">Power <b>0.98×</b></span>
+            <span class="f-stat">Reach <b>1.12×</b></span>
+            <span class="f-stat">Speed <b>202</b></span>
+          </div>
+          <div class="f-moves"><span>Combo:</span> KKP · Elbow Rain<br><span>Specials:</span> Spiral Dive · Reversal · Night Slide</div>
+          <p class="f-note">Fastest footwork in Brawler — darts in with body crosses, low slides, and snapping roundhouses.</p>
+          <div class="f-links"><a href="../../martial-arts/index.html#muay-thai">Style guide &rarr;</a> &middot; <a href="https://muaythai.sport/what-is-muaythai/" target="_blank" rel="noopener">IFMA — What is Muaythai? &nearr;</a></div>
+        </div>
+      </article>
+      <article class="f-card">
+        <a class="f-shot" href="../../brawler/index.html" tabindex="-1"><img src="../../martial-arts/aurelia.png" alt="AURELIA fighting with Arena Gladiator at The Docks" width="640" height="400" loading="lazy"></a>
+        <div class="f-body">
+          <div class="f-head"><span class="f-name">AURELIA</span><span class="f-style">Arena Gladiator &middot; The Docks</span></div>
+          <div class="f-stats">
+            <span class="f-stat">HP <b>106</b></span>
+            <span class="f-stat">Power <b>1.08×</b></span>
+            <span class="f-stat">Reach <b>0.94×</b></span>
+            <span class="f-stat">Speed <b>88</b></span>
+          </div>
+          <div class="f-moves"><span>Combo:</span> PKP · Bronze Bell<br><span>Specials:</span> Bronze Breaker · Shield Wall · Earth Bell</div>
+          <p class="f-note">Bronze-braced juggernaut (1.08× scale) who absorbs pressure behind Shield Wall and punishes with Earth Bell.</p>
+          <div class="f-links"><a href="../../martial-arts/index.html#pankration-gladiator">Style guide &rarr;</a> &middot; <a href="https://uww.org/disciplines/pankration" target="_blank" rel="noopener">United World Wrestling (UWW) — Pankration &nearr;</a></div>
+        </div>
+      </article>
+      <article class="f-card">
+        <a class="f-shot" href="../../brawler/index.html" tabindex="-1"><img src="../../martial-arts/mack.png" alt="MACK fighting with Street Boxing at The Hood" width="640" height="400" loading="lazy"></a>
+        <div class="f-body">
+          <div class="f-head"><span class="f-name">MACK</span><span class="f-style">Street Boxing &middot; The Hood</span></div>
+          <div class="f-stats">
+            <span class="f-stat">HP <b>108</b></span>
+            <span class="f-stat">Power <b>1.05×</b></span>
+            <span class="f-stat">Reach <b>1.00×</b></span>
+            <span class="f-stat">Speed <b>142</b></span>
+          </div>
+          <div class="f-moves"><span>Combo:</span> PPP · Main Event<br><span>Specials:</span> Yo! Homies! · Skyline · Speed Bag</div>
+          <p class="f-note">Chin-down taped-hand boxer with heavy punch chains, a lowrider drive-by special, and a 95 BPM 90s R&amp;B soul theme.</p>
+          <div class="f-links"><a href="../../martial-arts/index.html#boxing">Style guide &rarr;</a> &middot; <a href="https://olympics.com/en/sports/boxing/" target="_blank" rel="noopener">Olympics.com — Official Boxing Guide &nearr;</a></div>
+        </div>
+      </article>
+      <article class="f-card">
+        <a class="f-shot" href="../../brawler/index.html" tabindex="-1"><img src="../../martial-arts/drake.png" alt="DRAKE fighting with Jeet Kune Do (Formless) at The Pagoda" width="640" height="400" loading="lazy"></a>
+        <div class="f-body">
+          <div class="f-head"><span class="f-name">DRAKE</span><span class="f-style">Jeet Kune Do (Formless) &middot; The Pagoda</span></div>
+          <div class="f-stats">
+            <span class="f-stat">HP <b>110</b></span>
+            <span class="f-stat">Power <b>1.05×</b></span>
+            <span class="f-stat">Reach <b>1.06×</b></span>
+            <span class="f-stat">Speed <b>196</b></span>
+          </div>
+          <div class="f-moves"><span>Combo:</span> PKK · Water Wheel<br><span>Specials:</span> Nunchaku · One-Inch Punch · Flying Side Kick</div>
+          <p class="f-note">A loving tribute to Bruce Lee in the yellow-and-black tracksuit of Game of Death. Even his CPU AI is &quot;formless&quot; — broken rhythm with no pattern to read.</p>
+          <div class="f-links"><a href="../../martial-arts/index.html#jeet-kune-do">Style guide &rarr;</a> &middot; <a href="https://bruceleefoundation.org/jeet-kune-do/" target="_blank" rel="noopener">Bruce Lee Foundation — Jeet Kune Do &nearr;</a></div>
+        </div>
+      </article>
+      <article class="f-card">
+        <a class="f-shot" href="../../brawler/index.html" tabindex="-1"><img src="../../martial-arts/lancer.png" alt="LANCER fighting with American Tournament Karate at The Colosseum" width="640" height="400" loading="lazy"></a>
+        <div class="f-body">
+          <div class="f-head"><span class="f-name">LANCER</span><span class="f-style">American Tournament Karate &middot; The Colosseum</span></div>
+          <div class="f-stats">
+            <span class="f-stat">HP <b>112</b></span>
+            <span class="f-stat">Power <b>1.10×</b></span>
+            <span class="f-stat">Reach <b>1.06×</b></span>
+            <span class="f-stat">Speed <b>150</b></span>
+          </div>
+          <div class="f-moves"><span>Combo:</span> KKK · Full Circle<br><span>Specials:</span> Whirlwind · Hip Throw · Scissor Sweep</div>
+          <p class="f-note">A tribute to the American karate champion of Way of the Dragon's Colosseum duel: high spinning kicks, hip throws, and Heian Shodan stances.</p>
+          <div class="f-links"><a href="../../martial-arts/index.html#american-karate">Style guide &rarr;</a> &middot; <a href="https://worldtangsoodo.com/about-us/history-of-tang-soo-do/" target="_blank" rel="noopener">World Tang Soo Do Association (WTSDA) &nearr;</a></div>
+        </div>
+      </article>
+    </section>
+
+    <h2 class="sec-title">How the AI Is Implemented in Brawler</h2>
+    <section class="dossier-grid" aria-label="AI implementation details">
+      <div class="panel">
+        <span class="panel-kicker">ENGINE &amp; ALGORITHMS</span>
+        <h3>Under the Hood</h3>
+        <p>Brawler's CPU (crates/brawler/src/cpu.rs) plays through the exact same Input struct as a human — zero input reading! Each of the 10 fighters has its own fighting personality (spacing, anti-air checks, block discipline, combo finishers), and DRAKE's Jeet Kune Do AI is coded as &quot;formless&quot; with broken rhythm and no readable pattern.</p>
+      </div>
+      <div class="panel">
+        <span class="panel-kicker">CHILL &middot; SHARP &middot; WICKED</span>
+        <h3>Fair Difficulty Scaling</h3>
+        <p>CHILL slows CPU rethink timers and leaves wider punish openings; SHARP plays honest footsies and blocks predictably; WICKED reacts tighter to jump-ins, punishes whiffs, and mixes throws/specials while obeying every startup frame and 2-second special rest.</p>
+        <div class="tiers">
+          <span class="tier chill">CHILL</span>
+          <span class="tier sharp">SHARP</span>
+          <span class="tier wicked">WICKED</span>
+        </div>
+      </div>
+      <div class="panel">
+        <span class="panel-kicker">PLAYTEST BOT &amp; FUN CI</span>
+        <h3>Tested at Human Speed</h3>
+        <p>Brawler's playtest bot fights full 10-rung arcade ladders through real stick/punch/kick inputs, verifying in CI that smart blocking, spacing, and combos beat button-mashing and every fighter stays balanced.</p>
+        <p style="margin-top:10px"><a href="../../ai/index.html">Read the full blip-ai walkthroughs &rarr;</a></p>
+      </div>
+    </section>
+
+    <section class="cards2" aria-label="Game details and devices">
+      <div class="panel">
+        <span class="panel-kicker">WHAT MAKES IT ITS OWN</span>
+        <h3>Inside Brawler</h3>
+        <ul class="feat-list">
+          <li>Ten distinct fighters — each with their own stance, special moves, spirit gauge, and home stage.</li>
+          <li>Honest fighting-game fundamentals: high/low blocking, throws, counters, parries, and punishable whiffs.</li>
+          <li>Procedural martial-arts cinema and boom-bap soundtrack synthesized in pure Rust, plus 2-player online versus.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <span class="panel-kicker">TWO DEVICES &middot; LOCKSTEP ONLINE</span>
+        <h3>Play Brawler with a Friend</h3>
+        <p>Link two phones or computers in lockstep with a <strong>4-letter lobby code</strong> over the web, or pair offline in the same room by sound with <strong>Blip-Beep</strong>. Also supports keyboard, USB/Bluetooth gamepads, and touch. <a href="../../brawler/index.html?friend=1">Start a friend match &rarr;</a></p>
+      </div>
+    </section>
+
+    <section class="cards2" aria-label="Pro tips and scoring">
+      <div class="panel">
+        <span class="panel-kicker">PRO TIPS &amp; SCORING SECRETS</span>
+        <h3>How to Master Brawler</h3>
+        <ul class="feat-list">
+          <li>Finish your fighter's signature 3-hit combo (like PPK or KKK) — the final strike accelerates to 60% startup inside hitstun and pays a +1,000 style bonus.</li>
+          <li>Mix your moves instead of repeating one special: throwing a special again within 2 seconds tires it to half damage, while varied attacks build your spirit gauge fast.</li>
+          <li>Block high against jump-ins and low against sweeps — jump arcs lock at take-off, so a well-timed anti-air uppercut beats predictable leaps every time.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <span class="panel-kicker">TOUCH, KEYBOARD &amp; MEDALS</span>
+        <h3>Controls &amp; Score Targets</h3>
+        <p style="margin-bottom:8px"><strong>Phone &amp; tablet touch deck:</strong></p><div class="ctrls" aria-label="Touch controls" style="margin-bottom:12px"><span class="ctrl-row"><span class="ctrl-lbl">Move</span><kbd>DRAG</kbd></span><span class="ctrl-row"><span class="ctrl-lbl">Punch</span><kbd>TOUCH PUNCH</kbd></span><span class="ctrl-row"><span class="ctrl-lbl">Kick</span><kbd>TOUCH KICK</kbd></span></div>
+        <p><strong>Cabinet medal targets:</strong></p><div class="medals"><span class="medal bronze">Bronze 20,000</span><span class="medal silver">Silver 75,000</span><span class="medal gold">Gold 200,000</span></div>
+      </div>
+    </section>
+
+    <section class="share-box" aria-label="Share with friends">
+      <span class="panel-kicker">CHALLENGE A FRIEND &middot; PASS THE COIN</span>
+      <h2>Challenge a friend to Brawler</h2>
+      <p>Send this link to a friend and jump into a live 2-device match in seconds &mdash; no installs, no accounts, no ads. Sharing is the only way a free hobby arcade gets discovered.</p>
+      <div class="share-row">
+        <button type="button" class="share-btn primary" data-open-share>Pass the Coin (Share)&hellip;</button>
+        <button type="button" class="share-btn" data-copy="https://jacobandresen.github.io/blip/brawler/">Copy Link</button>
+        <a class="share-btn" href="https://x.com/intent/tweet?text=Play%20Brawler%20free%20in%20your%20browser%20%E2%80%94%20ad-free%20fighting%20game%20on%20BLIP%20Arcade%20(2-player%20online!)&url=https%3A%2F%2Fjacobandresen.github.io%2Fblip%2Fbrawler%2F" target="_blank" rel="noopener">X &nearr;</a>
+        <a class="share-btn" href="https://www.reddit.com/submit?url=https%3A%2F%2Fjacobandresen.github.io%2Fblip%2Fbrawler%2F&title=Play%20Brawler%20free%20in%20your%20browser%20%E2%80%94%20ad-free%20fighting%20game%20on%20BLIP%20Arcade%20(2-player%20online!)" target="_blank" rel="noopener">Reddit &nearr;</a>
+        <a class="share-btn" href="https://bsky.app/intent/compose?text=Play%20Brawler%20free%20in%20your%20browser%20%E2%80%94%20ad-free%20fighting%20game%20on%20BLIP%20Arcade%20(2-player%20online!)%20https%3A%2F%2Fjacobandresen.github.io%2Fblip%2Fbrawler%2F" target="_blank" rel="noopener">Bluesky &nearr;</a>
+        <button type="button" class="share-btn" data-open-share="mastodon">Mastodon &nearr;</button>
+        <a class="share-btn" href="mailto:?subject=Challenge%20a%20friend%20to%20Brawler&body=Play%20Brawler%20free%20in%20your%20browser%20%E2%80%94%20ad-free%20fighting%20game%20on%20BLIP%20Arcade%20(2-player%20online!)%0A%0Ahttps%3A%2F%2Fjacobandresen.github.io%2Fblip%2Fbrawler%2F">Email</a>
+        <span class="share-status" role="status" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <h2 class="sec-title">Quick Questions About Brawler</h2>
+    <section class="faq" aria-label="Frequently asked questions">
+      <details class="faq-item" open>
+        <summary>Is Brawler free to play, and are there ads or microtransactions?</summary>
+        <p>Yes, Brawler is 100% free in your browser with no downloads, no sign-ups, no ads, and no commercial gain of any kind. BLIP Arcade is a hobby project built purely for the love of classic arcades.</p>
+      </details>
+      <details class="faq-item" open>
+        <summary>Is Brawler a clone or ROM of Street Fighter II?</summary>
+        <p>No. Brawler is an original fan tribute inspired by Street Fighter II (1991), written from scratch with its own name, rules, pixel art, Rust engine code, and procedural sound.</p>
+      </details>
+      <details class="faq-item" open>
+        <summary>Can I play Brawler with a friend on two devices?</summary>
+        <p>Yes! Brawler supports 2-player versus in lockstep across two phones or computers using a 4-letter lobby code, or offline Blip-Beep sound pairing when there is no internet relay.</p>
+      </details>
+      <details class="faq-item" open>
+        <summary>How do I get a high score in Brawler?</summary>
+        <p>Finish your fighter's signature 3-hit combo (like PPK or KKK) — the final strike accelerates to 60% startup inside hitstun and pays a +1,000 style bonus. Aim for Bronze at 20,000, Silver at 75,000, and Gold at 200,000 points.</p>
+      </details>
+    </section>
+
+    <h2 class="sec-title">More Cabinets You Might Like</h2>
+    <section class="rel-grid" aria-label="Related games">
+      <article class="rel-card" style="--trim:#e2513a;--row:3">
+        <div class="marquee"><a href="../rally/index.html"><span class="m-art" aria-hidden="true"></span><span class="m-name">RALLY</span><span class="m-art flip" aria-hidden="true"></span></a></div>
+        <div class="bezel"><a class="screen" href="../../rally/index.html" tabindex="-1"><img src="../../rally/screenshot.png" alt="Rally screenshot" loading="lazy"></a></div>
+        <div class="rel-body">
+          <span class="tag">Tennis game</span>
+          <p>Two bats, one ball, first to seven — every rally speeds up until somebody blinks.</p>
+          <div class="rel-act"><a class="btn-play" href="../../rally/index.html">Play Rally</a><a class="btn-friend" href="../rally/index.html">Guide</a></div>
+        </div>
+      </article>
+      <article class="rel-card" style="--trim:#e09a2a;--row:8">
+        <div class="marquee"><a href="../adder/index.html"><span class="m-art" aria-hidden="true"></span><span class="m-name">ADDER</span><span class="m-art flip" aria-hidden="true"></span></a></div>
+        <div class="bezel"><a class="screen" href="../../adder/index.html" tabindex="-1"><img src="../../adder/screenshot.png" alt="Adder screenshot" loading="lazy"></a></div>
+        <div class="rel-body">
+          <span class="tag">Multiplayer snake arena</span>
+          <p>Steer freely in 360 degrees, thread razor-thin gaps between glowing trails, and be the last snake moving.</p>
+          <div class="rel-act"><a class="btn-play" href="../../adder/index.html">Play Adder</a><a class="btn-friend" href="../adder/index.html">Guide</a></div>
+        </div>
+      </article>
+      <article class="rel-card" style="--trim:#9a46d6;--row:9">
+        <div class="marquee"><a href="../warlock/index.html"><span class="m-art" aria-hidden="true"></span><span class="m-name">WARLOCK</span><span class="m-art flip" aria-hidden="true"></span></a></div>
+        <div class="bezel"><a class="screen" href="../../warlock/index.html" tabindex="-1"><img src="../../warlock/screenshot.png" alt="Warlock screenshot" loading="lazy"></a></div>
+        <div class="rel-body">
+          <span class="tag">Maze shooter</span>
+          <p>Step into a candlelit stone tower, hunt monsters through echoing corridors, reveal invisible wraiths, and survive the Warlock.</p>
+          <div class="rel-act"><a class="btn-play" href="../../warlock/index.html">Play Warlock</a><a class="btn-friend" href="../warlock/index.html">Guide</a></div>
+        </div>
+      </article>
+    </section>
+
+    <nav class="aisle-nav" aria-label="Walk between game guides">
+      <a class="btn-ghost" href="../meteors/index.html">&larr; Meteors</a>
+      <a class="btn-ghost" href="../index.html">All 13 Games</a>
+      <a class="btn-ghost" href="../bubbler/index.html">Bubbler &rarr;</a>
+    </nav>
+
+    <footer>
+      <div class="foot-links"><strong>Game guides:</strong> <a href="../../games/serpent/index.html">Serpent</a> · <a href="../../games/bouncer/index.html">Bouncer</a> · <a href="../../games/defender/index.html">Defender</a> · <a href="../../games/rally/index.html">Rally</a> · <a href="../../games/meteors/index.html">Meteors</a> · <a href="../../games/brawler/index.html">Brawler</a> · <a href="../../games/bubbler/index.html">Bubbler</a> · <a href="../../games/raider/index.html">Raider</a> · <a href="../../games/adder/index.html">Adder</a> · <a href="../../games/warlock/index.html">Warlock</a> · <a href="../../games/kubo/index.html">Kubo</a> · <a href="../../games/coast/index.html">Coast</a> · <a href="../../games/orbit/index.html">Orbit</a></div>
+      <div>BLIP Arcade &middot; Non-commercial retro tribute arcade (no ads, no paywalls) &middot; <a href="../../index.html">3D Arcade Room</a> &middot; <a href="../../games/index.html">All Games</a> &middot; <a href="../../martial-arts/index.html">Martial Arts of Brawler</a> &middot; <a href="../../ai/index.html">How the AI Works</a> &middot; <a href="../../lobby.html">Join Lobby</a> &middot; <a href="https://github.com/jacobandresen/blip-ai" target="_blank" rel="noopener">blip-ai on GitHub</a></div>
+    </footer>
+  </main>
+  <div class="lb" id="shot-lb" role="dialog" aria-modal="true" aria-label="Brawler screenshot viewer">
+    <div class="lb-box">
+      <img id="lb-img" src="../../brawler/screenshot.png" alt="Brawler screenshot preview">
+      <div class="lb-bar">
+        <p class="lb-cap" id="lb-cap"></p>
+        <div class="lb-btns">
+          <button class="btn-ghost" type="button" id="lb-prev" aria-label="Previous screenshot">&larr; Prev</button>
+          <button class="btn-ghost" type="button" id="lb-next" aria-label="Next screenshot">Next &rarr;</button>
+          <button class="btn-play" type="button" id="lb-close">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="../../share.js" defer></script>
+  <script>
+    (function () {
+      var status = document.querySelector('.share-status');
+      function say(msg) { if (status) { status.textContent = msg; clearTimeout(say.t); say.t = setTimeout(function () { status.textContent = ''; }, 2600); } }
+      document.querySelectorAll('[data-copy]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var url = btn.getAttribute('data-copy');
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(function () { say('Copied! Paste it to a friend.'); }, function () { prompt('Copy this link:', url); });
+          } else { prompt('Copy this link:', url); }
+        });
+      });
+    }());
+  </script>
+  <script>
+    (function () {
+      var lb = document.getElementById('shot-lb');
+      var img = document.getElementById('lb-img');
+      var cap = document.getElementById('lb-cap');
+      var btns = Array.prototype.slice.call(document.querySelectorAll('[data-lb-src]'));
+      if (!lb || !img || !btns.length) return;
+      var cur = 0;
+      function show(i) {
+        cur = (i + btns.length) % btns.length;
+        img.src = btns[cur].getAttribute('data-lb-src');
+        var text = btns[cur].getAttribute('data-lb-cap') || '';
+        img.alt = text;
+        if (cap) cap.textContent = text;
+        lb.classList.add('is-open');
+      }
+      function hide() { lb.classList.remove('is-open'); }
+      btns.forEach(function (b, i) { b.addEventListener('click', function () { show(i); }); });
+      document.getElementById('lb-prev').addEventListener('click', function () { show(cur - 1); });
+      document.getElementById('lb-next').addEventListener('click', function () { show(cur + 1); });
+      document.getElementById('lb-close').addEventListener('click', hide);
+      lb.addEventListener('click', function (e) { if (e.target === lb) hide(); });
+      document.addEventListener('keydown', function (e) {
+        if (!lb.classList.contains('is-open')) return;
+        if (e.key === 'Escape') hide();
+        else if (e.key === 'ArrowLeft') show(cur - 1);
+        else if (e.key === 'ArrowRight') show(cur + 1);
+      });
+    }());
+  </script>
+</body>
+</html>

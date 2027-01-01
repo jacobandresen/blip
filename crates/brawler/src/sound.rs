@@ -64,8 +64,8 @@ impl Floor {
         let (held, mut heard) = (&mut self.held, vec![]);
         self.waiting.retain(|&(s, volume, wait)| {
             let (ear, rank, secs, _) = claim(s);
-            // (The place itself, the lowest rank, is heard in a lull of 0.4 s.)
-            let free = if rank == 0 { held.iter().all(|h| h.1 < -0.4) } else { held[ear].1 <= 0.0 || rank > held[ear].0 };
+            // (The place itself, the lowest rank, is heard in a lull of 1.5 s.)
+            let free = if rank == 0 { held.iter().all(|h| h.1 < -1.5) } else { held[ear].1 <= 0.0 || rank > held[ear].0 };
             if free { held[ear] = (rank, secs); heard.push((s, volume)); }
             !free && wait > 0.0
         });
