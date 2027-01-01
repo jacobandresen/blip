@@ -550,9 +550,8 @@ struct Game {
 }
 
 fn wave_target_for(level: i32) -> i32 {
-    let n = (WAVE_KILL_BASE + (level - 1) * 25).min(260);
-    // the last level is the long flight in over the coast to the city
-    if level == MAX_LEVEL { n * 7 / 5 } else { n }
+    // the last level is the long flight in over the coast to the city: the bot downs 104 a minute there, 2.6 minutes
+    WAVE_KILL_BASE + (level - 1 + i32::from(level == MAX_LEVEL)) * 25
 }
 
 /// Seconds between flights arriving.
