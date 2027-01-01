@@ -31,7 +31,8 @@ const STANDALONE = () => {
     ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : real(q));
 };
 
-const coinWall = (page) => page.evaluate(() => document.getElementById('need-coin-overlay').classList.contains('visible'));
+/** The games here take coins: the arcade's, not the Home Screen's. */
+const takesCoins = (page) => page.evaluate(() => !blipFreePlay());
 
 test('the medals won show wherever a game is picked: on its icon and on its cabinet', async (t) => {
   const { page, origin } = await phone(t);
@@ -145,11 +146,11 @@ test('a tap on an icon starts the game on free play, and the logo brings it back
   await page.locator('[data-slug="serpent"]').first().tap();
   await arrivedAt(page, `${origin}/serpent/`);
   await page.waitForFunction(() => typeof BlipController === 'object');
-  assert.equal(await coinWall(page), false, 'no coin wall');
+  assert.equal(await takesCoins(page), false, 'free to play');
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-freeplay')), true);
   assert.equal(await page.evaluate(() => !!document.querySelector('.deck-coin-slot')), false, 'no coin slot');
   assert.equal(await page.evaluate(() => blipSpendCoin()), 1, 'a start costs nothing');
-  assert.equal(await coinWall(page), false);
+  assert.equal(await takesCoins(page), false);
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-appstyle')), true, 'an app\'s look, not the cabinet\'s');
   assert.equal(await page.locator('.blip-logo').isVisible(), false);
   // The title bar wears the arcade's marquee: the name in pixel letters.
@@ -176,7 +177,7 @@ test('the cabinet switches to the home screen, BLIP still opens in the arcade, a
   assert.equal(new URL(page.url()).pathname, '/index.html', 'the cabinet is the choice again');
   await page.goto(`${origin}/rally/index.html`);
   await page.waitForFunction(() => typeof BlipController === 'object');
-  assert.equal(await coinWall(page), true, 'off the home screen the games want coins again');
+  assert.equal(await takesCoins(page), true, 'off the home screen the games want coins again');
   assert.equal(await page.evaluate(() => document.querySelector('#marquee-name').getAttribute('href')), '../index.html');
 });
 
@@ -225,7 +226,7 @@ test('any game can start in app mode: from a link with ?app, or once the home sc
     await page.goto(`${origin}/${slug}/?app`);   // a fresh browser, no front end chosen
     await page.waitForFunction(() => typeof BlipController === 'object');
     assert.equal(await appStyle(), true, `${slug}: app style`);
-    assert.equal(await coinWall(page), false, `${slug}: free to play`);
+    assert.equal(await takesCoins(page), false, `${slug}: free to play`);
   }
   await page.locator('.app-back').click();
   await arrivedAt(page, `${origin}/home.html`);
@@ -243,7 +244,7 @@ test('opened from its own icon, a game plays free and stays itself', async (t) =
   await page.goto(`${origin}/meteors/?app`);
   await page.waitForFunction(() => typeof BlipController === 'object');
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-app')), true);
-  assert.equal(await coinWall(page), false);
+  assert.equal(await takesCoins(page), false);
   assert.equal(await page.evaluate(() => blipFrontendUrl()), './?app');
   assert.equal(await page.locator('.app-back').count(), 0, 'its own app has no Home to go back to');
   await page.locator('#glcanvas').focus();
@@ -259,7 +260,7 @@ test('opened from its own icon, a game plays free and stays itself', async (t) =
   await page.goto(`${origin}/meteors/`);
   await page.waitForFunction(() => typeof BlipController === 'object');
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-app')), false);
-  assert.equal(await coinWall(page), true);
+  assert.equal(await takesCoins(page), true);
 });
 
 test('a game opened as an app draws a clean, sharp picture: no CRT, full pixel density', async (t) => {
@@ -338,18 +339,11 @@ test('in app mode the controls card pauses the game', async (t) => {
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-paused'));
 });
 
-test('the first time a game opens in app mode it shows its controls, paused, until a key', async (t) => {
+test('in app mode too a game opens on its title', async (t) => {
   const { page, origin } = await openPage(t, { viewport: DESKTOP });
-  await page.goto(`${origin}/bouncer/?app`);   // the game itself runs here
-  await page.waitForFunction(() => document.documentElement.hasAttribute('data-card'), null, { timeout: 30000 });
-  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-paused')), true);
-  assert.ok(await page.locator('.cc-play').isVisible(), 'the card has a Play button');
-  await page.keyboard.press('Space');
-  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-card') && !document.documentElement.hasAttribute('data-paused'));
-  await page.waitForFunction(() => document.documentElement.hasAttribute('data-in-play'), null, { timeout: 5000 }); // straight into a game
-  await page.reload();
+  await page.goto(`${origin}/bouncer/?app`);
   await gameReady(page);
-  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-card')), false, 'only the first time');
+  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-paused') || !!document.getElementById('card-button')), false);
 });
 
 test('a two-device game\'s menu pairs up for that game; a one-player game\'s menu has no such item', async (t) => {

@@ -2,6 +2,7 @@
 // button, and none of the phone's own gestures getting in the way of play. A game is slow to start, so everything asked of
 // all of them is asked of one page each.
 import test from 'node:test';
+import { GAME_SLUGS } from './lib/games.mjs';
 import assert from 'node:assert/strict';
 import { gameReady, playAnimationsAt } from './lib/harness.mjs';
 import { holdPhone, UPRIGHT, SIDEWAYS } from './lib/phone.mjs';
@@ -175,8 +176,21 @@ test('the phone keeps its gestures to itself: no menu, no selection, no zoom, no
   assert.ok(await code.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)) >= 16, 'iOS zooms in on a smaller field');
 });
 
-test('a tap on the picture starts the game; under the help card it waits, silent, and goes on with its sound; and the end of a touch wakes the sound', async (t) => {
-  const p = await holdPhone(t, 'kubo'), { page } = p;
+test('a tap on the middle of the picture starts every game opened from the Home Screen', async (t) => {
+  for (const slug of GAME_SLUGS) {
+    const { page } = await holdPhone(t, slug, { query: '?app' });
+    await page.waitForTimeout(500);
+    for (let taps = 0; taps < (slug === 'brawler' ? 2 : 1); taps++) { // Brawler's second chooses the fighter
+      const at = await page.evaluate(() => { const r = document.getElementById('glcanvas').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+      await page.touchscreen.tap(...at);
+      await page.waitForTimeout(600);
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.hasAttribute('data-in-play')), slug);
+  }
+});
+
+test('a tap on the picture starts the game; under the controls card of an app it waits, silent, and goes on with its sound; and the end of a touch wakes the sound', async (t) => {
+  const p = await holdPhone(t, 'kubo', { query: '?app&controls=stick' }), { page } = p;
   await page.waitForTimeout(500);
   await page.touchscreen.tap(195, 300);
   await page.waitForFunction(() => document.documentElement.hasAttribute('data-in-play') && Howler.ctx?.state === 'running', null, { timeout: 8000 });

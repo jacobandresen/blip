@@ -428,21 +428,21 @@ function playMachineStep(direction,count) {
   } catch(e) {}
 }
 
-/* ---- The controls card ---- Printed card on a little arm: the "?" under the top bar brings it down.
- * A game page lists its keys. */
-var BLIP_ARROWS = { '←': 'left', '→': 'right', '↑': 'up', '↓': 'down' };
-function legendHtml(controls) {
-  function caps(list) {
-    return list.map(function (k) {
-      return BLIP_ARROWS[k] ? '<kbd class="arrow ' + BLIP_ARROWS[k] + '" aria-label="' + BLIP_ARROWS[k] + ' arrow"></kbd>'
-        : '<kbd' + (k.length > 1 ? ' class="wide' + (k === 'SPACE' ? ' space' : '') + (/^(RED|BLUE) /.test(k) ? ' ' + k.split(' ')[0].toLowerCase() : '') + '"' : '') + '>' + k + '</kbd>';
-    }).join('');
-  }
-  return controls.map(function (c) {
-    return '<span class="pc-group"><span class="pc-keys">' + caps(c[1]) +
-      (c[2] ? '<i>or</i>' + caps(c[2]) : '') + '</span><span class="pc-label">' + c[0] + '</span></span>';
-  }).join('');
+/* ---- The top bar's parts ---- */
+function blipShown(el) {
+  if (!el) return null;
+  var style = getComputedStyle(el), r = el.getBoundingClientRect();
+  return r.width > 0 && style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0.05 ? r : null;
 }
+// Where the first control right of `from` stands on the bar.
+function blipBarEnd(from) {
+  return ['#card-button', '#share-link', '#docs-link', '#github-link', '#fs-toggle'].reduce(function (end, q) {
+    var r = blipShown(document.querySelector(q));
+    return r && r.left > from && r.top < 60 ? Math.min(end, r.left) : end;
+  }, innerWidth - 8);
+}
+
+/* ---- The controls card ---- How a game opened as an app is held: a button on its top bar brings it down. */
 function blipControlsCard(opts) {
   var card = document.createElement('div');
   card.id = 'controls-card';
@@ -454,9 +454,9 @@ function blipControlsCard(opts) {
   button.type = 'button';
   button.setAttribute('aria-controls', 'controls-card');
   button.setAttribute('aria-expanded', 'false');
-  button.setAttribute('aria-label', 'Controls card');
-  button.title = 'Controls card';
-  button.innerHTML = '<span aria-hidden="true">?</span>';
+  button.setAttribute('aria-label', 'Controls');
+  button.title = 'Controls';
+  button.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a3 3 0 0 1 1 5.8V10h4v4H3v-4h4V6.8A3 3 0 0 1 8 1z"/></svg>';
   document.body.appendChild(card);
   document.body.appendChild(button);
   var root = document.documentElement;
@@ -760,11 +760,8 @@ function playArcadeDock() {
       blipSyncMuteButton(blipMuted());
       mute.addEventListener('click', function () { blipSetMuted(!blipMuted()); this.blur(); });
     }
-    function shown(el) {
-      if (!el) return null;
-      var style = getComputedStyle(el), r = el.getBoundingClientRect();
-      return r.width > 0 && style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0.05 ? r : null;
-    }
+    // The sign ends there, and before the friend's mark where the game has one.
+    function signEnd(from) { return blipBarEnd(from) - (document.querySelector('.friend-tab') ? 48 : 6); }
     // Squeezed, the switch takes the sign's left end: the sign runs from the pair to the next part on the bar.
     function fitName(from) {
       var sign = document.querySelector('#marquee-name.machine-marquee'), name = sign && sign.querySelector('.machine-marquee-name');
@@ -772,8 +769,7 @@ function playArcadeDock() {
       ['left', 'width', 'transform', 'paddingLeft', 'visibility'].forEach(function (k) { sign.style[k] = ''; });
       name.style.fontSize = '';
       if (from) {
-        var next = shown(document.querySelector('#card-button'));
-        var to = (next && next.left > from ? next.left : innerWidth - 8) - 6;
+        var to = signEnd(from);
         sign.style.left = from + 'px'; sign.style.width = Math.max(40, to - from) + 'px';
         sign.style.transform = 'none'; sign.style.paddingLeft = '4px';
       }
@@ -797,10 +793,11 @@ function playArcadeDock() {
       if (sign) sign.style.removeProperty('visibility');
       var logo = document.querySelector('.blip-logo').getBoundingClientRect();
       var blockers = ['#card-button', '#marquee-name']
-        .map(function (q) { return shown(document.querySelector(q)); }).filter(Boolean);
+        .map(function (q) { return blipShown(document.querySelector(q)); }).filter(Boolean);
       var size = button.offsetWidth;
       var free = function (x) { return x > logo.right + 4 && x + size < innerWidth - 8 && !blockers.some(function (b) { return x < b.right + 8 && x + size > b.left - 8; }); };
-      var left = logo.right + 10, squeezed = !free(left);
+      var name = blipShown(document.querySelector('#marquee-name .machine-marquee-name'));
+      var left = logo.right + 10, squeezed = !free(left) || !!name && name.right > signEnd(logo.right);
       if (squeezed) left = logo.right + 12;   // clear of the logo, leaving the name what room there is
       button.style.left = Math.round(left) + 'px';
       button.style.top = squeezed ? Math.round((logo.top + logo.bottom - size) / 2) + 'px' : '';
@@ -809,6 +806,7 @@ function playArcadeDock() {
         mute.style.top = button.style.top;
       }
       fitName(squeezed ? Math.round(left + size + 6) : 0);
+      if (window.placeFriend) placeFriend();
     }
     place();
     window.addEventListener('resize', place);

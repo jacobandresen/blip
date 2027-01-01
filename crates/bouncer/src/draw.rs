@@ -220,17 +220,10 @@ pub(super) fn draw_title(blip: &Blip, art: &Art) {
     blip.draw_attract_bar();
     let by = web::controls();
     blip.draw_start_prompt((WIN_H / 2) as f32);
-    let lines = [
-        by.pick("LEFT RIGHT ARROW OR AD", "STICK LEFT AND RIGHT", "DRAG TO MOVE"),
-        by.pick("SPACE TO LAUNCH", "FIRE TO LAUNCH", "TAP TO LAUNCH"),
-        by.pick("DOUBLE TAP TO DASH", "DOUBLE TAP TO DASH", ""),
-    ];
-    let lines: Vec<&str> = lines.into_iter().filter(|l| !l.is_empty()).collect();
-    let top = (WIN_H * 2 / 3 - 14) as f32;
-    blip.draw_panel(WIN_W as f32 * 0.14, top, WIN_W as f32 * 0.72, 20.0 * lines.len() as f32 + 22.0, 1.0);
-    for (i, line) in lines.iter().enumerate() {
-        blip.draw_centered(line, top + 12.0 + 20.0 * i as f32, 2.0, BLIP_CREAM);
-    }
+    let dash = by.pick("DOUBLE TAP TO DASH", "DOUBLE TAP TO DASH", "");
+    let lines = ["BREAK EVERY BRICK", by.pick("ARROWS OR A D MOVE", "STICK LEFT AND RIGHT", "DRAG TO MOVE"),
+        by.pick("SPACE TO LAUNCH", "BUTTON TO LAUNCH", "TAP TO LAUNCH"), dash];
+    blip.draw_how_to(&lines[..if dash.is_empty() { 3 } else { 4 }], 328.0);
     let t = blip::now();
     let cx = WIN_W as f32 * 0.5 + (t * 1.2).sin() * 132.0;
     let bx = cx - BALL_W as f32 * 0.5;

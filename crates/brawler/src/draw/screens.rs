@@ -95,8 +95,8 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
     // the same keys. A phone has the deck's pads, red cap and blue, and no keys to name.
     let dim = BlipColor { r: 0.74, g: 0.78, b: 0.86, a: 1.0 };
     let body = web::controls().pick("W A S D   F PUNCH  G KICK", "STICK   RED PUNCH  BLUE KICK", "DRAG    RED PUNCH  BLUE KICK");
-    let x = (WIN_W as f32 - 32.0 * 12.0) / 2.0;
-    blip.draw_panel(x - 18.0, 236.0, 32.0 * 12.0 + 36.0, 64.0, 0.9);
+    let w = 34.0 * 12.0 + 36.0;
+    blip.draw_panel((WIN_W as f32 - w) / 2.0, 236.0, w, 64.0, 0.9);
     blip.draw_centered(body, 250.0, 2.0, dim);
     // Size 2 for the rules and the keys (at 1 a phone shows them 4px tall),
     // so the rule is cut to what fits between the two fighters.
@@ -457,7 +457,7 @@ pub(crate) fn draw_ending(blip: &Blip, g: &Game) {
     stamp(blip, what, 336.0, 1.0, PALE);
     stamp(blip, whose, 347.0, 2.0, BLIP_WHITE);
     if !g.phase.active() && blip::blink_at(g.now, 2.0) {
-        stamp(blip, web::controls().pick("PRESS START", "PRESS PUNCH", "PRESS PUNCH"), 372.0, 2.0, BLIP_YELLOW);
+        stamp(blip, web::controls().pick("PRESS SPACE", "PRESS PUNCH", "PRESS PUNCH"), 372.0, 2.0, BLIP_YELLOW);
     }
 }
 

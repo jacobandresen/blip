@@ -279,6 +279,7 @@ impl blip::spec::Rules for Room {
             "fall holding jump" => self.hold(&[BLIP_KEY_UP], v),
             "pop caught" => self.pop(v as i32, Some((Kind::Walker, false))),
             "pop empty" => self.pop(v as i32, None),
+            "pop one by one" => for _ in 0..v as i32 { self.pop(1, Some((Kind::Walker, false))); },
             "eat sweet" => {
                 let (x, y) = (self.g.p[0].cx() - 8.0, self.g.p[0].cy() - 8.0);
                 self.g.fruits.push(Fruit { x, y, vx: 0.0, vy: 0.0, kind: v as usize - 1, t: 1.0, on_ground: true, active: true });
@@ -343,6 +344,7 @@ impl blip::spec::Rules for Room {
             "dragons" => g.p.iter().filter(|p| p.joined).count() as f64,
             "hat" => yes(p.hat),
             "score" => p.score as f64,
+            "multiple" => f64::from(g.run[0].0.multiple()),
             "nearest monster, share away" => self.nearest_monster(),
             "seconds until you are touched standing still" => {
                 let frames: usize = (0..100).map(|_| {

@@ -6,7 +6,7 @@ use blip::{Shake,
     GAME_OVER_MIN_WAIT,
     load_png,
     lerp, play_sfx, Jukebox, web, Blip, BlipColor, Fx, LifeResult, Session,
-    Timer, BLIP_BLACK, BLIP_GRAY, BLIP_CREAM, BLIP_GOLD, BLIP_GREEN, BLIP_INK, BLIP_LEAF, BLIP_RED, BLIP_WHITE, BLIP_YELLOW,
+    Timer, BLIP_BLACK, BLIP_GRAY, BLIP_GOLD, BLIP_GREEN, BLIP_INK, BLIP_LEAF, BLIP_RED, BLIP_WHITE, BLIP_YELLOW,
 };
 
 mod bot;

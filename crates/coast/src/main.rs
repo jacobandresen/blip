@@ -39,7 +39,6 @@ pub const WIN_H: i32 = 480;
 pub const STEP: f32 = 1.0 / 120.0;
 /// The start lights' count, the radio's wait before it starts on its own, the goal's run-out and time-up's coast.
 pub const COUNT_SECS: f32 = 3.0;
-pub const RADIO_SECS: f32 = 12.0;
 pub const GOAL_SECS: f32 = 5.0;
 pub const TIME_UP_SECS: f32 = 4.0;
 /// How long the passenger throws up her arms after a pass too close for her.
@@ -89,7 +88,7 @@ const PLAYLISTS: [[&str; 3]; 5] = [
 ];
 
 #[derive(Copy, Clone, Default, PartialEq, Eq, Debug)]
-pub enum State { #[default] Title, Radio, Count, Play, Goal, TimeUp, Results }
+pub enum State { #[default] Title, Count, Play, Goal, TimeUp, Results }
 
 /// Something the player hears (main loop) and the bot counts.
 #[derive(Copy, Clone, PartialEq, Debug)]
@@ -213,21 +212,19 @@ impl Game {
         }
     }
 
-    /// Presses on the title, the radio and the results.
+    /// Presses on the title, at the lights (the radio's stations) and on the results.
     fn menus(&mut self, inp: Input) {
         match self.state {
             State::Title if inp.start => {
                 web::spend_coin();
-                self.set(State::Radio);
+                self.start_trip(self.radio);
             }
-            State::Radio => {
-                if inp.left { self.radio = (self.radio + STATIONS.len() - 1) % STATIONS.len(); self.state_t = 0.0; self.cues.push(Cue::Tick); }
-                if inp.right { self.radio = (self.radio + 1) % STATIONS.len(); self.state_t = 0.0; self.cues.push(Cue::Tick); }
-                if inp.start || self.state_t >= RADIO_SECS { self.start_trip(self.radio); }
-            }
+            State::Count => for (pressed, step) in [(inp.left, STATIONS.len() - 1), (inp.right, 1)] {
+                if pressed { self.radio = (self.radio + step) % STATIONS.len(); self.cues.push(Cue::Tick); }
+            },
             State::Results if inp.start && !self.over_wait.active() => {
                 web::spend_coin();
-                self.set(State::Radio);
+                self.start_trip(self.radio);
             }
             _ => {}
         }
@@ -244,7 +241,6 @@ impl Game {
                 // The title's drive starts over after two forks.
                 if self.road.route.len() > 2 { *self = Self::new(); }
             }
-            State::Radio => {}
             State::Count => {
                 // A beep as each light comes on, then GO.
                 let before = self.state_t - dt;
@@ -577,8 +573,8 @@ pub fn start_z() -> f32 { (GATE_AT - 6) as f32 * SEG }
 
 // ---- the keys -------------------------------------------------------------------------------------------------
 
-/// The stick pushed up is the gas, the second button or the stick back the brake, fire the nitrous. On a touch screen,
-/// with no stick to push, the throttle is open unless braking. (An open throttle for everyone helped random input as
+/// The stick pushed up is the gas, the second button or the stick back the brake, fire the nitrous. On a phone,
+/// whose thumb has the steering to do, the throttle is open unless braking. (An open throttle for everyone helped random input as
 /// much as play: the fun report's skill fell from 1.0 to 0.74.)
 const GAS: [macroquad::input::KeyCode; 2] = [BLIP_KEY_UP, BLIP_KEY_W];
 const BRAKE: [macroquad::input::KeyCode; 4] = [BLIP_KEY_BUTTON2, BLIP_KEY_G, BLIP_KEY_DOWN, BLIP_KEY_S];
@@ -587,7 +583,7 @@ const FIRE: [macroquad::input::KeyCode; 2] = [BLIP_KEY_SPACE, BLIP_KEY_F];
 fn read() -> Input {
     let (l, r) = (any_held(&[BLIP_KEY_LEFT, BLIP_KEY_A]), any_held(&[BLIP_KEY_RIGHT, BLIP_KEY_D]));
     Input {
-        ctl: Controls { steer: r as i32 as f32 - l as i32 as f32, gas: any_held(&GAS) || web::controls() == web::Controls::Touch, brake: any_held(&BRAKE) },
+        ctl: Controls { steer: r as i32 as f32 - l as i32 as f32, gas: any_held(&GAS) || web::controls() != web::Controls::Keys, brake: any_held(&BRAKE) },
         left: any_pressed(&[BLIP_KEY_LEFT, BLIP_KEY_A]),
         right: any_pressed(&[BLIP_KEY_RIGHT, BLIP_KEY_D]),
         start: any_pressed(&[BLIP_KEY_SPACE, BLIP_KEY_F]),
@@ -633,13 +629,13 @@ fn play_cues(g: &mut Game, sfx: &Sounds) {
     }
 }
 
-/// A screen to look at with BLIP_SCREENSHOT_OUT: COAST_SCENE=title, radio or results (a whole trip driven first),
+/// A screen to look at with BLIP_SCREENSHOT_OUT: COAST_SCENE=title, lights or results (a whole trip driven first),
 /// stage (COAST_STAGE's road, driven COAST_SECS seconds by the autopilot, then COAST_NITRO seconds of a nitrous
 /// shot if set, with COAST_CARS on it); otherwise the arcade's card.
 fn scene(g: &mut Game) {
     match std::env::var("COAST_SCENE").as_deref() {
         Ok("title") => {}
-        Ok("radio") => { g.set(State::Radio); g.radio = 1; }
+        Ok("lights") => { g.start_trip(1); g.state_t = 1.5; }
         Ok("results") => {
             g.start_trip(0);
             g.set(State::Play);
@@ -708,7 +704,6 @@ async fn run_game(mut blip: Blip) {
     let mut music = Jukebox::new("coast", &songs);
     // The song on air and how long since it began, for its name to show.
     let mut on_air: (Option<usize>, f32) = (None, 0.0);
-    let mut was_radio = false;
     let mut mix = mix::Mix::default();
     let mut hair = roadster::Hair::new();
     if blip.screenshot_mode { scene(&mut g); hair.settle(&g); }
@@ -728,10 +723,7 @@ async fn run_game(mut blip: Blip) {
             State::Results => music.stop(),
             _ => { let n = PLAYLISTS[0].len(); music.rotate_among(g.radio * n..(g.radio + 1) * n, dt) }
         }
-        // A new song, or the drive starting on the station picked, shows the song's name.
-        let tuned = was_radio && g.state != State::Radio;
-        was_radio = g.state == State::Radio;
-        on_air = if music.playing() == on_air.0 && !tuned { (on_air.0, on_air.1 + dt) } else { (music.playing(), 0.0) };
+        on_air = if music.playing() == on_air.0 { (on_air.0, on_air.1 + dt) } else { (music.playing(), 0.0) };
 
         blip.clear(BLIP_BLACK);
         if !blip::unseen() {
@@ -739,7 +731,7 @@ async fn run_game(mut blip: Blip) {
             blip.smooth_edges();
             draw::over(&blip, &g, &art);
         }
-        if let (Some(i), false) = (on_air.0, matches!(g.state, State::Title | State::Radio | State::Results)) { draw::on_air(&blip, songs[i], on_air.1); }
+        if let (Some(i), false) = (on_air.0, matches!(g.state, State::Title | State::Results)) { draw::on_air(&blip, songs[i], on_air.1); }
         blip.next_frame().await;
     }
 }

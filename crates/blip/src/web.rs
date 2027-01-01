@@ -16,6 +16,7 @@ extern "C" {
     fn blip_haptic();
     fn blip_ai_level() -> i32;
     fn blip_keep_ai_level(level: i32);
+    fn blip_ai_row(y: f32, left: f32, right: f32);
     fn blip_controls() -> i32;
     fn blip_picture(width: i32, height: i32);
     fn blip_crt() -> i32;
@@ -146,7 +147,16 @@ pub fn controls() -> Controls {
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn ai_level() -> usize { unsafe { blip_ai_level() as usize } }
 
-/// The level of AI chosen in the game, for the page's Play card.
+/// Where the row of AI levels is drawn, and where the middle one starts and ends, so that a press on the page can choose one.
+/// Not in a match, whose level the sticks choose.
+pub(crate) fn ai_row(y: f32, left: f32, right: f32) {
+    #[cfg(target_arch = "wasm32")]
+    if !crate::net::active() { unsafe { blip_ai_row(y, left, right); } }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = (y, left, right);
+}
+
+/// The level of AI chosen in the game, for the page to keep.
 pub(crate) fn keep_ai_level(level: usize) {
     #[cfg(target_arch = "wasm32")]
     unsafe { blip_keep_ai_level(level as i32); }

@@ -180,7 +180,7 @@ the measured reason.
 - The blip look, in every game (`crates/blip/src/look.rs`, `frame.rs`): the shared palette (`BLIP_INK`, `BLIP_CREAM`,
   `BLIP_GOLD`, …), ink outlines on sprites (`Image::outline`), soft shadows (`draw_shadow`), `draw_hud` (coin, score,
   hearts), `draw_logo` for titles and big calls, `draw_message`/`draw_panel` for every banner and box, and
-  `draw_attract_bar` on a title, `Shake` with `Blip::shaken` for a screen shake. Keep the arcade feel: score up front, fast readable play, space stays dark (`BLIP_NIGHT`).
+  `draw_attract_bar` and `draw_how_to` (the goal and the controls in a few short lines; no page explains them) on a title, `Shake` with `Blip::shaken` for a screen shake. Keep the arcade feel: score up front, fast readable play, space stays dark (`BLIP_NIGHT`).
 - The arcade's cabinet is its game page's machine seen from farther (`arcade.js` fitDecks, gameMachine): change the
   game page's monitor or deck and the cabinet follows; starting a game walks the eye up to it (arcadeWalk) and the
   pages cross-fade. Room props (`web/room.js`) are simple CSS solids with SVG textures, kept clear of the machines by

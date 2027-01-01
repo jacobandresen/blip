@@ -8,7 +8,7 @@
   var GP_NAME = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Space: 'button1',
     KeyZ: 'button2', Start: 'start', Select: 'select' };
 
-  var cfg = { canvas: null, gate: null, onInput: null, onStart: null, onSelect: null, feedback: null, click: null };
+  var cfg = { canvas: null, onInput: null, onStart: null, onSelect: null, feedback: null, click: null };
   var keymap = null, held = {}, injected = {}, decks = [], dials = [];
 
   function buildKeymap(buttons, extra) {
@@ -43,9 +43,6 @@
     cfg.canvas.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, key: spec.key, code: spec.code }));
   }
 
-  // select always leaves; everything else waits while the gate is shut (the coin wall).
-  function swallowed(name) { return name !== 'select' && !!(cfg.gate && cfg.gate()); }
-  function emitKey(spec, type) { if (type !== 'keydown' || !swallowed()) injectKey(spec, type); }
   // A consumer's sound or haptic that throws (no audio) never stops input.
   function click(kind) { try { if (cfg.click) cfg.click(kind); } catch (e) {} }
   function tick() { try { if (cfg.feedback) cfg.feedback(); } catch (e) {} }
@@ -60,7 +57,6 @@
     held[name] = down;
     if (!opts.fromDeck) decks.forEach(function (deck) { deck.press(name, down); });
     try { if (cfg.onInput) cfg.onInput(name, down); } catch (e) {}
-    if (swallowed(name)) return;
     if (edge) {
       if (!down) return;
       if (!opts.silent) { click('menu'); tick(); }
@@ -103,7 +99,7 @@
         if (p[1] === hold[p[0]]) return;
         hold[p[0]] = p[1];
         if (p[1]) { click('dpad'); movedAt = clock; }
-        emitKey(o[p[0]], p[1] ? 'keydown' : 'keyup');
+        injectKey(o[p[0]], p[1] ? 'keydown' : 'keyup');
       });
     }
     function stop() {
@@ -156,7 +152,7 @@
       if (!grabbed) return;
       if (total < TAP && !document.hidden) {
         if (o.onTap) o.onTap();
-        if (o.tap) { click('menu'); emitKey(o.tap, 'keydown'); emitKey(o.tap, 'keyup'); }
+        if (o.tap) { click('menu'); injectKey(o.tap, 'keydown'); injectKey(o.tap, 'keyup'); }
       }
       free();
     });
@@ -184,7 +180,7 @@
   }
 
   /** opts: canvas (gets the key events), buttons [{ key, code }], keys { name: { key, code } } (more names, e.g.
-   *  p2up), gate() (true holds input back), onInput(name, down), onStart(), onSelect(), feedback() (a haptic tick on
+   *  p2up), onInput(name, down), onStart(), onSelect(), feedback() (a haptic tick on
    *  each press), click(kind) (a press sound: 'face', 'dpad' or 'menu'). */
   function init(opts) {
     opts = opts || {};

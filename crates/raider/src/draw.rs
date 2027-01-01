@@ -939,9 +939,9 @@ pub(super) fn draw_title(blip: &Blip, g: &Game, art: &Art) {
         blip.draw_message("P2: PRESS J TO FLY WING", (WIN_W / 2) as f32, (WIN_H / 2 + 52) as f32, 2.0, WING_TINT, 1.0);
     }
     blip.draw_start_prompt(330.0);
-    blip.draw_panel(WIN_W as f32 * 0.17, (WIN_H * 2 / 3 + 30) as f32, WIN_W as f32 * 0.66, 56.0, 1.0);
-    blip.draw_centered("UP THROTTLE  DOWN SLOW", (WIN_H * 2 / 3 + 42) as f32, 2.0, BLIP_CREAM);
-    blip.draw_centered("TOO SLOW AND YOU STALL", (WIN_H * 2 / 3 + 60) as f32, 2.0, BLIP_CREAM);
+    blip.draw_how_to(&[
+        web::controls().pick("ARROWS STEER  SPACE FIRE  G BREAK", "STICK STEERS  RED FIRE  BLUE BREAK", "DRAG STEERS  TAP FIRE OR BREAK"),
+        "UP THROTTLE  DOWN SLOW", "TOO SLOW AND YOU STALL"], 390.0);
 }
 
 pub(super) fn draw_win(blip: &Blip, level: i32) {

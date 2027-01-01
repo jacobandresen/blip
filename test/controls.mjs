@@ -16,7 +16,7 @@ async function rig(t) {
   await page.goto(`${origin}/rally/index.html`);
   await page.waitForFunction(() => typeof window.BlipController === 'object' && document.getElementById('glcanvas'));
   await page.evaluate((SWEEP) => {
-    // credits, so the coin wall lets the rig's keys through
+    // credits, as a player has put in
     for (let i = 0; i < 20; i++) document.getElementById('insert-coin-btn').click();
     const deck = document.createElement('div'), canvas = document.getElementById('glcanvas');
     document.body.appendChild(deck);

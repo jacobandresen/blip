@@ -397,6 +397,8 @@ pub(super) fn draw_title(blip: &Blip, alien: &[[Texture2D; 2]; 3]) {
     blip.draw_centered("20 PTS",        row1,                 2.0, alien_color(1));
     blip.draw_centered("10 PTS",        row2,                 2.0, alien_color(2));
     blip.draw_start_prompt((WIN_H * 2 / 3) as f32);
+    blip.draw_how_to(&["SHOOT THEM ALL BEFORE THEY LAND",
+        web::controls().pick("ARROWS MOVE   SPACE FIRES", "STICK MOVES   BUTTON FIRES", "DRAG TO MOVE   HOLD TO FIRE")], 418.0);
     // A patrol steps across the foot of the screen, a stride per beat.
     let sweep = 5i64;
     let pos = beat.rem_euclid(sweep * 2);
@@ -404,7 +406,7 @@ pub(super) fn draw_title(blip: &Blip, alien: &[[Texture2D; 2]; 3]) {
     for i in 0..6i64 {
         let kind = (i % 3) as usize;
         let x = 90.0 + (i * 52) as f32 + step as f32 * 12.0;
-        blip.draw_texture_tinted(&alien[kind][frame], x, (WIN_H * 5 / 6) as f32, dw, dh, alien_color(kind));
+        blip.draw_texture_tinted(&alien[kind][frame], x, (WIN_H - 52) as f32, dw, dh, alien_color(kind));
     }
 }
 

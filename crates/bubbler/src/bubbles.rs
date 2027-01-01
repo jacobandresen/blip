@@ -22,6 +22,13 @@ fn touching(bubbles: &[Bubble], start: usize) -> Vec<usize> {
 /// chain are finished, each worth double the last, and each drops a sweet.
 pub(super) fn pop_chain(g: &mut Game, start: usize, by: usize, sfx: &Sounds) {
     let chain = touching(&g.bubbles, start);
+    let times = if chain.iter().any(|&j| g.bubbles[j].trapped.is_some()) {
+        let (run, left) = &mut g.run[by];
+        *left = RUN_SECS;
+        let times = run.hit();
+        blip::play_streak(run, &sfx.quick, 0.7);
+        times
+    } else { 1 };
     let mut kills = 0;
     // One popup for the whole chain: catches sit 24px apart and a popup is
     // wider than that, so one each piled up into an unreadable smear.
@@ -33,7 +40,7 @@ pub(super) fn pop_chain(g: &mut Game, start: usize, by: usize, sfx: &Sounds) {
         g.burst(b.x, b.y, 8, ring, 90.0, false);
         g.ring(b.x, b.y, ring, b.radius());
         if b.trapped.is_some() {
-            let value = 1000 << kills.min(4);
+            let value = (1000 << kills.min(4)) * times;
             g.p[by].score += value;
             chain_total += value;
             if kills == 0 {

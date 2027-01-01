@@ -81,7 +81,7 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
 pub fn drive(g: &Game) {
     let mut pad = Pad::new();
     match g.state {
-        State::Title | State::Radio => { pad.press_start(); }
+        State::Title => { pad.press_start(); }
         State::Count => { pad.up(); }
         State::Play | State::Goal | State::TimeUp => {
             let c = autopilot(g);

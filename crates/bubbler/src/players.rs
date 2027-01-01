@@ -195,6 +195,7 @@ pub(super) fn hurt_players(
 /// What losing the hat sounds and looks like, besides the hat itself.
 fn hat_flies(g: &mut Game, pi: usize, sfx: &Sounds) {
     if pi == 0 { blip::bot::add("hit_hat", 1.0); }
+    g.run[pi].0.miss();
     let (x, y) = (g.p[pi].cx(), g.p[pi].y);
     g.burst(x, y, 8, rgba(1.0, 0.5, 0.6, 1.0), 110.0, true);
     play_sfx(&sfx.bounce);
@@ -203,6 +204,7 @@ fn hat_flies(g: &mut Game, pi: usize, sfx: &Sounds) {
 /// Player `pi` is caught (by a monster `killer`, a shot, a pin trap, or the skull): counted, and knocked up out of the room.
 pub(super) fn knock_out(g: &mut Game, pi: usize, sfx: &Sounds, killer: Option<Kind>, by_skull: bool, by_trap: bool) {
     if pi == 0 { blip::bot::add("hit_caught", 1.0); }
+    g.run[pi].0.miss();
     if by_skull { g.stats.deaths_skull += 1; } else if by_trap { g.stats.deaths_trap += 1; } else { g.stats.deaths_enemy += 1; }
     if let Some(k) = killer { g.stats.deaths_by[k as usize] += 1; }
     if blip::bot::active() { report_death(g, pi); }

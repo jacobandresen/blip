@@ -526,7 +526,7 @@ impl Hair {
     /// Run the hair on by `dt` seconds of the drive.
     pub fn update(&mut self, g: &Game, dt: f32) {
         let c = &g.car;
-        let driving = !matches!(g.state, crate::State::Radio | crate::State::Results);
+        let driving = g.state != crate::State::Results;
         let speed = if driving { c.pct() * crate::car::TOP_KMH / 3.6 } else { 0.0 };
         self.wind = (speed / (crate::car::TOP_KMH / 3.6)).clamp(0.0, 1.0);
         // The head sways with the turns as drawn.

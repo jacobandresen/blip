@@ -677,7 +677,7 @@ const PRO_TIPS = {
     'Block high against jump-ins and low against sweeps — jump arcs lock at take-off, so a well-timed anti-air uppercut beats predictable leaps every time.',
   ],
   bubbler: [
-    'Trap multiple plush monsters before popping — chaining a whole cluster of bubbles in one pop triggers massive fruit and sweet bonuses.',
+    'Trap multiple plush monsters before popping — chaining a whole cluster of bubbles in one pop triggers massive fruit and sweet bonuses. Pop again within eight seconds, and do not get touched, and each pop pays more, up to five times.',
     'Use upper ledges to break the plushies\' flanking pincers; their blip-ai platforming has to leap or climb to follow you.',
     'In 2-player co-op, let one player herd monsters into a lane while the partner bubbles and chain-pops the whole wave.',
   ],
