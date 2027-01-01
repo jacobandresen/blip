@@ -5,12 +5,10 @@
 //! the end nearest the camera.
 
 use crate::road::{XS, YS};
-use blip::macroquad::material::{gl_use_default_material, gl_use_material, load_material, Material, MaterialParams};
-use blip::macroquad::math::vec4;
-use blip::macroquad::miniquad::{BlendFactor, BlendState, BlendValue, Comparison, Equation, PipelineParams, ShaderSource, UniformDesc, UniformType};
-use blip::macroquad::models::Vertex;
-use blip::macroquad::prelude::{Color, DrawMode};
+use blip::macroquad::miniquad::{BlendFactor, BlendState, BlendValue, BufferId, BufferLayout, BufferSource, BufferType, BufferUsage, Comparison, CullFace, Equation, FrontFaceOrder,
+    PassAction, Pipeline, PipelineParams, RenderingBackend, ShaderMeta, ShaderSource, UniformBlockLayout, UniformDesc, UniformType, UniformsSource, VertexAttribute, VertexFormat};
 use blip::macroquad::window::get_internal_gl;
+use std::cell::{Cell, OnceCell};
 use blip::look::INK;
 use blip::vec3::{add, cross, dot, mul, norm, sub, V3};
 
@@ -35,9 +33,51 @@ pub struct Corner { pub p: V3, pub n: V3, pub skin: Skin, pub over: f32 }
 
 /// A car's panels, four corners each; the glass apart, as it is drawn last.
 #[derive(Clone, Default)]
-pub struct Mesh { pub solid: Vec<[Corner; 4]>, pub glass: Vec<[Corner; 4]> }
+pub struct Mesh { pub solid: Vec<[Corner; 4]>, pub glass: Vec<[Corner; 4]>, held: Cell<Option<Held>> }
+
+/// The panels as the graphics card holds them, sent once (a near car's 3000 worked out anew every frame took a processor four times slower
+/// than a desktop's from 43 frames a second to 30): where, room for how many, and whether they are the mesh's present ones.
+#[derive(Clone, Copy)]
+struct Held { points: BufferId, room: usize, fresh: bool }
+
+/// A corner there: its place and how far it stands over the panel under it, the way it faces and its finish, its colour.
+#[repr(C)]
+struct Point { at: [f32; 4], facing: [f32; 4], col: [u8; 4] }
 
 impl Mesh {
+    /// Other panels in place of these.
+    pub fn remake(&mut self, with: Self) {
+        (self.solid, self.glass) = (with.solid, with.glass);
+        if let Some(h) = self.held.get_mut() { h.fresh = false; }
+    }
+
+    fn held(&self, ctx: &mut dyn RenderingBackend) -> BufferId {
+        let panels = self.solid.len() + self.glass.len();
+        let old = self.held.get();
+        if let Some(h) = old.filter(|h| h.fresh) { return h.points; }
+        let points: Vec<Point> = self.solid.iter().chain(&self.glass).flat_map(|q| {
+            // Wound one way as seen from the side it faces: its back is not drawn.
+            let back = dot(cross(sub(q[2].p, q[0].p), sub(q[3].p, q[1].p)), add(q[0].n, q[2].n)) < 0.0;
+            (if back { [0, 3, 2, 1] } else { [0, 1, 2, 3] }).map(|k| {
+                let Corner { p, n, skin, over } = q[k];
+                let seen = if skin.finish != Finish::Glass { 255 } else if skin == SCREEN { 26 } else { 107 };
+                Point { at: [p[0], p[1], p[2], over], facing: [n[0], n[1], n[2], f32::from(skin.finish as u8)], col: [skin.col[0], skin.col[1], skin.col[2], seen] }
+            })
+        }).collect();
+        let held = match old.filter(|h| h.room >= panels) {
+            Some(h) => h,
+            None => {
+                if let Some(h) = old { ctx.delete_buffer(h.points); }
+                // (One that is remade may grow a little.)
+                let room = if old.is_some() { panels * 5 / 4 } else { panels };
+                Held { points: ctx.new_buffer(BufferType::VertexBuffer, if old.is_some() { BufferUsage::Dynamic } else { BufferUsage::Immutable }, BufferSource::empty::<Point>(room * 4)), room, fresh: true }
+            }
+        };
+        ctx.buffer_update(held.points, BufferSource::slice(&points));
+        self.held.set(Some(Held { fresh: true, ..held }));
+        held.points
+    }
+
     pub fn panel(&mut self, q: [Corner; 4]) { if q[0].skin.finish == Finish::Glass { self.glass.push(q) } else { self.solid.push(q) } }
 
     /// A flat polygon, its corners in order round it, facing `n`.
@@ -195,46 +235,70 @@ pub struct Lamps { pub tail: f32, pub left: f32, pub right: f32, pub head: f32 }
 /// The sun, high, to the right and a little behind (the scenery's shadows fall left and away, draw.rs).
 pub const SUN: V3 = [0.42, 0.86, -0.2];
 
-const VERTEX: &str = r"#version 100
-attribute vec3 position;
-attribute vec2 texcoord;
-attribute vec4 color0;
-attribute vec4 normal;
+/// What a shader is told of a car and of a part of it, four numbers at a time and all in one go (`told` lays it out): the canvas's two rows, the
+/// part's three, the haze, the lamps, the dust, the eye and the car's place across, the picture's middle and lens, the light.
+const TOLD: &str = r"
+uniform vec4 Told[16];
+#define Haze Told[5]
+#define Lamps Told[6]
+#define Dust Told[7]
+#define Eye Told[8]
+#define Ahead Told[9].xy
+#define Focal Told[9].zw
+#define Way Told[10].xyz
+#define Slot Told[10].w
+#define Sun Told[11].xyz
+#define Line Told[11].w
+#define Sky Told[12].xyz
+#define Travel Told[12].w
+#define Horizon Told[13].xyz
+#define Road Told[14].xyz
+#define Land Told[15].xyz
+";
+
+const VERTEX: &str = r"
+attribute vec4 at;
+attribute vec4 facing;
+attribute vec4 col;
 varying highp vec2 spot;
 varying highp vec2 place;
 varying lowp vec4 tint;
 varying mediump vec4 way;
-uniform mat4 Model;
-uniform mat4 Projection;
+varying mediump float laid;
 void main() {
-    gl_Position = Projection * Model * vec4(position.xy, 0.0, 1.0);
-    gl_Position.z = position.z;
-    spot = position.xy;
-    place = texcoord;
-    tint = color0 / 255.0;
-    way = normal;
+    vec4 h = vec4(at.xyz, 1.0);
+    vec3 p = vec3(dot(Told[2], h), dot(Told[3], h), dot(Told[4], h));
+    vec3 n = vec3(dot(Told[2].xyz, facing.xyz), dot(Told[3].xyz, facing.xyz), dot(Told[4].xyz, facing.xyz));
+    spot = Ahead + Focal * vec2(Eye.x + p.x, Eye.y - p.y) / max(p.z + Eye.z, 10.0);
+    place = vec2(p.y, Eye.w + p.x);
+    laid = at.w;
+    float near = 1.0 - clamp((p.z + 500.0 - at.w) / DEEP, 0.0, 1.0);
+    // Dust caked on, thickest low down; none on glass or hair.
+    float dirt = facing.w == 3.0 || facing.w == 8.0 ? 0.0 : Dust.w * (0.2 + 0.5 * clamp(1.0 - (p.y - 40.0) / 220.0, 0.0, 1.0));
+    tint = vec4(mix(col.rgb / 255.0, Dust.rgb * 0.9, dirt), col.a / 255.0);
+    way = vec4(n, facing.w + dirt * 0.9);
+    bool gone = false;
+    if (Line > 0.0) {
+        // The line round it all: the same shape a little larger, behind everything of the car's.
+        spot += Line * vec2(n.x, -n.y) / max(length(n.xy), 0.3);
+        near = 0.0;
+        tint = vec4(INK, 1.0);
+        way.w = 8.0;
+        gone = at.w != 0.0 || facing.w == 8.0;
+    }
+    vec4 s = vec4(spot, 0.0, 1.0);
+    gl_Position = gone ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(dot(Told[0], s), dot(Told[1], s), 1.0 - 2.0 * (Slot + 0.01 + 0.98 * near) / CARS, 1.0);
 }
 ";
 
 // Light adds up in its own scale, so colours are squared, lit and rooted. `place` is the point's height over the road and
 // its distance from the road's middle; `way.w` the finish, its fraction how dirty it is.
-const FRAGMENT: &str = r"#version 100
-precision highp float;
+const FRAGMENT: &str = r"
 varying highp vec2 spot;
 varying highp vec2 place;
 varying lowp vec4 tint;
 varying mediump vec4 way;
-uniform vec2 Ahead;
-uniform vec2 Focal;
-uniform vec3 Way;
-uniform vec3 Sun;
-uniform vec3 Sky;
-uniform vec3 Horizon;
-uniform vec3 Road;
-uniform vec3 Land;
-uniform vec4 Haze;
-uniform vec4 Lamps;
-uniform float Travel;
+varying mediump float laid;
 
 float dice(vec2 p) { return fract(sin(dot(p, vec2(12.71, 31.17))) * 4375.85); }
 float cloud(vec2 p) {
@@ -265,6 +329,8 @@ void main() {
     vec3 v = -normalize(vec3((spot - Ahead) / Focal * vec2(1.0, -1.0), 1.0));
     // (Rounding takes it past 1, where pow(1 - nv) is no number and the spot black.)
     float nv = min(dot(n, v), 1.0);
+    // (A line laid on a panel seen edge on is thinner than a texel and would break up into dots.)
+    if (laid > 0.0 && nv < 0.16) discard;
     if (nv < 0.0) { n = normalize(n - 1.02 * nv * v); nv = 0.02; }
     vec3 own = tint.rgb * tint.rgb;
     float turn = max(dot(n, Way), 0.0);
@@ -313,20 +379,29 @@ void main() {
 const CARS: u32 = 24;
 const DEEP: f32 = 2600.0;
 
+/// The pipeline, and the order in which panels' corners make triangles (the same for all: a mesh has at most MOST).
+struct Works { pipeline: Pipeline, triangles: BufferId }
+const MOST: u16 = 16_000;
+
 thread_local! {
-    static SHADER: std::cell::OnceCell<Option<Material>> = const { std::cell::OnceCell::new() };
-    static DRAWN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static WORKS: OnceCell<Option<Works>> = const { OnceCell::new() };
+    static DRAWN: Cell<u32> = const { Cell::new(0) };
 }
 
 /// A new picture: none of its depth is taken.
 pub fn cleared() { DRAWN.set(0); }
 
-fn shader() -> Option<Material> {
-    let kind = |n: &str| match n { "Ahead" | "Focal" => UniformType::Float2, "Haze" | "Lamps" => UniformType::Float4, "Travel" => UniformType::Float1, _ => UniformType::Float3 };
-    let uniforms = ["Ahead", "Focal", "Way", "Sun", "Sky", "Horizon", "Road", "Land", "Haze", "Lamps", "Travel"].into_iter().map(|n| UniformDesc::new(n, kind(n))).collect();
+fn works(ctx: &mut dyn RenderingBackend) -> Option<Works> {
+    let head = format!("#version 100\nprecision highp float;\n#define DEEP {DEEP:.1}\n#define CARS {CARS}.0\n#define INK vec3({:.3}, {:.3}, {:.3})\n{TOLD}", f32::from(INK[0]) / 255.0, f32::from(INK[1]) / 255.0, f32::from(INK[2]) / 255.0);
+    let (vertex, fragment) = (format!("{head}{VERTEX}"), format!("{head}{FRAGMENT}"));
+    let shader = ctx.new_shader(ShaderSource::Glsl { vertex: &vertex, fragment: &fragment },
+        ShaderMeta { images: Vec::new(), uniforms: UniformBlockLayout { uniforms: vec![UniformDesc::new("Told", UniformType::Float4).array(16)] } }).ok()?;
     let over = BlendState::new(Equation::Add, BlendFactor::Value(BlendValue::SourceAlpha), BlendFactor::OneMinusValue(BlendValue::SourceAlpha));
-    load_material(ShaderSource::Glsl { vertex: VERTEX, fragment: FRAGMENT },
-        MaterialParams { uniforms, pipeline_params: PipelineParams { color_blend: Some(over), depth_test: Comparison::LessOrEqual, depth_write: true, ..Default::default() }, ..Default::default() }).ok()
+    let pipeline = ctx.new_pipeline(&[BufferLayout::default()],
+        &[VertexAttribute::new("at", VertexFormat::Float4), VertexAttribute::new("facing", VertexFormat::Float4), VertexAttribute::new("col", VertexFormat::Byte4)], shader,
+        PipelineParams { color_blend: Some(over), depth_test: Comparison::LessOrEqual, depth_write: true, cull_face: CullFace::Back, front_face_order: FrontFaceOrder::Clockwise, ..Default::default() });
+    let order: Vec<u16> = (0..MOST).flat_map(|k| [0, 1, 2, 0, 2, 3].map(|c| k * 4 + c)).collect();
+    Some(Works { pipeline, triangles: ctx.new_buffer(BufferType::IndexBuffer, BufferUsage::Immutable, BufferSource::slice(&order)) })
 }
 
 /// How a mesh stands in the car's own frame: where its axes point and where its middle is.
@@ -353,78 +428,42 @@ impl Pose {
 
 /// Draw `meshes` as one car seen through `lens`, each posed in its own way, its middle `x` units from the road's. `dust` is the dirt
 /// caked on it (0 to 1) and its colour, `ink` the width of the line round it. What it is drawn over it hides, and its own nearer
-/// panels hide the farther: by their depth on a fine canvas, and by their order everywhere.
+/// panels hide the farther, by their depth.
 pub fn draw(meshes: &[(&Mesh, Pose)], lens: &Lens, x: f32, day: &Day, lamps: Lamps, dust: (f32, [u8; 3]), ink: f32) {
     if blip::unseen() { return; }
-    let n = DRAWN.replace((DRAWN.get() + 1).min(CARS - 1)) as f32;
-    let eye = lens.eye();
-    // Panels turned at least this far from the eye may lie on the car's outline.
-    const EDGE: f32 = 0.3;
-    let depth = |near: f32| 1.0 - 2.0 * (n + 0.01 + 0.98 * near) / CARS as f32;
-    let vertex = |c: &Corner, pose: &Pose| -> (Vertex, f32, f32) {
-        let (p, way) = (pose.point(c.p), pose.turn(c.n));
-        let (sx, sy, zc) = lens.at(p);
-        let near = 1.0 - ((zc - lens.back + 500.0 - c.over) / DEEP).clamp(0.0, 1.0);
-        let low = (1.0 - (p[1] - 40.0) / 220.0).clamp(0.0, 1.0);
-        let glass = c.skin.finish == Finish::Glass;
-        let dirt = if glass { 0.0 } else { dust.0 * (0.2 + 0.5 * low) };
-        let col: [f32; 3] = std::array::from_fn(|i| (f32::from(c.skin.col[i]) + (f32::from(dust.1[i]) * 0.9 - f32::from(c.skin.col[i])) * dirt) / 255.0);
-        let mut v = Vertex::new(sx, sy, depth(near), p[1], x + p[0], Color::new(col[0], col[1], col[2], if !glass { 1.0 } else if c.skin == SCREEN { 0.10 } else { 0.42 }));
-        v.normal = vec4(way[0], way[1], way[2], f32::from(c.skin.finish as u8) + dirt * 0.9);
-        (v, dot(way, norm(sub(eye, p))), zc - c.over)
-    };
-    let outline = |(mut v, ..): (Vertex, f32, f32)| {
-        let l = v.normal.x.hypot(v.normal.y).max(0.3);
-        (v.position.x, v.position.y, v.position.z) = (v.position.x + ink * v.normal.x / l, v.position.y - ink * v.normal.y / l, depth(0.0));
-        v.color = [INK[0], INK[1], INK[2], 255];
-        v.normal.w = f32::from(Finish::Ink as u8);
-        v
-    };
-    // The panels in the order they are drawn: the line first, then the farther before the nearer, the glass last.
-    let (mut all, mut order) = (Vec::<[Vertex; 4]>::new(), Vec::<(u8, f32, usize)>::new());
-    let mut put = |layer: u8, far: f32, q: [Vertex; 4]| { order.push((layer, far, all.len())); all.push(q); };
-    for (mesh, pose) in meshes {
-        let seen_from = pose.home(eye);
-        for q in mesh.solid.iter().chain(&mesh.glass) {
-            // The side the panel shows the eye is told before its corners are worked out: half of a car's are turned away.
-            let face = cross(sub(q[2].p, q[0].p), sub(q[3].p, q[1].p));
-            let shows = dot(face, sub(seen_from, q[0].p)) * dot(face, add(q[0].n, q[2].n)) >= 0.0;
-            // Only panels near the turn of the body can show a line; the back of it is behind the rest.
-            let turned = |c: &Corner| dot(c.n, norm(sub(seen_from, c.p)));
-            let lined = ink > 0.0 && q[0].over == 0.0 && q[0].skin.finish != Finish::Glass && turned(&q[0]).max(turned(&q[2])) > -0.5;
-            // (A line laid on a panel seen edge on is thinner than a texel and would break up into dots.)
-            if !shows && !lined || q[0].over > 0.0 && turned(&q[0]).max(turned(&q[2])) < 0.16 { continue; }
-            let v = [&q[0], &q[1], &q[2], &q[3]].map(|c| vertex(c, pose));
-            if lined && (!shows || v.iter().any(|v| v.1 < EDGE)) { put(0, 0.0, v.map(outline)); }
-            if shows { put(if q[0].skin.finish == Finish::Glass { 2 } else { 1 }, v.iter().map(|v| v.2).sum(), v.map(|v| v.0)); }
+    let slot = DRAWN.replace((DRAWN.get() + 1).min(CARS - 1)) as f32;
+    // SAFETY: the context lives as long as the window, and nothing else holds it here.
+    let mut gl = unsafe { get_internal_gl() };
+    // What is drawn so far lies under it.
+    gl.flush();
+    let (view, pass) = (gl.quad_gl.get_projection_matrix(), gl.quad_gl.get_active_render_pass());
+    let ctx = gl.quad_context;
+    let light = |c: V3, w: f32| { let c = c.map(|v| (v / 255.0).powi(2)); [c[0], c[1], c[2], w] };
+    let row = |p: &Pose, k: usize| [p.axes[0][k], p.axes[1][k], p.axes[2][k], p.at[k]];
+    let way = norm(SUN);
+    let told = |p: &Pose, line: f32| -> [[f32; 4]; 16] { [
+        view.row(0).to_array(), view.row(1).to_array(), row(p, 0), row(p, 1), row(p, 2), day.haze, [lamps.tail, lamps.left, lamps.right, lamps.head],
+        [f32::from(dust.1[0]) / 255.0, f32::from(dust.1[1]) / 255.0, f32::from(dust.1[2]) / 255.0, dust.0], [lens.aside, lens.up, lens.back, x],
+        [lens.ahead.0, lens.ahead.1, FOCAL, FOCAL * YS / XS], [way[0], way[1], way[2], slot], light(day.sun, line), light(day.sky, day.travel), light(day.horizon, 0.0),
+        light(day.road, 0.0), light(day.land, 0.0),
+    ] };
+    WORKS.with(|w| {
+        let Some(works) = w.get_or_init(|| works(ctx)) else { return };
+        let held: Vec<BufferId> = meshes.iter().map(|m| m.0.held(ctx)).collect();
+        match pass { Some(_) => ctx.begin_pass(pass, PassAction::Nothing), None => ctx.begin_default_pass(PassAction::Nothing) }
+        ctx.apply_pipeline(&works.pipeline);
+        // The glass last, over all the rest.
+        for glass in [false, true] {
+            for ((mesh, pose), points) in meshes.iter().zip(&held) {
+                let (from, count) = if glass { (mesh.solid.len(), mesh.glass.len()) } else { (0, mesh.solid.len()) };
+                if count == 0 { continue; }
+                ctx.apply_bindings_from_slice(&[*points], works.triangles, &[]);
+                for line in [0.0, ink].iter().take(if glass || ink == 0.0 { 1 } else { 2 }) {
+                    ctx.apply_uniforms(UniformsSource::table(&told(pose, *line)));
+                    ctx.draw(from as i32 * 6, count as i32 * 6, 1);
+                }
+            }
         }
-    }
-    order.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
-    let square = |c: V3| c.map(|v| (v / 255.0).powi(2));
-    SHADER.with(|m| {
-        let m = m.get_or_init(shader);
-        if let Some(m) = m {
-            gl_use_material(m);
-            m.set_uniform("Ahead", [lens.ahead.0, lens.ahead.1]);
-            m.set_uniform("Focal", [FOCAL, FOCAL * YS / XS]);
-            m.set_uniform("Way", norm(SUN));
-            for (name, c) in [("Sun", day.sun), ("Sky", day.sky), ("Horizon", day.horizon), ("Road", day.road), ("Land", day.land)] { m.set_uniform(name, square(c)); }
-            m.set_uniform("Haze", day.haze);
-            m.set_uniform("Lamps", [lamps.tail, lamps.left, lamps.right, lamps.head]);
-            m.set_uniform("Travel", day.travel);
-        }
-        // SAFETY: the context lives as long as the window, and nothing else holds it here.
-        let gl = unsafe { get_internal_gl() }.quad_gl;
-        gl.texture(None);
-        gl.draw_mode(DrawMode::Triangles);
-        // (A draw call holds 5000 indices: 800 panels are 4800.)
-        let triangles: Vec<u16> = (0..800u16).flat_map(|k| [0, 1, 2, 0, 2, 3].map(|c| k * 4 + c)).collect();
-        let mut corners = Vec::with_capacity(3200);
-        for part in order.chunks(800) {
-            corners.clear();
-            corners.extend(part.iter().flat_map(|p| all[p.2]));
-            gl.geometry(&corners, &triangles[..part.len() * 6]);
-        }
-        if m.is_some() { gl_use_default_material(); }
+        ctx.end_render_pass();
     });
 }

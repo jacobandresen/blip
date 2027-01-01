@@ -188,8 +188,8 @@ fn cockpit(m: &mut Mesh, hull: &Hull) {
     fleet::mirrors(m, 236.0, 284.0, 742.0);
 }
 
-/// The car's parts that do not change from frame to frame, the body as wrecked as it was `at` (tenths).
-struct Parts { at: usize, body: Mesh, bumper: Mesh, wheel: Mesh, steering: Mesh, driver: [Mesh; 2], passenger: [Mesh; 2] }
+/// The car's parts, the body as wrecked as it was `at` (tenths); only the arms and the hair are made anew every frame.
+struct Parts { at: usize, body: Mesh, arms: Mesh, hair: Mesh, bumper: Mesh, wheel: Mesh, steering: Mesh, driver: [Mesh; 2], passenger: [Mesh; 2] }
 
 impl Parts {
     fn new(at: usize) -> Self {
@@ -202,7 +202,7 @@ impl Parts {
         for a in [0.0f32, std::f32::consts::PI, -std::f32::consts::FRAC_PI_2] { steering.tube(&[[0.0; 3], [a.cos() * WHEEL_RIM, a.sin() * WHEEL_RIM, 0.0]], (5.0, 3.0), 4, CHROME); }
         steering.turned([0.0; 3], [0.0, 0.0, -1.0], 10, &[(0.0, 15.0), (6.0, 12.0), (8.0, 0.0)], 0.0, |_| CHROME);
         Self {
-            at, body: body(at as f32 / 10.0), bumper, steering, wheel: fleet::wheel(WHEEL_R, 68.0, paint([232, 226, 206]), true, true),
+            at, body: body(at as f32 / 10.0), arms: Mesh::default(), hair: Mesh::default(), bumper, steering, wheel: fleet::wheel(WHEEL_R, 68.0, paint([232, 226, 206]), true, true),
             driver: [trunk(matt([238, 236, 228]), false), head(matt([66, 44, 36]), false)], passenger: [trunk(matt([238, 122, 102]), true), head(HAIR, true)],
         }
     }
@@ -235,12 +235,14 @@ pub fn draw(g: &Game, cx: f32, day: &Day, hair: &Hair) {
     let lamps = Lamps { tail: if c.braking && c.speed > 1.0 { 1.4 } else { dusk }, head: dusk * 2.0, ..Default::default() };
     PARTS.with_borrow_mut(|parts| {
         let at = (c.damage * 10.0) as usize;
-        if parts.as_ref().is_none_or(|p| p.at != at) { *parts = Some(Parts::new(at)); }
-        let Some(p) = parts else { return };
+        let p = parts.get_or_insert_with(|| Parts::new(at));
+        if p.at != at { p.at = at; p.body.remake(body(at as f32 / 10.0)); }
+        p.arms.remake(moving);
+        p.hair.remake(locks);
         let [a, b, d, e] = [0, 1, 2, 3].map(wheel);
         coachwork::draw(&[
             (&p.wheel, a), (&p.wheel, b), (&p.wheel, d), (&p.wheel, e), (&p.body, stand.body), (&p.bumper, sag), (&p.steering, grip.within(&stand.body)),
-            (&p.driver[0], seated(&him, DRIVER_X)), (&p.driver[1], look), (&p.passenger[0], seated(&her, PASSENGER_X)), (&p.passenger[1], hers), (&moving, stand.body), (&locks, stand.lean),
+            (&p.driver[0], seated(&him, DRIVER_X)), (&p.driver[1], look), (&p.passenger[0], seated(&her, PASSENGER_X)), (&p.passenger[1], hers), (&p.arms, stand.body), (&p.hair, stand.lean),
         ], &lens, c.x * ROAD_W, day, lamps, (g.dirt, g.dirt_col), 1.1);
     });
 }
