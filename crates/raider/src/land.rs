@@ -7,6 +7,10 @@ use super::*;
 /// (about 25 s at cruise).
 pub const COAST_DIST: f32 = 1800.0;
 const BEACH: f32 = 12.0;
+/// How far above the waterline the shore's grass is whole: it hides where the fields end, wherever the coast winds.
+const SHORE_TOP: f32 = 36.0;
+/// The fields end this far inland, under the grass or the sand.
+const FIELDS_FROM: f32 = 20.0;
 
 /// A flak battery on land: one gun in a sandbag pit, shootable.
 #[derive(Copy, Clone)]
@@ -102,7 +106,7 @@ pub fn draw_land(blip: &Blip, g: &Game, farm: &Texture2D, city_tex: &Texture2D) 
     let city = g.city_from.unwrap_or(f32::MAX);
     draw_fields(farm, cy, d_low, d_top, city);
     if city < d_top { draw_city(blip, city_tex, cy, d_top, city); }
-    draw_shore(blip, g, cy, d_low);
+    draw_shore(cy);
     draw_batteries(blip, g, cy);
 }
 
@@ -110,9 +114,9 @@ pub fn draw_land(blip: &Blip, g: &Game, farm: &Texture2D, city_tex: &Texture2D) 
 /// where the city starts (the city draws over the rest).
 fn draw_fields(farm: &Texture2D, cy: f32, d_low: f32, d_top: f32, city: f32) {
     let (w, h) = (WIN_W as f32, WIN_H as f32);
-    let (k0, k1) = ((d_low / h) as i32, (d_top.min(city) / h) as i32);
+    let (k0, k1) = (((d_low - FIELDS_FROM).max(0.0) / h) as i32, (d_top.min(city) / h) as i32);
     for k in k0..=k1 {
-        let y = cy - (k + 1) as f32 * h;
+        let y = cy - FIELDS_FROM - (k + 1) as f32 * h;
         draw_texture_ex(farm, 0.0, y, BLIP_WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
     }
 }
@@ -166,21 +170,38 @@ fn draw_city_edge(blip: &Blip, edge: f32) {
     }
 }
 
-/// The shore: grass down to the beach, sand, and surf on the sea side.
-fn draw_shore(blip: &Blip, g: &Game, cy: f32, d_low: f32) {
-    let w = WIN_W as f32;
-    let step = 6.0;
-    let mut x = 0.0;
-    while x < w {
-        let yc = cy + wiggle(x + step / 2.0);
-        if d_low <= 30.0 {
-            blip.fill_rect(x, yc - BEACH - 22.0, step + 0.5, 22.0, BlipColor::new(0.34, 0.46, 0.22, 1.0));
-        }
-        blip.fill_rect(x, yc - BEACH, step + 0.5, BEACH, BlipColor::new(0.82, 0.76, 0.56, 1.0));
-        let foam = 0.55 + 0.35 * ((x * 0.3 + g.sea_scroll * 0.08).sin() * 0.5 + 0.5);
-        blip.fill_rect(x, yc - 1.0, step + 0.5, 3.0, BlipColor::new(0.95, 0.97, 1.0, foam));
-        x += step;
+/// The shore, one mesh from the land out: grass down to the dunes, sand dry and wet, the surf washing up it and
+/// shallows paling out to sea.
+fn draw_shore(cy: f32) {
+    if !(-60.0..WIN_H as f32 + 80.0).contains(&cy) { return; }
+    const STEP: f32 = 6.0;
+    let cols = (WIN_W as f32 / STEP) as u16 + 1;
+    let col = |r, g, b, a| BlipColor::new(r, g, b, a);
+    let mut vertices = Vec::new();
+    for i in 0..cols {
+        let x = i as f32 * STEP;
+        let tuft = (x * 0.31).sin() * (x * 0.083 + 2.0).sin() * 5.0;
+        let wash = (blip::now() * 1.1 + x * 0.015).sin() * 2.5;
+        let green = 1.0 + 0.12 * (x * 0.19).sin() * (x * 0.041).cos();
+        for (off, c) in [
+            (-SHORE_TOP - 20.0, col(0.34 * green, 0.45 * green, 0.21, 0.0)),
+            (-SHORE_TOP, col(0.34 * green, 0.45 * green, 0.21, 1.0)),
+            (-BEACH - 4.0 + tuft, col(0.38 * green, 0.47 * green, 0.24, 1.0)),
+            (-BEACH - 2.0 + tuft, col(0.86, 0.79, 0.60, 1.0)),
+            (-5.0, col(0.84, 0.76, 0.56, 1.0)),
+            (wash - 2.0, col(0.66, 0.58, 0.42, 1.0)),
+            (wash - 0.5, col(0.95, 0.98, 1.0, 0.95)),
+            (wash + 2.5, col(0.90, 0.97, 1.0, 0.85)),
+            (wash + 6.0, col(0.42, 0.86, 0.86, 0.60)),
+            (46.0, col(0.16, 0.60, 0.72, 0.0)),
+        ] { vertices.push(macroquad::models::Vertex::new(x, cy + wiggle(x) + off, 0.0, 0.0, 0.0, c)); }
     }
+    let rows = vertices.len() as u16 / cols;
+    let indices = (0..cols - 1).flat_map(|i| (0..rows - 1).flat_map(move |j| {
+        let (a, b) = (i * rows + j, (i + 1) * rows + j);
+        [a, b, a + 1, a + 1, b, b + 1]
+    })).collect();
+    macroquad::models::draw_mesh(&macroquad::models::Mesh { vertices, indices, texture: None });
 }
 
 /// Where the batteries stand on the screen, once the coast is in sight.
@@ -196,7 +217,7 @@ fn draw_batteries(blip: &Blip, g: &Game, cy: f32) {
         let (x, y) = battery_pos(cy, b);
         if y < -12.0 || y > WIN_H as f32 + 12.0 { continue; }
         if b.hp <= 0 {
-            blip.fill_circle(x, y, 8.0, BlipColor::new(0.12, 0.10, 0.08, 0.9));
+            for (r, dark) in [(15.0, 0.12), (8.0, 0.03)] { blip.fill_soft_circle(x, y, r, BlipColor::new(dark, dark * 0.9, dark * 0.8, 0.9)); }
             continue;
         }
         draw_flak_pit(blip, x, y, &b.gun);

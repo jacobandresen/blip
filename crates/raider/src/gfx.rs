@@ -747,8 +747,8 @@ fn farm_tile() -> Vec<u8> {
 // down and right; courtyards between, and here and there a park with trees.
 
 fn city_tile() -> Vec<u8> {
-    let (w, h) = (SEA_TILE_W, SEA_TILE_H);
-    let (bw, bh) = (w / 6, h / 6); // a block with its street: 40 x 45
+    let (w, h) = (SEA_TILE_W * 2, SEA_TILE_H * 2);
+    let (bw, bh) = (w / 6, h / 6); // a block with its street: 80 x 90
     let mut img = Image::new(w as u32, h as u32);
     let px = |img: &mut Image, x: i32, y: i32, c: (f32, f32, f32)| {
         img.set(x.rem_euclid(w), y.rem_euclid(h), c.0.clamp(0.0, 255.0) as u8, c.1.clamp(0.0, 255.0) as u8, c.2.clamp(0.0, 255.0) as u8);
@@ -757,9 +757,9 @@ fn city_tile() -> Vec<u8> {
     for y in 0..h {
         for x in 0..w {
             let (lx, ly) = (x % bw, y % bh);
-            let n = pfbm(x as f32, y as f32, 30, 0xC171, 2) * 12.0;
-            let c = if lx < 4 || ly < 4 { (62.0 + n, 62.0 + n, 64.0 + n) }
-                else if lx < 5 || ly < 5 || lx == bw - 1 || ly == bh - 1 { (150.0, 146.0, 138.0) }
+            let n = pfbm(x as f32 * 0.5, y as f32 * 0.5, 30, 0xC171, 3) * 14.0;
+            let c = if lx < 8 || ly < 8 { (62.0 + n, 62.0 + n, 64.0 + n) }
+                else if lx < 10 || ly < 10 || lx >= bw - 2 || ly >= bh - 2 { (150.0, 146.0, 138.0) }
                 else { (92.0 + n, 86.0 + n, 76.0 + n) };
             px(&mut img, x, y, c);
         }
@@ -768,38 +768,35 @@ fn city_tile() -> Vec<u8> {
     for by in 0..6 {
         for bx in 0..6 {
             let r = |k: i32| blip::math::hash(bx * 13 + k, by * 7, 0xC172);
-            let (x0, y0) = (bx * bw + 5, by * bh + 5);
-            let (iw, ih) = (bw - 6, bh - 6);
+            let (x0, y0) = (bx * bw + 10, by * bh + 10);
+            let (iw, ih) = (bw - 12, bh - 12);
             if r(0) < 0.1 {
                 for y in y0..y0 + ih { for x in x0..x0 + iw { px(&mut img, x, y, (70.0, 104.0, 56.0)); } }
                 for k in 0..7 {
-                    let (tx, ty) = (x0 + 3 + (r(k + 10) * (iw - 6) as f32) as i32, y0 + 3 + (r(k + 20) * (ih - 6) as f32) as i32);
-                    for dy in -2i32..=2 { for dx in -2i32..=2 { if dx * dx + dy * dy <= 5 {
-                        let lit = if dx + dy < 0 { 1.15 } else { 0.85 };
-                        px(&mut img, tx + dx, ty + dy, (40.0 * lit, 72.0 * lit, 36.0 * lit));
-                    } } }
+                    let at = (x0 + 6 + (r(k + 10) * (iw - 12) as f32) as i32, y0 + 6 + (r(k + 20) * (ih - 12) as f32) as i32);
+                    tree(&mut img, at, 5);
                 }
                 continue;
             }
             // perimeter blocks: rows of houses along the top and bottom, wings down both sides, a yard in the middle
             let lots = 2 + (r(1) * 3.0) as i32;
-            let (dt, db) = (11 + (r(2) * 5.0) as i32, 11 + (r(3) * 5.0) as i32);
+            let (dt, db) = (22 + (r(2) * 10.0) as i32, 22 + (r(3) * 10.0) as i32);
             for side in 0..2 {
-                let ww = 8 + (r(40 + side) * 4.0) as i32;
+                let ww = 16 + (r(40 + side) * 8.0) as i32;
                 let x = if side == 0 { x0 } else { x0 + iw - ww };
                 let (y, d) = (y0 + dt, ih - dt - db);
-                if d > 2 { house(&mut img, (x, y), (ww, d), blip::math::hash(bx * 7 + side, by * 3, 0xC174) + 2.0, (w, h)); }
+                if d > 4 { house(&mut img, (x, y), (ww, d), blip::math::hash(bx * 7 + side, by * 3, 0xC174) + 2.0, (w, h)); }
             }
             for k in 0..3 {
-                let (tx, ty) = (x0 + iw / 2 + (r(k + 50) * 8.0) as i32 - 4, y0 + dt + 3 + (r(k + 60) * (ih - dt - db - 6).max(1) as f32) as i32);
-                for dy in -1i32..=1 { for dx in -1i32..=1 { px(&mut img, tx + dx, ty + dy, if dx + dy < 0 { (60.0, 92.0, 50.0) } else { (38.0, 64.0, 34.0) }); } }
+                let at = (x0 + iw / 2 + (r(k + 50) * 16.0) as i32 - 8, y0 + dt + 6 + (r(k + 60) * (ih - dt - db - 12).max(1) as f32) as i32);
+                tree(&mut img, at, 3);
             }
             for row in 0..2 {
                 let depth = if row == 0 { dt } else { db };
                 let y = if row == 0 { y0 } else { y0 + ih - depth };
                 let mut x = x0;
                 for k in 0..lots {
-                    let lw = if k == lots - 1 { x0 + iw - x } else { iw / lots + (r(30 + k + row * 5) * 4.0) as i32 - 2 };
+                    let lw = if k == lots - 1 { x0 + iw - x } else { iw / lots + (r(30 + k + row * 5) * 8.0) as i32 - 4 };
                     house(&mut img, (x, y), (lw, depth), blip::math::hash(bx * 31 + k, by * 17 + row, 0xC173), (w, h));
                     x += lw;
                 }
@@ -809,13 +806,24 @@ fn city_tile() -> Vec<u8> {
     img.encode_png()
 }
 
+/// A tree from above, its crown lit from the upper left, and its shadow.
+fn tree(img: &mut Image, (x, y): (i32, i32), r: i32) {
+    for (off, rgb) in [(r / 2 + 1, None), (0, Some((48.0, 82.0, 42.0)))] {
+        for dy in -r..=r { for dx in -r..=r { if dx * dx + dy * dy <= r * r + 1 {
+            let lit = 1.0 - 0.4 * (dx + dy) as f32 / r as f32;
+            let c: (f32, f32, f32) = rgb.map_or((36.0, 46.0, 32.0), |(r, g, b): (f32, f32, f32)| (r * lit, g * lit, b * lit));
+            img.set((x + dx + off).rem_euclid(SEA_TILE_W * 2), (y + dy + off).rem_euclid(SEA_TILE_H * 2), c.0 as u8, c.1 as u8, c.2 as u8);
+        } } }
+    }
+}
+
 /// A building at (`x`, `y`), `lw` by `d`, its kind and colour from `v`: a gabled roof ridged along its length
 /// (tile or slate), or a flat one (tar or concrete) with a parapet; and its shadow cast down and to the right.
 fn house(img: &mut Image, (x, y): (i32, i32), (lw, d): (i32, i32), v: f32, (w, h): (i32, i32)) {
     let mut put = |x: i32, y: i32, c: (f32, f32, f32)| {
         img.set(x.rem_euclid(w), y.rem_euclid(h), c.0.clamp(0.0, 255.0) as u8, c.1.clamp(0.0, 255.0) as u8, c.2.clamp(0.0, 255.0) as u8);
     };
-    for yy in 0..d { for xx in 0..lw { if xx >= 2 || yy >= 2 { put(x + xx + 2, y + yy + 2, (40.0, 38.0, 36.0)); } } }
+    for yy in 0..d { for xx in 0..lw { if xx >= 4 || yy >= 4 { put(x + xx + 4, y + yy + 4, (40.0, 38.0, 36.0)); } } }
     // v past 2: a wing, its ridge running down the screen (the lit slope to the left)
     let (vertical, v) = if v >= 2.0 { (true, v - 2.0) } else { (false, v) };
     let gabled = v < 0.65;
@@ -825,8 +833,8 @@ fn house(img: &mut Image, (x, y): (i32, i32), (lw, d): (i32, i32), v: f32, (w, h
             let (a, span) = if vertical { (xx, lw) } else { (yy, d) };
             let k = if gabled {
                 // the slope toward the sun (up and left) is lit, the other in shade, the ridge between
-                if a == span / 2 { 1.1 } else if a < span / 2 { 1.0 + 0.05 * (a % 2) as f32 } else { 0.68 + 0.04 * (a % 2) as f32 }
-            } else if xx == 0 || yy == 0 || xx == lw - 2 || yy == d - 2 { 1.15 } else { 0.92 };
+                if a == span / 2 { 1.12 } else if a < span / 2 { 1.0 + 0.03 * (a % 3) as f32 } else { 0.66 + 0.03 * (a % 3) as f32 }
+            } else if xx < 2 || yy < 2 || xx >= lw - 3 || yy >= d - 3 { 1.15 } else { 0.92 };
             let edge = xx == lw - 2;
             put(x + xx, y + yy, (roof.0 * k * if edge { 0.8 } else { 1.0 }, roof.1 * k, roof.2 * k));
         }
