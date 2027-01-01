@@ -45,7 +45,8 @@ void main() {
 ";
 
 // The picture is in the eye's scale of brightness and light adds up in its own, so colours are squared, lit and rooted.
-// Between a fifth and a half shiny is skin: light goes into it and comes out red where it turns away from the light.
+// Between a fifth and a half shiny is skin: light goes into it and comes out red past the edge of the shadow, and what shines on it is
+// broad and faint (a narrow gleam made it plastic).
 const FRAGMENT: &str = r"#version 100
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -77,10 +78,11 @@ void main() {
     float skin = smoothstep(0.2, 0.3, shine) * (1.0 - smoothstep(0.5, 0.6, shine));
     vec3 body = own.rgb * own.rgb * tint.rgb;
     float turn = dot(n, Way);
-    vec3 lit = clamp(turn * vec3(0.92) + vec3(0.08) + skin * vec3(0.10, 0.02, 0.0), 0.0, 1.0);
+    vec3 soft = vec3(0.08) + skin * vec3(0.20, 0.09, 0.05);
+    vec3 lit = clamp((turn + soft) / (1.0 + soft), 0.0, 1.0);
     vec3 light = Key * lit + mix(Ground, Sky, 0.5 + 0.5 * n.y);
     vec3 half_way = normalize(Way + vec3(0.0, 0.0, 1.0));
-    float gleam = pow(max(dot(n, half_way), 0.0), mix(7.0, 70.0, shine)) * shine * mix(0.35, 1.2, shine) * max(turn, 0.0);
+    float gleam = pow(max(dot(n, half_way), 0.0), mix(mix(7.0, 70.0, shine), 13.0, skin)) * shine * mix(0.35, 1.2, shine) * (1.0 - 0.5 * skin) * max(turn, 0.0);
     float edge = 1.0 - max(n.z, 0.0);
     float rim = edge * edge * (0.25 + 0.75 * max(n.y, 0.0));
     vec3 c = body * light + Key * gleam * 0.55 + Rim * rim * (0.04 + body);
