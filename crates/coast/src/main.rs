@@ -47,6 +47,10 @@ pub const PANIC_SECS: f32 = 1.3;
 /// Wheel track points kept (a quarter segment apart, so the last 100 segments), and the share of the caked dust the
 /// wind blows off a second.
 pub const TRACKS: usize = 400;
+
+/// Where the wheels went: along the road, across it, how far either side of that each pair, and how hard they marked it (0 to 1).
+#[derive(Clone, Copy)]
+pub struct Track { pub z: f32, pub x: f32, pub half: f32, pub press: f32 }
 pub const DIRT_FADE: f32 = 0.04;
 pub const NITRO_POINTS: i32 = 500;
 /// The standing quarter mile from GO is timed, in metres. Under QUICK_SECS it pays: 7.8 s on the engine alone, 6.7 s
@@ -127,9 +131,8 @@ pub struct Game {
     pub nitros: i32,
     /// Seconds over the standing quarter mile, once driven.
     pub quarter: Option<f32>,
-    /// Seen only: the tracks the wheels have left in the verge (z, x across), and the dust caked on the car (0 to 1)
-    /// in the verge's colour, washed off slowly by the wind.
-    pub tracks: std::collections::VecDeque<(f32, f32)>,
+    /// Seen only: the tracks the wheels have left, and the dust caked on the car (0 to 1) in the verge's colour, washed off slowly by the wind.
+    pub tracks: std::collections::VecDeque<Track>,
     pub dirt: f32,
     pub dirt_col: [u8; 3],
     /// Seen and heard only, under nitrous: how hard the two are pressed into their seats (0 to 1, up as the bottle
@@ -374,12 +377,18 @@ impl Game {
             let v = |k: usize| from.verge[0][k] as f32 + (to.verge[0][k] as f32 - from.verge[0][k] as f32) * t;
             self.dirt_col = [v(0) as u8, v(1) as u8, v(2) as u8];
             self.dirt = (self.dirt + dt * 0.5 * (0.3 + c.pct())).min(1.0);
-            if self.tracks.back().is_none_or(|&(z, _)| c.z - z > SEG * 0.25) {
-                self.tracks.push_back((c.z, c.x));
-                if self.tracks.len() > TRACKS { self.tracks.pop_front(); }
-            }
         } else {
             self.dirt = (self.dirt - dt * DIRT_FADE).max(0.0);
+        }
+        // Ruts in the verge; on the road the rubber of tyres that slide, brake hard or spin off the line, the two sides' crossing as the
+        // car goes round.
+        let spin = c.mode == Mode::Spin;
+        let press = if c.off > 0.0 { 1.0 } else if spin { 0.9 } else if c.scrub > 0.02 { (0.35 + c.scrub * 2.0).min(0.9) } else if c.braking && c.pct() > 0.25 { 0.35 }
+            else if self.trip_t < 1.2 && c.speed > 0.0 { 0.8 } else { 0.0 };
+        let was = self.tracks.back().map_or(0.0, |t| t.press);
+        if (press > 0.0 || was > 0.0) && self.tracks.back().is_none_or(|t| c.z - t.z > SEG * if spin { 0.08 } else { 0.25 }) {
+            self.tracks.push_back(Track { z: c.z, x: c.x, half: 0.1 * if spin { spun(c.t).cos() } else { 1.0 }, press });
+            if self.tracks.len() > TRACKS { self.tracks.pop_front(); }
         }
     }
 

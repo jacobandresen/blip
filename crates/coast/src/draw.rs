@@ -654,20 +654,25 @@ fn mirage(blip: &Blip, g: &Game, sl: &Slice, n: Pt, f: Pt, roads: [(f32, f32, i8
     }
 }
 
-/// The roadster's tracks in the verge on this slice: two ruts a wheelbase apart, darker than the ground, fading as
-/// they age.
+/// The roadster's tracks on this slice: two ruts in the verge, or the black of its tyres' rubber on the asphalt.
 fn wheel_tracks(blip: &Blip, g: &Game, sl: &Slice, ground: bool, fog: f32) {
-    if !ground || sl.n > 80 { return; }
-    let (n, f) = (sl.near, sl.far);
+    if sl.n > 80 { return; }
     let (z0, z1) = (sl.i as f32 * SEG, (sl.i + 1) as f32 * SEG);
-    let pts: Vec<(f32, f32)> = g.tracks.iter().filter(|(z, _)| *z >= z0 - SEG * 0.25 && *z < z1 + SEG * 0.25).copied().collect();
-    if pts.is_empty() { return; }
-    let x = pts.iter().map(|p| p.1).sum::<f32>() / pts.len() as f32;
-    let x = g.road.frame_x(sl.i, 0, x);
-    let col = with_alpha(BLIP_INK, 0.5 * (1.0 - fog));
-    for side in [-1.0f32, 1.0] {
-        let (a, b) = (x + side * 0.1 - 0.025, x + side * 0.1 + 0.025);
-        blip.fill_quad((n.at(a), n.y), (n.at(b), n.y), (f.at(b), f.y), (f.at(a), f.y), col);
+    let from = g.tracks.partition_point(|t| t.z < z0).saturating_sub(1);
+    for (a, b) in g.tracks.range(from..).zip(g.tracks.range(from..).skip(1)) {
+        if a.z >= z1 { break; }
+        // (A gap in the tracks is no track.)
+        if b.z - a.z > SEG || b.z <= z0 || a.press.max(b.press) <= 0.0 { continue; }
+        let at = |z: f32| {
+            let (z, u) = (z.clamp(z0, z1), (z.clamp(z0, z1) - a.z) / (b.z - a.z));
+            (sl.along((z - z0) / SEG), g.road.frame_x(sl.i, 0, a.x + (b.x - a.x) * u), a.half + (b.half - a.half) * u, with_alpha(BLIP_INK, (a.press + (b.press - a.press) * u) * 0.5 * (1.0 - fog)))
+        };
+        let ((n, nx, nh, nc), (f, fx, fh, fc)) = (at(a.z), at(b.z));
+        let wide = if ground { 0.025 } else { 0.017 };
+        for side in [-1.0f32, 1.0] {
+            let (p, q) = (nx + side * nh, fx + side * fh);
+            blip.fill_sheet(2, &[((n.at(p - wide), n.y), nc), ((n.at(p + wide), n.y), nc), ((f.at(q - wide), f.y), fc), ((f.at(q + wide), f.y), fc)]);
+        }
     }
 }
 
@@ -1167,11 +1172,19 @@ fn roadster(blip: &Blip, g: &Game, hair: &roadster::Hair) {
         blip.fill_circle(ex, ey, r * 1.3, with_alpha(rgb_nitro(), 0.45));
     }
     let y = (l.1 + r.1) / 2.0;
-    let puff = |px: f32, k: f32| {
-        let t = (now * 6.0 + k).fract();
-        blip.fill_soft_circle(px + (k - 0.5) * 10.0 * t, y - 4.0 - t * 18.0, 9.0 + t * 20.0, with_alpha(rgb([236, 236, 236]), 0.7 * (1.0 - t)));
-    };
-    if c.scrub > 0.02 || c.mode == Mode::Spin { for (k, px) in [l.0, r.0].iter().enumerate() { puff(*px, k as f32 * 0.37); puff(*px, 0.5 + k as f32 * 0.37); } }
+    // Rubber smoke off tyres that slide, thicker the harder they do: it boils up behind each wheel, swelling as the car leaves it.
+    let burnt = if c.mode == Mode::Spin { 1.0 } else if c.off <= 0.0 { (c.scrub * 4.0).min(1.0) } else { 0.0 };
+    if burnt > 0.05 {
+        let gone = (250.0 + c.speed * 0.15).min(roadster::CAM_BACK * 0.55);
+        for k in 0..24 {
+            let t = (now * 1.8 + k as f32 / 24.0).fract();
+            let h = |s: i32| blip::math::hash(k, s, 53) - 0.5;
+            let (x, y, px) = roadster::behind(g, cx, if k % 2 == 0 { -1.0 } else { 1.0 }, [h(1) * 420.0 * t, 20.0 + (150.0 + h(2) * 160.0) * t, gone * t]);
+            // Grey where it is new and thick, paler as it spreads.
+            let c = mix([176, 174, 182], [238, 238, 240], (t * 1.6 + h(3) * 0.5).clamp(0.0, 1.0));
+            blip.fill_soft_circle(x, y, (90.0 + 330.0 * t) * px, with_alpha(c, 0.8 * burnt * (1.0 - t) * (t * 12.0).min(1.0)));
+        }
+    }
     if c.off > 0.0 && c.speed > MAX_SPEED * 0.15 {
         let (from, to, t) = g.road.look(c.seg());
         let dust = mix(from.verge[0], to.verge[0], t);

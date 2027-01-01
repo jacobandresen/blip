@@ -262,6 +262,12 @@ pub fn tail_lamps(g: &Game, cx: f32) -> [(f32, f32, f32); 2] {
 /// Where the bonnet's front is on screen, for the steam of a damaged car.
 pub fn bonnet(g: &Game, cx: f32) -> (f32, f32) { let (x, y, _) = spot(Stand::of(g).body.point([0.0, 238.0, 1000.0]), cx); (x, y) }
 
+/// A place `off` a rear wheel (`side` -1 the left): across, up and back from where it meets the road; and pixels per unit there.
+pub fn behind(g: &Game, cx: f32, side: f32, off: V3) -> (f32, f32, f32) {
+    let p = Stand::of(g).car.point([side * WHEEL_X, 0.0, AXLES[0]]);
+    spot([p[0] + off[0], p[1] + off[1], p[2] - off[2]], cx)
+}
+
 /// Where the rear wheels meet the road on screen, for the smoke and dust.
 pub fn rear_wheels(g: &Game, cx: f32) -> [(f32, f32); 2] {
     let car = Stand::of(g).car;
