@@ -1,6 +1,6 @@
 // Capture 3 distinct in-game action screenshots for every game:
 //   web/<slug>/shot-1.png, web/<slug>/shot-2.png, web/<slug>/shot-3.png
-// Together with web/<slug>/screenshot.png, every game has 4 distinct screenshots for its guide and SEO.
+// Together with web/<slug>/screenshot.png, every game has 4 distinct screenshots for its guide.
 //
 //   node tools/make_guide_shots.mjs [game ...]
 // Needs ImageMagick 7 (`magick`), native binaries (`cargo build --release`), and on Linux a display or `xvfb-run`.
@@ -27,7 +27,7 @@ const RECIPES = {
   kubo:     [{ level: 1, at: 6,  seed: 11 }, { level: 4, at: 7,  seed: 22 }, { level: 8, at: 8,  seed: 33 }],
   meteors:  [{ level: 1, at: 8,  seed: 11 }, { level: 2, at: 10, seed: 22 }, { level: 3, at: 11, seed: 33 }],
   orbit:    [{ level: 1, at: 8,  seed: 11 }, { level: 2, at: 10, seed: 22 }, { level: 3, at: 11, seed: 33 }],
-  raider:   [{ level: 1, at: 7,  seed: 11 }, { level: 2, at: 9,  seed: 22 }, { level: 3, at: 10, seed: 33 }],
+  raider:   [{ level: 1, at: 19, seed: 11 }, { level: 2, at: 36, seed: 22 }, { level: 3, at: 43, seed: 33 }],
   rally:    [{ level: 1, at: 5,  seed: 11 }, { level: 1, at: 9,  seed: 22 }, { level: 1, at: 13, seed: 33 }],
   serpent:  [{ level: 1, at: 6,  seed: 11 }, { level: 2, at: 8,  seed: 22 }, { level: 3, at: 9,  seed: 33 }],
   warlock:  [{ level: 1, at: 6,  seed: 11 }, { level: 3, at: 7,  seed: 22 }, { level: 5, at: 8,  seed: 33 }],
