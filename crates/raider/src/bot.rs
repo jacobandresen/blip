@@ -46,10 +46,9 @@ pub const PLAYTHROUGHS: &[Playthrough] = &[
     },
     Playthrough {
         name: "after game over it continues on the same level",
-        // From level 3 the bot lost only three planes in 480 s once chain kills thinned the flights out (main: four
-        // by 320 s); it loses them from level 5.
+        // At a person's reaction time: with none the bot reads every turn and lives, with this it lost three planes on level 5 in 180 s.
         level: 5,
-        settings: &[("CONTINUES", "1")],
+        settings: &[("CONTINUES", "1"), ("REACT", "250")],
         seconds: 480.0,
         // Still on level 5 or beyond after the continue: a continue does not send the plane back to level 1.
         goals: &[AtLeast("continues", 1.0), AtLeast("deaths", 4.0), AtLeast("level", 5.0)],
