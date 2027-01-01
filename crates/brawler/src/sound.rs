@@ -1,5 +1,6 @@
 //! Effects are generated at build time; what the two fighters sound like is made on the device for each fight (`kit.rs`).
 
+use crate::DRAKE;
 use crate::kit::{Kit, Take};
 use crate::voice::Cry;
 
@@ -36,6 +37,17 @@ fn claim(s: Sfx) -> (usize, u8, f32, f32) {
         Sfx::Of(Take::Said(_), _) | Sfx::Tweet => (1, 1, 0.5, 0.0),
         Sfx::Of(Take::Crowd, _) | Sfx::Cheer | Sfx::Roar | Sfx::Meow => (1, 1, 0.9, 1.5),
         Sfx::Of(Take::Around(_) | Take::Bed, _) => (1, 0, 0.9, 6.0),
+    }
+}
+
+/// What is left of the band while a sound is heard: a blow is louder than any music, and the room goes quiet for a shout. The first
+/// tenth of a second is what the ear judges them by (the band is back in a quarter: `main.rs`).
+pub(crate) fn hush(s: Sfx) -> f32 {
+    match s {
+        Sfx::Of(Take::Crack | Take::Heavy | Take::BigKick | Take::Slam, _) | Sfx::Parry | Sfx::Counter => 0.45,
+        Sfx::Of(Take::Said(Cry::Kiai), DRAKE) => 0.4,
+        Sfx::Of(Take::Kick | Take::Jab(_) | Take::Said(Cry::Kiai | Cry::Last), _) => 0.6,
+        _ => 1.0,
     }
 }
 
@@ -110,9 +122,9 @@ impl Sounds {
     /// A number from 0 to 1, for the ear only.
     pub(crate) fn roll(&self) -> f32 { (shuffle(&self.dice) % 1024) as f32 / 1023.0 }
 
-    /// Play what there is room for of what is `asked` for, `dt` after the last time.
-    pub(crate) fn hear(&self, asked: impl IntoIterator<Item = (Sfx, f32)>, dt: f32) {
-        for (s, volume) in self.floor.borrow_mut().give(asked, dt) { self.play(s, volume); }
+    /// Play what there is room for of what is `asked` for, `dt` after the last time, and say what that leaves of the band.
+    pub(crate) fn hear(&self, asked: impl IntoIterator<Item = (Sfx, f32)>, dt: f32) -> f32 {
+        self.floor.borrow_mut().give(asked, dt).into_iter().fold(1.0, |left, (s, volume)| { self.play(s, volume); left.min(hush(s)) })
     }
 
     /// Play one effect at `volume` (1.0 is as recorded).

@@ -17,7 +17,7 @@ const NORRIS = {
 
 /** Hairlines, high over the neck's joint by the way round the head in degrees: a man's with its sideburns, and a woman's with the hair tied back. */
 const MANS = [[0, 8.6], [20, 8.7], [40, 7.6], [55, 5.2], [66, 2.0], [80, 1.2], [95, 2.6], [112, 1.8], [135, -1.4], [180, -2.6]];
-const WOMANS = [[0, 8.8], [22, 8.6], [45, 7.9], [62, 6.2], [74, 4.6], [90, 3.6], [112, 2.0], [135, -1.5], [180, -2.6]];
+const WOMANS = [[0, 8.3], [22, 8.2], [45, 7.7], [62, 6.2], [74, 4.6], [90, 3.6], [112, 2.0], [135, -1.5], [180, -2.6]];
 /** A beautiful face: high cheekbones, large eyes turned up a little, a fine nose, a calm mouth. */
 const BEAUTY = {
   'head/head-oval': 0.55, 'head/head-scale-horiz-decr': 0.15, 'head/head-fat-decr': 0.2, 'head/head-scale-vert-incr': 0.12, ...pair('cheek/*-cheek-bones-incr', 0.6), ...pair('cheek/*-cheek-volume-decr', 0.15),
@@ -39,7 +39,7 @@ export function wardrobe(assets) {
         skin: 'young_asian_male', caucasian: 0.3, asian: 0.7, muscle: 1, weight: 0.45, ideal: 1, curl: 0.08,
         hair: { cut: 'short02', colour: hairs, light: 60, root: 0, line: MANS },
         sizes: { uarm: 1.18, farm: 1.16, hand: 1.12, clav: 1.18, neck: 1.18, chest: 1.12, belly: 1.06, pelvis: 1.02, thigh: 1.06, head: 1.05 },
-        more: { ...trained(0.9, 0.7, 0.4), 'chin/chin-width-incr': 0.45, 'chin/chin-prominent-incr': 0.35, 'torso/torso-vshape-incr': 0.4 },
+        more: { ...trained(0.9, 0.7, 0.4), 'chin/chin-width-incr': 0.45, 'chin/chin-prominent-incr': 0.35, ...pair('cheek/*-cheek-bones-incr', 0.35), ...pair('eyes/*-eye-height2-decr', 0.15), 'eyebrows/eyebrows-trans-down': 0.25, 'mouth/mouth-angles-up': 0.2, 'torso/torso-vshape-incr': 0.4 },
         grown: (p, w) => on(w, 'hand') * 0.4, paint: (c, p, n, it) => { const skin = toned(shaven(c, 0.2 * stubble(p, it), p), p, 0.6), out = gloved(skin, p, it, linen, 0.5, 1.2), t = it.down(p, 'farm' + (p[2] > 0 ? 'R' : 'L')); return out === skin ? skin : times(out, Math.abs((t * 13 + p[0] * 0.12) % 1 - 0.5) < 0.1 ? 0.68 : 1); },
       });
       locks(me, [[2.6, [-10, 70, 1.6], [10, 56, 2.0], [26, 42, 1.4], [34, 30, 0.8]], [2.2, [10, 72, 1.6], [28, 58, 2.0], [44, 42, 1.4], [50, 28, 0.8]], [2.0, [-20, 70, 1.6], [-8, 56, 1.9], [4, 42, 1.3], [12, 31, 0.8]], [2.2, [-30, 70, 0.7], [-34, 54, 0.8], [-36, 40, 0.7], [-34, 28, 0.6]]], { colour: hairs });
@@ -76,7 +76,7 @@ export function wardrobe(assets) {
         mesh: 'female_muscle_13442', skin: 'young_caucasian_female', man: 0, caucasian: 1, muscle: 0.85, weight: 0.42, ideal: 0.9, eyes: 'blue', brows: 'eyebrow007', browed: 0.5, lashes: 'eyelashes01',
         hair: { cut: 'ponytail01', colour: [168, 124, 66], light: 90 },
         sizes: { uarm: 1.05, farm: 1.04, clav: 1.06, chest: 1.04, thigh: 1.06, shin: 1.05, head: 1.03 },
-        more: { ...trained(0.4, 0.3, 0.4), 'nose/nose-scale-vert-decr': 0.2, ...pair('eyes/*-eye-scale-incr', 0.2), 'cheek/l-cheek-bones-incr': 0.5, 'cheek/r-cheek-bones-incr': 0.5 },
+        more: { ...trained(0.4, 0.3, 0.4), 'nose/nose-scale-vert-decr': 0.2, ...pair('eyes/*-eye-scale-incr', 0.3), ...pair('eyes/*-eye-corner2-up', 0.2), ...pair('cheek/*-cheek-bones-incr', 0.5), 'eyebrows/eyebrows-trans-up': 0.35, 'nose/nose-point-width-decr': 0.3, 'mouth/mouth-angles-up': 0.7, 'mouth/mouth-lowerlip-volume-incr': 0.2, 'chin/chin-width-decr': 0.2 },
       });
       const high = me.at.neck[1] + 2.6, arm = (p) => Math.abs(p[2]) > Math.abs(me.at.uarmR[2]) + 1, side = (p) => (p[2] > 0 ? 'R' : 'L');
       me.tight({ dyed: true, gloss: 0.18, grown: (p, w) => 0.7 + 0.35 * on(w, 'thigh', 'thighB', 'uarm', 'uarmB'), keep: (p, w) => on(w, 'head') < 0.95 && on(w, 'hand') < 0.6 && p[1] > -54, cut: (p) => high - p[1], paint: (c, p, n) => {
@@ -97,7 +97,7 @@ export function wardrobe(assets) {
     // A kung fu athlete of today: a sleeveless blue top closed in gold on the slant, dark leggings, white trainers, wrapped hands,
     // two gold bracelets, and long hair tied high.
     jade() {
-      const blue = [27, 62, 148], night = [27, 28, 38], gold = [210, 168, 78], white = [226, 222, 214], hairs = [34, 26, 26];
+      const blue = [27, 62, 148], night = [27, 28, 38], gold = [210, 168, 78], white = [226, 222, 214], hairs = [27, 22, 21];
       const me = somebody({
         mesh: 'female_muscle_13442', skin: 'young_asian_female', man: 0, asian: 0.85, caucasian: 0.15, muscle: 0.64, weight: 0.46, ideal: 1, brows: 'eyebrow011', browed: 0.5, lashes: 'eyelashes02',
         hair: { cut: 'ponytail01', colour: hairs, light: 90, root: 0, line: WOMANS, keep: (p, w, piece) => piece >= 0 && piece < 10 },
@@ -121,7 +121,7 @@ export function wardrobe(assets) {
       me.wear('clothes/shoes05', { gloss: 0.25, over: 1.3 });
       for (const s of ['R', 'L']) for (const t of [0.52, 0.62]) me.cuff('farm' + s, t, { tall: 1.3, thick: 0.75, gloss: 0.7, colour: metal(gold) });
       const h = me.at.head, knot = [h[0] - 5.9, h[1] + 6.6, 0], ways = [];
-      for (const s of [1, -1]) ways.push([3.2, [s * 6, 62, 0.5], [s * 26, 46, 1.1], [s * 48, 26, 1.3], [s * 60, 6, 1.2], [s * 62, -14, 1.0]], [2.2, [s * 10, 66, 0.6], [s * 40, 48, 1.3], [s * 62, 24, 1.4], [s * 70, -4, 1.3], [s * 68, -30, 1.2]], [1.3, [s * 4, 60, 0.5], [s * 18, 44, 1.0], [s * 38, 27, 1.1], [s * 50, 10, 1.0]]);
+      for (const s of [1, -1]) ways.push([3.4, [s * 3, 66, 0.5], [s * 26, 48, 1.1], [s * 48, 27, 1.3], [s * 60, 6, 1.1], [s * 62, -14, 1.0]], [2.6, [s * 10, 72, 0.6], [s * 42, 50, 1.3], [s * 63, 25, 1.4], [s * 70, -4, 1.3], [s * 68, -30, 1.2]]);
       locks(me, ways, { colour: hairs });
       tail(me, { at: knot, long: 31, thick: 3, colour: times(hairs, 1.5) });
       me.add(ball({ at: knot, size: [1.0, 1.35, 1.35], on: 'head', over: 1.4, gloss: 0.7, colour: metal(gold) }));
@@ -165,7 +165,7 @@ export function wardrobe(assets) {
         mesh: 'female_muscle_13442', skin: 'young_caucasian_female2', man: 0, caucasian: 1, muscle: 0.85, weight: 0.44, ideal: 0.95, eyes: 'lightblue', brows: 'eyebrow011', browed: 0.5, lashes: 'eyelashes01',
         hair: { cut: 'ponytail01', colour: blond, light: 90, root: 0, line: WOMANS, keep: (p, w, piece) => piece >= 0 && piece < 10 },
         sizes: { uarm: 1.06, farm: 1.04, clav: 1.04, chest: 1.02, thigh: 1.08, shin: 1.04, head: 1.03 },
-        more: { ...trained(0.55, 0.35, 0.6), 'nose/nose-point-up': 0.3, 'chin/chin-width-decr': 0.2, ...pair('cheek/*-cheek-bones-incr', 0.4), ...pair('eyes/*-eye-scale-incr', 0.25), 'mouth/mouth-lowerlip-volume-incr': 0.2 },
+        more: { ...trained(0.55, 0.35, 0.6), 'nose/nose-point-up': 0.3, 'chin/chin-width-decr': 0.2, ...pair('cheek/*-cheek-bones-incr', 0.4), ...pair('eyes/*-eye-scale-incr', 0.25), 'mouth/mouth-lowerlip-volume-incr': 0.2, 'mouth/mouth-angles-up': 0.7, 'eyebrows/eyebrows-trans-up': 0.3, 'nose/nose-point-width-decr': 0.2 },
         paint: (c, p, n, it) => gloved(c, p, it, red, 0.72, 1.1),
       });
       const high = (p) => me.at.neck[1] - 0.6 - ramp(p[0], -1, 3) * Math.max(0, 6.4 - Math.abs(p[2])) * 0.55, hole = me.at.uarmR[2] - 1.6;
@@ -191,7 +191,7 @@ export function wardrobe(assets) {
         mesh: 'female_muscle_13442', skin: 'middleage_caucasian_female', man: 0.12, caucasian: 1, muscle: 1, weight: 0.6, ideal: 0.8, eyes: 'green', brows: 'eyebrow003', browed: 0.5, lashes: 'eyelashes01',
         hair: { cut: 'ponytail01', colour: [122, 44, 24], light: 90 },
         sizes: { uarm: 1.36, farm: 1.3, hand: 1.16, clav: 1.28, neck: 1.24, chest: 1.2, belly: 1.16, pelvis: 1.1, thigh: 1.26, shin: 1.2, foot: 1.06, head: 1.05 },
-        more: { ...trained(1, 0.5, 1), 'chin/chin-width-incr': 0.4, 'chin/chin-prominent-incr': 0.3 },
+        more: { ...trained(1, 0.5, 1), 'chin/chin-width-incr': 0.2, 'chin/chin-prominent-incr': 0.2, ...pair('eyes/*-eye-scale-incr', 0.35), ...pair('eyes/*-eye-height2-incr', 0.3), ...pair('cheek/*-cheek-bones-incr', 0.4), 'eyebrows/eyebrows-trans-up': 0.5, 'nose/nose-scale-horiz-decr': 0.2, 'mouth/mouth-angles-up': 0.6, 'mouth/mouth-lowerlip-volume-incr': 0.25 },
         paint: ([r, g, b, a], p) => toned([r * 0.88, g * 0.72, b * 0.58, a], p, 0.5),
       });
       const hole = me.at.uarmR[2] - 3.2, side = (p) => (p[2] > 0 ? 'R' : 'L'), high = (p) => me.at.neck[1] - 3 - ramp(p[0], -2, 3) * (3.5 + Math.max(0, 5 - Math.abs(p[2])) * 0.6);
@@ -222,7 +222,7 @@ export function wardrobe(assets) {
       const me = somebody({
         skin: 'young_african_male', african: 1, muscle: 1, weight: 0.55, ideal: 0.9, brows: 'eyebrow004', hair: { cut: 'short01', colour: [18, 15, 15], light: 40, shaved: true },
         sizes: { uarm: 1.32, farm: 1.24, hand: 1.2, clav: 1.24, neck: 1.28, chest: 1.18, belly: 1.08, thigh: 1.1, shin: 1.06, head: 1.05 },
-        more: { ...trained(1, 0.8, 0.4), 'chin/chin-width-incr': 0.6, 'nose/nose-width3-incr': 0.3 },
+        more: { ...trained(1, 0.8, 0.4), 'chin/chin-width-incr': 0.5, 'nose/nose-width3-incr': 0.3, ...pair('cheek/*-cheek-bones-incr', 0.45), ...pair('eyes/*-eye-scale-incr', 0.15), 'mouth/mouth-lowerlip-volume-incr': 0.25, 'mouth/mouth-angles-up': 0.25, 'forehead/forehead-temple-decr': 0.2 },
         grown: (p, w) => on(w, 'hand') * 0.6,
         paint: (c, p, n, it) => { const out = gloved(c, p, it, red, 0.62), t = it.down(p, 'farm' + (p[2] > 0 ? 'R' : 'L')); return out === c ? shaven(c, 0.35 * stubble(p, it), p, [16, 12, 12]) : times(out, Math.abs((t * 14) % 1 - 0.5) < 0.12 ? 0.7 : 1); },
       });
@@ -240,7 +240,7 @@ export function wardrobe(assets) {
       const yellow = [214, 164, 30], black = [26, 24, 27], hairs = [27, 22, 22];
       const claws = (p, n) => p[1] > 16 && p[1] < 28 && front(p, n) < 7 && [0, 1, 2].some((i) => Math.abs((p[2] + 1) * 0.75 + (p[1] - 21.5) - (i - 1) * 3.1) < 0.26);
       const me = somebody({
-        skin: 'young_asian_male', asian: 1, muscle: 0.98, weight: 0.06, ideal: 1, curl: 0.08, brows: 'eyebrow008', hair: { colour: hairs, locks: 26, points: 1.5, hem: [[0, 5.9], [35, 5.5], [55, 4.7], [66, 2.6], [75, -0.8], [84, 1.6], [98, 2.6], [116, 0.4], [135, -3], [180, -4.4]], lift: [[0, 1.5], [60, 1.1], [100, 0.9], [180, 1.4]] },
+        skin: 'young_asian_male', asian: 1, muscle: 0.98, weight: 0.06, ideal: 1, curl: 0.08, brows: 'eyebrow008', browed: 1, hair: { colour: hairs, locks: 26, points: 1.5, hem: [[0, 5.9], [35, 5.5], [55, 4.7], [66, 2.6], [75, -0.8], [84, 1.6], [98, 2.6], [116, 0.4], [135, -3], [180, -4.4]], lift: [[0, 1.5], [60, 1.1], [100, 0.9], [180, 1.4]] },
         sizes: { uarm: 0.98, farm: 1.06, hand: 1.06, belly: 0.95, thigh: 0.96, head: 1.06 },
         // Lean and wiry: broad under the arms, narrow at the waist, nothing that is not sinew.
         more: { ...trained(0.3, 0.55, 0), 'torso/torso-vshape-incr': 0.8, 'stomach/stomach-tone-incr': 1, ...LEE },
@@ -264,7 +264,7 @@ export function wardrobe(assets) {
       const white = [206, 201, 188], hairs = [120, 76, 49];
       const pelt = (p, n) => 0.75 * clouds(p, 2.4, 9) * Math.max(chestHair(p, n), 1.5 * ramp(p[1], 14, 22) * (1 - ramp(p[1], 29, 33)) * (1 - ramp(front(p, n), 8, 13)), 0.5 * ramp(p[1], 2, 6) * (1 - ramp(p[1], 14, 20)) * (1 - ramp(front(p, n), 2, 7)), 0.5 * ramp(Math.abs(p[2]), 11, 15) * ramp(p[1], 2, 8));
       const me = somebody({
-        skin: 'young_caucasian_male', caucasian: 1, muscle: 0.8, weight: 0.6, ideal: 0.95, old: 0.12, curl: 0.08, eyes: 'blue', brows: 'eyebrow012', hair: { colour: hairs, locks: 30, points: 1, sweep: 0.35, ridge: 0.6, hem: [[-180, -5.2], [-120, -4.4], [-82, -3.2], [-66, -1.8], [-54, 3], [-36, 5.4], [0, 4.7], [30, 3.9], [52, 2.8], [64, -1.8], [82, -3.2], [120, -4.4], [180, -5.2]], lift: [[0, 1.4], [60, 1.2], [100, 1.1], [180, 1.3]] },
+        skin: 'young_caucasian_male', caucasian: 1, muscle: 0.8, weight: 0.6, ideal: 0.95, old: 0.12, curl: 0.08, eyes: 'blue', brows: 'eyebrow012', browed: 1, hair: { colour: hairs, locks: 30, points: 1, sweep: 0.35, ridge: 0.6, hem: [[-180, -5.2], [-120, -4.4], [-82, -3.2], [-66, -1.8], [-54, 3], [-36, 5.4], [0, 4.7], [30, 3.9], [52, 2.8], [64, -1.8], [82, -3.2], [120, -4.4], [180, -5.2]], lift: [[0, 1.4], [60, 1.2], [100, 1.1], [180, 1.3]] },
         sizes: { uarm: 1.12, farm: 1.12, hand: 1.1, clav: 1.12, neck: 1.14, chest: 1.12, belly: 1.12, pelvis: 1.04, thigh: 1.04, head: 1.05 },
         more: { ...trained(0.45, 0.45, 0.3), ...NORRIS },
         paint: ([r, g, b, a], p, n) => hairy(toned([r * 0.97, g * 0.9, b * 0.84, a], p, 0.3), pelt(p, n), p, [84, 48, 28]),

@@ -5,21 +5,18 @@
 use crate::levels::{place, Far, Look, COLUMNS, STAGES};
 use crate::props::Kind;
 use crate::*;
-use blip::macroquad::prelude::ImageFormat;
-use blip::macroquad::texture::{Image, Texture2D};
+use blip::macroquad::texture::Texture2D;
+use crate::coachwork::{Day, Lamps, Lens, Mesh, Pose, FOCAL};
+use crate::fleet::{self, Fleet};
+use blip::vec3::V3;
 use blip::color::from_rgb as rgb;
 use blip::{blend, load_png_smooth, with_alpha, BlipColor, BLIP_INK, BLIP_RED, BLIP_SEA};
 
 pub struct Art {
     /// What stands beside the road; none for a house, which is built as a solid (houses.rs).
     pub props: Vec<Option<Texture2D>>,
-    /// The traffic from behind, and coming the other way from the front: per model, per colour.
-    pub traffic: [[Texture2D; 4]; 3],
-    pub oncoming: [[Texture2D; 4]; 3],
-    /// The traffic's pictures as pixels, for the paint of their sides and roofs: the backs, then the fronts.
-    pub traffic_px: Vec<Image>,
-    /// The street racers' cars: three backs, then their fronts (at 24 on in traffic_px).
-    pub street: [Texture2D; 6],
+    /// The traffic.
+    pub fleet: Fleet,
     pub postcard: Texture2D,
     /// Mama Torque: her mouth opening over three, and her wink.
     pub mama: [Texture2D; 4],
@@ -39,29 +36,9 @@ impl Art {
             Kind::Buoy => blip::png!("BUOY"), Kind::Marker => blip::png!("MARKER"),
             Kind::Pole => blip::png!("POLE"),
         }))).collect();
-        let png = |name: &str| -> &'static [u8] {
-            match name {
-                "SALOON0" => blip::png!("SALOON0"), "SALOON1" => blip::png!("SALOON1"), "SALOON2" => blip::png!("SALOON2"), "SALOON3" => blip::png!("SALOON3"),
-                "VAN0" => blip::png!("VAN0"), "VAN1" => blip::png!("VAN1"), "VAN2" => blip::png!("VAN2"), "VAN3" => blip::png!("VAN3"),
-                "TRUCK0" => blip::png!("TRUCK0"), "TRUCK1" => blip::png!("TRUCK1"), "TRUCK2" => blip::png!("TRUCK2"), "TRUCK3" => blip::png!("TRUCK3"),
-                "SALOONF0" => blip::png!("SALOONF0"), "SALOONF1" => blip::png!("SALOONF1"), "SALOONF2" => blip::png!("SALOONF2"), "SALOONF3" => blip::png!("SALOONF3"),
-                "VANF0" => blip::png!("VANF0"), "VANF1" => blip::png!("VANF1"), "VANF2" => blip::png!("VANF2"), "VANF3" => blip::png!("VANF3"),
-                "TRUCKF0" => blip::png!("TRUCKF0"), "TRUCKF1" => blip::png!("TRUCKF1"), "TRUCKF2" => blip::png!("TRUCKF2"), "TRUCKF3" => blip::png!("TRUCKF3"),
-                "STREET0" => blip::png!("STREET0"), "STREET1" => blip::png!("STREET1"), "STREET2" => blip::png!("STREET2"),
-                "STREETF0" => blip::png!("STREETF0"), "STREETF1" => blip::png!("STREETF1"), _ => blip::png!("STREETF2"),
-            }
-        };
-        let names = ["SALOON0", "SALOON1", "SALOON2", "SALOON3", "VAN0", "VAN1", "VAN2", "VAN3", "TRUCK0", "TRUCK1", "TRUCK2", "TRUCK3",
-            "SALOONF0", "SALOONF1", "SALOONF2", "SALOONF3", "VANF0", "VANF1", "VANF2", "VANF3", "TRUCKF0", "TRUCKF1", "TRUCKF2", "TRUCKF3",
-            "STREET0", "STREET1", "STREET2", "STREETF0", "STREETF1", "STREETF2"];
-        let traffic: Vec<Texture2D> = names.iter().map(|n| s(png(n))).collect();
-        let traffic_px = names.iter().map(|n| Image::from_file_with_format(png(n), Some(ImageFormat::Png)).expect("built-in picture")).collect();
         Self {
             props,
-            traffic: std::array::from_fn(|m| std::array::from_fn(|c| traffic[m * 4 + c].clone())),
-            oncoming: std::array::from_fn(|m| std::array::from_fn(|c| traffic[12 + m * 4 + c].clone())),
-            street: std::array::from_fn(|k| traffic[24 + k].clone()),
-            traffic_px,
+            fleet: Fleet::new(),
             postcard: s(blip::png!("POSTCARD")),
             mama: [s(blip::png!("MAMA0")), s(blip::png!("MAMA1")), s(blip::png!("MAMA2")), s(blip::png!("MAMA3"))],
         }
@@ -81,7 +58,7 @@ const SKIES: [([u8; 3], [u8; 3], [u8; 3]); COLUMNS] = [
 const SEA: [[u8; 3]; 2] = [[64, 146, 206], [78, 160, 216]];
 
 /// How much the low sun warms the land, by the trip's column (none by day, a tint toward evening).
-fn warmth(g: &Game) -> f32 {
+pub fn warmth(g: &Game) -> f32 {
     const WARM: [f32; COLUMNS] = [0.0, 0.0, 0.0, 0.05, 0.1];
     let s = g.road.seg(g.car.seg());
     let col = |leg: usize| place(g.road.route[leg.min(g.road.route.len() - 1)]).0;
@@ -101,8 +78,8 @@ fn sky(g: &Game) -> (BlipColor, BlipColor, BlipColor) {
     (mix(from.0, to.0, t), mix(from.1, to.1, t), mix(from.2, to.2, t))
 }
 
-pub fn draw(blip: &Blip, g: &Game, art: &Art, hair: &roadster::Hair) {
-    scene(blip, g, art, hair);
+/// What stays sharp and still over the scene: the sight closing in, the menus or the HUD, the words that pop up.
+pub fn over(blip: &Blip, g: &Game, art: &Art) {
     tunnel(blip, g);
     match g.state {
         State::Title => title(blip),
@@ -115,7 +92,9 @@ pub fn draw(blip: &Blip, g: &Game, art: &Art, hair: &roadster::Hair) {
 
 // ---- the scene ----------------------------------------------------------------------------------------------------
 
-fn scene(blip: &Blip, g: &Game, art: &Art, hair: &roadster::Hair) {
+/// The world and the roadster in it.
+pub fn scene(blip: &Blip, g: &Game, art: &Art, hair: &roadster::Hair) {
+    coachwork::cleared();
     let (top, haze, sun) = sky(g);
     // The sky deepening overhead and paling to a bright haze at the horizon (the light scattered through the most air).
     const ROWS: usize = 13;
@@ -159,7 +138,7 @@ fn scene(blip: &Blip, g: &Game, art: &Art, hair: &roadster::Hair) {
     if let Some(car) = &g.legend.car {
         if let Some(k) = slices.iter().position(|sl| sl.i == car.seg()) {
             let y = slices[k].near.y - slices[k].near.w() * car.width() * 0.5;
-            if slices[..k].iter().all(|sl| sl.near.y > y) { mama_engine(blip, g, &slices[k], car); }
+            if slices[..k].iter().all(|sl| sl.near.y > y) { mama_engine(blip, g, &slices, k, car); }
         }
     }
     // The evening light: the land warmed by a low sun as the trip goes on toward sunset.
@@ -529,7 +508,7 @@ fn slice(blip: &Blip, g: &Game, art: &Art, slices: &[Slice], n: usize, ground: O
     built.sort_by(|a, b| b.1.x.abs().total_cmp(&a.1.x.abs()));
     let dusk = (warmth(g) * 5.0).min(0.9);
     for (k, p) in built { houses::draw(blip, slices, at, k, p.kind, g.road.frame_x(k, 0, p.x), haze, fog, dusk); }
-    for (k, p) in g.road.props_at(i).iter().enumerate() { prop(blip, g, art, sl, p, k, fog); }
+    for (k, p) in g.road.props_at(i).iter().enumerate() { prop(blip, g, art, slices, at, p, k, fog); }
     for card in g.road.cards.iter().filter(|c| c.seg == i && !c.taken) {
         let x = g.road.frame_x(i, 0, card.x);
         let w = 0.24 * n.w();
@@ -544,7 +523,7 @@ fn slice(blip: &Blip, g: &Game, art: &Art, slices: &[Slice], n: usize, ground: O
         nitro_bottle(blip, x, n.y, 0.16 * n.w(), fog);
     }
     for f in g.legend.fire.iter().filter(|f| f.0 == i) { fire_track(blip, sl, f.1, f.2, fog); }
-    for car in g.cars.iter().chain(&g.legend.car).filter(|c| c.seg() == i) { traffic_car(blip, g, art, sl, car, fog); }
+    for car in g.cars.iter().chain(&g.legend.car).filter(|c| c.seg() == i) { traffic_car(blip, g, art, slices, at, car, haze, fog); }
 }
 
 /// Is the road short of sight at segment `i`: a car SIGHT segments on hidden by a crest from a driver's eye? There the
@@ -675,20 +654,25 @@ fn mirage(blip: &Blip, g: &Game, sl: &Slice, n: Pt, f: Pt, roads: [(f32, f32, i8
     }
 }
 
-/// The roadster's tracks in the verge on this slice: two ruts a wheelbase apart, darker than the ground, fading as
-/// they age.
+/// The roadster's tracks on this slice: two ruts in the verge, or the black of its tyres' rubber on the asphalt.
 fn wheel_tracks(blip: &Blip, g: &Game, sl: &Slice, ground: bool, fog: f32) {
-    if !ground || sl.n > 80 { return; }
-    let (n, f) = (sl.near, sl.far);
+    if sl.n > 80 { return; }
     let (z0, z1) = (sl.i as f32 * SEG, (sl.i + 1) as f32 * SEG);
-    let pts: Vec<(f32, f32)> = g.tracks.iter().filter(|(z, _)| *z >= z0 - SEG * 0.25 && *z < z1 + SEG * 0.25).copied().collect();
-    if pts.is_empty() { return; }
-    let x = pts.iter().map(|p| p.1).sum::<f32>() / pts.len() as f32;
-    let x = g.road.frame_x(sl.i, 0, x);
-    let col = with_alpha(BLIP_INK, 0.5 * (1.0 - fog));
-    for side in [-1.0f32, 1.0] {
-        let (a, b) = (x + side * 0.1 - 0.025, x + side * 0.1 + 0.025);
-        blip.fill_quad((n.at(a), n.y), (n.at(b), n.y), (f.at(b), f.y), (f.at(a), f.y), col);
+    let from = g.tracks.partition_point(|t| t.z < z0).saturating_sub(1);
+    for (a, b) in g.tracks.range(from..).zip(g.tracks.range(from..).skip(1)) {
+        if a.z >= z1 { break; }
+        // (A gap in the tracks is no track.)
+        if b.z - a.z > SEG || b.z <= z0 || a.press.max(b.press) <= 0.0 { continue; }
+        let at = |z: f32| {
+            let (z, u) = (z.clamp(z0, z1), (z.clamp(z0, z1) - a.z) / (b.z - a.z));
+            (sl.along((z - z0) / SEG), g.road.frame_x(sl.i, 0, a.x + (b.x - a.x) * u), a.half + (b.half - a.half) * u, with_alpha(BLIP_INK, (a.press + (b.press - a.press) * u) * 0.5 * (1.0 - fog)))
+        };
+        let ((n, nx, nh, nc), (f, fx, fh, fc)) = (at(a.z), at(b.z));
+        let wide = if ground { 0.025 } else { 0.017 };
+        for side in [-1.0f32, 1.0] {
+            let (p, q) = (nx + side * nh, fx + side * fh);
+            blip.fill_sheet(2, &[((n.at(p - wide), n.y), nc), ((n.at(p + wide), n.y), nc), ((f.at(q - wide), f.y), fc), ((f.at(q + wide), f.y), fc)]);
+        }
     }
 }
 
@@ -852,7 +836,9 @@ fn fork_sign(blip: &Blip, g: &Game, sl: &Slice, fog: f32) {
     }
 }
 
-fn prop(blip: &Blip, g: &Game, art: &Art, sl: &Slice, p: &Prop, k: usize, fog: f32) {
+#[allow(clippy::too_many_arguments)]
+fn prop(blip: &Blip, g: &Game, art: &Art, slices: &[Slice], at: usize, p: &Prop, k: usize, fog: f32) {
+    let sl = &slices[at];
     let n = sl.near;
     let info = p.kind.info();
     let Some(tex) = &art.props[p.kind.index()] else { return };
@@ -863,7 +849,7 @@ fn prop(blip: &Blip, g: &Game, art: &Art, sl: &Slice, p: &Prop, k: usize, fog: f
     if x + w < -40.0 || x - w > SCREEN_W + 40.0 { return; }
     let tint = with_alpha(BLIP_WHITE, 1.0 - fog);
     let bob = if p.kind == Kind::Boat || p.kind == Kind::Buoy { (blip::now() * 1.6 + sl.i as f32).sin() * h * 0.03 } else { 0.0 };
-    if !matches!(p.kind, Kind::Boat | Kind::Buoy) && w > 3.0 { cast_shadow(blip, tex, x, n.y, w, h, vanishing(sl).map_or(HORIZON, |vp| vp.1), fog); }
+    if !matches!(p.kind, Kind::Boat | Kind::Buoy) && w > 3.0 { cast_shadow(blip, tex, x, n.y, w, h, vanishing(slices, at, 0.0).1, fog); }
     if info.solid && !matches!(p.kind, Kind::Boat | Kind::Buoy) && w > 6.0 { blip.draw_shadow(x, n.y, w * 0.6); }
     let sways = matches!(p.kind, Kind::Pine | Kind::Birch | Kind::Palm | Kind::Apple | Kind::Bush | Kind::DuneGrass | Kind::Heather);
     if sways && w > 8.0 {
@@ -966,169 +952,110 @@ fn cast_shadow(blip: &Blip, tex: &Texture2D, x: f32, ground: f32, w: f32, h: f32
     blip.draw_sheet(tex, 2, &v.concat());
 }
 
-/// A traffic model's body as boxes behind its picture, whose sides and roofs show as it is seen from off-centre and
-/// from above: the back face in picture pixels (x0, y0, x1, y1), the length in car widths, a picture pixel with the
-/// box's paint, and whether its roof shows (a band painted round a box has none).
-struct Box3 { back: [f32; 4], len: f32, paint: (u32, u32), roof: bool }
-
-const fn b3(back: [f32; 4], len: f32, paint: (u32, u32), roof: bool) -> Box3 { Box3 { back, len, paint, roof } }
-
-/// Saloon: the body and the shorter cabin on it; camper: its coloured lower half and white upper; lorry: the box
-/// and its band. From the front (FRONTS) the same, but the lorry is one box in the cream of its body. Lengths are kept short of true (2.6 widths for a saloon) as the sprites are squat beside the
-/// camera's height, and true lengths showed roofs as tall as the cars.
-const BODIES: [&[Box3]; 3] = [
-    &[b3([6.0, 40.0, 130.0, 75.0], 0.7, (9, 62), true), b3([29.0, 10.0, 107.0, 40.0], 0.45, (50, 12), true)],
-    &[b3([6.0, 60.0, 142.0, 108.0], 0.7, (10, 90), false), b3([6.0, 8.0, 142.0, 60.0], 0.7, (10, 40), true)],
-    &[b3([6.0, 6.0, 158.0, 134.0], 1.0, (12, 100), true), b3([6.0, 40.0, 158.0, 70.0], 1.0, (8, 50), false)],
-];
-
-const FRONTS: [&[Box3]; 3] = [
-    BODIES[0],
-    BODIES[1],
-    &[b3([6.0, 6.0, 158.0, 134.0], 1.0, (12, 12), true)],
-];
-
-/// Each model's lamps in picture pixels, as gfx.rs paints them: the tail lamps from behind, the headlamps in front.
-const TAILS: [[(f32, f32); 2]; 3] = [[(18.0, 55.0), (118.0, 55.0)], [(18.0, 92.0), (130.0, 92.0)], [(18.0, 122.0), (146.0, 122.0)]];
-const HEADS: [[(f32, f32); 2]; 3] = [[(21.0, 55.0), (115.0, 55.0)], [(26.0, 84.0), (122.0, 84.0)], [(31.0, 109.0), (133.0, 109.0)]];
-
-/// Where lines along the road at a slice meet on screen: points along it sit at vp + c * k (k the scale), so two
-/// points fix vp.
-fn vanishing(sl: &Slice) -> Option<(f32, f32)> {
-    let (n, f) = (sl.near, sl.far);
-    let dk = n.k - f.k;
-    if dk.abs() < 1e-9 { return None; }
-    Some((n.x - (n.x - f.x) / dk * n.k, n.y - (n.y - f.y) / dk * n.k))
+/// Where lines along the road at a point `t` of the way through slice `n` meet on screen: points along it sit at vp + c * k (k
+/// the scale), so two points fix vp. The second lies a car's length on, moving with the first, so a car turns smoothly from
+/// slice to slice.
+fn vanishing(slices: &[Slice], n: usize, t: f32) -> (f32, f32) {
+    const ON: usize = 2;
+    let (a, b) = (slices[n].along(t), slices[(n + ON).min(slices.len() - 1)].along(t));
+    let dk = a.k - b.k;
+    if dk.abs() < 1e-6 { return (a.x, HORIZON); }
+    (a.x - (a.x - b.x) / dk * a.k, a.y - (a.y - b.y) / dk * a.k)
 }
 
-/// A car of the traffic, its shadow and its indicator blinking on the side it will move to.
-fn traffic_car(blip: &Blip, g: &Game, art: &Art, sl: &Slice, car: &Car, fog: f32) {
+/// The light of the day on a car `z` along the road, `fog` deep in the haze.
+fn day(g: &Game, z: f32, haze: BlipColor, fog: f32) -> Day {
+    let (top, horizon, sun) = sky(g);
+    let of = |c: BlipColor| [c.r * 255.0, c.g * 255.0, c.b * 255.0];
+    let (from, to, t) = g.road.look(Road::index(z));
+    Day { sun: of(sun), sky: of(top), horizon: of(blend(horizon, BLIP_WHITE, 0.35)), road: of(mix(from.road[0], to.road[0], t)), land: of(mix(from.grass[0], to.grass[0], t)),
+        travel: z, haze: [haze.r, haze.g, haze.b, fog] }
+}
+
+/// A car of the traffic: its shadow, itself (fleet.rs), and the light its lamps throw toward the eye.
+#[allow(clippy::too_many_arguments)]
+fn traffic_car(blip: &Blip, g: &Game, art: &Art, slices: &[Slice], n: usize, car: &Car, haze: BlipColor, fog: f32) {
+    let sl = &slices[n];
     let t = car.z / SEG - sl.i as f32;
     let pt = sl.along(t);
-    let m = car.model as usize;
-    let street = car.street().map(|k| k + if car.oncoming { 3 } else { 0 });
-    let tex = if let Some(k) = street { &art.street[k] } else if car.oncoming { &art.oncoming[m][car.colour] } else { &art.traffic[m][car.colour] };
-    let w = car.width() * pt.w();
+    let b = art.fleet.of(car);
     // Each driver holds their line a little loosely: a slow drift of a few centimetres in the lane (seen only).
     let weave = (car.z / SEG * 0.09 + car.id as f32 * 1.7).sin() * 0.012;
-    let x = pt.at(car.frame_x(&g.road) + weave);
-    let h = w * tex.height() / tex.width();
+    let across = car.frame_x(&g.road) + weave;
+    // Pixels to a unit, and a car's width in them.
+    let k = pt.w() / ROAD_W;
+    let w = b.wide * k;
+    // Seen through the roadster's own long lens from where the road puts it on the picture.
+    let vp = vanishing(slices, n, t);
+    let x = pt.at(across);
+    let lens = Lens { ahead: vp, back: FOCAL / k, aside: (x - vp.0) / k, up: ((pt.y - vp.1) / (k * YS / XS)).max(80.0) };
     let mama = car.id == u32::MAX;
-    // Her car hops at every misfire.
-    let hop = g.legend.cough().filter(|_| mama).map_or(0.0, |(_, t)| (t * 40.0).sin().abs() * (-t / 0.12).exp() * h * 0.09);
-    let (left, top) = (x - w / 2.0, pt.y - h - hop);
-    let s = w / tex.width();
-    let lamp = |p: (f32, f32)| (left + p.0 * s, top + p.1 * s);
+    // Moving over it points where it goes; it leans out of a bend and dips its nose under the brake; Mama Torque's hops at every
+    // misfire.
+    let moving = if car.shift > 0.0 { (car.to as f32 - car.lane as f32) * (car.shift * std::f32::consts::PI).sin() * 0.07 } else { 0.0 };
+    let bend = g.road.curve(sl.i) * (car.speed / MAX_SPEED).powi(2);
+    let rough = (blip::math::value_noise(car.z / 90.0, car.id as f32, 5) - 0.5) * 3.0 * (car.speed / MAX_SPEED);
+    let stance = fleet::Stance {
+        yaw: moving + if car.oncoming { std::f32::consts::PI - car.dodge * (car.flash * 2.0).min(1.0) * 0.05 } else { 0.0 },
+        roll: (moving * 0.35 - bend * 0.012).clamp(-0.06, 0.06) * if car.oncoming { -1.0 } else { 1.0 }, pitch: -0.016 * (car.brake / 0.4).min(1.0),
+        hop: rough + g.legend.cough().filter(|_| mama).map_or(0.0, |(_, t)| (t * 40.0).sin().abs() * (-t / 0.12).exp() * 26.0), long: b.long,
+    };
+    let body = stance.body();
+    let spot = |p: V3, side: f32| lens.at(body.point([p[0] * side, p[1], p[2]]));
     // Oncoming, dipped headlamps show through the haze as two points of light before the car itself: the first tell.
     if car.oncoming && w < 6.0 {
-        let r = (w * 0.08).max(1.2);
-        for p in HEADS[m] { blip.fill_circle(lamp(p).0, lamp(p).1, r, with_alpha(rgb([255, 246, 210]), 0.85 * (1.0 - fog * 0.4))); }
+        for side in [-1.0, 1.0] { let (x, y, _) = spot(b.head, side); blip.fill_circle(x, y, (w * 0.08).max(1.2), with_alpha(rgb([255, 246, 210]), 0.85 * (1.0 - fog * 0.4))); }
     }
     if w < 1.0 { return; }
     let alpha = 1.0 - fog * 0.8;
-    // The camera's distance to the car's back, from the scale (pt's k is DEPTH * XS / distance).
-    let depth = DEPTH * XS / pt.k;
-    let vp = vanishing(sl);
-    let length = |b: &Box3| depth / (depth + b.len * car.width() * ROAD_W);
-    let bodies = if car.oncoming { FRONTS[m] } else { BODIES[m] };
-    if let Some(vp) = vp {
-        let r = length(&bodies[0]);
-        // Under the car, soft at its edges, reaching out a little on the side away from the sun.
-        let v: Vec<_> = [(-0.68, 0.0), (-0.5, 1.0), (0.46, 1.0), (0.56, 0.0)].iter().flat_map(|&(u, k)| {
-            [(1.0, pt.y + w * 0.05, 0.0), (1.0, pt.y, 1.0), (r, vp.1 + (pt.y - vp.1) * r, 1.0), (r * 0.94, vp.1 + (pt.y - vp.1) * r * 0.94, 0.0)]
-                .map(|(s, y, a)| ((vp.0 + (x + u * w - vp.0) * s, y), with_alpha(BLIP_INK, 0.5 * k * a * (1.0 - fog))))
-        }).collect();
-        blip.fill_sheet(4, &v);
-    } else { blip.draw_shadow(x, pt.y, w * 1.05); }
+    car_shadow(blip, &lens, &body, (b.wide, b.long, b.tall), 1.0 - fog);
     if let Some(k) = car.street() {
         // Neon under the sills.
         let neon = rgb([[90, 255, 150], [255, 200, 70], [90, 190, 255]][k]);
         for (r, a) in [(0.62, 0.3), (0.5, 0.45)] { blip.fill_ellipse(x, pt.y, w * r, w * r * 0.16, 0.0, with_alpha(neon, a * alpha)); }
     }
-    if let (Some(vp), true) = (vp, w > 6.0) {
-        let px = &art.traffic_px[street.map_or(if car.oncoming { 12 } else { 0 } + m * 4 + car.colour, |k| 24 + k)];
-        let ink = with_alpha(BLIP_INK, alpha);
-        for b in bodies {
-            let r = length(b);
-            let far = |p: (f32, f32)| (vp.0 + (p.0 - vp.0) * r, vp.1 + (p.1 - vp.1) * r);
-            let [x0, y0, x1, y1] = [left + b.back[0] * s, top + b.back[1] * s, left + b.back[2] * s, top + b.back[3] * s];
-            let paint = px.get_pixel(b.paint.0, b.paint.1);
-            let face = |a: (f32, f32), c: (f32, f32), col: BlipColor| {
-                let (fa, fc) = (far(a), far(c));
-                blip.fill_quad(a, c, fc, fa, with_alpha(col, alpha));
-                for (p, q) in [(a, fa), (fa, fc), (fc, c)] { blip.draw_line_ex(p.0, p.1, q.0, q.1, s.max(1.0), ink); }
-            };
-            // The sides in shade, the roof in the sun.
-            let side = blend(paint, BLIP_INK, 0.3);
-            let lowest = std::ptr::eq(b, bodies.iter().max_by(|p, q| p.back[3].total_cmp(&q.back[3])).unwrap_or(b));
-            let detail = |x: f32| {
-                // A point on the side by its share of the length (u) and of the height (v).
-                let (a, c) = ((x, y0), (x, y1));
-                let (fa, fc) = (far(a), far(c));
-                let at = |u: f32, v: f32| {
-                    let (n, f) = ((a.0 + (c.0 - a.0) * v, a.1 + (c.1 - a.1) * v), (fa.0 + (fc.0 - fa.0) * v, fa.1 + (fc.1 - fa.1) * v));
-                    (n.0 + (f.0 - n.0) * u, n.1 + (f.1 - n.1) * u)
-                };
-                let patch = |u0: f32, u1: f32, v0: f32, v1: f32, col: BlipColor| blip.fill_quad(at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1), with_alpha(col, alpha * col.a));
-                if lowest {
-                    // The light along the shoulder, the chrome strip and the sill's shadow; the round wheels in their dark
-                    // arches, with hub caps.
-                    patch(0.0, 1.0, 0.0, 0.16, with_alpha(BLIP_WHITE, 0.22));
-                    if m == 0 { patch(0.03, 0.97, 0.36, 0.41, rgb([226, 230, 236])); }
-                    patch(0.0, 1.0, 0.82, 1.0, with_alpha(BLIP_INK, 0.4));
-                    let tall = c.1 - a.1;
-                    let wheel = s * [17.0, 20.0, 22.0][m];
-                    for u in [0.2, 0.8] {
-                        let disc = |r: f32, col: BlipColor| {
-                            let pts: Vec<(f32, f32)> = (0..10).map(|k| { let (sin, cos) = (k as f32 * std::f32::consts::TAU / 10.0).sin_cos(); at(u + cos * r * [0.12, 0.13, 0.09][m], 1.0 + (sin * r - 0.35) * wheel / tall) }).collect();
-                            blip.fill_fan(at(u, 1.0 - 0.35 * wheel / tall), &pts, with_alpha(col, alpha));
-                        };
-                        disc(1.15, rgb([30, 28, 36]));
-                        disc(0.95, rgb([62, 58, 68]));
-                        disc(0.45, rgb([206, 210, 218]));
-                    }
-                    if m == 2 && b.roof { for k in 1..8 { let u = k as f32 / 8.0; patch(u - 0.006, u + 0.006, 0.04, 0.66, with_alpha(BLIP_INK, 0.3)); } }
-                } else if b.roof {
-                    // Side windows along the cabin, catching the sky.
-                    patch(0.08, 0.92, 0.18, 0.7, with_alpha(rgb([70, 88, 112]), 0.9));
-                    patch(0.08, 0.92, 0.18, 0.3, with_alpha(rgb([170, 196, 220]), 0.5));
-                    for u in [&[0.5][..], &[0.36, 0.64], &[]][m] { patch(u - 0.025, u + 0.025, 0.18, 0.7, side); }
-                }
-            };
-            if x0 > vp.0 { face((x0, y0), (x0, y1), side); detail(x0); }
-            if x1 < vp.0 { face((x1, y0), (x1, y1), side); detail(x1); }
-            if b.roof && y0 > vp.1 { face((x0, y0), (x1, y0), blend(paint, BLIP_WHITE, 0.15)); }
-        }
-    }
-    blip.draw_texture_tinted(tex, left, top, w, h, with_alpha(BLIP_WHITE, alpha));
-    let glow = |p: (f32, f32), r: f32, a: f32, col: [u8; 3]| {
-        let (lx, ly) = lamp(p);
-        blip.fill_glow_circle(lx, ly, r, with_alpha(rgb(col), a));
-    };
+    let near = w > 44.0;
+    let wheel = |at: V3| (&b.wheel[usize::from(!near)], stance.wheel(at, car.z * if car.oncoming { -1.0 } else { 1.0 } * LENS_LONG / at[1]));
+    let [a, c, d, e] = b.wheels.map(wheel);
+    let parts: [(&Mesh, Pose); 5] = [a, c, d, e, (if near { &b.near } else { &b.far }, body)];
+    let blinks = car.signalling().filter(|_| blip::blink_at(car.signal, 3.0) || car.shift > 0.0 && blip::blink(3.0));
+    let on = |side: i8| if blinks == Some(side) { 1.4 } else { 0.0 };
+    let full = car.flash > 0.0 && blip::blink_at(car.flash, 4.0);
+    let lamps = Lamps { tail: if car.brake > 0.0 { 1.3 } else { (warmth(g) * 4.0).min(0.35) }, left: on(-1), right: on(1), head: if full { 2.0 } else if car.oncoming { 1.1 } else { 0.0 } };
+    let dirty = blip::math::hash(car.id as i32, 4, 19) * if car.model == Model::Truck { 0.5 } else { 0.25 };
+    let ink = if w > 24.0 { 0.9 } else { 0.0 };
+    coachwork::draw(&parts, &lens, across * ROAD_W, &day(g, car.z, haze, fog * 0.85), lamps, (dirty, [112, 100, 84]), ink);
+    let glow = |p: V3, side: f32, r: f32, a: f32, col: [u8; 3]| { let (x, y, _) = spot(p, side); blip.fill_glow_circle(x, y, r, with_alpha(rgb(col), a)); };
     if car.oncoming {
         // Dipped headlamps; a driver finding the roadster in their lane flashes full beam.
-        let full = car.flash > 0.0 && blip::blink_at(car.flash, 4.0);
-        for p in HEADS[m] { glow(p, if full { w * 0.12 } else { (w * 0.06).max(1.0) }, if full { 0.9 } else { 0.7 } * alpha, [255, 248, 220]); }
+        for side in [-1.0, 1.0] { glow(b.head, side, if full { w * 0.14 } else { (w * 0.05).max(1.0) }, if full { 0.9 } else { 0.5 } * alpha, [255, 248, 220]); }
     } else if car.brake > 0.0 {
-        // Brake lights as it slows.
-        for p in TAILS[m] { glow(p, w * 0.07, 0.85 * alpha, [255, 70, 60]); }
+        for side in [-1.0, 1.0] { glow(b.tail, side, (w * 0.06).max(1.0), 0.8 * alpha, [255, 70, 60]); }
     }
-    if let Some(side) = car.signalling() {
-        if blip::blink_at(car.signal, 3.0) || car.shift > 0.0 && blip::blink(3.0) {
-            let s = (w * 0.12).max(2.0);
-            let lx = x + side as f32 * (w / 2.0 - s * 0.4);
-            let ly = pt.y - h * 0.42;
-            blip.fill_glow_circle(lx, ly, s * 0.8, rgb([255, 200, 70]));
-        }
-    }
+    if let Some(side) = blinks { glow(b.blinker, f32::from(side), (w * 0.09).max(1.8), 1.0, [255, 200, 70]); }
+}
+
+/// A car in its lens is this many times as long as the road under it, which is drawn through a wider one: how much more its wheels turn.
+const LENS_LONG: f32 = FOCAL / (DEPTH * XS);
+
+/// A car's shadow: dark under it, and thrown to the left and ahead by the sun, soft at its edges.
+fn car_shadow(blip: &Blip, lens: &Lens, car: &Pose, (wide, long, tall): (f32, f32, f32), alpha: f32) {
+    let (w, reach) = (wide / 2.0, tall * 0.42);
+    let sheet = |xs: [(f32, f32); 4], zs: [(f32, f32); 4], a: f32| {
+        let v: Vec<_> = xs.iter().flat_map(|&(x, ka)| zs.map(|(z, kb)| { let p = car.point([x, 0.0, z]); let (px, py, _) = lens.at([p[0], 0.0, p[2]]); ((px, py), with_alpha(BLIP_INK, a * ka * kb * alpha)) })).collect();
+        blip.fill_sheet(4, &v);
+    };
+    sheet([(-w - reach - 60.0, 0.0), (-w - reach + 40.0, 1.0), (w - 30.0, 1.0), (w + 20.0, 0.0)], [(-10.0, 0.0), (50.0, 1.0), (long + reach * 0.4, 1.0), (long + reach * 0.4 + 120.0, 0.0)], 0.34);
+    sheet([(-w - 30.0, 0.0), (-w + 40.0, 1.0), (w - 40.0, 1.0), (w + 30.0, 0.0)], [(-30.0, 0.0), (40.0, 1.0), (long - 40.0, 1.0), (long + 40.0, 0.0)], 0.5);
 }
 
 /// What comes out of Mama Torque's pipes: a puff of black smoke at every misfire, then the nitrous.
-fn mama_engine(blip: &Blip, g: &Game, sl: &Slice, car: &Car) {
-    let pt = sl.along(car.z / SEG - sl.i as f32);
+fn mama_engine(blip: &Blip, g: &Game, slices: &[Slice], n: usize, car: &Car) {
+    let t = car.z / SEG - slices[n].i as f32;
+    let pt = slices[n].along(t);
     let (x, y, w) = (pt.at(car.frame_x(&g.road)), pt.y, car.width() * pt.w());
     let pipes = [(x - w * 0.25, y - w * 0.12), (x + w * 0.25, y - w * 0.12)];
-    let (vp, depth) = (vanishing(sl), DEPTH * XS / pt.k);
+    let (vp, depth) = (vanishing(slices, n, t), DEPTH * XS / pt.k);
     let word = |text: &str, t: f32, c: BlipColor| {
         if t < 0.55 && w > 24.0 { blip.draw_text_outlined(text, x - text.len() as f32 * 6.0, y - w * 0.85 - 20.0 - t * 30.0, 2.0, c, BLIP_INK); }
     };
@@ -1168,7 +1095,7 @@ fn mama_engine(blip: &Blip, g: &Game, sl: &Slice, car: &Car) {
         // shot lights, three after.
         let flick = 1.0 + 0.14 * (now * 61.0 + k as f32 * 2.0).sin() + 0.08 * (now * 97.0).sin();
         let back = ((3.0 + 2.0 * (-lit / 0.4).exp()) * CAR_LEN * flick).min(depth * 0.5);
-        let at = |u: f32| { let v = vp.unwrap_or((x, y - w)); let m = depth / (depth - back * u); (v.0 + (p.0 - v.0) * m, v.1 + (p.1 - v.1) * m) };
+        let at = |u: f32| { let m = depth / (depth - back * u); (vp.0 + (p.0 - vp.0) * m, vp.1 + (p.1 - vp.1) * m) };
         for (far, r, a, c) in [(1.0, 0.15, 0.35, [150, 90, 255]), (0.8, 0.11, 0.6, [70, 150, 255]), (0.55, 0.08, 0.8, [150, 220, 255]), (0.3, 0.05, 1.0, [255, 255, 255])] {
             let tip = at(far);
             blip.fill_capsule(p.0, p.1, tip.0, tip.1, (w * r).max(1.2), (w * r * 0.2).max(0.6), with_alpha(rgb(c), a));
@@ -1204,14 +1131,7 @@ fn roadster(blip: &Blip, g: &Game, hair: &roadster::Hair) {
     let cx = SCREEN_W / 2.0;
     let now = blip::now();
     let [l, r] = roadster::rear_wheels(g, cx);
-    let mid_x = (l.0 + r.0) / 2.0;
-    let mid_y = (l.1 + r.1) / 2.0;
-    let span = (r.0 - l.0).abs().max(120.0);
-    // Layered ambient occlusion + soft ground shadow beneath the roadster so it sits firmly on the tarmac.
-    for k in 0..6 {
-        let u = k as f32 / 5.0;
-        blip.fill_ellipse(mid_x - 7.0 * u, mid_y + 3.0 - 2.0 * u, span * (0.70 - 0.16 * u), 17.0 - 10.0 * u, 0.0, with_alpha(BLIP_INK, 0.10 + 0.04 * u));
-    }
+    car_shadow(blip, &roadster::lens(cx), &roadster::footing(g), (2.0 * roadster::W, roadster::LEN, 300.0), 1.0);
     // Steam from under the bonnet of a car past half wrecked, beyond the two in the car.
     if c.damage > 0.5 {
         let (bx, by) = roadster::bonnet(g, cx);
@@ -1219,7 +1139,7 @@ fn roadster(blip: &Blip, g: &Game, hair: &roadster::Hair) {
         for k in 0..5 {
             let t = (now * 1.3 + k as f32 * 0.2).fract();
             let drift = (now * 2.0 + k as f32 * 1.7).sin() * 8.0;
-            blip.fill_circle(bx + drift + (k as f32 - 2.0) * 6.0, by - 6.0 - t * 40.0 * (0.4 + 0.6 * c.pct().max(0.2)), 5.0 + t * 14.0,
+            blip.fill_soft_circle(bx + drift + (k as f32 - 2.0) * 6.0, by - 6.0 - t * 40.0 * (0.4 + 0.6 * c.pct().max(0.2)), 9.0 + t * 24.0,
                 with_alpha(rgb([228, 228, 232]), (0.25 + 0.3 * thick) * (1.0 - t)));
         }
     }
@@ -1237,11 +1157,7 @@ fn roadster(blip: &Blip, g: &Game, hair: &roadster::Hair) {
         }
     }
     let dusk = (warmth(g) * 5.0).min(0.6);
-    let (sky_top, haze, sun) = sky(g);
-    let of = |c: BlipColor| [c.r * 255.0, c.g * 255.0, c.b * 255.0];
-    let s = g.road.look(c.seg()).1.road[0].map(|v| v as f32);
-    let day = roadster::Day { sun: of(sun), sky: of(sky_top), horizon: of(blend(haze, BLIP_WHITE, 0.35)), road: s };
-    roadster::draw(blip, g, cx, &day, &|pose, late| roadster::occupants(blip, g, pose, cx, hair, late));
+    roadster::draw(g, cx, &day(g, c.z, sky(g).1, 0.0), hair);
     // Her tail lamps shed light under the brake, and a little toward evening.
     let shine = if c.braking && c.speed > 1.0 { 0.9 } else { dusk };
     if shine > 0.05 { for (x, y, k) in roadster::tail_lamps(g, cx) { blip.fill_soft_circle(x, y, 70.0 * k, with_alpha(rgb([255, 80, 60]), shine)); } }
@@ -1256,11 +1172,19 @@ fn roadster(blip: &Blip, g: &Game, hair: &roadster::Hair) {
         blip.fill_circle(ex, ey, r * 1.3, with_alpha(rgb_nitro(), 0.45));
     }
     let y = (l.1 + r.1) / 2.0;
-    let puff = |px: f32, k: f32| {
-        let t = (now * 6.0 + k).fract();
-        blip.fill_soft_circle(px + (k - 0.5) * 10.0 * t, y - 4.0 - t * 18.0, 9.0 + t * 20.0, with_alpha(rgb([236, 236, 236]), 0.7 * (1.0 - t)));
-    };
-    if c.scrub > 0.02 || c.mode == Mode::Spin { for (k, px) in [l.0, r.0].iter().enumerate() { puff(*px, k as f32 * 0.37); puff(*px, 0.5 + k as f32 * 0.37); } }
+    // Rubber smoke off tyres that slide, thicker the harder they do: it boils up behind each wheel, swelling as the car leaves it.
+    let burnt = if c.mode == Mode::Spin { 1.0 } else if c.off <= 0.0 { (c.scrub * 4.0).min(1.0) } else { 0.0 };
+    if burnt > 0.05 {
+        let gone = (250.0 + c.speed * 0.15).min(roadster::CAM_BACK * 0.55);
+        for k in 0..24 {
+            let t = (now * 1.8 + k as f32 / 24.0).fract();
+            let h = |s: i32| blip::math::hash(k, s, 53) - 0.5;
+            let (x, y, px) = roadster::behind(g, cx, if k % 2 == 0 { -1.0 } else { 1.0 }, [h(1) * 420.0 * t, 20.0 + (150.0 + h(2) * 160.0) * t, gone * t]);
+            // Grey where it is new and thick, paler as it spreads.
+            let c = mix([176, 174, 182], [238, 238, 240], (t * 1.6 + h(3) * 0.5).clamp(0.0, 1.0));
+            blip.fill_soft_circle(x, y, (90.0 + 330.0 * t) * px, with_alpha(c, 0.8 * burnt * (1.0 - t) * (t * 12.0).min(1.0)));
+        }
+    }
     if c.off > 0.0 && c.speed > MAX_SPEED * 0.15 {
         let (from, to, t) = g.road.look(c.seg());
         let dust = mix(from.verge[0], to.verge[0], t);

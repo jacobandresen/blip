@@ -1,25 +1,26 @@
 //! The instruments of the band, each made from what makes it sound in life: a string that is plucked and rings, a skin that is
 //! struck, a mouth, a bow; and an amplifier for the guitars. Every one lays a note into a buffer from `off`, `v` loud.
 
+use super::orchestra::{late, How};
 use super::*;
 use std::f32::consts::FRAC_PI_2;
 
 /// How loud a full note is laid.
-const FULL: f32 = 2600.0;
+pub(super) const FULL: f32 = 2600.0;
 
 // ---- strings that are plucked ---------------------------------------------
 
 /// A string and what plucks it.
 #[derive(Copy, Clone)]
-struct Gut {
+pub(super) struct Gut {
     /// Seconds it rings (to fall 60 dB), and how much of its brightness each turn keeps (0.5 a sleeve on it, 1 steel).
-    ring: f32, keep: f32,
+    pub(super) ring: f32, pub(super) keep: f32,
     /// How hard the plectrum is (0 a thumb, 1 a nail), and where along the string it plucks.
-    hard: f32, spot: f32,
+    pub(super) hard: f32, pub(super) spot: f32,
 }
 
 /// A plucked string: a burst of noise going round a delay as long as the note's period, a little duller every time.
-fn string(out: &mut [f32], off: usize, hz: f32, g: Gut, amp: f32, rng: &mut Rng) {
+pub(super) fn string(out: &mut [f32], off: usize, hz: f32, g: Gut, amp: f32, rng: &mut Rng) {
     if off >= out.len() { return; }
     let len = SR / hz - (1.0 - g.keep);
     let (n, part) = (len as usize, len.fract());
@@ -47,7 +48,7 @@ fn string(out: &mut [f32], off: usize, hz: f32, g: Gut, amp: f32, rng: &mut Rng)
 
 /// An amplifier turned up: what is under `tight` Hz held back (it would flub), the rest driven into its valves, unevenly, and
 /// out through a cabinet that has nothing over `top`.
-fn amplify(x: &mut [f32], drive: f32, tight: f32, top: f32) {
+pub(super) fn amplify(x: &mut [f32], drive: f32, tight: f32, top: f32) {
     let hold = 1.0 - (-TAU * tight / SR).exp();
     let f = 2.0 * (PI * top / SR).sin();
     let (mut low, mut boom, mut cab) = (0.0f32, 0.0f32, [(0.0f32, 0.0f32); 2]);
@@ -66,7 +67,7 @@ fn amplify(x: &mut [f32], drive: f32, tight: f32, top: f32) {
 }
 
 /// `x` played off at `rate(t)` times its speed: a string bent, an arm leaned on.
-fn bent(x: &[f32], rate: impl Fn(f32) -> f32) -> Vec<f32> {
+pub(super) fn bent(x: &[f32], rate: impl Fn(f32) -> f32) -> Vec<f32> {
     let mut at = 0.0f32;
     (0..x.len()).map(|i| {
         let k = at as usize;
@@ -77,12 +78,12 @@ fn bent(x: &[f32], rate: impl Fn(f32) -> f32) -> Vec<f32> {
 }
 
 /// Lays `x` down, let go `secs` in and gone `tail` seconds later.
-fn let_go(buf: &mut [f32], off: usize, x: &[f32], secs: f32, tail: f32, v: f32) {
+pub(super) fn let_go(buf: &mut [f32], off: usize, x: &[f32], secs: f32, tail: f32, v: f32) {
     lay_n(buf, off, x.len(), |i, t| x[i] * v * ((secs + tail - t) / tail).clamp(0.0, 1.0));
 }
 
 /// `secs` and what comes after, in samples.
-fn held(secs: f32, tail: f32) -> Vec<f32> { vec![0.0; ((secs + tail) * SR) as usize] }
+pub(super) fn held(secs: f32, tail: f32) -> Vec<f32> { vec![0.0; ((secs + tail) * SR) as usize] }
 
 /// An overdriven guitar's root, fifth and octave, played twice over as records do; muted by the palm when short.
 pub(super) fn power_chord(buf: &mut [f32], off: usize, hz: f32, secs: f32, v: f32, rng: &mut Rng) {
@@ -187,17 +188,17 @@ pub(super) fn upright(buf: &mut [f32], off: usize, hz: f32, secs: f32, v: f32, r
 // ---- strings that are bowed, and pipes that are blown ----------------------
 
 /// A saw without the buzz of its corner (polyBLEP); `ph` 0 to 1, `dt` its step a sample.
-fn saw(ph: f32, dt: f32) -> f32 {
+pub(super) fn saw(ph: f32, dt: f32) -> f32 {
     let corner = if ph < dt { let t = ph / dt; t + t - t * t - 1.0 } else if ph > 1.0 - dt { let t = (ph - 1.0) / dt; t * t + t + t + 1.0 } else { 0.0 };
     2.0 * ph - 1.0 - corner
 }
 
 /// What a body or a mouth does to a sound: a few ways it rings (Hz, how loud), each `damp` wide.
-struct Body<const N: usize> { rings: [(f32, f32); N], damp: f32, state: [(f32, f32); N] }
+pub(super) struct Body<const N: usize> { rings: [(f32, f32); N], damp: f32, state: [(f32, f32); N] }
 
 impl<const N: usize> Body<N> {
-    fn new(rings: [(f32, f32); N], damp: f32) -> Self { Self { rings, damp, state: [(0.0, 0.0); N] } }
-    fn ring(&mut self, x: f32) -> f32 {
+    pub(super) fn new(rings: [(f32, f32); N], damp: f32) -> Self { Self { rings, damp, state: [(0.0, 0.0); N] } }
+    pub(super) fn ring(&mut self, x: f32) -> f32 {
         let mut y = 0.0;
         for ((hz, level), (low, band)) in self.rings.iter().zip(&mut self.state) {
             let f = 2.0 * (PI * hz / SR).sin();
@@ -209,29 +210,38 @@ impl<const N: usize> Body<N> {
     }
 }
 
-/// An erhu: two strings and a bow between them, a snakeskin that sings through its nose, every note slid into.
-pub(super) fn erhu(buf: &mut [f32], off: usize, hz: f32, secs: f32, v: f32, rng: &mut Rng) {
-    let mut body = Body::new([(780.0, 1.0), (1450.0, 0.75), (2900.0, 0.45)], 0.32);
-    let mut ph = 0.0f32;
+/// An erhu: two strings and a bow between them, a snakeskin that sings through its nose. Every note is slid into, from the one before if
+/// that ran into it, and shakes wider the longer it is held.
+pub(super) fn erhu(buf: &mut [f32], off: usize, hz: f32, secs: f32, v: f32, how: How, rng: &mut Rng) {
+    let mut body = Body::new([(430.0, 0.5), (690.0, 0.8), (980.0, 1.0), (1480.0, 0.8), (2050.0, 0.5), (2900.0, 0.8), (4100.0, 0.5)], 0.14);
+    let (mut ph, rate) = (0.0f32, 5.4 + 0.8 * rng.next_f32());
     lay_n(buf, off, ((secs + 0.09) * SR) as usize, |_, t| {
-        let shake = ((t - 0.12) / 0.2).clamp(0.0, 1.0) * 0.013;
-        let dt = hz * (1.0 - 0.07 * (-t / 0.035).exp()) * (1.0 + shake * (TAU * 5.9 * t).sin()) / SR;
+        let shake = 0.005 * late(t, 0.10, 0.1) + 0.013 * late(t, 0.18, 0.5);
+        let from = if how.from > 0.0 { how.slid(1.0 * hz, t, 0.045) } else { hz * (1.0 - 0.07 * (-t / 0.035).exp()) };
+        let dt = from * (1.0 + shake * (TAU * rate * t).sin()) / SR;
         ph = (ph + dt).fract();
-        let x = saw(ph, dt) * 0.8 + rng.noise() * (0.05 + 0.25 * (-t / 0.03).exp());
-        let bow = (t / 0.045).min(1.0) * (0.82 + 0.18 * (TAU * 2.9 * t).sin()) * ((secs + 0.09 - t) / 0.09).clamp(0.0, 1.0);
-        (body.ring(x) + 0.18 * x) * bow * v * FULL * 0.72
+        let x = saw(ph, dt) * 0.8 + rng.noise() * (0.06 + 0.30 * (-t / 0.03).exp());
+        let swell = 0.72 + 0.28 * (PI * (t / (secs + 0.09)).min(1.0)).sin();
+        let bow = (t / if how.from > 0.0 { 0.015 } else { 0.05 }).min(1.0) * swell * ((secs + 0.09 - t) / 0.09).clamp(0.0, 1.0);
+        (body.ring(x) + 0.10 * x) * bow * v * FULL * 0.40
     });
 }
 
-/// A dizi: a bamboo flute with a paper-thin skin over one of its holes that buzzes along; a grace note flicked on the front.
-pub(super) fn dizi(buf: &mut [f32], off: usize, hz: f32, secs: f32, v: f32, rng: &mut Rng) {
-    let mut ph = 0.0f32;
-    lay_n(buf, off, ((secs + 0.06) * SR) as usize, |_, t| {
-        let grace = if t < 0.04 && secs > 0.2 { 1.1225 } else { 1.0 };
-        ph += TAU * hz * grace * (1.0 + 0.006 * (t / 0.3).min(1.0) * (TAU * 5.6 * t).sin()) / SR;
-        let tone = ph.sin() + 0.55 * (2.0 * ph).sin() + 0.34 * (3.0 * ph).sin() + 0.22 * (4.0 * ph).sin() + 0.12 * (5.0 * ph).sin();
-        let buzz = (tone * 1.8).tanh() * 0.7 + rng.noise() * 0.10 * (0.6 + 0.4 * ph.sin());
-        buzz * (t / 0.018).min(1.0) * ((secs + 0.06 - t) / 0.06).clamp(0.0, 1.0) * v * FULL * 0.62
+/// A dizi: a bamboo flute with a paper-thin skin over one of its holes that buzzes along, 3 to 6 kHz, the harder it is blown the more.
+/// The tongue is heard, a grace note is flicked on the front of a long note, and the breath gives out at its end.
+pub(super) fn dizi(buf: &mut [f32], off: usize, hz: f32, secs: f32, v: f32, how: How, rng: &mut Rng) {
+    let mut air = Body::new([(hz.min(3000.0), 0.7), ((hz * 2.0).min(4500.0), 0.5), (4600.0, 0.25)], 0.22);
+    let (mut ph, rate, up) = (0.0f32, 5.0 + 0.9 * rng.next_f32(), if rng.next_f32() < 0.6 { 1.1225 } else { 0.8909 });
+    lay_n(buf, off, ((secs + 0.07) * SR) as usize, |_, t| {
+        let grace = if secs > 0.2 && how.from == 0.0 && t < 0.05 { up } else { 1.0 };
+        let shake = 1.0 + 0.010 * late(t, 0.2, 0.4) * (TAU * rate * t).sin();
+        let out = late(t, secs - 0.05, 0.12);
+        ph += TAU * how.slid(hz, t, 0.012) * grace * shake * (1.0 - 0.035 * out) / SR;
+        let blown = (t / 0.022).min(1.0) * (0.80 + 0.20 * late(t, 0.06, 0.25)) * (1.0 + 0.10 * late(t, 0.2, 0.4) * (TAU * rate * t + 0.8).sin()) * (1.0 - out);
+        let (mut tone, mut much) = (0.0, 1.0);
+        for h in 1..8 { if hz * h as f32 > 9000.0 { break; } tone += much * (h as f32 * ph + 0.4 * h as f32).sin(); much *= 0.45 + 0.33 * blown; }
+        let breath = air.ring(rng.noise()) * (0.10 + 0.9 * (-t / 0.022).exp());
+        (tone * 0.62 + breath) * blown * v * FULL * 0.62
     });
 }
 
@@ -263,37 +273,33 @@ pub(super) fn trumpet(buf: &mut [f32], off: usize, hz: f32, secs: f32, v: f32, r
     });
 }
 
-/// A shakuhachi: a breathy tone that swells in, wavers once it is held and
-/// dies away, with the air of the player's breath round it.
-pub(super) fn flute(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32, rng: &mut Rng) {
-    let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
-    let (mut ph, mut air) = (0.0f32, 0.0f32);
-    lay_n(buf, off, n, |i, t| {
-        let k = i as f32 / n as f32;
+/// A shakuhachi: a breathy tone that swells in, wavers once it is held and dies away, with the air of the player's breath round it.
+pub(super) fn flute(buf: &mut [f32], off: usize, hz: f32, secs: f32, v: f32, how: How, rng: &mut Rng) {
+    let long = secs + 0.09;
+    let mut air = Body::new([(hz.min(3000.0), 1.0), ((hz * 2.0).min(4500.0), 0.35)], 0.3);
+    let mut ph = 0.0f32;
+    lay_n(buf, off, (long * SR) as usize, |_, t| {
         // Blown from just under the note, as the player's lip finds it.
-        let scoop = 1.0 - 0.03 * (-t / 0.05).exp();
-        let vib = 1.0 + 0.007 * (t / 0.35).min(1.0) * (TAU * 5.2 * t).sin();
-        ph += TAU * freq * scoop * vib / SR;
-        air += (rng.noise() - air) * 0.25;
-        let e = (t / 0.09).min(1.0) * (1.0 - k).powf(0.7);
-        let tone = ph.sin() + 0.28 * (2.0 * ph).sin() + 0.10 * (3.0 * ph).sin();
-        (tone + air * 0.5) * e * gain * FULL
+        let from = if how.from > 0.0 { how.slid(hz, t, 0.04) } else { hz * (1.0 - 0.04 * (-t / 0.05).exp()) };
+        let shake = late(t, 0.25, 0.5) * (TAU * 4.8 * t).sin();
+        ph += TAU * from * (1.0 + 0.009 * shake) / SR;
+        let e = (t / 0.07).min(1.0) * (1.0 - t / long).max(0.0).powf(0.6) * (1.0 + 0.18 * shake);
+        let tone = ph.sin() + (0.18 + 0.2 * e) * (2.0 * ph).sin() + 0.12 * e * (3.0 * ph).sin();
+        (tone + air.ring(rng.noise()) * (0.32 + 0.7 * (-t / 0.05).exp())) * e * v * FULL
     });
 }
 
 // ---- mouths ----------------------------------------------------------------
 
-/// Voices without words: saws through a mouth, "ah" for a chord, a clipped "oh" for a chop.
-pub(super) fn sung(buf: &mut [f32], off: usize, hz: f32, secs: f32, v: f32, chop: bool) {
-    let mut mouth = Body::new(if chop { [(560.0, 0.9), (900.0, 0.7), (2600.0, 0.25)] } else { [(700.0, 0.9), (1130.0, 0.7), (2700.0, 0.3)] }, 0.16);
+/// Voices without words: "ah" from a few throats, for a chord.
+pub(super) fn sung(buf: &mut [f32], off: usize, hz: f32, secs: f32, v: f32) {
+    let mut mouth = Body::new([(700.0, 0.9), (1130.0, 0.7), (2700.0, 0.3)], 0.16);
     let mut ph = [0.0f32, 0.33, 0.66];
-    let (rise, tail) = if chop { (0.012, 0.05) } else { (0.16, 0.35) };
-    lay_n(buf, off, ((secs + tail) * SR) as usize, |_, t| {
-        // (A chop falls into its note.)
-        let hz = hz * if chop { 1.0 + 0.05 * (-t / 0.03).exp() } else { 1.0 + 0.004 * (TAU * 4.7 * t).sin() };
+    lay_n(buf, off, ((secs + 0.35) * SR) as usize, |_, t| {
+        let hz = hz * (1.0 + 0.004 * (TAU * 4.7 * t).sin());
         let mut x = 0.0;
         for (k, ph) in ph.iter_mut().enumerate() { let dt = hz * [0.994, 1.0, 1.007][k] / SR; *ph = (*ph + dt).fract(); x += saw(*ph, dt) * 0.5; }
-        mouth.ring(x) * (t / rise).min(1.0) * if t > secs { 1.0 - (t - secs) / tail } else { 1.0 } * v * 1500.0
+        mouth.ring(x) * (t / 0.16).min(1.0) * if t > secs { 1.0 - (t - secs) / 0.35 } else { 1.0 } * v * 1500.0
     });
 }
 
@@ -308,59 +314,13 @@ pub(super) fn crew(buf: &mut [f32], off: usize, hey: bool, v: f32, rng: &mut Rng
             if i % 32 == 0 { for (ring, (a, b)) in mouth.rings.iter_mut().zip(from.iter().zip(to)) { ring.0 = (a + (b - a) * (t / long).min(1.0)) * size; } }
             let dt = hz * (1.55 - 0.6 * (t / long).min(1.0)) / SR;
             ph = (ph + dt).fract();
-            let x = saw(ph, dt) * (t / 0.02).min(1.0) + rng.noise() * (0.12 + 0.9 * (-t / 0.018).exp());
+            let x = saw(ph, dt) * (t / 0.02).min(1.0) + rng.noise() * (0.30 + 0.9 * (-t / 0.018).exp());
             mouth.ring(x) * (t / 0.008).min(1.0) * ((long + 0.06 - t) / 0.06).clamp(0.0, 1.0) * v * 700.0
         });
     }
 }
 
 // ---- synthesizers ----------------------------------------------------------
-
-/// A synthesizer's settings.
-pub(super) struct Patch {
-    /// How many saws, and how far apart the outer two are (a part of the pitch).
-    pub(super) saws: usize, pub(super) spread: f32,
-    /// A sine an octave under them.
-    pub(super) sub: f32,
-    /// The filter: where it rests, where a note opens it to, how fast it closes (seconds), how sharp it is.
-    pub(super) rest: f32, pub(super) open: f32, pub(super) close: f32, pub(super) q: f32,
-    /// Seconds to swell in, to fade by two thirds, to die away once let go.
-    pub(super) rise: f32, pub(super) fade: f32, pub(super) tail: f32,
-    /// How hard it is overdriven (0: clean).
-    pub(super) drive: f32,
-    /// Vibrato, a part of the pitch.
-    pub(super) vib: f32,
-}
-
-pub(super) const PLAIN: Patch = Patch { saws: 1, spread: 0.0, sub: 0.0, rest: 800.0, open: 3000.0, close: 0.2, q: 0.8, rise: 0.004, fade: 9.0, tail: 0.05, drive: 0.0, vib: 0.0 };
-
-pub(super) fn synth(buf: &mut [f32], off: usize, hz: f32, secs: f32, gain: f32, p: &Patch) {
-    let mut ph: Vec<f32> = (0..p.saws).map(|k| (k as f32 * 0.37 + hz * 0.013).fract()).collect();
-    let (mut sub, mut low, mut band) = (0.0f32, 0.0f32, 0.0f32);
-    let level = 1.0 / (p.saws as f32).sqrt();
-    lay_n(buf, off, ((secs + p.tail) * SR) as usize, |_, t| {
-        let hz = hz * (1.0 + p.vib * (t / 0.25).min(1.0) * (TAU * 5.3 * t).sin());
-        let mut x = 0.0;
-        for (k, ph) in ph.iter_mut().enumerate() {
-            let apart = if p.saws > 1 { (k as f32 / (p.saws - 1) as f32 - 0.5) * p.spread } else { 0.0 };
-            let dt = hz * (1.0 + apart) / SR;
-            *ph = (*ph + dt).fract();
-            x += saw(*ph, dt) * level;
-        }
-        sub = (sub + hz * 0.5 / SR).fract();
-        x += (TAU * sub).sin() * p.sub;
-        let cut = (p.rest + (p.open - p.rest) * (-t / p.close).exp()).min(9000.0);
-        let f = 2.0 * (PI * cut / SR).sin();
-        for _ in 0..2 { // (twice a sample keeps it steady at the top)
-            band += 0.5 * f * (x - low - band / p.q);
-            low += 0.5 * f * band;
-        }
-        let mut y = low;
-        if p.drive > 0.0 { y = (y * p.drive).tanh(); }
-        let e = (t / p.rise).min(1.0) * (-t / p.fade).exp() * if t > secs { (1.0 - (t - secs) / p.tail).max(0.0) } else { 1.0 };
-        y * e * gain * 3600.0
-    });
-}
 
 /// The low sine that carries a modern beat: it drops onto its note, holds, and is pushed until a small speaker hears it.
 pub(super) fn sub808(buf: &mut [f32], off: usize, hz: f32, secs: f32, gain: f32) {
@@ -369,24 +329,6 @@ pub(super) fn sub808(buf: &mut [f32], off: usize, hz: f32, secs: f32, gain: f32)
         ph += TAU * hz * (1.0 + 1.6 * (-t / 0.018).exp()) / SR;
         let e = (t / 0.003).min(1.0) * (-t / 0.75).exp() * ((secs + 0.08 - t) / 0.08).clamp(0.0, 1.0);
         ((ph.sin() * 2.4).tanh() + 0.12 * (2.0 * ph).sin()) * e * gain * 5600.0
-    });
-}
-
-/// A guitar's or a clavinet's stab through a wah pedal, choked at once.
-pub(super) fn wah(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32) {
-    let n = ms_to_samples(ms).min(buf.len().saturating_sub(off));
-    let (mut ph, mut low, mut bp) = (0.0f32, 0.0f32, 0.0f32);
-    lay_n(buf, off, n, |i, t| {
-        let k = i as f32 / n.max(1) as f32;
-        ph = (ph + freq / SR).fract();
-        let raw = if ph < 0.25 { 1.0 } else { -0.35 };
-        let fc = 650.0 + 1850.0 * (PI * k).sin();
-        let f = 2.0 * (PI * fc / SR).sin();
-        let high = raw - low - 0.38 * bp;
-        bp += f * high;
-        low += f * bp;
-        let e = (t / 0.004).min(1.0) * (-t * 14.0).exp();
-        bp * e * gain * 3400.0
     });
 }
 
@@ -408,7 +350,7 @@ pub(super) fn g_lead(buf: &mut [f32], off: usize, freq: f32, ms: f32, gain: f32)
 /// A record pushed forward and back under the needle: somebody's "ah", at the speed of a hand.
 pub(super) fn scratch(buf: &mut [f32], off: usize, v: f32, rng: &mut Rng) {
     let mut record = vec![0.0f32; secs(0.3)];
-    sung(&mut record, 0, 233.0, 0.3, 1.2, false);
+    sung(&mut record, 0, 233.0, 0.3, 1.2);
     lay_n(&mut record, 0, usize::MAX, |_, _| rng.noise() * 420.0);
     let (long, far) = (0.15 + 0.03 * rng.next_f32(), 0.10 + 0.05 * rng.next_f32());
     lay_n(buf, off, (long * SR) as usize, |_, t| {
@@ -433,7 +375,7 @@ pub(super) fn dust(buf: &mut [f32], off: usize, v: f32, rng: &mut Rng) {
 // ---- things that are struck ------------------------------------------------
 
 /// A drum's skin: a tone that falls from `up` times its pitch onto `hz`, gone in `fade` seconds, driven `hot`.
-fn skin(buf: &mut [f32], off: usize, hz: f32, up: f32, fall: f32, fade: f32, hot: f32, v: f32) {
+pub(super) fn skin(buf: &mut [f32], off: usize, hz: f32, up: f32, fall: f32, fade: f32, hot: f32, v: f32) {
     let mut ph = 0.0f32;
     lay_n(buf, off, (fade * 6.0 * SR) as usize, |_, t| {
         ph += TAU * hz * (1.0 + (up - 1.0) * (-t / fall).exp()) / SR;
@@ -442,7 +384,7 @@ fn skin(buf: &mut [f32], off: usize, hz: f32, up: f32, fall: f32, fade: f32, hot
 }
 
 /// Noise between two pitches, dying in `fade` seconds: a beater, snares, sticks.
-fn rattle(buf: &mut [f32], off: usize, hz: f32, damp: f32, fade: f32, v: f32, rng: &mut Rng) {
+pub(super) fn rattle(buf: &mut [f32], off: usize, hz: f32, damp: f32, fade: f32, v: f32, rng: &mut Rng) {
     let (mut low, mut band) = (0.0f32, 0.0f32);
     let f = 2.0 * (PI * hz / SR).sin();
     lay_n(buf, off, (fade * 6.0 * SR) as usize, |_, t| {
@@ -464,12 +406,13 @@ pub(super) fn boom(buf: &mut [f32], off: usize, v: f32, rng: &mut Rng) {
     rattle(buf, off, 1400.0, 0.9, 0.006, v * 2600.0, rng);
 }
 
-/// A rock snare: the shell, the wires and the crack of the rim, in a big room.
+/// A snare in a small dry room: the shell, the wires and the crack of the stick, no two strokes alike. A soft one is all wires.
 pub(super) fn snare(buf: &mut [f32], off: usize, v: f32, rng: &mut Rng) {
-    skin(buf, off, 188.0, 1.6, 0.012, 0.050, 1.4, v * 3800.0);
-    skin(buf, off, 331.0, 1.3, 0.010, 0.030, 1.0, v * 1700.0);
-    rattle(buf, off, 5200.0, 1.3, 0.065, v * 3600.0, rng);
-    rattle(buf, off, 2300.0, 0.9, 0.022, v * 4200.0, rng);
+    let (own, hard) = (1.0 + 0.025 * rng.noise(), (v * 1.1).min(1.0));
+    skin(buf, off, 188.0 * own, 1.6, 0.012, 0.050, 1.4, v * 3800.0);
+    skin(buf, off, 331.0 * own, 1.3, 0.010, 0.030, 1.0, v * 1700.0);
+    rattle(buf, off, 4700.0 * own, 1.2, 0.055 * (1.0 + 0.15 * rng.noise()), v * 3600.0, rng);
+    rattle(buf, off, 2100.0 * own, 0.9, 0.020, v * (1200.0 + 3400.0 * hard), rng);
 }
 
 /// Its answer in hip hop: a snare, a rim and a hand at once, short, squashed onto tape.
@@ -518,19 +461,6 @@ pub(super) fn wood(buf: &mut [f32], off: usize, hz: f32, v: f32) {
     for (up, amp, fade) in [(1.0, 1.0, 0.028), (2.31, 0.4, 0.012), (3.9, 0.15, 0.006)] { skin(buf, off, hz * up, 1.0, 0.01, fade, 0.5, v * amp * 3600.0); }
 }
 
-/// Hands: three claps on top of each other and the room they are in.
-pub(super) fn clap(buf: &mut [f32], off: usize, gain: f32, rng: &mut Rng) {
-    let (mut low, mut band) = (0.0f32, 0.0f32);
-    let f = 2.0 * (PI * 1350.0 / SR).sin();
-    lay_n(buf, off, ms_to_samples(260.0), |_, t| {
-        let hands: f32 = [0.0f32, 0.011, 0.023].iter().map(|at| if t >= *at { (-(t - at) / 0.006).exp() } else { 0.0 }).sum();
-        let e = hands + if t > 0.023 { 0.55 * (-(t - 0.023) / 0.055).exp() } else { 0.0 };
-        band += f * (rng.noise() - low - 0.7 * band);
-        low += f * band;
-        band * e * gain * 13_000.0
-    });
-}
-
 /// Noise with its bottom cut off: a closed hat, an open one, a shaker, a cymbal that rings.
 pub(super) fn hiss(buf: &mut [f32], off: usize, rise: f32, fade: f32, metal: f32, gain: f32, rng: &mut Rng) {
     let (mut a, mut b) = (0.0f32, 0.0f32);
@@ -557,11 +487,6 @@ fn metal(buf: &mut [f32], off: usize, tones: &[(f32, f32, f32)], from: f32, bloo
 /// A chapel's bell, `hz` its strike note.
 pub(super) fn bell(buf: &mut [f32], off: usize, hz: f32, v: f32) {
     metal(buf, off, &[(0.5, 0.5, 2.0), (1.0, 1.0, 1.5), (1.19, 0.6, 1.1), (1.5, 0.4, 0.9), (2.0, 0.8, 0.8), (2.74, 0.35, 0.5), (4.07, 0.25, 0.3)].map(|(up, a, s)| (hz * up, a, s)), 1.0, 0.0, v * 1700.0);
-}
-
-/// The big gong: low, and its brightness comes up after the blow.
-pub(super) fn gong(buf: &mut [f32], off: usize, v: f32) {
-    metal(buf, off, &[(74.0, 1.0, 1.6), (111.0, 0.8, 1.4), (163.0, 0.7, 1.2), (229.0, 0.7, 1.0), (311.0, 0.6, 0.9), (427.0, 0.6, 0.8), (583.0, 0.5, 0.7), (811.0, 0.45, 0.6), (1130.0, 0.35, 0.5), (1610.0, 0.25, 0.4)], 1.03, 0.05, v * 1900.0);
 }
 
 /// The little gong of a Chinese opera, that slides up as it is struck.

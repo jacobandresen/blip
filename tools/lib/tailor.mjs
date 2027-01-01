@@ -2,7 +2,7 @@
 // game's pixels from between the hips of a figure at rest: x ahead, y up, z to its right.
 import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { BONES, add, ball, band, cross, dot, dress, dyed, hanging, hangs, long, makeBody, on, picture, readPart, shell, spike, strip, sub, unit } from './figure.mjs';
+import { BONES, add, ball, band, cross, dot, dress, dyed, eachTexel, hanging, hangs, long, makeBody, on, picture, readPart, shell, spike, strip, sub, unit } from './figure.mjs';
 import { readBody } from './makehuman.mjs';
 
 /** Joints of the game's skeleton, in its pixels (`parts.rs`): thigh, shin, upper arm, forearm, and the trunk up to the neck. */
@@ -41,6 +41,69 @@ function nearest(points) {
     return best;
   };
 }
+/** How clear or full a part on cards (brows, lashes) is at a place on the skin under it: what its picture says all round there. */
+function strewn(layer) {
+  const cells = new Map(), size = 0.22, key = (p) => p.map((v) => Math.floor(v / size)).join();
+  layer.tris.forEach((t, i) => {
+    const at = t.map((v) => layer.sets.fist[v]), n = Math.min(40, Math.ceil(Math.max(long(sub(at[1], at[0])), long(sub(at[2], at[0])), long(sub(at[2], at[1]))) / 0.08));
+    for (let j = 0; j <= n; j++) for (let k = 0; j + k <= n; k++) {
+      const w = [j / n, k / n, 1 - (j + k) / n], mix = (list) => list[0].map((_, c) => list.reduce((s, v, m) => s + v[c] * w[m], 0)), p = mix(at), c = key(p);
+      if (!cells.has(c)) cells.set(c, []);
+      cells.get(c).push([p, layer.colour(mix(layer.uv[i]), p, [0, 1, 0])[3]]);
+    }
+  });
+  return (p) => {
+    let sum = 0, all = 1e-3;
+    for (let i = 0; i < 27; i++) for (const [q, a] of cells.get(key(add(p, [i % 3 - 1, Math.floor(i / 3) % 3 - 1, Math.floor(i / 9) - 1], size))) ?? []) { const k = Math.max(0, 1 - long(sub(p, q)) / size) ** 2; sum += a * k; all += k; }
+    return sum / all;
+  };
+}
+
+/** The hollows of a face worked into its picture: the game lights a smoother head than it is (`smooth` for `fine` ways), so what a
+ *  lid, a lip or a nostril would keep of a light from above and ahead is painted on, `much` of it. */
+function relief(layer, { px, w, h }, fine, much) {
+  const way = unit([0.62, 0.78, 0]), own = layer.ways.fist, less = fine.map((n, v) => dot(n, way) - dot(own[v], way));
+  const done = new Uint8Array(w * h);
+  layer.tris.forEach((t, i) => {
+    if (t.every((v) => Math.abs(less[v]) < 0.01)) return;
+    eachTexel(layer.uv[i].map(([u, v]) => [u * w, (1 - v) * h]), w, h, 0, (x, y, ...k) => {
+      if (done[y * w + x]++) return;
+      const o = (y * w + x) * 4, cap = Math.max(1, 248 / Math.max(px[o], 1)), f = 1 + much * Math.max(-0.9, Math.min(0.5, t.reduce((s, v, n) => s + less[v] * k[n], 0)));
+      for (let c = 0; c < 3; c++) px[o + c] *= f > 1 ? Math.min(f, cap) : f ** [0.85, 1.05, 1.1][c];
+    });
+  });
+}
+
+/** How shiny hair is to the game: not at all (its light is painted, and what shines a little more is lit as skin). */
+const HAIR = 0.1;
+/** The light along combed hair, in the hair's own colour: a ring round the crown where it turns from the light above to the eye, broken up
+ *  by the strands (`way` it faces, `strand` 0 to 1). */
+const sheen = (c, [, y], strand) => { const ring = (0.35 + strand) * Math.exp(-(((y - 0.62) / 0.2) ** 2)), k = 0.92 * (1 + 0.75 * ring + 0.25 * Math.max(0, y)); return [11, 12, 14].map((sky, i) => c[i] * k + sky * ring); };
+
+/** What blood and weather do to a face: red in the cheeks, the nose and the ears, paler on the brow, darker under the eyes, and no
+ *  two places quite alike. */
+const flushed = ([r, g, b, a], [x, y, z], k, p) => {
+  if (y < -7) return [r, g, b, a];
+  const spot = (cy, cz, high, wide) => 1 - ramp(Math.hypot((y - cy) / high, (Math.abs(z) - cz) / wide), 0.3, 1), ahead = ramp(x, 2, 5);
+  const red = k * (ahead * (0.75 * spot(0.6, 3.6, 2.4, 2.4) + 0.35 * spot(0.8, 0, 1.6, 1.4) + 0.35 * spot(-4.4, 0, 1.4, 2)) + 0.8 * ramp(Math.abs(z), 5.4, 6.2) * (1 - ramp(Math.abs(y - 2), 2, 4))) + 0.5 * k * (clouds(p, 1.3, 5) - 0.5);
+  const pale = 0.05 * ahead * spot(6.6, 0, 2.4, 4.5) + 0.16 * ahead * spot(-1.75, 0, 0.55, 1.3) - 0.13 * ahead * spot(2.0, 1.9, 0.8, 1.5) + 0.07 * (clouds(p, 0.32, 2) - 0.5);
+  return [r * (1 + pale + 0.05 * red), g * (1 + pale - 0.13 * red), b * (1 + pale - 0.11 * red), a];
+};
+
+/** An eye as a place on its ball shows it, `way` from its middle: the white, never white, pinker into the corners and in the shadow of
+ *  the lid; the iris with its dark edge and its rays; the pupil; and a window's light on it. */
+const eyeball = (iris) => (way) => {
+  const off = Math.acos(Math.min(1, Math.max(-1, way[0]))), round = Math.atan2(way[1], way[2]), lid = 1 - 0.55 * ramp(way[1], 0.02, 0.42), corner = ramp(Math.abs(way[2]), 0.35, 0.8);
+  const white = [222 - 26 * corner, 212 - 62 * corner, 204 - 62 * corner];
+  if (Math.hypot(way[1] - 0.24, way[2] + 0.14) < 0.085) return [246, 246, 244, 1];
+  const rays = 0.8 + 0.45 * noise(Math.floor(round * 14)) * ramp(off, 0.18, 0.34) + 0.35 * ramp(-way[1], -0.1, 0.4), edge = ramp(off, 0.40, 0.50);
+  const inner = iris.map((c) => c * rays * (1 - 0.72 * edge)), pupil = 1 - ramp(off, 0.17, 0.22), outer = ramp(off, 0.50, 0.57);
+  return [0, 1, 2].map((i) => ((inner[i] * (1 - pupil) + 9 * pupil) * (1 - outer) + white[i] * outer) * lid).concat(1);
+};
+/** No face is the same on both sides: a little of MakeHuman's uneven brows, cheeks, eyes, jaws, mouths and noses, by `seed`. */
+const uneven = (seed) => Object.fromEntries(['brown-1', 'cheek-1', 'eye-2', 'eye-4', 'jaw-1', 'mouth-1', 'nose-1', 'nose-3'].map((part, k) => [`asym/asym-${part}-${noise(k, seed) < 0.5 ? 'l' : 'r'}`, 0.12 + 0.2 * noise(k, seed + 7)]));
+const IRIS = { brown: [84, 50, 28], grey: [98, 104, 106], blue: [70, 92, 112], green: [84, 94, 58], brownlight: [116, 76, 42], lightblue: [92, 114, 130], ice: [116, 130, 138] };
+
 /** Whether a place on a head is at the mouth or an eye. */
 const features = ([x, y, z]) => (x > 3.5 && (Math.hypot(y + 1.3, z * 0.75) < 2.1 || Math.hypot(y - 3.1, Math.abs(z) - 1.9) < 1.5) ? 1 : 0);
 /** What dresses people out of the assets: a function for somebody (`skin` from the system's skins, `mesh` the body's), with
@@ -58,14 +121,15 @@ export function tailor(assets) {
   };
 
   /** Somebody: `skin` from the system's skins, `mesh` the body's, and helpers that hang things on it. */
-  function somebody({ skin, mesh = 'male_muscle_13290', eyes = 'brown', brows = 'eyebrow001', browed = 0.8, lashes, hair, paint = (c) => c, grown, make = {}, ...who }) {
-    const made = makeBody(body, who, { lengths: LENGTHS, grow: who.grow ?? 7.2 });
+  function somebody({ skin, mesh = 'male_muscle_13290', eyes = 'brown', brows = 'eyebrow001', browed = 0.8, lashes, flush = 0.35, hair, paint = (c) => c, grown, make = {}, ...who }) {
+    const made = makeBody(body, { ...who, more: { ...uneven(skin.length + 10 * (who.weight ?? 0.5) + (who.muscle ?? 1)), ...who.more } }, { lengths: LENGTHS, grow: who.grow ?? 7.2 });
     const at = Object.fromEntries(BONES.map((b, i) => [b, made.joints[i][0]])), end = Object.fromEntries(BONES.map((b, i) => [b, made.joints[i][1]]));
     const wear = (own, how) => dress(made, own, how), own = part('proxymeshes/' + mesh);
-    own.picture = first(skin.includes('_cc0/') ? join(assets, skin) : join(system, 'skins', skin));
+    const bare = picture(first(skin.includes('_cc0/') ? join(assets, skin) : join(system, 'skins', skin)), 2048);
+    bare.px = bare.px.slice();
     /** How far down a limb a point is, 0 to 1 and on: (point, bone). */
     const down = (p, b) => { const d = sub(end[b], at[b]); return dot(sub(p, at[b]), d) / dot(d, d); };
-    const me = { made, at, end, down, joints: made.joints, loose: [], layers: [], make: { worth: (v) => 1 + 7 * on(v.w, 'head') + 1.5 * on(v.w, 'hand') + (v.inside ? 0 : 60) * features(sub(v.p, at.head)), dense: (v) => 1 + 3.2 * on(v.w, 'head') * (v.p[0] > at.head[0] ? 1 : 0.35) + 0.4 * on(v.w, 'hand'), ...make } };
+    const me = { made, at, end, down, joints: made.joints, loose: [], layers: [], make: { worth: (v) => 1 + 7 * on(v.w, 'head') + 1.5 * on(v.w, 'hand') + (v.hair ? 8 : 0) + (v.inside ? 12 : 60) * features(sub(v.p, at.head)), dense: (v) => 1 + (v.front ? 5.8 : 1.2) * on(v.w, 'head') + 0.4 * on(v.w, 'hand'), budget: 2800, side: 512, ...make } };
     /** Adds what is worn: a layer or several. */
     me.add = (...layers) => { me.layers.push(...layers.flat()); return layers[0]; };
     /** Clothes from a part, in `colour` if given. */
@@ -75,34 +139,38 @@ export function tailor(assets) {
     /** A cuff round a limb at `t` of the way down it. */
     me.cuff = (b, t, how) => { const d = sub(end[b], at[b]); return me.add(band(me.skin, { at: add(at[b], d, t), up: d, near: 9, over: 1.6, sides: 18, ...how })); };
     // Hair on cards over a scalp of its colour.
-    const locks = hair?.cut && wear(part('hair/' + hair.cut), { both: true, cards: true, gloss: 0.32, over: 0.6, keep: hair.keep, grown: hair.grown, moved: hair.moved && ((p) => hair.moved(p, at.head)),
-      paint: ([r, g, b, a]) => { const k = (r * 0.3 + g * 0.59 + b * 0.11) / (hair.light ?? 60); return [...hair.colour.map((c) => Math.min(255, c * (0.35 + 0.65 * k))), Math.max(0, Math.min(1, (a - 0.3) * 3))]; } });
+    const locks = hair?.cut && wear(part('hair/' + hair.cut), { both: true, cards: true, hair: true, gloss: HAIR, over: 0.6, keep: hair.keep, grown: hair.grown, moved: hair.moved && ((p) => hair.moved(p, at.head)),
+      paint: ([r, g, b, a], p, n) => { const k = (r * 0.3 + g * 0.59 + b * 0.11) / (hair.light ?? 60); return [...sheen(hair.colour.map((c) => c * (0.3 + 0.7 * k)), n, Math.min(0.5, k * 0.35) - 0.2), Math.max(0, Math.min(1, (a - 0.3) * 3))]; } });
     const near = locks && nearest(locks.tris.flatMap((t, i) => t.filter((_, k) => locks.colour(locks.uv[i][k], [0, 0, 0], [0, 1, 0])[3] > 0.8)).map((v) => locks.sets.fist[v]));
     // The brows are on the skin too, and lips no redder than they are.
-    const fringe = dress(made, part('eyebrows/' + brows), {}), brow = nearest(fringe.tris.flatMap((t, i) => t.filter((_, k) => fringe.colour(fringe.uv[i][k], [0, 0, 0], [0, 1, 0])[3] > 0.25)).map((v) => fringe.sets.fist[v]));
+    const brow = hair && strewn(dress(made, part('eyebrows/' + brows), {}));
     // The line that lashes draw along the lid.
-    const lash = lashes && dress(made, part('eyelashes/' + lashes), { both: true, thin: true, cards: true, over: 0.7, paint: (c) => [16, 12, 13, c[3]] }), lid = lash && nearest(lash.tris.flatMap((t, i) => t.filter((_, k) => lash.colour(lash.uv[i][k], [0, 0, 0], [0, 1, 0])[3] > 0.6)).map((v) => lash.sets.fist[v]));
-    me.skin = me.add(dress(made, own, { gloss: 0.42, grown, apart: ([x, y]) => x > at.head[0] + 2 && y > at.head[1] - 4 && y < at.head[1] + 5.5, paint: (c, p, n) => {
-      const red = Math.max(0, c[0] / (c[1] + 1) - 1.45) * (who.man ?? 1), out = paint([c[0] * (1 - 0.25 * Math.min(1, red)), c[1] * (1 + 0.12 * Math.min(1, red)), c[2], c[3]], p, n, me);
-      if (hair && Math.abs(p[1] - at.head[1] - 4.3) < 2.5 && p[0] > at.head[0] + 3) { const k = browed * (1 - ramp(brow(p), 0.12, 0.5)); if (k > 0) return [...mixed(out, hair.colour.map((v) => v * 0.6), k), out[3]]; }
-      if (lid && p[0] > at.head[0] + 3) { const k = 0.75 * (1 - ramp(lid(p), 0.05, 0.3)); if (k > 0) return [...mixed(out, [24, 16, 17], k), out[3]]; }
-      if (hair?.hem ?? hair?.line) { const [x, y, z] = sub(p, at.head), k = y < -6 ? 0 : ramp(y - table(hair.hem ?? hair.line, Math.atan2(z, x + 0.2)) - (hair.line ? 0.5 * clouds(p, 0.5) : 0), -0.2, 0.9); return [...mixed(out, hair.colour.map((v) => v * 0.5), k * (hair.scalp ?? 1)), out[3]]; }
+    const lash = lashes && dress(made, part('eyelashes/' + lashes), { both: true, thin: true, cards: true, over: 0.7, paint: (c) => [16, 12, 13, c[3]] }), lid = lash && strewn(lash);
+    me.skin = me.add(dress(made, own, { gloss: 0.42, grown, picture: bare, front: ([x, y]) => x > at.head[0] + 1.5 && y > at.head[1] - 5.5 && y < at.head[1] + 9.5, apart: ([x, y]) => x > at.head[0] + 2 && y > at.head[1] - 4 && y < at.head[1] + 5.5, paint: (c, p, n) => {
+      const red = 1.6 * Math.max(0, c[0] / (c[1] + 1) - 1.42) * (who.man ?? 1), out = paint(flushed([c[0] * (1 - 0.25 * Math.min(1, red)), c[1] * (1 + 0.12 * Math.min(1, red)), c[2], c[3]], sub(p, at.head), flush, p), p, n, me);
+      if (hair && Math.abs(p[1] - at.head[1] - 4.3) < 2.5 && p[0] > at.head[0] + 3) { const k = browed * ramp(brow(p), 0.05, 0.42); if (k > 0) return [...mixed(out, hair.colour.map((v) => v * 0.48), k), out[3]]; }
+      if (lid && p[0] > at.head[0] + 3) { const k = 0.8 * lid(p); if (k > 0) return [...mixed(out, [24, 16, 17], k), out[3]]; }
+      if (hair?.hem ?? hair?.line) { const [x, y, z] = sub(p, at.head), k = y < -6 ? 0 : ramp(y - table(hair.hem ?? hair.line, Math.atan2(z, x + 0.2)) - (hair.line ? 0.5 * clouds(p, 0.5) + 0.8 * noise(Math.floor(Math.atan2(z, x + 0.2) * 34), 3) - 0.3 : 0), -0.3, 0.7); return [...mixed(out, hair.colour.map((v) => v * 0.6), k * (hair.scalp ?? 1)), out[3]]; }
       if (!near || p[1] < at.head[1] - 2) return out;
       const k = Math.max(0, Math.min(1, ((hair.root ?? 1.3) - near(p)) / 0.6)) * (hair.scalp ?? 1);
       return [0, 1, 2].map((i) => out[i] * (1 - k) + hair.colour[i] * 0.55 * k).concat(out[3]);
     } }));
     // A face takes the light as a smooth head would, with a part of its own hollows: on so few points every lid and lip was a wedge
     // of shadow.
-    const smooth = (layer, k) => { for (const [set, ways] of Object.entries(layer.ways)) ways.forEach((way, v) => {
-      const [x, y, z] = sub(layer.sets[set][v], at.head), much = k(sub(layer.sets.fist[v], at.head)) * Math.min(1, on(layer.weights[v], 'head') * 1.2) * ramp(x, 0.5, 3);
+    const smooth = (layer, k, from = 0.5) => { for (const [set, ways] of Object.entries(layer.ways)) ways.forEach((way, v) => {
+      const [x, y, z] = sub(layer.sets[set][v], at.head), much = k(sub(layer.sets.fist[v], at.head)) * Math.min(1, on(layer.weights[v], 'head') * 1.2) * ramp(x, from, from + 2.5);
       if (much > 0) ways[v] = unit(way.map((n, i) => n * (1 - much) + much * unit([(x + 0.5) / 52, (y - 3.5) / 81, z / 38])[i]));
     }); };
+    // (Hair too, or every lock of it caught the light on its own, like scales.)
+    me.rounded = (layer) => { smooth(layer, ([x, y]) => 0.75 * ramp(y, -3, 1) * ramp(x, -10, -7), -99); return layer; };
+    const fine = me.skin.ways.fist.slice();
     smooth(me.skin, (p) => (features(p) ? 0.92 : (who.man ?? 1) ? 0.55 : 0.78));
-    if (locks && !hair.shaved) me.add(locks);
+    relief(me.skin, bare, fine, 0.3 + 0.3 * (who.man ?? 1));
+    if (locks && !hair.shaved) me.add(me.rounded(locks));
     if (hair?.hem) me.add(mop(me, hair));
-    me.add(dress(made, part('eyes/low-poly'), { picture: picture(join(system, 'eyes/materials', eyes + '_eye.png'), 128), gloss: 0.9, over: -0.4, paint: ([r, g, b, a]) => { const m = (r + g + b) / 3; return [m + (r - m) * 0.55, m + (g - m) * 0.8, m + (b - m) * 0.8, a].map((v, i) => (i < 3 ? v * 0.82 : v)); } }));
+    const balls = me.add(dress(made, part('eyes/low-poly'), { picture: { w: 1, h: 1, px: [0, 0, 0, 255] }, gloss: 0.9, over: -0.4, open: 0.8, paint: (c, p) => seen(unit(sub(p, mids[p[2] > 0 ? 1 : 0]))) })), seen = eyeball(IRIS[eyes]);
+    const mids = [-1, 1].map((s) => { const of = balls.sets.fist.filter((p) => p[2] * s > 0); return [0, 1, 2].map((k) => (Math.min(...of.map((p) => p[k])) + Math.max(...of.map((p) => p[k]))) / 2); });
     if (lash) smooth(me.add(lash), () => 1);
-    smooth(me.add(dress(made, part('eyebrows/' + brows), { both: true, thin: true, cards: true, over: 0.8, paint: hair && (([r, g, b, a]) => [...hair.colour.map((c) => c * 0.6), a]) })), () => 1);
     return me;
   }
   return somebody;
@@ -153,11 +221,16 @@ export const madeUp = ([r, g, b, a], p, me, lip = [196, 78, 80]) => {
   const lit = [r + (236 - r) * under, g + (196 - g) * under, b + (170 - b) * under], warm = mixed(lit, [214, 112, 104], cheek);
   return [...mixed(warm, lip, red), a];
 };
+/** Hair ends strand by strand: how much of one (`own`, 0 to 1) is left at `v` of the way along, from `ends` on. */
+const frayed = (v, own, ends) => 1 - ramp(v, ends + (1 - ends) * own * 0.8, ends + (1 - ends) * (0.35 + own * 0.8));
 /** The colour of combed hair at a place across it (`u`, `strands` of them) and along it. */
-const combed = (colour, strands, seed = 0) => ([u, v]) => times(colour, 0.62 + 0.5 * noise(Math.floor(u * strands), 3 + seed) + 0.28 * noise(Math.floor(u * strands * 0.3), 5 + seed) + 0.2 * Math.sin(v * 7 + 4 * noise(Math.floor(u * strands * 0.2), seed)) ** 2);
+const combed = (colour, strands, seed = 0, ends = 0.85) => ([u, v], p, n) => {
+  const own = noise(Math.floor(u * strands), 3 + seed), k = 0.55 + 0.5 * own + 0.28 * noise(Math.floor(u * strands * 0.3), 5 + seed) + 0.2 * Math.sin(v * 7 + 4 * noise(Math.floor(u * strands * 0.2), seed)) ** 2;
+  return [...sheen(colour.map((c) => c * k), n, own), frayed(v, noise(Math.floor(u * strands), 13 + seed), ends)];
+};
 /** Single locks that lie on the head: each a way over it, in [degrees round (0 ahead, 90 its right), degrees up, how far off the
  *  skin], `wide` where it is widest, thin at its end. */
-export const locks = (me, ways, { colour, gloss = 0.3 }) => {
+export const locks = (me, ways, { colour }) => {
   const mid = add(me.at.head, [-0.2, 4.6, 0]), reach = skull(me, mid), rows = 12, cols = 3;
   me.add(ways.map(([wide, ...marks], n) => {
     const spot = (t) => { const x = Math.min(t, 0.9999) * (marks.length - 1), i = Math.floor(x), k = x - i, [p, q, r, s] = [-1, 0, 1, 2].map((d) => marks[Math.min(marks.length - 1, Math.max(0, i + d))]);
@@ -169,11 +242,11 @@ export const locks = (me, ways, { colour, gloss = 0.3 }) => {
       for (let c = 0; c <= cols; c++) { const s = c / cols - 0.5; points.push(add(add(at, across, s * w), way, -0.5 * Math.abs(s) * w * 0.5)); }
       if (r < rows) for (let c = 0; c < cols; c++) { const a = r * (cols + 1) + c, b = a + cols + 1; for (const q of [[a, a + 1, b + 1], [a, b + 1, b]]) { tris.push(q); uv.push(q.map((v) => [(v % (cols + 1)) / cols, Math.floor(v / (cols + 1)) / rows])); } }
     }
-    return shell(points, tris, uv, { on: 'head', both: true, gloss, over: 1.1 + 0.05 * n, colour: combed(colour, wide * 7, n) });
+    return me.rounded(shell(points, tris, uv, { on: 'head', both: true, hair: true, gloss: HAIR, over: 1.1 + 0.05 * n, colour: combed(colour, wide * 7, n, 0.72) }));
   }));
 };
 /** Long hair tied at `at` that swings: it stands `out` from the head before it falls. In a plait, `turns` is how often it is crossed. */
-export const tail = (me, { at, long: far, thick, out = 3, up = 1.2, turns = 0, colour, gloss = 0.34 }) => {
+export const tail = (me, { at, long: far, thick, out = 3, up = 1.2, turns = 0, colour }) => {
   const n = hanging(me, { from: 'head', at, way: [-0.12, -1, 0], long: far }), rows = turns ? turns * 3 : 16, sides = turns ? 8 : 14, points = [], weights = [], tris = [], uv = [];
   const line = (t) => add(at, [-out * (1 - Math.exp(-7 * t)) - 0.12 * far * t, up * Math.sin(Math.min(1, t * 5) * Math.PI) - far * Math.max(0, t - 0.03), 0]);
   for (let r = 0; r <= rows; r++) {
@@ -181,13 +254,13 @@ export const tail = (me, { at, long: far, thick, out = 3, up = 1.2, turns = 0, c
     for (let i = 0; i <= sides; i++) { const b = i / sides * 2 * Math.PI, lump = turns ? 0.78 + 0.34 * Math.abs(Math.sin(t * turns * Math.PI / 2 + (Math.sin(b) > 0 ? 0 : Math.PI / 2))) * (0.4 + 0.6 * Math.abs(Math.sin(b))) : 1 + 0.16 * Math.sin(b * 5 + t * 3) + 0.12 * (noise(i % sides, 9) - 0.5), ragged = r === rows ? (noise(i % sides, 4) - 0.3) * 2.6 : 0; points.push(add(add(add(line(t), a, Math.cos(b) * r1 * lump * 0.85), [0, 0, 1], Math.sin(b) * r1 * lump), along, ragged)); weights.push(hangs(n, 'head', t)); }
     if (r < rows) for (let i = 0; i < sides; i++) { const p = r * (sides + 1) + i, q = p + sides + 1; for (const s of [[p, p + 1, q + 1], [p, q + 1, q]]) { tris.push(s); uv.push(s.map((v) => [(v % (sides + 1)) / sides, Math.floor(v / (sides + 1)) / rows])); } }
   }
-  const layer = shell(points, tris, uv, { on: 'head', both: true, gloss, over: 0.8, colour: turns ? ([u, v]) => { const side = Math.abs((u * 2) % 1 - 0.5) * 2, k = (v * turns / 2 + side * 0.45 + (u > 0.5 ? 0.5 : 0)) % 1; return times(colour, (0.55 + 0.6 * Math.sin(k * Math.PI)) * (0.9 + 0.2 * noise(Math.floor(k * 7), Math.floor(v * turns)))); } : combed(colour, 42) });
+  const layer = shell(points, tris, uv, { on: 'head', both: true, hair: true, gloss: HAIR, over: 0.8, colour: turns ? ([u, v], p, n) => { const side = Math.abs((u * 2) % 1 - 0.5) * 2, k = (v * turns / 2 + side * 0.45 + (u > 0.5 ? 0.5 : 0)) % 1; const own = noise(Math.floor(k * 9), Math.floor(v * turns)); return [...sheen(colour.map((c) => c * (0.5 + 0.6 * Math.sin(k * Math.PI)) * (0.85 + 0.3 * own)), n, own), 1]; } : combed(colour, 42) });
   return me.add({ ...layer, weights });
 };
 /** A head of hair cut to a line: `hem` is how high over the neck's joint it ends, `lift` how far it stands off the head, both
  *  a table by the way round in degrees (0 ahead, the back 180; from -180 where left and right differ), `locks` how many hang
  *  round it. */
-export const mop = (me, { hem, lift, colour, locks = 22, points = 1.6, sweep = 0, ridge = 1, gloss = 0.3, over = 1 }) => {
+export const mop = (me, { hem, lift, colour, locks = 22, points = 1.6, sweep = 0, ridge = 1, over = 1 }) => {
   const h = me.at.head, mid = [h[0] - 0.2, h[1] + 4.6, 0], sides = locks * 4, rows = 11, reach = skull(me, mid);
   const grid = [], round = (i) => { const a = i / sides * 2 * Math.PI; return a > Math.PI ? a - 2 * Math.PI : a; };
   for (let i = 0; i < sides; i++) {
@@ -203,8 +276,12 @@ export const mop = (me, { hem, lift, colour, locks = 22, points = 1.6, sweep = 0
   const flat = grid.map((g, i) => g.path.map((_, r) => { let best = 0, sum = 0; for (let j = -3; j <= 3; j++) { const d = grid[(i + j + sides) % sides].path[r].d; best = Math.max(best, d); sum += d; } return 0.5 * best + 0.5 * sum / 7; }));
   const spots = [], tris = [], uv = [], n = rows + 1;
   grid.forEach((g, i) => g.path.forEach((p, r) => { const t = r / rows, out = flat[i][r] + table(lift, g.a) * (1.15 - 0.3 * t) * (0.85 + 0.2 * ridge * g.tip * t + 0.5 * ridge * (g.own - 0.3) * t) * Math.min(1, 0.55 + t * 2) * (r === rows ? 0.75 : 1); spots.push(add(p.from, p.way, out)); }));
-  for (let i = 0; i < sides; i++) for (let r = 0; r < rows; r++) { const a = i * n + r, b = ((i + 1) % sides) * n + r; for (const q of [[a, a + 1, b + 1], [a, b + 1, b]]) { tris.push(q); uv.push(q.map((v) => [(v < i * n + n && v >= i * n ? i : i + 1) / sides, (v % n) / rows])); } }
-  return shell(spots, tris, uv, { on: 'head', both: true, gloss, over, colour: ([u, v]) => { const x = u * locks, k = 0.7 * noise(Math.floor(u * locks * 7), 3) + 0.3 * noise(Math.floor(u * locks * 1.7), 5), dip = Math.abs((x % 1) - 0.5) * 2; return times(colour, (0.74 + 0.5 * k) * (1 - 0.3 * ridge * dip ** 4 * Math.min(1, v * 2)) * (1.15 - 0.3 * v)); } });
+  // (All of it starts from one place at the crown.)
+  for (let i = 0; i < sides; i++) for (let r = 0; r < rows; r++) { const a = i * n + r, b = ((i + 1) % sides) * n + r; for (const q of r ? [[a, a + 1, b + 1], [a, b + 1, b]] : [[a, a + 1, b + 1]]) { tris.push(q.map((v) => (v % n ? v : 0))); uv.push(q.map((v) => [(v < i * n + n && v >= i * n ? i : i + 1) / sides, (v % n) / rows])); } }
+  return shell(spots, tris, uv, { on: 'head', both: true, hair: true, gloss: HAIR, over, colour: ([u, v], p, way) => {
+    const x = u * locks, own = noise(Math.floor(u * locks * 9), 3), k = 0.65 * own + 0.35 * noise(Math.floor(u * locks * 2.3), 5), dip = Math.abs((x % 1) - 0.5) * 2;
+    return [...sheen(colour.map((c) => c * (0.62 + 0.62 * k) * (1 - 0.3 * ridge * dip ** 4 * Math.min(1, v * 2)) * (1.12 - 0.24 * v)), way, own), frayed(v, noise(Math.floor(u * locks * 9), 11), 0.8)];
+  } });
 };
 /** The front of the trunk: how far a point is from the middle line, or nothing behind. */
 export const front = (p, n) => (p[0] > 1 && n[0] > -0.2 ? Math.abs(p[2]) : Infinity);

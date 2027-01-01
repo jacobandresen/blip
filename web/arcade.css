@@ -244,7 +244,9 @@ body.konami-shake { animation: konami-shake 0.55s ease; }
   top:auto;bottom:3%;height:660px!important;width:300px!important;padding:0!important;
   border:0;border-radius:3px;overflow:visible;transform-style:preserve-3d;transform-origin:50% 100%;
   background:var(--machine-art) 0 100% / 100% 45% no-repeat,var(--machine-body);
-  box-shadow:inset 6px 0 var(--trim),inset -6px 0 var(--trim),inset 8px 0 #0008,inset -8px 0 #0008;
+  /* Each strip is round: lit along its middle, dark at both edges. */
+  box-shadow:inset 1px 0 color-mix(in srgb,var(--trim) 45%,#000),inset -1px 0 color-mix(in srgb,var(--trim) 45%,#000),inset 2px 0 var(--trim),inset -2px 0 var(--trim),
+    inset 4px 0 color-mix(in srgb,var(--trim) 52%,#fff),inset -4px 0 color-mix(in srgb,var(--trim) 62%,#fff),inset 6px 0 color-mix(in srgb,var(--trim) 80%,#000),inset -6px 0 color-mix(in srgb,var(--trim) 70%,#000),inset 9px 0 #0009,inset -9px 0 #0009;
   filter:none!important;opacity:1;clip-path:none;
   transition:none;
 }
@@ -260,9 +262,11 @@ body.konami-shake { animation: konami-shake 0.55s ease; }
 /* The cabinet's shadow on the floor. */
 #game-grid .card::before {content:'';position:absolute;z-index:0;left:-14%;right:-14%;top:auto;bottom:-16px;width:auto;height:32px;border:0;border-radius:50%;
   background:radial-gradient(closest-side,#000d,#0000);box-shadow:none;pointer-events:none;transform:none}
-/* Kick plate. */
-#game-grid .card::after {content:'';position:absolute;z-index:1;left:6px;right:6px;top:auto;bottom:0;width:auto;height:4.5%;transform:none;border:0;border-radius:0 0 2px 2px;
-  background:linear-gradient(#060608,#1b1b20 30%,#0b0b0e);box-shadow:inset 0 2px 3px #000;pointer-events:none}
+/* What falls on the front: the marquee's light on the speaker under it, the deck's shade on the panel under it; and the kick plate. */
+#game-grid .card::after {content:'';position:absolute;z-index:1;inset:0 6px;width:auto;height:auto;transform:none;border:0;border-radius:0 0 2px 2px;
+  background:linear-gradient(97deg,transparent 30%,#ffffff12 46%,transparent 60%) 0 100% / 100% 4.5% no-repeat,linear-gradient(#000,#09090b 8%,#2c2c33 26%,#17171b 60%,#0b0b0e) 0 100% / 100% 4.5% no-repeat,
+    radial-gradient(ellipse 62% 8% at 50% 8%,color-mix(in srgb,var(--trim) 62%,transparent),transparent),linear-gradient(180deg,transparent 54%,#000b 54.1%,transparent 63%);
+  box-shadow:none;pointer-events:none}
 
 /* Sides: the classic upright profile, its back sloping down from the marquee, edged in the game's colour. */
 .machine-side {position:absolute;top:0;bottom:0;width:var(--machine-depth,200px);backface-visibility:hidden;background:var(--trim)}
@@ -306,6 +310,9 @@ body.konami-shake { animation: konami-shake 0.55s ease; }
 }
 /* Scanlines, the tube's dark corners and a glare off the glass. */
 #game-grid .game-rom::after {content:'';position:absolute;inset:0;z-index:2;pointer-events:none}
+/* From across the hall the tube on the ceiling is in the glass, bent by it. */
+#game-grid .game-rom::before {content:'';position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:radial-gradient(ellipse 74% 5% at 50% 5%,rgb(255 168 222 / .3),transparent),radial-gradient(ellipse 90% 46% at 20% -8%,#ffffff1f,transparent 70%)}
 .machine-instructions {position:absolute;left:12px;right:12px;bottom:4px;z-index:3;height:auto;margin:0;padding:2px 0;border:0;background:none;box-shadow:none;
   color:color-mix(in srgb,var(--trim) 70%,#fff);text-align:center;font:400 7px/1 'Press Start 2P','Courier New',monospace;letter-spacing:.06em;text-shadow:none;white-space:nowrap;overflow:hidden}
 .machine-instructions::before {content:none}
@@ -451,14 +458,14 @@ body.cabinet-page .screen-bezel {bottom:0!important}
 /* The floor, lying from the wall (its top edge) out past the player (its bottom edge, FLOOR_FRONT in front of the
    machines): the carpet, darker where it meets the wall. */
 .room-floor {left:-100%;width:300%;transform-origin:50% 100%;
-  background:linear-gradient(180deg,rgb(4 2 14 / .7),rgb(4 2 14 / .3) 40px,transparent 130px),var(--room-carpet) 0 0 / 288px 288px}
+  background:linear-gradient(180deg,rgb(4 2 14 / .78),rgb(4 2 14 / .34) 46px,transparent 150px),var(--room-grain) 0 0 / 288px 288px,var(--room-carpet) 0 0 / 288px 288px}
 /* The light hangs above and to the left, as in the games: each machine's shadow falls on the wall behind it a little
    right and down, and pools on the floor round its foot. Each lit marquee and screen casts a soft spill of its own
    trim colour onto the wall behind it and the carpet in front, brighter on the machine you face. */
 #game-grid .card-backlight {position:absolute;left:4%;right:-10%;top:6%;bottom:0;transform:translateZ(-214px);border-radius:14px;
   background:rgb(16 8 20 / .5);box-shadow:0 0 30px 16px rgb(16 8 20 / .5)}
-#game-grid .card-backlight::before {content:'';position:absolute;left:-52%;right:-46%;top:-30%;height:88%;border-radius:50%;pointer-events:none;
-  background:radial-gradient(ellipse 54% 48% at 50% 34%,color-mix(in srgb,var(--trim) 78%,#fff),color-mix(in srgb,var(--trim) 58%,transparent) 38%,color-mix(in srgb,var(--trim) 20%,transparent) 62%,transparent 78%);
+#game-grid .card-backlight::before {content:'';position:absolute;left:-52%;right:-46%;top:0;height:78%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(ellipse 54% 50% at 50% 50%,color-mix(in srgb,var(--trim) 78%,#fff),color-mix(in srgb,var(--trim) 58%,transparent) 38%,color-mix(in srgb,var(--trim) 20%,transparent) 62%,transparent 78%);
   opacity:.45;transition:opacity .45s}
 #game-grid .card-focused .card-backlight::before {opacity:.78}
 #game-grid .card-floorshadow {position:absolute;left:-3%;right:-9%;bottom:0;height:236px;border-radius:24px;

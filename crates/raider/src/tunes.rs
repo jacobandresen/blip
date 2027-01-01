@@ -915,28 +915,6 @@ fn backfire_sfx() -> Vec<u8> {
     encode_pcm16_mono(&soft_limit_to_pcm16(&buf, MIX_KNEE))
 }
 
-/// A ricochet: a hard metallic tick where the round strikes, then the
-/// classic "pyeww" of a spinning slug tearing away, a whistle falling from
-/// `f0` with a wavering pitch, a little air noise round it.
-fn ricochet_sfx(f0: f32, seed: u32) -> Vec<i16> {
-    let mut rng = Rng(seed | 1);
-    let (mut phase, mut hp_prev) = (0.0f32, 0.0f32);
-    let buf = samples(0.42, |t, _| {
-        let w = rng.noise();
-        let hp = w - hp_prev;
-        hp_prev = w;
-        let tick = hp * (-t / 0.003).exp() + (2.0 * PI * 3100.0 * t).sin() * (-t / 0.006).exp() * 0.5;
-        // whistle: falls to ~40% of f0 and wavers as the slug tumbles
-        let f = f0 * (0.4 + 0.6 * (-t / 0.16).exp()) * (1.0 + 0.035 * (2.0 * PI * 23.0 * t).sin());
-        phase += f / SR;
-        let env = (t / 0.012).min(1.0) * (-t / 0.13).exp();
-        let whistle = (2.0 * PI * phase).sin() * env;
-        let air = w * env * 0.12;
-        (tick * 0.7 + whistle * 0.55 + air) * 20_000.0
-    });
-    soft_limit_to_pcm16(&buf, MIX_KNEE)
-}
-
 /// A round striking the fuselage: a sharp tick, a short metallic ring from
 /// two inharmonic partials, and a dull knock underneath.
 fn hit_sfx() -> Vec<i16> {
@@ -1210,53 +1188,6 @@ fn engine_loop(rpm: f32, sputter: bool) -> Vec<u8> {
     half_rate(&limit_pcm16(&buf, 11_000.0))
 }
 
-/// Seconds into `engine_splutter_sfx` the engine dies, and catches again.
-/// The game ducks the engine loops between them (see raider's main.rs).
-pub const SPLUTTER_DIES: f32 = 0.15;
-pub const SPLUTTER_CATCHES: f32 = 1.2;
-pub const SPLUTTER_SECS: f32 = 1.6;
-
-/// Bad fuel: the cruising engine misses more and more, nearly dies with the
-/// prop windmilling and two coughs, then catches with a pop and runs again.
-/// Rendered at the cruise loop's level, so it crossfades with it.
-fn engine_splutter_sfx() -> Vec<u8> {
-    let n = (SPLUTTER_SECS * SR) as usize;
-    let crank = CRANK_HZ;
-    let firing = crank * 6.0;
-    let mut rng = Rng(0x5B1A_7731);
-    let mut buf = vec![0.0f32; n + (0.05 * SR) as usize];
-    let count = (SPLUTTER_SECS * firing) as usize;
-    for k in 0..count {
-        let t = k as f32 / firing;
-        // the chance a firing is missed: rising, nearly dead, recovering
-        let miss = if t < 0.35 { 0.1 + 0.6 * t / 0.35 }
-            else if t < 1.05 { 0.93 }
-            else if t < 1.4 { 0.93 * (1.0 - (t - 1.05) / 0.35) }
-            else { 0.0 };
-        if rng.next_f32() < miss { continue; }
-        let mut amp = CYLINDERS[k % 12];
-        if (0.4..1.1).contains(&t) && rng.next_f32() < 0.3 { amp *= 2.4; } // a cough
-        // the engine slows as it starves, and the pops get duller
-        let rpm = if t < 1.05 { 1.0 - 0.35 * (t / 1.05) } else { 0.65 + 0.35 * ((t - 1.05) / 0.35).min(1.0) };
-        let at = ((t + CYL_TIMING[k % 12] / firing) * SR) as usize;
-        exhaust_pop(&mut buf, at, amp, rpm, &mut rng);
-    }
-    // two coughs as it tries to catch, and the pop as it does
-    for &(t, a) in &[(0.55f32, 3.2f32), (0.83, 2.6), (1.08, 3.6)] {
-        for k in 0..3 { exhaust_pop(&mut buf, ((t + k as f32 * 0.012) * SR) as usize, a, 0.7, &mut rng); }
-    }
-    let mut roar = vec![0.0f32; buf.len()];
-    prop_roar(&mut roar, BLADE_PER_CRANK * crank, 0.6, &mut rng);
-    for (v, r) in buf.iter_mut().zip(&roar) { *v += r; }
-    buf.truncate(n);
-    // fade out under the returning loop
-    let f0 = ((SPLUTTER_CATCHES + 0.05) * SR) as usize;
-    for (i, v) in buf.iter_mut().enumerate().skip(f0) {
-        *v *= 1.0 - (i - f0) as f32 / (n - f0) as f32;
-    }
-    half_rate(&limit_pcm16(&buf, 11_000.0))
-}
-
 /// A flak shell bursting at altitude: the hard crack of the charge, a dull
 /// "crump" of a body, and a short rattle of fragments; a smaller cousin of
 /// explosion_sfx, heard from a little way off.
@@ -1294,43 +1225,6 @@ fn laser_fire_sfx() -> Vec<u8> {
     encode_pcm16_mono(&soft_limit_to_pcm16(&buf, MIX_KNEE))
 }
 
-/// The laser barrier's drone, looped and ridden by distance in the game:
-/// the 110 Hz fundamental, its harmonics and the tremolo all complete whole
-/// cycles in the buffer, so it loops without a seam.
-fn barrier_hum_sfx() -> Vec<u8> {
-    let dur_ms = 400.0;
-    let n = ms_to_samples(dur_ms);
-    let f0 = 110.0_f32; // A2 — 44 whole cycles over 400ms
-    let trem_hz = 5.0_f32; // 2 whole cycles over 400ms
-    let mut s = Vec::with_capacity(n);
-    for i in 0..n {
-        let t = i as f32 / SR;
-        let fund = (2.0 * PI * f0 * t).sin();
-        let harm = (2.0 * PI * f0 * 2.0 * t).sin() * 0.4;
-        let buzz = (2.0 * PI * f0 * 3.0 * t).sin() * 0.22;
-        let trem = 0.75 + 0.25 * (2.0 * PI * trem_hz * t).sin();
-        let shaped = ((fund + harm + buzz) * 0.5).tanh();
-        s.push((shaped * trem * 16_000.0) as i16);
-    }
-    encode_pcm16_mono(&s)
-}
-
-/// The barrier's close-range buzz, crossfaded in as the beam nears the
-/// player: an octave up with a fifth, and a hard 12.5 Hz throb. Every part
-/// fits whole cycles into 400 ms, so it loops without a click.
-fn barrier_hum2_sfx() -> Vec<u8> {
-    let n = ms_to_samples(400.0);
-    let tau = 2.0 * PI;
-    let mut s = Vec::with_capacity(n);
-    for i in 0..n {
-        let t = i as f32 / SR;
-        let tone = (tau * 220.0 * t).sin() + 0.5 * (tau * 330.0 * t).sin() + 0.25 * (tau * 110.0 * t).sin();
-        let throb = 0.55 + 0.45 * (tau * 12.5 * t).sin().max(0.0);
-        s.push(((tone * 0.6).tanh() * throb * 15_000.0) as i16);
-    }
-    encode_pcm16_mono(&s)
-}
-
 /// A rumble (an explosion, an engine) encoded at half rate: little of it
 /// lives above 8 kHz, and these are most of the game's download.
 fn half_rate(pcm: &[i16]) -> Vec<u8> {
@@ -1344,24 +1238,19 @@ fn half_rate(pcm: &[i16]) -> Vec<u8> {
 pub fn sounds() -> Vec<Asset> {
     let mut out = blip::assets([
         ("turret_fire", turret_fire_sfx()),
-        ("barrier_hum", barrier_hum_sfx()),
-        ("barrier_hum2", barrier_hum2_sfx()),
         ("engine_start", engine_start_sfx()),
         ("enemy_gun", halved(&enemy_gun_sfx())),
         ("backfire", backfire_sfx()),
-        ("engine_splutter", engine_splutter_sfx()),
         ("flak_burst", flak_burst_sfx()),
         ("laser_charge", halved(&laser_charge_sfx())),
         ("laser_fire", laser_fire_sfx()),
-        ("ricochet1", encode_pcm16_mono(&ricochet_sfx(3300.0, 0x51C0_C4E7))),
-        ("ricochet2", encode_pcm16_mono(&ricochet_sfx(2700.0, 0x2B1E_77A3))),
         ("player_hit", encode_pcm16_mono(&hit_sfx())),
         ("boss_warning", halved(&boss_warning_sfx())),
         ("duel", duel_sting()),
         ("powerup2", encode_pcm16_half(&ascending_run(&[880.00, 1318.51], 55.0, 85.0, 0.5))),
-        // The no-damage streak's multiple rising (x2, x3, x4): high, quick and quieter than a pickup, as it comes often.
         // The continue's count: one short high blip a second.
         ("tick", encode_pcm16_half(&ascending_run(&[1046.50], 0.0, 60.0, 0.3))),
+        // The no-damage streak's multiple rising (x2, x3, x4): high, quick and quieter than a pickup, as it comes often.
         ("streak2", encode_pcm16_half(&ascending_run(&[1174.66, 1567.98], 40.0, 70.0, 0.32))),
         ("streak3", encode_pcm16_half(&ascending_run(&[1174.66, 1567.98, 1975.53], 40.0, 70.0, 0.32))),
         ("streak4", encode_pcm16_half(&ascending_run(&[1174.66, 1567.98, 1975.53, 2349.32], 40.0, 70.0, 0.32))),

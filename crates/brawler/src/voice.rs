@@ -25,34 +25,34 @@ const PANTS: [[&str; 4]; 2] = [["HHHH_hhhhhh", "HHH_hhAAh", "HHHHH_hhhhAA", "HH_
 /// In the roster's order.
 pub(crate) const VOICES: [Voice; ROSTER] = [
     // RYUKA: the dojo.
-    Voice { throat: Throat { f0: 122.0, size: 1.0, rasp: 0.35 }, breath: ["hs", "hh"], kiai: ["kiyaaaa", "eeii", "haaaa", "seiyaaa", "toaaah"], grunt: ["uuh", "agh", "ngh", "oof"], cry: ["aaaaargh", "oooooohh", "uwaaagh"], last: "uwaaaaaaaah",
+    Voice { throat: Throat { f0: 122.0, size: 1.0, rasp: 0.35 }, breath: ["hs", "hh"], kiai: ["kiyaaah", "eeiih", "haaah", "seiyaah", "toaaah"], grunt: ["uuh", "agh", "ngh", "oof"], cry: ["aaargh", "ooohh", "uwaagh"], last: "uwaaaaah",
         groan: ["nnnuuuh~~~~", "huuuuuh~~~", "ssaaaAAh"], growl: ["hrrraaaaaaa", "seeiyaaaaa", "ooorraaaaah"], fear: ["HHuh_huh", "nnn_HHah"] },
     // BRUTUS: from the bottom of the barrel.
-    Voice { throat: Throat { f0: 84.0, size: 0.86, rasp: 0.75 }, breath: ["huh", "hrh"], kiai: ["hraaaa", "huuuh", "oraaaa", "rraaagh", "hoooah"], grunt: ["ugh", "oof", "hrng", "uuf"], cry: ["rraaaaagh", "oooooohh", "aaauugh"], last: "oraaaaaaaah",
+    Voice { throat: Throat { f0: 94.0, size: 0.88, rasp: 0.75 }, breath: ["huh", "hrh"], kiai: ["hraaah", "huuuh", "oraaah", "rraaagh", "hoooah"], grunt: ["ugh", "oof", "hrng", "uuf"], cry: ["rraaagh", "oooohh", "aauugh"], last: "oraaaaah",
         groan: ["uuuurrr~~~~~", "hooooooh~~~", "mmmnuuh~~~~"], growl: ["grrraaaaaaagh", "hah_hah_haaaaa", "hrrrooooooah"], fear: ["HHoo_oh", "uh_uh_nngh"] },
     // KESTREL
-    Voice { throat: Throat { f0: 218.0, size: 1.16, rasp: 0.15 }, breath: ["hh", "hs"], kiai: ["haaa", "hiyaaa", "yaaah", "taeee", "ayaaa"], grunt: ["ah", "uh", "eh", "ngh"], cry: ["aaaaah", "uuuuuhh", "ooaaaah"], last: "aaaaaaaaah",
+    Voice { throat: Throat { f0: 218.0, size: 1.16, rasp: 0.15 }, breath: ["hh", "hs"], kiai: ["haaah", "hiyaah", "yaaah", "taeeh", "ayaah"], grunt: ["ah", "uh", "eh", "ngh"], cry: ["aaaah", "uuuhh", "ooaaah"], last: "aaaaaah",
         groan: ["aaaah_HHAA", "nnnuuuAAh", "ooooouhAA"], growl: ["yeeaaaaaah", "hraaaaaaa", "kamooooon"], fear: ["HH_ah_ah", "oh_noo"] },
     // JADE
-    Voice { throat: Throat { f0: 232.0, size: 1.2, rasp: 0.12 }, breath: ["hs", "hh"], kiai: ["kiyaaa", "haii", "taaah", "yaaaa", "heeaaa"], grunt: ["eh", "ah", "uh", "ngh"], cry: ["aaaaah", "oooouuhh", "uaaaah"], last: "iyaaaaaaah",
+    Voice { throat: Throat { f0: 232.0, size: 1.2, rasp: 0.12 }, breath: ["hs", "hh"], kiai: ["kiyaah", "haiih", "taaah", "yaaah", "heeaah"], grunt: ["eh", "ah", "uh", "ngh"], cry: ["aaaah", "ooouhh", "uaaah"], last: "iyaaaaah",
         groan: ["eeeeh_sAAh", "mmmuuuAAh", "aaaaaAAAh"], growl: ["haaiiyaaaaa", "tsaaaaaaa", "yaaaaaaeh"], fear: ["HH_ih_ih", "nnh_HHah"] },
     // REGENT: gives orders.
-    Voice { throat: Throat { f0: 98.0, size: 0.92, rasp: 0.3 }, breath: ["hm", "hh"], kiai: ["haaah", "raaaa", "hooo", "hraaah", "yaaaah"], grunt: ["ngh", "uuh", "hrm", "agh"], cry: ["aaaargh", "oooouhh", "nooooo"], last: "naaaaaaaah",
+    Voice { throat: Throat { f0: 98.0, size: 0.92, rasp: 0.3 }, breath: ["hm", "hh"], kiai: ["haaah", "raaah", "hoooh", "hraaah", "yaaaah"], grunt: ["ngh", "uuh", "hrm", "agh"], cry: ["aaargh", "ooouhh", "noooh"], last: "naaaaaah",
         groan: ["hrrrmm~~~~", "ngaaaaah~~~", "uuuuuuh~~~"], growl: ["hraaaaaaargh", "hah_ha_haaaaa", "hoooooorrr"], fear: ["HHnoo", "uh_nain_nain"] },
     // KITE
-    Voice { throat: Throat { f0: 206.0, size: 1.14, rasp: 0.25 }, breath: ["ts", "hs"], kiai: ["taaa", "haaa", "seeii", "yaaah", "hooaa"], grunt: ["uh", "ngh", "ah", "oof"], cry: ["aaaagh", "uuuuhh", "aaaauu"], last: "aaaaaaaaah",
+    Voice { throat: Throat { f0: 206.0, size: 1.14, rasp: 0.25 }, breath: ["ts", "hs"], kiai: ["taaah", "haaah", "seeiih", "yaaah", "hooaah"], grunt: ["uh", "ngh", "ah", "oof"], cry: ["aaagh", "uuuhh", "aaauh"], last: "aaaaaaah",
         groan: ["tsss_aaaAAh", "uuuuuhAA", "nnnuuuh~~"], growl: ["raaaaaaah", "ooraaaaaaa", "heh_heh_yaaaaa"], fear: ["HH_uh_HH", "oh_oh_oh"] },
     // AURELIA: across the whole arena.
-    Voice { throat: Throat { f0: 184.0, size: 1.08, rasp: 0.45 }, breath: ["hh", "huh"], kiai: ["raaaaa", "yaaaah", "haaaa", "araaaa", "hiyaaah"], grunt: ["ugh", "ah", "ngh", "uuh"], cry: ["aaaaargh", "ooooohh", "raaaagh"], last: "raaaaaaaaah",
+    Voice { throat: Throat { f0: 184.0, size: 1.08, rasp: 0.45 }, breath: ["hh", "huh"], kiai: ["raaaah", "yaaaah", "haaaah", "araaah", "hiyaaah"], grunt: ["ugh", "ah", "ngh", "uuh"], cry: ["aaargh", "ooohh", "raaagh"], last: "raaaaaah",
         groan: ["ngaaaaaAAh", "uuuuh_sAAh", "hoooooh~~"], growl: ["aaarrraaaaaah", "hraaaaaaaa", "yaaaaaarrgh"], fear: ["HHah_aah", "nnn_noo"] },
     // MACK: breathes out with his hands, as boxers do.
-    Voice { throat: Throat { f0: 108.0, size: 0.96, rasp: 0.5 }, breath: ["ts", "huh"], kiai: ["huuh", "hoooh", "yaaah", "wooo", "oraaa"], grunt: ["uh", "oof", "agh", "huuf"], cry: ["aaaaagh", "ooooouhh", "aaauuuh"], last: "oooaaaaaah",
+    Voice { throat: Throat { f0: 108.0, size: 0.96, rasp: 0.5 }, breath: ["ts", "huh"], kiai: ["huuuh", "hoooh", "yaaah", "woooh", "oraaah"], grunt: ["uh", "oof", "agh", "huuf"], cry: ["aaaagh", "ooouhh", "aauuh"], last: "oooaaaah",
         groan: ["oooooh_maan~~", "uuuuuuh~~~", "sssuuuuAAh"], growl: ["yeeeaaaaaah", "kamoooooooon", "wooooooorrgh"], fear: ["oh_no_no", "HHoh_huh"] },
-    // DRAKE: from the chest. (A falsetto made here read once as a chicken and once as a cat.)
-    Voice { throat: Throat { f0: 158.0, size: 1.06, rasp: 0.2 }, breath: ["ts", "ss"], kiai: ["wataaaa", "hwaaaa", "haii", "ataaa", "hoaaaa"], grunt: ["uh", "ah", "hm", "ngh"], cry: ["aaaaagh", "oooooohh", "waaaagh"], last: "waaaaaaaaah",
+    // DRAKE: from the chest. (A falsetto made here read once as a chicken and once as a cat.) Short, half of it breath, and nothing after it.
+    Voice { throat: Throat { f0: 136.0, size: 1.02, rasp: 0.45 }, breath: ["ts", "ss"], kiai: ["hwooah", "hooaah", "hwaah", "wataaah", "haaah"], grunt: ["uh", "ah", "hm", "ngh"], cry: ["aaagh", "ooohh", "waaagh"], last: "hwaaaaah",
         groan: ["hmmmmuuh~~~", "ssss_uuuhAA", "uuuuuuh~~~"], growl: ["wooooaaaaaah", "waaaaaaiii", "hooo_taaaaaa"], fear: ["HHuh_HH", "uuh_uuh"] },
     // LANCER
-    Voice { throat: Throat { f0: 104.0, size: 0.95, rasp: 0.3 }, breath: ["hs", "huh"], kiai: ["haaaa", "kiaaaa", "huuuh", "hyaaa", "seeiaa"], grunt: ["uuh", "ngh", "oof", "hrm"], cry: ["aaaaaargh", "ooooohh", "uuuaaagh"], last: "aaaaaaaaaah",
+    Voice { throat: Throat { f0: 104.0, size: 0.95, rasp: 0.3 }, breath: ["hs", "huh"], kiai: ["haaah", "kiaaah", "huuuh", "hyaaah", "seeiaah"], grunt: ["uuh", "ngh", "oof", "hrm"], cry: ["aaaargh", "ooohh", "uuaagh"], last: "aaaaaaah",
         groan: ["hrrrmuuh~~~~", "uuuuuuh~~~", "sss_ooooh~~~"], growl: ["yeeaaaaaargh", "hraaaaaaagh", "kamon_raaaaah"], fear: ["HHuh_oh", "ngh_huh_huh"] },
 ];
 
@@ -90,8 +90,8 @@ fn letter(c: char) -> Letter {
 }
 
 /// `word` as `v` shouts it, the pitch going from `pitch[0]` times the voice's own up to `pitch[1]` and down to `pitch[2]`, trembling
-/// as much as `shake` says.
-fn say(v: &Throat, word: &str, pitch: [f32; 3], shake: f32, seed: u32) -> Vec<f32> {
+/// as much as `shake` says, and out of air in the last `stop` seconds.
+fn say(v: &Throat, word: &str, pitch: [f32; 3], shake: f32, stop: f32, seed: u32) -> Vec<f32> {
     let mut letters: Vec<Letter> = word.chars().map(letter).collect();
     // (A breath drawn swells, and one let go dies away.)
     let said: Vec<char> = word.chars().collect();
@@ -116,29 +116,33 @@ fn say(v: &Throat, word: &str, pitch: [f32; 3], shake: f32, seed: u32) -> Vec<f3
     // The cords: where in a cycle they are, and how this cycle differs from the last. Shouting, every other one is weaker.
     let (mut turn, mut weak, mut off, mut dim) = (0.0f32, false, 0.0f32, 1.0f32);
     let (mut low_air, mut soft, mut fall) = (0.0f32, 0.0f32, 1.0f32);
+    // Nobody holds a note while he hits: the pitch strays by a few parts in a hundred, slowly and quickly.
+    let (mut slow, mut quick) = (0.0f32, 0.0f32);
     let (mut tubes, mut hiss) = ([(0.0f32, 0.0f32); 5], (0.0f32, 0.0f32));
     let mut shape = [(0.0f32, 0.0f32); 5];
     // Pushed, a voice rings at 2 to 4 kHz, some 15 dB under its loudest: these lift it there.
-    let mut lift = [(0.95f32, 0.0f32), (0.85, 0.0)];
+    let mut lift = [(0.95f32, 0.0f32), (0.75, 0.0)];
     for (i, o) in out.iter_mut().enumerate() {
         let t = i as f32 / SR;
         while left <= 0.0 && at + 1 < letters.len() { at += 1; left += letters[at].secs; }
         left -= 1.0 / SR;
         let l = &letters[at];
         for (m, to) in mouth.iter_mut().zip(l.mouth) { *m += (to - *m) / (0.013 * SR); }
-        // (The last tenth of a second runs out of air.)
-        let end = ((secs + 0.05 - t) / 0.12).clamp(0.0, 1.0);
+        let end = ((secs + 0.05 - t) / stop).clamp(0.0, 1.0);
         cords += (l.cords * end - cords) / (0.007 * SR);
         breath += (l.breath * end - breath) / (0.006 * SR);
         let k = (t / secs).min(1.0);
         let (from, to, k) = if k < 0.3 { (pitch[0], pitch[1], k / 0.3) } else { (pitch[1], pitch[2], (k - 0.3) / 0.7) };
         fall += (if said[at] == '~' { CREAK } else { 1.0 } - fall) / (0.03 * SR);
         let tremble = shake * (2.0 * PI * 8.5 * t).sin();
-        turn += v.f0 * fall * (from + (to - from) * k * k * (3.0 - 2.0 * k)) * (1.0 + off + 0.05 * tremble) / SR;
+        let stray = rng.noise();
+        slow += (stray * 1.6 - slow) * 0.0009;
+        quick += (stray * 0.5 - quick) * 0.004;
+        turn += v.f0 * (1.0 + slow + quick) * fall * (from + (to - from) * k * k * (3.0 - 2.0 * k)) * (1.0 + off + 0.05 * tremble) / SR;
         if turn >= 1.0 {
             turn -= 1.0;
             weak = !weak;
-            off = rng.noise() * (0.008 + 0.02 * v.rasp);
+            off = rng.noise() * (0.02 + 0.05 * v.rasp);
             dim = 1.0 - rng.next_f32() * (0.1 + 0.25 * v.rasp) - if weak { 0.45 * v.rasp } else { 0.0 };
         }
         // Air let through as they open, and stopped short: the snap of the closing is what makes a voice loud.
@@ -151,16 +155,18 @@ fn say(v: &Throat, word: &str, pitch: [f32; 3], shake: f32, seed: u32) -> Vec<f3
         // (Breath is soft: half as loud with every octave over 800 Hz, before the mouth gets at it.)
         low_air += (air - low_air) * 0.11;
         soft += (low_air - soft) * 0.33;
-        let mut x = flow * dim * cords * (1.0 - 0.45 * shake * (0.5 + tremble * 0.5)) + open * (2.2 * soft * breath + air * (0.05 + 0.16 * v.rasp) * cords);
+        let mut x = flow * dim * cords * (1.0 - 0.45 * shake * (0.5 + tremble * 0.5)) + open * (2.2 * soft * breath + air * (0.15 + 0.38 * v.rasp) * cords);
         if i % 16 == 0 {
-            for (s, (hz, wide)) in shape.iter_mut().zip([(mouth[0], 100.0), (mouth[1], 120.0), (mouth[2], 150.0), (3200.0, 180.0), (3800.0, 260.0)]) {
+            for (s, (hz, wide)) in shape.iter_mut().zip([(mouth[0], 80.0), (mouth[1], 95.0), (mouth[2], 120.0), (3200.0, 145.0), (3800.0, 210.0)]) {
                 let hz = (hz * v.size).min(6500.0);
                 // (With the cords apart the mouth rings less.)
                 *s = (2.0 * (PI * hz / SR).sin(), wide * (1.0 + 1.6 * (breath - cords).clamp(0.0, 1.0)) / hz);
             }
         }
+        // (While the cords are open the lungs behind them swallow some of the ring.)
+        let wet = if turn < 0.55 { 1.5 } else { 1.0 };
         for ((f, damp), (low, band)) in shape.iter().zip(&mut tubes) {
-            *band += f * (x - *low - damp * *band);
+            *band += f * (x - *low - damp * wet * *band);
             *low += f * *band;
             x = *low;
         }
@@ -185,14 +191,15 @@ fn say(v: &Throat, word: &str, pitch: [f32; 3], shake: f32, seed: u32) -> Vec<f3
 pub(crate) enum Cry { Breath, Kiai, Grunt, Hurt, Last, Pant, Groan, Growl, Fear }
 
 /// How a voice goes through each shout (up, on, away: times its own pitch), and through each cry.
-const SHOUTS: [[f32; 3]; 5] = [[1.7, 2.35, 1.55], [1.6, 2.15, 1.7], [1.8, 2.25, 1.4], [1.4, 2.0, 2.3], [2.1, 2.2, 1.25]];
+const SHOUTS: [[f32; 3]; 5] = [[1.3, 2.35, 1.55], [1.2, 2.15, 1.7], [1.35, 2.25, 1.4], [1.1, 2.0, 2.3], [1.6, 2.2, 1.25]];
 const CRIES: [[f32; 3]; 3] = [[1.9, 2.2, 1.1], [1.35, 1.45, 0.85], [2.2, 1.9, 0.9]];
 const GROANS: [[f32; 3]; 3] = [[1.2, 1.3, 0.85], [1.05, 1.4, 0.95], [1.5, 1.25, 0.8]];
 const GROWLS: [[f32; 3]; 3] = [[1.35, 1.9, 1.5], [1.2, 1.55, 1.75], [1.7, 1.95, 1.15]];
 
 /// `word` out of `throat`, as loud as 1 in its loudest fiftieth of a second.
-pub(crate) fn call(throat: &Throat, word: &str, pitch: [f32; 3], shake: f32, seed: u32) -> Vec<f32> {
-    let mut take = say(throat, word, pitch, shake, seed);
+pub(crate) fn call(throat: &Throat, word: &str, pitch: [f32; 3], shake: f32, seed: u32) -> Vec<f32> { evened(say(throat, word, pitch, shake, 0.12, seed)) }
+
+fn evened(mut take: Vec<f32>) -> Vec<f32> {
     let loudest = take.chunks(882).map(|c| (c.iter().map(|x| x * x).sum::<f32>() / c.len() as f32).sqrt()).fold(1e-6, f32::max);
     for x in &mut take { *x /= loudest; }
     take
@@ -217,10 +224,14 @@ pub(crate) fn said(who: usize, cry: Cry, n: usize, place: &Place) -> Vec<u8> {
     // Growled, it is torn; afraid, it shakes, and a little when it hurts.
     let throat = Throat { rasp: v.throat.rasp + if cry == Cry::Growl { 0.4 } else { 0.0 }, ..v.throat };
     let shake = match cry { Cry::Fear => 1.0, Cry::Groan => 0.35, _ => 0.0 };
-    let mut take = call(&throat, word, pitch.map(|p| p * up), shake, 0x7A1 + ((who * 9 + cry as usize) * 8 + n) as u32 * 7919);
-    for x in &mut take { *x = (*x * 0.9).tanh(); }
+    // (A shout stops as the blow does.)
+    let stop = if cry == Cry::Kiai { 0.05 } else { 0.12 };
+    let mut take = evened(say(&throat, word, pitch.map(|p| p * up), shake, stop, 0x7A1 + ((who * 9 + cry as usize) * 8 + n) as u32 * 7919));
+    // Dubbed onto a film's sound track: no chest under 300 Hz, no air over 7 kHz, and the louder it is the harder it is driven.
+    let (drive, mut low) = (0.9 + 1.3 * loud * loud, 0.0f32);
+    for x in &mut take { low += (*x - low) * (2.0 * PI * 300.0 / SR); *x = ((*x - low) * drive).tanh(); }
     low_pass(&mut take, 7000.0);
-    room(&mut take, 0.8);
+    room(&mut take, 0.2);
     place.fill(&mut take);
     for x in &mut take { *x *= loud * MIX_KNEE; }
     encode_pcm16_music(&trimmed(soft_limit_to_pcm16(&take, MIX_KNEE)))

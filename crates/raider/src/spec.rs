@@ -10,22 +10,20 @@ const NEVER: f32 = 9999.0;
 /// The sky's width, which the spec measures in.
 const SKY: f32 = WIN_W as f32;
 
-/// `came`: the shortest and the longest wait, and the fewest and the most hits, of the many that came.
+/// `came`: the shortest and the longest wait of the many that came.
 struct Sky {
     g: Game,
     sfx: Sounds,
     from: f32,
     took: f32,
     hits: i32,
-    came: (f64, f64, i32, i32),
+    came: (f64, f64),
     share: [f64; 2],
     largest: usize,
     /// How near two planes of a flight came to each other, a share of the sky.
     near: f64,
     /// How far from the middle of the plane the next thing that hits it is.
     aside: f32,
-    ways: [bool; 3],
-    beam_due: bool,
     chain: u8,
     fallen: f32,
     /// Seconds since the ace rolled.
@@ -39,7 +37,7 @@ impl Sky {
     fn new() -> Self {
         let mut s = Self {
             g: Game::new(), sfx: Sounds { shoot: vec![Default::default(); 5], ..Sounds::default() }, from: 0.0, took: 0.0, hits: 0,
-            came: (f64::MAX, 0.0, i32::MAX, 0), share: [0.0; 2], largest: 0, near: 0.0, aside: 0.0, ways: [false; 3], beam_due: false, chain: 0, fallen: 0.1, rested: NEVER,
+            came: (f64::MAX, 0.0), share: [0.0; 2], largest: 0, near: 0.0, aside: 0.0, chain: 0, fallen: 0.1, rested: NEVER,
             flak: (0.0, 0.0), whole: false,
         };
         s.g.start_game();
@@ -70,10 +68,9 @@ impl Sky {
     fn put(&mut self, kind: EnemyKind, (x, y): (f32, f32), up: bool) -> usize {
         // A flight with nobody left in it makes room at once.
         for i in 0..MAX_FLIGHTS { self.g.flights[i].active &= self.g.enemies.iter().any(|e| e.active && e.flight == i); }
-        let heading = if up { std::f32::consts::PI } else { 0.0 };
-        spawn_flight(&mut self.g, kind, Formation::Solo, x, y, heading, &[Leg::Straight(60.0)]);
-        let i = self.g.enemies.iter().position(|e| e.active && e.t == 0.0).expect("the one just put there");
-        self.g.enemies[i].fire_timer.start(NEVER);
+        let flight = send(&mut self.g, kind, &V[..1], (x, y), if up { std::f32::consts::PI } else { 0.0 }, &[]).expect("room in the sky");
+        let i = self.g.enemies.iter().position(|e| e.active && e.flight == flight).expect("the one just put there");
+        self.g.enemies[i].gun_t = NEVER;
         i
     }
 
@@ -82,7 +79,7 @@ impl Sky {
         self.clear();
         let i = self.put(EnemyKind::Ace, (SKY / 2.0, 200.0), false);
         self.g.enemies[i].jink_cd = ACE_JINK_REST - self.rested;
-        self.g.bullets[0] = Round { x: SKY / 2.0, y: 260.0, vx: 0.0, vy: BULLET_SPEED, r: 2.0, bounced: false, active: true };
+        self.g.bullets[0] = Round { x: SKY / 2.0, y: 260.0, vx: 0.0, vy: BULLET_SPEED, r: 2.0, active: true };
         move_enemies(&mut self.g, 0.001, false, &self.sfx);
         self.g.bullets[0].active = false;
         self.g.enemies[i].jink != 0.0
@@ -101,9 +98,9 @@ impl Sky {
     /// A round at (`x`, `y`), as if it had just flown there.
     fn round(&mut self, x: f32, y: f32) {
         for b in &mut self.g.bullets { b.active = false; }
-        self.g.bullets[0] = Round { x, y, vx: 0.0, vy: BULLET_SPEED, r: 2.0, bounced: true, active: true };
+        self.g.bullets[0] = Round { x, y, vx: 0.0, vy: BULLET_SPEED, r: 2.0, active: true };
         let starts = std::array::from_fn(|i| (self.g.bullets[i].x, self.g.bullets[i].y));
-        hit_with_bullets(&mut self.g, &self.sfx, &starts, &mut [false; MAX_PLAYER_BULLETS]);
+        hit_with_bullets(&mut self.g, &self.sfx, &starts);
     }
 
     /// Rounds at what `at` says until it is gone, counting them.
@@ -118,13 +115,11 @@ impl Sky {
 
     fn struck(&mut self, by: &str) -> bool {
         let (px, py) = self.centre();
-        // The beam lies across the sky: it passes ahead, not beside.
-        let (x, y) = if by == "beam" { (px, py - self.aside) } else { (px + self.aside, py) };
+        let (x, y) = (px + self.aside, py);
         match by {
             "round" => { pool_spawn(&mut self.g.enemy_bullets, Bullet { x, y, vx: 0.0, vy: 0.0, active: true }); }
             "burst" => { pool_spawn(&mut self.g.flak_bursts, FlakBurst { x, y, t: 0.0, active: true }); }
-            "plane" => { self.put(EnemyKind::Grunt, (x, y), false); }
-            "beam" => self.beam(y),
+            "plane" => { self.put(EnemyKind::Fighter, (x, y), false); }
             "laser" => {
                 self.g.sess.level = 6;
                 self.giant();
@@ -136,7 +131,6 @@ impl Sky {
         self.frame(&[]);
         for b in &mut self.g.enemy_bullets { b.active = false; }
         for b in &mut self.g.flak_bursts { b.active = false; }
-        self.g.barrier.active = false;
         self.clear();
         true
     }
@@ -146,11 +140,6 @@ impl Sky {
         start_boss(&mut self.g, &self.sfx);
         self.g.boss_intro = Timer::default();
         (self.g.boss.entered, self.g.boss.y) = (true, (HUD_H + 40) as f32);
-    }
-
-    fn beam(&mut self, y: f32) {
-        spawn_barrier(&mut self.g, &self.sfx);
-        (self.g.barrier.y, self.g.barrier.warmup) = (y, Timer::default());
     }
 
     fn island(&mut self, size: u8) {
@@ -172,14 +161,8 @@ impl Sky {
             self.g.spawn_timer.start(DT / 2.0);
             send_waves(&mut self.g, DT, &self.sfx);
             let wait = f64::from(self.g.spawn_timer.remaining());
-            self.came = (self.came.0.min(wait), self.came.1.max(wait), 0, 0);
-            for f in pool(&self.g.flights) {
-                self.largest = self.largest.max(f.members as usize);
-                self.ways[1] |= f.y == 30.0;
-                self.ways[2] |= f.y > WIN_H as f32;
-            }
-            self.ways[0] |= self.g.bandit.1 > 0.0;
-            (self.g.bandit, self.g.bandit_rest) = ((0.0, 0.0), 0.0);
+            self.came = (self.came.0.min(wait), self.came.1.max(wait));
+            for f in self.g.flights.iter().filter(|f| f.active) { self.largest = self.largest.max(f.members as usize); }
             self.clear();
         }
     }
@@ -189,7 +172,7 @@ impl Sky {
         let mut least = f32::MAX;
         for _ in 0..100 {
             self.clear();
-            send_flights(&mut self.g);
+            send_attack(&mut self.g);
             for _ in 0..600 {
                 move_enemies(&mut self.g, DT, false, &self.sfx);
                 let there: Vec<_> = pool_iter(&self.g.enemies).collect();
@@ -215,8 +198,6 @@ impl Sky {
     }
 }
 
-fn pool(flights: &[Flight]) -> impl Iterator<Item = &Flight> { flights.iter().filter(|f| f.active) }
-
 fn middle(x: f32, y: f32, (w, h): (i32, i32)) -> (f32, f32) { (x + w as f32 / 2.0, y + h as f32 / 2.0) }
 
 impl Played for Sky {
@@ -227,11 +208,9 @@ impl Played for Sky {
             for t in [&mut g.spawn_timer, &mut g.boat_timer, &mut g.island_timer, &mut g.crate_timer, &mut g.raft_timer, &mut g.boss.escort_timer] {
                 t.start(NEVER);
             }
-            if !self.beam_due { g.barrier_timer.start(NEVER); }
-            if g.splutter_next > 1.0 { g.splutter_next = NEVER; }
         }
         match g.state {
-            State::Title => update_title(g),
+            State::Title => update_title(g, DT),
             State::Launch => { let k = if lead_fire(g) { LAUNCH_HURRY } else { 1.0 }; update_launch(g, DT * k, &self.sfx); }
             State::Play => update_play(g, DT, &self.sfx),
             State::Dead => update_dead(g, DT),
@@ -261,17 +240,15 @@ impl blip::spec::Rules for Sky {
             "plane cannot be hurt" => g.respawn_grace.start(NEVER),
             "the enemy is on its way" => {
                 self.whole = true;
-                for t in [&mut g.boat_timer, &mut g.island_timer, &mut g.barrier_timer] { *t = Timer::default(); }
+                for t in [&mut g.boat_timer, &mut g.island_timer] { *t = Timer::default(); }
                 g.start_round();
                 self.airborne();
             }
-            "engine about to cough" => g.splutter_next = 0.01,
             "planes in the chain" => self.chain = v as u8 - 1,
             "aside" => self.aside = v as f32 * SKY,
             "share of the fall gone" => self.fallen = v as f32,
-            "fighter coming" | "fighter leaving" => { let (x, y) = self.centre(); self.put(EnemyKind::Grunt, (x, y - v as f32 * SKY), fact.ends_with("leaving")); }
+            "fighter coming" | "fighter leaving" => { let (x, y) = self.centre(); self.put(EnemyKind::Fighter, (x, y - v as f32 * SKY), fact.ends_with("leaving")); }
             "flak gun away" => { let (x, y) = self.centre(); self.flak = (x, y - v as f32 * SKY); }
-            "beam is due" => { g.barrier_timer.start(0.01); self.beam_due = true; }
             "enough planes are down" => g.wave_kills = g.wave_target,
             "laser is charging" | "laser is charging at the plane" => {
                 self.giant();
@@ -320,45 +297,26 @@ impl blip::spec::Rules for Sky {
                 self.frame(&[]);
             }
             "catch medal" => { let (x, y) = self.centre(); self.g.medal = Some((x + self.aside, y)); self.frame(&[]); }
-            "shoot down fighter" => self.shoot_down(EnemyKind::Grunt),
-            "shoot down raider" => self.shoot_down(EnemyKind::Weaver),
+            "shoot down fighter" => self.shoot_down(EnemyKind::Fighter),
             "shoot down ace" => self.shoot_down(EnemyKind::Ace),
             "shoot down formation" => {
-                let form = match v as i32 { 2 => Formation::Pair, 3 => Formation::Vic, 4 => Formation::Diamond, _ => Formation::BigVic };
-                spawn_flight(&mut self.g, EnemyKind::Grunt, form, SKY / 2.0, 100.0, 0.0, &[Leg::Straight(6.0)]);
+                send(&mut self.g, EnemyKind::Fighter, &V[..v as usize], (SKY / 2.0, 100.0), 0.0, &[]);
                 for i in 0..MAX_ENEMIES { if self.g.enemies[i].active { shoot_down(&mut self.g, i, &self.sfx, false); } }
             }
-            "shoot it down" => {
-                let i = self.g.enemies.iter().position(|e| e.active).expect("a plane");
-                shoot_down(&mut self.g, i, &self.sfx, false);
-            }
             "a burning plane meets a fighter" => {
-                let i = self.put(EnemyKind::Grunt, (SKY / 2.0, 100.0), false);
+                let i = self.put(EnemyKind::Fighter, (SKY / 2.0, 100.0), false);
                 let w = new_wreck(&self.g.enemies[i]);
                 self.g.wrecks[0] = Wreck { t: w.dur * self.fallen, chain: self.chain, ..w };
                 update_wrecks(&mut self.g, 0.001, &self.sfx);
             }
-            "many rounds hit" => {
-                const N: i32 = 20_000;
-                let mut glances = 0;
-                for _ in 0..N {
-                    self.put(EnemyKind::Grunt, (SKY / 2.0, 100.0), false);
-                    self.g.bullets[0] = Round { x: SKY / 2.0, y: 100.0, vx: 0.0, vy: BULLET_SPEED, r: 2.0, bounced: false, active: true };
-                    glances += i32::from(matches!(hit_planes(&mut self.g, &self.sfx, 0, (SKY / 2.0, 100.0)), Some(Strike::Glanced)));
-                    self.clear();
-                    self.g.fx = Fx::new();
-                }
-                self.share[0] = f64::from(glances) * 100.0 / f64::from(N);
-            }
             "many aces fall" => self.fall(EnemyKind::Ace),
-            "many fighters fall" => self.fall(EnemyKind::Grunt),
-            "it is ready to fire" => for e in &mut self.g.enemies { e.fire_timer.start(0.001); },
+            "many fighters fall" => self.fall(EnemyKind::Fighter),
+            "it is ready to fire" => for e in &mut self.g.enemies { e.gun_t = 0.001; },
             "many bursts at an ace" => {
                 const N: usize = 4000;
                 self.share[0] = (0..N).filter(|_| self.burst_at_ace()).count() as f64 * 10.0 / N as f64;
             }
             "ace rolls" => while !self.burst_at_ace() {},
-            "ace from behind is called" => warn_bandit(&mut self.g),
             "many attacks come" => self.attacks(),
             "many attacks fly past" => self.fly_attacks(),
             "many crates come" => self.many(|g, sfx| {
@@ -385,21 +343,6 @@ impl blip::spec::Rules for Sky {
                 g.islands[0].active = false;
                 g.island_timer.remaining()
             }),
-            "many coughs come" => self.many(|g, sfx| {
-                (g.splutter_next, g.splutter_t) = (0.001, -1.0);
-                update_splutter(g, DT, sfx);
-                g.splutter_next
-            }),
-            "many beams come" => {
-                let mut hits = (i32::MAX, 0);
-                self.many(|g, sfx| {
-                    spawn_barrier(g, sfx);
-                    hits = (hits.0.min(g.barrier.hp), hits.1.max(g.barrier.hp));
-                    g.barrier.active = false;
-                    g.barrier_timer.remaining()
-                });
-                (self.came.2, self.came.3) = hits;
-            }
             "shoot boat" => {
                 spawn_boat(&mut self.g);
                 self.g.boats[0].y = 100.0;
@@ -410,11 +353,6 @@ impl blip::spec::Rules for Sky {
                 self.shoot(|g| g.islands[0].active.then(|| middle(g.islands[0].x, g.islands[0].y, ISLAND_SIZES[g.islands[0].size as usize])));
             }
             "it fires" => fire_flak(&mut self.g, self.flak.0, self.flak.1, &self.sfx),
-            "beam comes" => spawn_barrier(&mut self.g, &self.sfx),
-            "shoot motor down" => {
-                self.beam(BARRIER_START_Y);
-                self.shoot(|g| g.barrier.active.then_some((g.barrier.motor_x, g.barrier.y)));
-            }
             "shoot the ace down" => self.shoot(|g| g.enemies.iter().find(|e| e.active).map(|e| middle(e.x, e.y, (ENEMY_W, ENEMY_H)))),
             "let it fly" => {}
             "giant comes" => start_boss(&mut self.g, &self.sfx),
@@ -475,34 +413,26 @@ impl blip::spec::Rules for Sky {
             "went" => ((g.player_x - self.from) / SKY) as f64,
             "airspeed" => g.airspeed as f64,
             "stalls" => yes(g.stall_fall > 0.0),
-            "first cough after" => SPLUTTER_FIRST as f64,
             "shortest wait" => self.came.0,
             "longest wait" => self.came.1,
-            "fewest hits" => self.came.2 as f64,
-            "most hits" => self.came.3 as f64,
             "rounds" => pool_iter(&g.bullets).count() as f64,
             "enemy rounds" => pool_iter(&g.enemy_bullets).count() as f64,
-            "planes" => active_enemies(g) as f64,
-            "glances in a hundred" | "guns left in a hundred" | "dodges in ten" => self.share[0],
-            "it slid" => f64::from((pool(&g.flights).next()?.x / SKY - 0.5).abs()),
+            "planes" => pool_iter(&g.enemies).count() as f64,
+            "guns left in a hundred" | "dodges in ten" => self.share[0],
+            "it slid" => f64::from((pool_iter(&g.enemies).next()?.centre().0 / SKY - 0.5).abs()),
             "repairs left in a hundred" => self.share[1],
             "planes of a flight come within" => self.near,
             "largest formation" => self.largest as f64,
-            "aces from behind come" => yes(self.ways[0]),
-            "pincers come" => yes(self.ways[1]),
-            "pairs from behind come" => yes(self.ways[2]),
             "flak guns" => FLAK_GUNS[g.islands[0].size as usize].len() as f64,
             "hits it took" => self.hits as f64,
             "shells" => pool_iter(&g.flak).count() as f64,
-            "beam" => yes(g.barrier.active),
-            "beam came down" => ((g.barrier.y - BARRIER_START_Y) / SKY) as f64,
             "duel" => yes(g.duel == Duel::On),
             "giant" => yes(g.boss.active),
             "planes to shoot down" => g.wave_target as f64,
             "hits the giant takes" => g.boss.max_hp as f64,
             "fighters come with it" => yes(g.boss.escort_timer.active()),
             "rounds in a burst" => boss_burst_len(g.boss.tier) as f64,
-            "a fighter's guns rest" => gun_rest(EnemyKind::Grunt, g.sess.level as f32 - 1.0) as f64,
+            "a fighter's guns rest" => gun_rest(EnemyKind::Fighter, g.sess.level as f32 - 1.0) as f64,
             "bursts before it reloads" => g.boss.turrets[0].ammo as f64 / boss_burst_len(g.boss.tier) as f64,
             "reloading takes" => RELOAD_SECS as f64,
             "fans" => gunners(BossPattern::Fan),

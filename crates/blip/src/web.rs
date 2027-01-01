@@ -20,6 +20,7 @@ extern "C" {
     fn blip_picture(width: i32, height: i32);
     fn blip_crt() -> i32;
     fn blip_glitch() -> i32;
+    fn blip_pace(pace: f32);
 }
 
 /// Whether the picture gets the CRT treatment: curved glass, bloom, scanlines
@@ -97,6 +98,14 @@ pub(crate) fn local_touch(slot: usize) -> Option<(f32, f32, bool)> {
         let (x, y) = mouse_position();
         Some((x / screen_width(), y / screen_height(), true))
     }
+}
+
+/// Play the sound last given a volume at this many times its own speed.
+pub(crate) fn pace(pace: f32) {
+    #[cfg(target_arch = "wasm32")]
+    unsafe { blip_pace(pace); }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = pace;
 }
 
 /// A short buzz under the player's thumb (a paddle hit, a lost life). Only

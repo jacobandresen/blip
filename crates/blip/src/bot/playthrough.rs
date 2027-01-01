@@ -97,6 +97,7 @@ pub fn playthroughs(list: &'static [Playthrough]) {
         r.on = true;
         r.maxt = p.seconds;
         r.playthrough = Some(p);
+        if let Some(ms) = p.setting("REACT").and_then(|v| v.parse::<f32>().ok()) { r.react = (ms * 0.06).round() as usize; }
     });
 }
 

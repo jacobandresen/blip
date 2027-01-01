@@ -127,6 +127,17 @@ impl LoopVoice {
         }
     }
 
+    /// As `set`, played at `pace` times its own speed (0.5 to 4): its pitch follows, as an engine's does its revs. Natively it
+    /// keeps its own.
+    pub fn set_at(&mut self, key: usize, s: &BlipSound, volume: f32, pace: f32) {
+        self.set(key, s, volume);
+        if self.on.is_some() {
+            // (The page paces the sound it was last asked to set.)
+            set_sound_volume(s, self.volume);
+            crate::web::pace(pace);
+        }
+    }
+
     /// As `set`, to a loop that may not have arrived yet: silent until it has.
     pub fn set_late(&mut self, key: usize, s: &LateSound, volume: f32) {
         match s.get() { Some(s) => self.set(key, &s, volume), None => self.stop() }

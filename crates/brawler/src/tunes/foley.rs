@@ -38,6 +38,16 @@ impl Foley {
         });
     }
 
+    /// Flesh or leather struck: it gives in a dozen places within a hundredth of a second, each with a pitch of its own from `hz` to
+    /// two octaves over it. (One band alone rings like a drum.)
+    pub fn slaps(&mut self, at: f32, hz: f32, amp: f32, long: f32) {
+        for k in 0..11 {
+            let late = if k > 0 { 0.013 * long * self.rng.next_f32().powf(1.5) } else { 0.0 };
+            let (up, hard) = (4.6f32.powf(self.rng.next_f32()), 1.0 + 0.33 * self.rng.noise());
+            self.band(at + late, hz * up, 0.8, amp * hard * up.powf(-0.25), 0.0003, 0.0045 * long);
+        }
+    }
+
     /// A very short damped sine: the pitch centre of a knock, dead in ~50 ms.
     pub fn knock(&mut self, at: f32, f: f32, amp: f32, tau: f32) {
         let off = (at * SR) as usize;
@@ -197,33 +207,38 @@ pub struct Hand {
 /// 120 Hz.) `step` is how far up a combo it comes: each lands higher. `weight` 0..1 runs from a jab to a heavy kick, which has a
 /// chest behind it that no film had. A `kick` is duller and has more cloth in it. No two takes are alike: the seed moves every part.
 pub fn blow(h: &Hand, step: usize, weight: f32, kick: bool, seed: u32) -> Foley {
-    let mut s = Foley::new(0.55, seed);
+    let mut s = Foley::new(0.6, seed);
     let mut about = |wide: f32| 1.0 + wide * s.rng.noise();
-    let long = (1.0 + 0.9 * weight) * about(0.15);
-    let up = [1.0, 1.36, 1.8][step];
+    let long = (1.2 + 0.7 * weight) * about(0.15);
+    let up = [1.0, 1.24, 1.95][step];
     let thud = h.thud * up * (1.0 - 0.12 * weight) * if kick { 0.82 } else { 1.0 } * about(0.03);
     let (stick, cloth) = if kick { (0.7 * h.stick, 1.7 * h.cloth) } else { (h.stick, h.cloth) };
-    let gap = 0.009 * about(0.4);
-    // The dubbing stage has three ways of it: the stick and the leather, the stick a moment before a duller slap, and all at once
-    // with two small ones after. (When, how loud, how bright.)
-    let way: &[(f32, f32, f32)] = match seed % 3 {
+    let gap = 0.011 * about(0.4);
+    // The dubbing stage has five ways of it: the stick and the leather, the stick a moment before a duller slap, all at once with two
+    // small ones after, a whip's tip and then the body, and a handful of wet leather. (When, how loud, how bright.)
+    let way: &[(f32, f32, f32)] = match seed % 5 {
         0 => &[(0.0, 1.0, 1.0), (gap, 0.7, 1.0)],
         1 => &[(0.0, 0.55, 1.7), (gap * 2.0, 1.15, 0.75)],
-        _ => &[(0.0, 1.15, 0.9), (gap * 0.7, 0.5, 1.4), (gap * 3.0, 0.4, 1.1)],
+        2 => &[(0.0, 1.15, 0.9), (gap * 0.7, 0.5, 1.4), (gap * 3.0, 0.4, 1.1)],
+        3 => &[(0.0, 0.3, 2.6), (gap * 1.4, 1.1, 0.9)],
+        _ => &[(0.0, 0.8, 0.7), (gap * 0.9, 0.8, 0.8), (gap * 2.1, 0.7, 0.9), (gap * 3.6, 0.35, 1.0)],
     };
     for &(at, amp, bright) in way {
-        s.band(at, thud, 1.3, 2.6 * amp, 0.0004, 0.018 * long);
-        s.band(at, thud * 3.1, 1.0, 1.5 * amp * stick * bright, 0.0002, 0.015 * long);
-        s.band(at, 3000.0 * up.powf(0.6), 0.9, amp * stick * bright, 0.0002, 0.011 * long);
-        s.knock(at, thud, 0.5 * amp, 0.010 * long);
+        s.slaps(at, thud, 1.5 * amp, long);
+        s.band(at, thud * 1.2, 0.5, 2.1 * amp / up, 0.0006, 0.015 * long);
+        s.band(at, 2300.0 * up.powf(0.9), 0.6, 1.5 * amp * stick * bright * up.sqrt(), 0.0002, 0.006 * long);
+        s.band(at, 5200.0, 0.6, 0.32 * up * up * amp * stick * bright, 0.0001, 0.003);
     }
-    s.band(0.006, 1500.0, 0.7, 0.5 * cloth, 0.006, 0.022 * long);
+    s.band(0.008, 1700.0, 0.5, 0.45 * cloth, 0.008, 0.030 * long);
     if h.ring > 0.0 { for (up, amp) in [(1.0, 0.22), (1.52, 0.14), (2.31, 0.08)] { s.knock(0.002, h.ring * up, amp, 0.05 / up); } }
-    s.tape(1.6);
+    s.tape(2.2);
+    // (Each step up a combo has less under it.)
+    let (thin, mut low) = (TAU * [0.0, 200.0, 600.0][step] / SR, 0.0f32);
+    for x in &mut s.buf { low += (*x - low) * thin; *x -= low; }
     // The weight of a big one, and the chest it lands on.
     // (Recorded, it falls from some 260 Hz to 70 in a tenth of a second.)
     s.band(0.001, 130.0, 0.8, 1.1 * weight * h.chest, 0.002, 0.032);
-    s.tone(0.001, 0.13, |k| 68.0 + 200.0 * (-5.5 * k).exp(), &[1.0, 0.3], 0.0, |k| 0.6 * weight * h.chest * (k * 20.0).min(1.0) * (1.0 - k).powi(2));
+    s.tone(0.001, 0.13, |k| 68.0 + 200.0 * (-5.5 * k).exp(), &[1.0, 0.3], 0.0, |k| 0.35 * weight * h.chest * (k * 20.0).min(1.0) * (1.0 - k).powi(2));
     s
 }
 
@@ -281,8 +296,8 @@ pub fn slam(p: &Place, seed: u32) -> Foley {
         s.band(at, knock * 7.0, 0.9, (1.0 + 1.2 * hollow) * amp, 0.0004, 0.012 + 0.02 * hollow);
     }
     // Flesh: a wide wet slap with a chest behind it.
-    s.band(0.0, 460.0, 0.9, 4.2, 0.0004, 0.036);
-    s.band(0.0, 1500.0, 0.8, 3.4, 0.0003, 0.026);
+    s.slaps(0.0, 430.0, 3.4, 2.4);
+    s.band(0.0, 900.0, 0.5, 3.0, 0.0004, 0.030);
     s.band(0.004, 3400.0, 0.7, 1.9, 0.0003, 0.016);
     s.band(0.0, 150.0, 0.7, 2.4, 0.002, 0.05);
     s.knock(0.0, 78.0, 0.6, 0.05);
@@ -309,8 +324,9 @@ pub fn fall(p: &Place, seed: u32) -> Foley {
     for (amp, bright, then) in [(0.8, 0.7, 0.06), (1.0, 0.8, 0.075), (0.6, 1.0, 0.055), (0.55, 1.5, 0.11), (0.3, 1.2, 0.0)] {
         let amp = amp * (1.0 + 0.25 * s.rng.noise());
         s.band(at, p.deep * 1.5, 0.8, 2.2 * amp, 0.0015, 0.036);
-        s.knock(at, p.deep * 0.9, 0.5 * amp, 0.030);
-        s.band(at, p.knock, 1.0, 3.0 * amp, 0.0008, 0.018 + 0.022 * p.hollow);
+        s.knock(at, p.deep * 0.9, 0.3 * amp, 0.030);
+        s.slaps(at, p.knock * 1.2, 1.3 * amp * bright, 1.6);
+        s.band(at, p.knock, 0.7, 2.4 * amp, 0.0008, 0.018 + 0.022 * p.hollow);
         s.band(at, p.knock * 2.4, 1.0, (1.8 + 1.4 * p.hollow) * amp, 0.0006, 0.016 + 0.014 * p.hollow);
         s.band(at, 1500.0, 0.8, 2.4 * amp * bright, 0.0005, 0.016);
         s.band(at, 4300.0, 0.7, 1.7 * amp * bright, 0.0004, 0.011);

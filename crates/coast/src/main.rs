@@ -15,7 +15,9 @@ use blip::{play_sfx_volume, sound, web, Blip, Fx, Jukebox, LateSound, Session, S
 mod tunes;
 mod bot;
 mod car;
+mod coachwork;
 mod draw;
+mod fleet;
 mod houses;
 mod legend;
 mod levels;
@@ -45,6 +47,10 @@ pub const PANIC_SECS: f32 = 1.3;
 /// Wheel track points kept (a quarter segment apart, so the last 100 segments), and the share of the caked dust the
 /// wind blows off a second.
 pub const TRACKS: usize = 400;
+
+/// Where the wheels went: along the road, across it, how far either side of that each pair, and how hard they marked it (0 to 1).
+#[derive(Clone, Copy)]
+pub struct Track { pub z: f32, pub x: f32, pub half: f32, pub press: f32 }
 pub const DIRT_FADE: f32 = 0.04;
 pub const NITRO_POINTS: i32 = 500;
 /// The standing quarter mile from GO is timed, in metres. Under QUICK_SECS it pays: 7.8 s on the engine alone, 6.7 s
@@ -82,8 +88,8 @@ const PLAYLISTS: [[&str; 3]; 5] = [
     ["CORNER_STORE_STOMP", "BRASS_TACKS", "LATE_TRAIN_HOME"],
 ];
 
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub enum State { Title, Radio, Count, Play, Goal, TimeUp, Results }
+#[derive(Copy, Clone, Default, PartialEq, Eq, Debug)]
+pub enum State { #[default] Title, Radio, Count, Play, Goal, TimeUp, Results }
 
 /// Something the player hears (main loop) and the bot counts.
 #[derive(Copy, Clone, PartialEq, Debug)]
@@ -125,9 +131,8 @@ pub struct Game {
     pub nitros: i32,
     /// Seconds over the standing quarter mile, once driven.
     pub quarter: Option<f32>,
-    /// Seen only: the tracks the wheels have left in the verge (z, x across), and the dust caked on the car (0 to 1)
-    /// in the verge's colour, washed off slowly by the wind.
-    pub tracks: std::collections::VecDeque<(f32, f32)>,
+    /// Seen only: the tracks the wheels have left, and the dust caked on the car (0 to 1) in the verge's colour, washed off slowly by the wind.
+    pub tracks: std::collections::VecDeque<Track>,
     pub dirt: f32,
     pub dirt_col: [u8; 3],
     /// Seen and heard only, under nitrous: how hard the two are pressed into their seats (0 to 1, up as the bottle
@@ -372,12 +377,18 @@ impl Game {
             let v = |k: usize| from.verge[0][k] as f32 + (to.verge[0][k] as f32 - from.verge[0][k] as f32) * t;
             self.dirt_col = [v(0) as u8, v(1) as u8, v(2) as u8];
             self.dirt = (self.dirt + dt * 0.5 * (0.3 + c.pct())).min(1.0);
-            if self.tracks.back().is_none_or(|&(z, _)| c.z - z > SEG * 0.25) {
-                self.tracks.push_back((c.z, c.x));
-                if self.tracks.len() > TRACKS { self.tracks.pop_front(); }
-            }
         } else {
             self.dirt = (self.dirt - dt * DIRT_FADE).max(0.0);
+        }
+        // Ruts in the verge; on the road the rubber of tyres that slide, brake hard or spin off the line, the two sides' crossing as the
+        // car goes round.
+        let spin = c.mode == Mode::Spin;
+        let press = if c.off > 0.0 { 1.0 } else if spin { 0.9 } else if c.scrub > 0.02 { (0.35 + c.scrub * 2.0).min(0.9) } else if c.braking && c.pct() > 0.25 { 0.35 }
+            else if self.trip_t < 1.2 && c.speed > 0.0 { 0.8 } else { 0.0 };
+        let was = self.tracks.back().map_or(0.0, |t| t.press);
+        if (press > 0.0 || was > 0.0) && self.tracks.back().is_none_or(|t| c.z - t.z > SEG * if spin { 0.08 } else { 0.25 }) {
+            self.tracks.push_back(Track { z: c.z, x: c.x, half: 0.1 * if spin { spun(c.t).cos() } else { 1.0 }, press });
+            if self.tracks.len() > TRACKS { self.tracks.pop_front(); }
         }
     }
 
@@ -586,19 +597,15 @@ fn read() -> Input {
 
 blip::sounds!(pub Sounds {
     beep, go, checkpoint, fork, bump, crash, scrape, close, card, nitro, shift, goal, time_up, tick, radio_static = "static",
-    squeal, brake, squeak, gravel, traffic_far, pass, horn, heart, plutt, prrt, clutch, blast,
-    traffic: [blip::BlipSound; mix::TRAFFIC_PITCHES] = [sound!("traffic0"), sound!("traffic1"), sound!("traffic2"), sound!("traffic3"), sound!("traffic4")],
+    squeal, howl, chirp, spin, brake, squeak, gravel, traffic, pass, horn, heart, plutt, prrt, clutch, blast,
+    backfire: [blip::BlipSound; 3] = [sound!("backfire0"), sound!("backfire1"), sound!("backfire2")],
     engine: [blip::BlipSound; mix::ENGINE_BANDS] = [
         sound!("engine0"), sound!("engine1"), sound!("engine2"), sound!("engine3"), sound!("engine4"), sound!("engine5"),
-        sound!("engine6"), sound!("engine7"), sound!("engine8"), sound!("engine9"), sound!("engine10"), sound!("engine11"),
-        sound!("engine12"), sound!("engine13"), sound!("engine14"), sound!("engine15"), sound!("engine16"), sound!("engine17"),
-        sound!("engine18"), sound!("engine19"), sound!("engine20"), sound!("engine21"), sound!("engine22"), sound!("engine23"),
+        sound!("engine6"), sound!("engine7"), sound!("engine8"),
     ],
     overrun: [blip::BlipSound; mix::ENGINE_BANDS] = [
         sound!("overrun0"), sound!("overrun1"), sound!("overrun2"), sound!("overrun3"), sound!("overrun4"), sound!("overrun5"),
-        sound!("overrun6"), sound!("overrun7"), sound!("overrun8"), sound!("overrun9"), sound!("overrun10"), sound!("overrun11"),
-        sound!("overrun12"), sound!("overrun13"), sound!("overrun14"), sound!("overrun15"), sound!("overrun16"), sound!("overrun17"),
-        sound!("overrun18"), sound!("overrun19"), sound!("overrun20"), sound!("overrun21"), sound!("overrun22"), sound!("overrun23"),
+        sound!("overrun6"), sound!("overrun7"), sound!("overrun8"),
     ],
     // A quarter of the game's download, and all of it background.
     wind_low: LateSound = LateSound::fetch("coast", "wind_low"),
@@ -628,7 +635,7 @@ fn play_cues(g: &mut Game, sfx: &Sounds) {
 
 /// A screen to look at with BLIP_SCREENSHOT_OUT: COAST_SCENE=title, radio or results (a whole trip driven first),
 /// stage (COAST_STAGE's road, driven COAST_SECS seconds by the autopilot, then COAST_NITRO seconds of a nitrous
-/// shot if set); otherwise the arcade's card.
+/// shot if set, with COAST_CARS on it); otherwise the arcade's card.
 fn scene(g: &mut Game) {
     match std::env::var("COAST_SCENE").as_deref() {
         Ok("title") => {}
@@ -648,6 +655,7 @@ fn scene(g: &mut Game) {
             g.start_trip(0);
             g.road = Road::new(num("COAST_STAGE", 0.0) as usize);
             g.set(State::Play);
+            g.trip_t = CARD_SECS;
             for _ in 0..(num("COAST_SECS", 10.0) / STEP) as usize { let c = bot::autopilot(g); g.drive(c, STEP); }
             // COAST_NITRO: then a bottle fired and that many seconds of it, on a road cleared of traffic.
             if let Some(n) = std::env::var("COAST_NITRO").ok().and_then(|v| v.parse::<f32>().ok()) {
@@ -655,6 +663,13 @@ fn scene(g: &mut Game) {
                 g.car.nitro = 1;
                 g.car.fire_nitro();
                 for _ in 0..(n / STEP) as usize { let c = bot::autopilot(g); g.drive(Controls { gas: true, brake: false, ..c }, STEP); g.cars.clear(); }
+            }
+            // COAST_CARS: only these on the road, each model:colour:segments ahead:lane (0, 1, 2 a saloon, a camper, a lorry; lane 0 comes the other way).
+            if let Ok(cars) = std::env::var("COAST_CARS") {
+                g.cars = cars.split(',').enumerate().map(|(k, c)| {
+                    let v: Vec<f32> = c.split(':').filter_map(|n| n.parse().ok()).collect();
+                    Car::new(g.car.z + v[2] * SEG, v[3] as usize, MAX_SPEED * 0.5, [Model::Hatch, Model::Van, Model::Truck][v[0] as usize], v[1] as usize, 900 + k as u32)
+                }).collect();
             }
             g.fx = Fx::new();
             g.state_t = 9.0;
@@ -667,9 +682,9 @@ fn scene(g: &mut Game) {
 fn card_scene(g: &mut Game) {
     g.start_trip(0);
     g.set(State::Play);
+    g.trip_t = CARD_SECS;
     for _ in 0..(CARD_SECS / STEP) as usize { let c = bot::autopilot(g); g.drive(c, STEP); }
     g.state_t = CARD_SECS;
-    g.trip_t = CARD_SECS;
     g.time -= CARD_SECS;
     g.fx = Fx::new();
     let z = g.car.z + SEG * 22.0;
@@ -682,6 +697,7 @@ blip::game!("COAST", WIN_W, WIN_H, run_game);
 
 async fn run_game(mut blip: Blip) {
     // A bright, filled picture: the interlace and bloom turned down as in the other painted games.
+    blip.set_fine(2);
     blip.set_interlace(0.88);
     blip.set_bloom(0.3);
     let art = draw::Art::load();
@@ -718,7 +734,11 @@ async fn run_game(mut blip: Blip) {
         on_air = if music.playing() == on_air.0 && !tuned { (on_air.0, on_air.1 + dt) } else { (music.playing(), 0.0) };
 
         blip.clear(BLIP_BLACK);
-        if !blip::unseen() { blip.shaken(&g.shake, || draw::draw(&blip, &g, &art, &hair)); }
+        if !blip::unseen() {
+            blip.shaken(&g.shake, || draw::scene(&blip, &g, &art, &hair));
+            blip.smooth_edges();
+            draw::over(&blip, &g, &art);
+        }
         if let (Some(i), false) = (on_air.0, matches!(g.state, State::Title | State::Radio | State::Results)) { draw::on_air(&blip, songs[i], on_air.1); }
         blip.next_frame().await;
     }

@@ -1,5 +1,5 @@
-//! The player's rounds against everything they can hit (planes, the boss, boats, batteries, islands, the barrier's
-//! motor), and the pickups caught.
+//! The player's rounds against everything they can hit (planes, the boss, boats, batteries, islands), and the pickups
+//! caught.
 
 use super::*;
 
@@ -13,21 +13,13 @@ pub(super) fn round_hits_rect(from: (f32, f32), round: &Round, x: f32, y: f32, w
     )
 }
 
-/// The player's rounds against the enemies, the boss and the barrier: each one
-/// shoots a plane down, glances off one (once), or chips at the boss.
-pub(super) fn hit_with_bullets(g: &mut Game, sfx: &Sounds, bullet_starts: &[(f32, f32); MAX_PLAYER_BULLETS],
-                    bullet_left_screen: &mut [bool; MAX_PLAYER_BULLETS]) {
-    for bi in 0..MAX_PLAYER_BULLETS {
+/// The player's rounds against the enemies: each one shoots a plane down, or chips at something bigger.
+pub(super) fn hit_with_bullets(g: &mut Game, sfx: &Sounds, bullet_starts: &[(f32, f32); MAX_PLAYER_BULLETS]) {
+    for (bi, &start) in bullet_starts.iter().enumerate() {
         if !g.bullets[bi].active { continue; }
-        let start = bullet_starts[bi];
         let bw = g.bullets[bi].r * 2.0 + 2.0;
         let (bx, by) = (g.bullets[bi].x - bw / 2.0, g.bullets[bi].y);
-        match hit_planes(g, sfx, bi, start) {
-            Some(Strike::Down) => { g.bullets[bi].active = false; continue; }
-            // glanced off: it flies on, away from the plane, even if it was leaving the screen
-            Some(Strike::Glanced) => { bullet_left_screen[bi] = false; continue; }
-            None => {}
-        }
+        if hit_planes(g, sfx, bi, start) { g.bullets[bi].active = false; continue; }
         let (bossw, bossh) = boss_size(g.boss.tier);
         if g.boss.active && round_hits_rect(start, &g.bullets[bi], g.boss.x, g.boss.y, bossw, bossh) {
             g.bullets[bi].active = false;
@@ -37,39 +29,16 @@ pub(super) fn hit_with_bullets(g: &mut Game, sfx: &Sounds, bullet_starts: &[(f32
         // Flak batteries on land.
         if g.bullets[bi].active && land::hit_battery(g, bx + bw / 2.0, by, sfx) { g.bullets[bi].active = false; }
         if g.bullets[bi].active { hit_islands(g, sfx, bi, start, (bx, by)); }
-        if g.bullets[bi].active && g.barrier.active && !g.barrier.warmup.active() { hit_motor(g, sfx, bi, start, (bx, by)); }
     }
 }
 
-/// What a round did to the planes it met.
-pub(super) enum Strike { Down, Glanced }
-
-/// The first plane round `bi` meets: shot down (some go down in flames), or, now and then, a glancing blow: a
-/// spark, and the round away at 35-80 degrees to one side, a little slower, the plane unharmed (once a round).
-pub(super) fn hit_planes(g: &mut Game, sfx: &Sounds, bi: usize, start: (f32, f32)) -> Option<Strike> {
-    for ei in 0..MAX_ENEMIES {
-        if !g.enemies[ei].active { continue; }
-        let (ex, ey) = (g.enemies[ei].x, g.enemies[ei].y);
-        if !round_hits_rect(start, &g.bullets[bi], ex, ey, ENEMY_W as f32, ENEMY_H as f32) { continue; }
-        if !g.bullets[bi].bounced && rand_range_f32(0.0, 1.0) < RICOCHET_CHANCE {
-            let b = &mut g.bullets[bi];
-            let side = if rand_range_f32(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
-            let a = 0.6 + rand_range_f32(0.0, 1.0) * 0.8;
-            let v = BULLET_SPEED * 0.8;
-            b.vx = side * v * a.sin();
-            b.vy = v * a.cos();
-            b.bounced = true;
-            let (sx, sy) = (b.x, b.y);
-            g.spawn_explosion(sx, sy, 0.18, BlipColor::new(1.0, 0.95, 0.7, 1.0));
-            let take = &sfx.ricochet[(rand() % sfx.ricochet.len() as u32) as usize];
-            play_sfx_volume(take, 0.7);
-            return Some(Strike::Glanced);
-        }
-        if duel_absorbs(g, ei) { return Some(Strike::Down); }
-        shoot_down(g, ei, sfx, rand_range_f32(0.0, 1.0) < FLAMES_CHANCE);
-        return Some(Strike::Down);
-    }
-    None
+/// The first plane round `bi` meets is shot down (some go down in flames); whether it met one.
+fn hit_planes(g: &mut Game, sfx: &Sounds, bi: usize, start: (f32, f32)) -> bool {
+    let round = g.bullets[bi];
+    let met = |e: &Enemy| e.active && round_hits_rect(start, &round, e.x, e.y, ENEMY_W as f32, ENEMY_H as f32);
+    let Some(ei) = g.enemies.iter().position(met) else { return false };
+    if !duel_absorbs(g, ei) { shoot_down(g, ei, sfx, rand_range_f32(0.0, 1.0) < FLAMES_CHANCE); }
+    true
 }
 
 /// Boats don't fight back — a quick bonus target for a stray shot.
@@ -98,7 +67,7 @@ pub(super) fn hit_islands(g: &mut Game, sfx: &Sounds, bi: usize, start: (f32, f3
         if !round_hits_rect(start, &g.bullets[bi], ix, iy, iw as f32, ih as f32) { continue; }
         g.bullets[bi].active = false;
         g.islands[isi].hp -= 1;
-        g.spawn_explosion(bx, by, 0.5, EXPLOSION_ORANGE);
+        g.spawn_explosion(bx, by, SPARK, EXPLOSION_ORANGE);
         if g.islands[isi].hp <= 0 {
             g.islands[isi].active = false;
             blip::bot::add("islands", 1.0);
@@ -111,28 +80,6 @@ pub(super) fn hit_islands(g: &mut Game, sfx: &Sounds, bi: usize, start: (f32, f3
         }
         return;
     }
-}
-
-/// The laser barrier's motor — the only part of it that's shootable, and not shootable at all while it's still
-/// warming up (matches the beam itself not being able to hurt the player yet either).
-pub(super) fn hit_motor(g: &mut Game, sfx: &Sounds, bi: usize, start: (f32, f32), (bx, by): (f32, f32)) {
-    let (mx, my) = (g.barrier.motor_x - MOTOR_W / 2.0, g.barrier.y - MOTOR_H / 2.0);
-    if !round_hits_rect(start, &g.bullets[bi], mx, my, MOTOR_W, MOTOR_H) { return; }
-    g.bullets[bi].active = false;
-    g.barrier.hp -= 1;
-    g.spawn_explosion(bx, by, 0.6, EXPLOSION_ORANGE);
-    if g.barrier.hp > 0 {
-        play_take(&sfx.enemy_explode, 1.0);
-        return;
-    }
-    g.barrier.active = false;
-    blip::bot::add("barriers", 1.0);
-    stop_sound(&sfx.barrier_hum);
-    stop_sound(&sfx.barrier_hum2);
-    let (mx, my) = (g.barrier.motor_x, g.barrier.y);
-    g.spawn_explosion(mx, my, 2.0, EXPLOSION_ORANGE);
-    g.score_at(mx, my, 300 * g.sess.level);
-    play_take(&sfx.boss_explode, 1.0);
 }
 
 /// A power-up the plane flew through this frame: one more weapon level, or a bonus at the top.
@@ -183,7 +130,7 @@ pub(super) fn catch_health(g: &mut Game, player_before: (f32, f32), starts: &[Op
 /// the boss's end, which wins the game on the last level.
 pub(super) fn hit_boss(g: &mut Game, bx: f32, by: f32, sfx: &Sounds) {
     g.boss.hp -= 1;
-    g.spawn_explosion(bx, by, 0.6, EXPLOSION_ORANGE);
+    g.spawn_explosion(bx, by, SPARK, EXPLOSION_ORANGE);
     hit_lasers(g, bx, by, sfx);
     hit_turret(g, bx, by, sfx);
     if g.boss.hp <= 0 { boss_down(g, sfx); }

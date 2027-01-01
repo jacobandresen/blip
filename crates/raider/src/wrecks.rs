@@ -26,8 +26,8 @@ pub(super) fn shoot_down_chain(g: &mut Game, ei: usize, sfx: &Sounds, flames: bo
         play_take(&sfx.enemy_explode, 1.0);
     }
     throw_debris(g, &e, 2 + chain as usize * 2);
-    let pts = match e.kind { EnemyKind::Grunt => 20, EnemyKind::Weaver => 30, EnemyKind::Ace => 50 };
-    g.score_at(ecx, ecy, pts * g.sess.level);
+    let pts = if e.kind == EnemyKind::Ace { 50 } else { 20 };
+    g.score(pts * g.sess.level);
     g.wave_kills += 1;
     // The whole flight shot down, none got away.
     let f = &mut g.flights[e.flight];
@@ -37,17 +37,10 @@ pub(super) fn shoot_down_chain(g: &mut Game, ei: usize, sfx: &Sounds, flames: bo
         // so the bonus alone hardly told steady flying from spraying (skill 0.32).
         let bonus = FLIGHT_BONUS * f.members as i32 * g.sess.level * g.streak.multiple();
         g.sess.add_score(bonus);
-        g.fx.popup(ecx, ecy - 30.0, &format!("FLIGHT +{bonus}"), BLIP_YELLOW);
+        g.fx.popup(ecx, (ecy - 30.0).max(POPUP_TOP), &format!("FLIGHT +{bonus}"), BLIP_YELLOW);
         blip::bot::add("flights_down", 1.0);
     }
     if g.flights[e.flight].duel { duel_won(g, ecx, ecy); }
-    if g.flights[e.flight].bandit {
-        let bonus = BANDIT_BONUS * g.sess.level * g.streak.multiple();
-        g.sess.add_score(bonus);
-        g.fx.popup(ecx, ecy - 30.0, &format!("BANDIT +{bonus}"), BLIP_YELLOW);
-        g.wing.say("SPLASH ONE BANDIT!");
-        blip::bot::add("bandits_down", 1.0);
-    }
     if e.kind == EnemyKind::Ace {
         blip::bot::add("aces_down", 1.0);
         pool_spawn(&mut g.powerups, Powerup { x: e.x, y: e.y, active: true });
@@ -63,7 +56,7 @@ fn throw_debris(g: &mut Game, e: &Enemy, n: usize) {
         let a = rand_range_f32(0.0, std::f32::consts::TAU);
         let v = 40.0 + rand_range_f32(0.0, 1.0) * 90.0;
         pool_spawn(&mut g.debris, Debris {
-            x: cx, y: cy, vx: a.cos() * v + e.heading.sin() * e.speed * 0.6, vy: a.sin() * v + e.heading.cos() * e.speed * 0.6,
+            x: cx, y: cy, vx: a.cos() * v + e.heading.sin() * ENEMY_SPEED * 0.6, vy: a.sin() * v + e.heading.cos() * ENEMY_SPEED * 0.6,
             rot: a, spin: rand_range_f32(-12.0, 12.0), size: 3.0 + rand_range_f32(0.0, 1.0) * 4.0,
             ttl: 0.7 + rand_range_f32(0.0, 1.0) * 0.6, active: true,
         });
@@ -96,94 +89,34 @@ fn chain_reaction(g: &mut Game, x: f32, y: f32, chain: u8, sfx: &Sounds) {
     g.sess.add_score(pts);
     const CALLS: [&str; 6] = ["SPLASH TWO", "SPLASH THREE", "TRIPLE SPLASH", "SPLASH FOUR", "GOING BALLISTIC", "TARGET-RICH"];
     let call = CALLS[(chain as usize - 1).min(CALLS.len() - 1)];
-    g.fx.popup(x, y - 24.0, &format!("{call} +{pts}"), BLIP_ORANGE);
+    g.fx.popup(x, (y - 24.0).max(POPUP_TOP), &format!("+{pts}"), BLIP_ORANGE);
     g.chain_best = g.chain_best.max(chain + 1);
-    g.chain_banner = (call, 1.6, chain + 1);
+    g.chain_banner = (call, 1.6);
     blip::bot::add("chain_links", 1.0);
     blip::bot::set("chain_max", g.chain_best as f64);
 }
 
-/// A burning plane's fall, one of the Fall styles at random. Whatever the
-/// style it starts with the plane's own velocity: a wreck keeps flying the
-/// way the plane was, and only drag and the turn it falls into change that.
+/// A burning plane's fall. It carries on the way the plane was flying: straight, rolling slowly as its nose drops, or
+/// round and down in a spiral that tightens.
 pub(super) fn new_wreck(e: &Enemy) -> Wreck {
     // A banked plane falls into a turn that way; a level one either way.
     let side = if e.bank.abs() > 0.05 { e.bank.signum() } else if rand_range_f32(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
-    let fall = match rand_range_f32(0.0, 1.0) {
-        r if r < 0.30 => Fall::Roll,
-        r if r < 0.55 => Fall::Spiral,
-        r if r < 0.70 => Fall::FlatSpin,
-        r if r < 0.85 => Fall::Dive,
-        _ => Fall::Tumble,
-    };
-    let mut w = Wreck { x: e.x, y: e.y, heading: e.heading, kind: e.kind, active: true,
-        course: e.heading, speed: e.speed, fall,
-        spin: side * (1.0 + rand_range_f32(0.0, 1.0) * 3.0), bend: side * rand_range_f32(0.0, 1.0) * 0.25,
-        wobble: rand_range_f32(0.0, 1.0) * 2.0, dur: WRECK_SECS * (0.75 + rand_range_f32(0.0, 1.0) * 0.55), ..DEAD_WRECK };
-    match fall {
-        Fall::Roll => {}
-        // a descending turn: `spin` is the turn rate, tightening as it falls
-        Fall::Spiral => { w.spin = side * (1.4 + rand_range_f32(0.0, 1.0) * 0.8); w.dur *= 1.15; }
-        Fall::FlatSpin => { w.spin = side * (7.0 + rand_range_f32(0.0, 1.0) * 4.0); w.dur *= 0.8; }
-        Fall::Dive => { w.spin = 0.0; w.bend = 0.0; w.wobble = 0.4 + rand_range_f32(0.0, 1.0) * 0.5; }
-        Fall::Tumble => { w.spin = side * (3.0 + rand_range_f32(0.0, 1.0) * 3.0); w.flip_t = 0.2 + rand_range_f32(0.0, 1.0) * 0.3; }
-    }
-    w
+    let spirals = rand_range_f32(0.0, 1.0) < 0.4;
+    let (turn, spin) = if spirals { (rand_range_f32(1.4, 2.2), 0.0) } else { (0.0, rand_range_f32(1.5, 4.0)) };
+    Wreck { x: e.x, y: e.y, heading: e.heading, roll: e.lean(), kind: e.kind, active: true, turn: side * turn, spin: side * spin,
+        dur: WRECK_SECS * rand_range_f32(0.8, 1.3), ..DEAD_WRECK }
 }
 
-/// Advance a wreck's inherited course and speed; drag, turning and rotation continue as it falls behind the scrolling ground.
+/// Fly a wreck on for `dt`: the lower it is, the more it lags with the ground that runs past at `scroll`.
 pub(super) fn fly_wreck(w: &mut Wreck, scroll: f32, dt: f32) {
-    let drag = match w.fall {
-        Fall::Dive => -0.15,     // nose down, gravity outruns drag
-        Fall::Spiral => 0.1,
-        Fall::Roll => 0.35,
-        Fall::Tumble => 0.8,
-        Fall::FlatSpin => 1.3,   // a flat spin bleeds speed fast
-    };
-    w.speed *= 1.0 - drag * dt;
-    match w.fall {
-        Fall::Spiral => {
-            // the turn tightens as the spiral winds down; the nose follows the path
-            w.spin *= 1.0 + 0.45 * dt;
-            w.course += w.spin * dt;
-            w.heading = w.course + w.spin.signum() * 0.25;
-        }
-        Fall::Dive => {
-            w.heading = w.course + (w.t * 6.0).sin() * 0.08 * w.wobble;
-        }
-        Fall::Tumble => {
-            w.flip_t -= dt;
-            if w.flip_t <= 0.0 {
-                w.spin = -w.spin * (0.7 + rand_range_f32(0.0, 1.0) * 0.6);
-                w.flip_t = 0.15 + rand_range_f32(0.0, 1.0) * 0.35;
-            }
-            w.heading += w.spin * dt;
-            w.course += w.bend * dt;
-        }
-        Fall::Roll => {
-            // rolling about its length as it falls off into a dive: the nose stays on the path
-            w.spin *= 1.0 + 0.8 * dt;
-            w.roll += w.spin * 1.6 * dt;
-            w.course += w.bend * dt;
-            w.heading = w.course + (w.t * 5.0).sin() * 0.05 * w.wobble;
-        }
-        Fall::FlatSpin => {
-            w.spin *= 1.0 + 0.8 * dt; // the rotation tightens as it falls
-            w.heading += (w.spin + (w.t * 5.0).sin() * w.wobble) * dt;
-            w.course += w.bend * dt;
-        }
-    }
-    // Gravity pulls the nose down: hard in a dive, some in a spiral or roll, a flat spin stays flat.
-    let nose = match w.fall { Fall::Dive => 1.25, Fall::Spiral | Fall::Roll => 0.9, Fall::Tumble => 0.6, Fall::FlatSpin => 0.15 };
-    w.pitch += (nose - w.pitch) * (1.4 * dt).min(1.0);
-    if w.fall == Fall::Tumble { w.roll += w.spin * 0.7 * dt; }
-    if w.fall == Fall::Spiral { w.roll = w.spin.signum() * 0.9; }
-    // height lost, as a share of the fall: the lower, the more it lags with the ground
-    let low = (w.t / w.dur).min(1.0);
+    w.turn *= 1.0 + 0.45 * dt;
+    w.heading += w.turn * dt;
+    w.roll += if w.turn == 0.0 { w.spin * dt } else { (0.9 * w.turn.signum() - w.roll) * (3.0 * dt).min(1.0) };
+    w.pitch += (1.1 - w.pitch) * (1.4 * dt).min(1.0);
     // Pointing down, less of its speed carries it across the sea.
-    let across = w.speed * w.pitch.cos();
-    w.x += w.course.sin() * across * dt;
-    w.y += w.course.cos() * across * dt + SEA_SCROLL_SPEED * scroll * low * dt;
+    let across = ENEMY_SPEED * w.pitch.cos();
+    w.x += w.heading.sin() * across * dt;
+    w.y += w.heading.cos() * across * dt + SEA_SCROLL_SPEED * scroll * (w.t / w.dur).min(1.0) * dt;
 }
 
 pub(super) fn update_wrecks(g: &mut Game, dt: f32, sfx: &Sounds) {
@@ -203,8 +136,7 @@ fn burn_wrecks(g: &mut Game, dt: f32) {
         w.puff_t -= dt;
         let (cx, cy, k) = (w.x + ENEMY_W as f32 / 2.0, w.y + ENEMY_H as f32 / 2.0, w.t / w.dur);
         let (emit, done) = (w.puff_t <= 0.0, w.t >= w.dur);
-        // a diving plane burns hardest, trailing the thickest smoke
-        if emit { w.puff_t = if w.fall == Fall::Dive { 0.022 } else { 0.035 }; }
+        if emit { w.puff_t = 0.03; }
         if done { w.active = false; }
         let s = 1.0 - 0.55 * k;
         if emit && !done {
