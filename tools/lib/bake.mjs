@@ -45,6 +45,12 @@ function parted(l, layers) {
   return [false, true].map((side) => { const i = l.tris.map((_, k) => k).filter((k) => inside[k] === side); return { ...l, inside: side, tris: i.map((k) => l.tris[k]), uv: i.map((k) => l.uv[k]) }; });
 }
 
+/** A layer in two where `front` says: a face has a place of its own on the picture, finer than the scalp behind it. */
+function fronted(l) {
+  if (!l.front || l.inside) return [l];
+  return [false, true].map((side) => { const i = l.tris.map((_, k) => k).filter((k) => l.tris[k].every((v) => l.front(l.sets.fist[v])) === side); return { ...l, front: side, tris: i.map((k) => l.tris[k]), uv: i.map((k) => l.uv[k]) }; });
+}
+
 /** The triangles that can be seen, and two rings more: what is under the clothes is left out. Skin that only a top covers is
  *  kept for when that is torn off, a row of it lying over the rest so that no gap opens between them. */
 function visible(layers) {
@@ -56,7 +62,7 @@ function visible(layers) {
     if (l.when || l.cards) return [{ ...l, from: n }];
     const on = near(l, shows[n]), out = [{ ...l, from: n }], pick = (keep) => { const i = l.tris.map((t, k) => k).filter((k) => keep(l.tris[k])); return { tris: i.map((k) => l.tris[k]), uv: i.map((k) => l.uv[k]) }; };
     Object.assign(out[0], pick((t) => t.some((v) => on[v])));
-    out.push(...parted(out.shift(), layers));
+    out.push(...parted(out.shift(), layers).flatMap(fronted));
     if (l.both) return out;
     if (under) { const all = near(l, under[n]); out.push({ ...l, from: n, when: 'torn', ...pick((t) => !t.every((v) => on[v]) && t.some((v) => all[v])) }); }
     return out;
@@ -70,7 +76,7 @@ function joined(layers, open) {
     const known = new Map();
     l.tris.forEach((t, i) => tris.push({ layer: n, v: t.map((v, k) => {
       const uv = l.uv[i][k], key = `${v}/${uv[0].toFixed(5)}/${uv[1].toFixed(5)}`;
-      if (!known.has(key)) { known.set(key, verts.length); verts.push({ layer: n, inside: l.inside, own: v, uv, p: l.sets.fist[v], n: l.ways.fist[v], w: l.weights[v], open: open[n][v] }); }
+      if (!known.has(key)) { known.set(key, verts.length); verts.push({ layer: n, of: `${l.from} ${l.when} ${l.inside}`, inside: l.inside, hair: l.hair, front: l.front === true, own: v, uv, p: l.sets.fist[v], n: l.ways.fist[v], w: l.weights[v], open: Math.max(l.open ?? 0, open[n][v]) }); }
       return known.get(key);
     }) }));
   });
@@ -80,7 +86,7 @@ function joined(layers, open) {
 /** Fewer points: one after another is drawn into a neighbour where that changes the shape and its light least. `worth`
  *  says how much a point matters. (Edges and the seams of the picture only shrink along themselves.) */
 function thinned({ verts, tris }, budget, worth) {
-  const place = (v) => `${verts[v].layer}:${verts[v].own}`, id = new Map(), group = verts.map((_, v) => { const k = place(v); if (!id.has(k)) id.set(k, id.size); return id.get(k); });
+  const place = (v) => `${verts[v].of}:${verts[v].own}`, id = new Map(), group = verts.map((_, v) => { const k = place(v); if (!id.has(k)) id.set(k, id.size); return id.get(k); });
   const n = id.size, round = Array.from({ length: n }, () => new Set()), rep = new Array(n), quad = Array.from({ length: n }, () => new Float64Array(10));
   verts.forEach((_, v) => { rep[group[v]] ??= v; });
   const gone = new Uint8Array(n), dead = new Uint8Array(tris.length), corner = tris.map((t) => [...t.v]);
