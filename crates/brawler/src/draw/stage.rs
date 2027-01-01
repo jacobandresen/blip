@@ -79,17 +79,17 @@ pub(crate) fn draw_stage(blip: &Blip, g: &Game) {
     } else { 0.0 };
     let show = Show { bow, focus: (g.p[0].x + g.p[1].x) / 2.0, star: star(g),
         car: g.drivebys.into_iter().filter(|d| d.facing != 0.0 && d.t < 12.0).min_by(|a, b| a.t.total_cmp(&b.t)), ..Show::at(g.now, g.roar) };
-    let Some((_, cards)) = stills(blip, g.stage, g.now, true) else { return };
+    let Some(cards) = stills(blip, g.stage, PaintMode::AtOnce) else { return };
     // (MACK's friends' car, painted while he fights and has not called them yet.)
     let coming = g.drivebys.iter().any(|d| d.active);
-    let car = if g.p.iter().any(|f| f.arch().build == Build::Ganger) { stills(blip, CAR, g.now, coming) } else { None };
+    let car = if g.p.iter().any(|f| f.arch().build == Build::Ganger) { stills(blip, CAR, if coming { PaintMode::AtOnce } else { PaintMode::Step }) } else { None };
     let mut s = scene(blip, g, show, &cards);
     s.backdrop(g.stage);
     s.off(1.0);
     if g.slow > 0.0 { draw_finish(blip, g); }
     s.floor(g.stage);
     if g.slow <= 0.0 { s.onlookers(g.stage); }
-    if let Some((_, car)) = &car {
+    if let Some(car) = &car {
         for d in &g.drivebys {
             if d.facing != 0.0 { s.tyre_smoke(d); }
             if d.active { s.lowrider(car, &lowrider::Drive::of(d)); }
@@ -109,7 +109,7 @@ fn scene<'a>(blip: &'a Blip, g: &Game, show: Show, cards: &'a [(f32, Still)]) ->
 /// What drifts before the fighters: the mist at the temple.
 pub(crate) fn draw_before(blip: &Blip, g: &Game) {
     if g.stage != temple::STAGE { return; }
-    if let Some((_, cards)) = stills(blip, g.stage, g.now, true) { temple::before(&scene(blip, g, Show::at(g.now, g.roar), &cards)); }
+    if let Some(cards) = stills(blip, g.stage, PaintMode::AtOnce) { temple::before(&scene(blip, g, Show::at(g.now, g.roar), &cards)); }
 }
 
 impl Show {
@@ -123,56 +123,95 @@ fn held(view: View, now: f32, much: f32) -> View {
     View { eye: (aside + much * (5.0 * (now * 0.43).sin() + 2.5 * (now * 0.71 + 1.0).sin()), low + much * (1.6 * (now * 0.57 + 2.0).sin())), ..view }
 }
 
-/// A stage with nobody fighting on it, moved down by `shift`: what stands behind a screen, coming out of the dark once it is painted. The
-/// camera wanders.
+/// A stage with nobody fighting on it, moved down by `shift`: what stands behind a screen. An instant half-res
+/// preview paints in one frame while the full-res cards finish quietly in the background. The camera wanders.
 pub(crate) fn draw_place(blip: &Blip, stage: usize, shift: f32, now: f32, roar: Roar) {
     const DARK: BlipColor = c(0.03, 0.03, 0.06);
-    let Some((done, cards)) = stills(blip, stage, now, false) else { return blip.fill_rect(0.0, 0.0, W, WIN_H as f32, DARK) };
+    let Some(cards) = stills(blip, stage, PaintMode::Preview) else { return blip.fill_rect(0.0, 0.0, W, WIN_H as f32, DARK) };
     let s = Scene { blip, show: Show::at(now, roar), cards: &cards, view: held(View::WIDE, now * 0.7, 8.0), down: shift };
     s.backdrop(stage);
     s.floor(stage);
     s.onlookers(stage);
     s.ends(stage % STAGES, Crash::NONE);
     blip.set_offset(0.0, 0.0);
-    let dark = 1.0 - (now - done) / 0.35;
-    if (0.0..=1.0).contains(&dark) { blip.fill_rect(0.0, 0.0, W, WIN_H as f32, with_alpha(DARK, dark)); }
 }
 
-/// A stage's finished pictures, and when they were done.
-type Done = (f32, std::rc::Rc<Vec<(f32, Still)>>);
-/// A stage's pictures on the easel.
-struct Easel { stage: usize, set: Set, done: Option<Done> }
+/// A stage's finished pictures.
+type Cards = std::rc::Rc<Vec<(f32, Still)>>;
+/// A stage's pictures on the easel: `draft` is an instant 0.5x preview freed once `done` finishes.
+struct Easel { stage: usize, set: Set, draft: Option<Cards>, done: Option<Cards> }
+
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum PaintMode { AtOnce, Preview, Step }
 
 /// The car's pictures, after the stages'.
 const CAR: usize = STAGES;
 /// How many strips a stage is painted in, one a frame: in a browser it takes 0.8 s; at a quarter of a desktop's speed a strip is 37 ms.
 const STRIPS: usize = 48;
 
+fn paint_stage(stage: usize, s: &mut Set) {
+    const PAINT: [fn(&mut Set); STAGES + 1] = [dock::paint, temple::paint, airbase::paint, rooftop::paint, hood::paint, pagoda::paint, island::paint, colosseum::paint, lowrider::paint];
+    PAINT[stage](s);
+    if stage != CAR { ends::paint(s, stage); }
+}
+
 impl Easel {
-    fn strip(&mut self, now: f32) {
-        const PAINT: [fn(&mut Set); STAGES + 1] = [dock::paint, temple::paint, airbase::paint, rooftop::paint, hood::paint, pagoda::paint, island::paint, colosseum::paint, lowrider::paint];
-        let stage = self.stage;
-        let done = self.set.strip(|s| { PAINT[stage](s); if stage != CAR { ends::paint(s, stage); } });
-        self.done = done.map(|cards| (now, std::rc::Rc::new(cards)));
+    fn new(stage: usize, fine: f32) -> Self { Self { stage, set: Set::new(fine, STRIPS), draft: None, done: None } }
+    fn strip(&mut self) {
+        if let Some(cards) = self.set.strip(|s| paint_stage(self.stage, s)) {
+            self.done = Some(std::rc::Rc::new(cards));
+            self.draft = None;
+        }
+    }
+    /// A 0.5x one-pass preview (~16x fewer pixels than full-res) so fighter select never waits on a blank screen.
+    fn ensure_draft(&mut self) {
+        if self.done.is_some() || self.draft.is_some() { return; }
+        let mut quick = Set::new(0.5, 1);
+        if let Some(cards) = quick.strip(|s| paint_stage(self.stage, s)) {
+            self.draft = Some(std::rc::Rc::new(cards));
+        }
     }
 }
 
-/// The stage's pictures (or the car's) and when they were done: painted a strip a frame from when it is first shown, or `at_once`. The last
-/// four are kept.
-fn stills(blip: &Blip, stage: usize, now: f32, at_once: bool) -> Option<Done> {
-    std::thread_local! { static EASELS: std::cell::RefCell<Vec<Easel>> = const { std::cell::RefCell::new(Vec::new()) }; }
+std::thread_local! {
+    static EASELS: std::cell::RefCell<Vec<Easel>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The stage's pictures (or the car's): kept cached for all stages so browsing fighters stays instant.
+fn stills(blip: &Blip, stage: usize, mode: PaintMode) -> Option<Cards> {
+    let fine = if blip.low_power() { 1.0 } else { 2.0 };
     EASELS.with_borrow_mut(|all| {
-        let new = || Easel { stage, set: Set::new(if blip.low_power() { 1.0 } else { 2.0 }), done: None };
-        let mut e = all.iter().position(|e| e.stage == stage).map_or_else(new, |i| all.remove(i));
+        let mut e = all.iter().position(|e| e.stage == stage).map_or_else(|| Easel::new(stage, fine), |i| all.remove(i));
+        if mode == PaintMode::Preview && e.done.is_none() { e.ensure_draft(); }
         while e.done.is_none() {
-            e.strip(now);
-            if !at_once { break; }
+            e.strip();
+            if mode != PaintMode::AtOnce { break; }
         }
-        let done = e.done.clone();
+        let out = e.done.clone().or_else(|| (mode == PaintMode::Preview).then(|| e.draft.clone()).flatten());
         all.insert(0, e);
-        all.truncate(4);
-        done
+        all.truncate(STAGES + 1);
+        out
     })
+}
+
+/// Paint one strip of the next unfinished stage in the background (prioritising `prefer`, then all stages)
+/// so full-resolution backdrops are already waiting when the player steps through fighters.
+pub(crate) fn warm_stages(blip: &Blip, prefer: &[usize]) {
+    let fine = if blip.low_power() { 1.0 } else { 2.0 };
+    EASELS.with_borrow_mut(|all| {
+        if all.first().is_some_and(|e| e.done.is_none()) { return; }
+        for stage in prefer.iter().copied().chain(0..STAGES) {
+            let s = stage % STAGES;
+            if let Some(e) = all.iter_mut().find(|e| e.stage == s) {
+                if e.done.is_none() { e.strip(); return; }
+            } else {
+                let mut e = Easel::new(s, fine);
+                e.strip();
+                all.push(e);
+                return;
+            }
+        }
+    });
 }
 
 impl Scene<'_> {

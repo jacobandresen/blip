@@ -473,6 +473,15 @@ pub(super) fn hiss(buf: &mut [f32], off: usize, rise: f32, fade: f32, metal: f32
     });
 }
 
+/// A dusty tambourine: two quick bursts of bright metallic jingles, as a hand shakes it on a breakbeat.
+pub(super) fn tamb(buf: &mut [f32], off: usize, v: f32, rng: &mut Rng) {
+    for (late, amp, fade) in [(0.0f32, 1.0f32, 0.032f32), (0.018, 0.55, 0.048)] {
+        let at = off + (late * SR) as usize;
+        hiss(buf, at, 0.002, fade, 1.6, v * amp * 1.15, rng);
+        rattle(buf, at, 6200.0, 0.7, fade * 0.7, v * amp * 2200.0, rng);
+    }
+}
+
 /// Metal struck: its own crowd of tones (Hz, how loud, seconds), each sliding from `from` times its pitch.
 fn metal(buf: &mut [f32], off: usize, tones: &[(f32, f32, f32)], from: f32, bloom: f32, v: f32) {
     for (k, &(hz, amp, fade)) in tones.iter().enumerate() {

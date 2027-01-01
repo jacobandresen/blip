@@ -95,7 +95,7 @@ pub(super) struct Canvas { x: f32, y: f32, k: f32, w: usize, h: usize, top: usiz
 impl Canvas {
     /// One for the rectangle, `k` points to a unit.
     pub(super) fn new(x: f32, y: f32, w: f32, h: f32, k: f32) -> Self {
-        let (w, h) = ((w * k) as usize, (h * k) as usize);
+        let (w, h) = (((w * k) as usize).max(1), ((h * k) as usize).max(1));
         Self { x, y, k, w, h, top: 0, px: Vec::new(), dry: Vec::with_capacity(w * h * 4) }
     }
     /// Begin the `i`th of `n` strips: all that is painted falls on that alone, until it is `dried`.
@@ -173,15 +173,15 @@ pub(super) const ASIDE: f32 = 92.0;
 
 /// What a stage is painted on: one card behind the other, each with how far off it stands (`size`, as in `View::rect`), in the order they
 /// are asked for.
-pub(super) struct Set { cards: Vec<(f32, Canvas)>, at: usize, strip: usize, fine: f32 }
+pub(super) struct Set { cards: Vec<(f32, Canvas)>, at: usize, strip: usize, strips: usize, fine: f32 }
 
 impl Set {
-    pub(super) fn new(fine: f32) -> Self { Self { cards: Vec::new(), at: 0, strip: 0, fine } }
+    pub(super) fn new(fine: f32, strips: usize) -> Self { Self { cards: Vec::new(), at: 0, strip: 0, strips: strips.max(1), fine } }
     /// A card as wide as can be seen of it, from the row `y` down `h`. (What is far off is a little out of focus: half as many points each
     /// way.)
     pub(super) fn card(&mut self, size: f32, y: f32, h: f32) -> &mut Canvas {
         let aside = ASIDE * (1.0 - size).max(0.0) + 6.0;
-        let fine = if size < 0.15 { 1.0 } else { self.fine };
+        let fine = if size < 0.15 { self.fine.min(1.0) } else { self.fine };
         self.on(size, (-aside, y, W + 2.0 * aside, h), fine)
     }
     /// The ground from the row `top` down.
@@ -190,13 +190,13 @@ impl Set {
         self.on(1.0, (-84.0, top, W + 168.0, GROUND_END - top), fine)
     }
     /// The side of something that goes far away (`Scene::wall`): less fine, for most of it is seen small.
-    pub(super) fn along(&mut self, far: f32, top: f32, deep: f32, h: f32) -> &mut Canvas { self.on(0.0, (far, top, deep, h), 1.0) }
+    pub(super) fn along(&mut self, far: f32, top: f32, deep: f32, h: f32) -> &mut Canvas { let fine = self.fine.min(1.0); self.on(0.0, (far, top, deep, h), fine) }
     /// A small picture round a point of its own, which moves.
     pub(super) fn thing(&mut self, x: f32, y: f32, w: f32, h: f32) -> &mut Canvas { let fine = self.fine; self.on(0.0, (x, y, w, h), fine) }
     fn on(&mut self, size: f32, (x, y, w, h): (f32, f32, f32, f32), k: f32) -> &mut Canvas {
         if self.at == self.cards.len() {
             let mut c = Canvas::new(x, y, w, h, k);
-            c.strip(self.strip, STRIPS);
+            c.strip(self.strip, self.strips);
             self.cards.push((size, c));
         }
         self.at += 1;
@@ -204,12 +204,12 @@ impl Set {
     }
     /// Paint the next strip of every card; the finished pictures, after the last.
     pub(super) fn strip(&mut self, paint: impl FnOnce(&mut Self)) -> Option<Vec<(f32, Still)>> {
-        for (_, c) in &mut self.cards { c.strip(self.strip, STRIPS); }
+        for (_, c) in &mut self.cards { c.strip(self.strip, self.strips); }
         self.at = 0;
         paint(self);
         for (_, c) in &mut self.cards { c.dried(); }
         self.strip += 1;
-        (self.strip == STRIPS).then(|| self.cards.iter_mut().map(|(size, c)| (*size, c.done())).collect())
+        (self.strip == self.strips).then(|| self.cards.iter_mut().map(|(size, c)| (*size, c.done())).collect())
     }
 }
 

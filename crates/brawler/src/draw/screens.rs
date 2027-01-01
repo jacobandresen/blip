@@ -47,6 +47,7 @@ pub(crate) fn draw_title(blip: &Blip, g: &Game) {
     let now = g.now;
     // A night stage, knocked back so the sign is the brightest thing on it.
     draw_place(blip, 1, 0.0, now, Roar::QUIET);
+    warm_stages(blip, &[home_of(0), home_of(1)]);
     blip.fill_rect(0.0, 0.0, WIN_W as f32, FLOOR_Y, BlipColor { r: 0.02, g: 0.01, b: 0.08, a: 0.70 });
 
     // Rays turning slowly behind the sign, the way a fight poster has them.
@@ -134,8 +135,11 @@ pub(crate) fn draw_select(blip: &Blip, g: &Game) {
     // Behind them, dimmed, the home of whoever the cursor is on (in versus,
     // of player two: where that match will be), raised to the preview's floor.
     let ground = 236.0;
-    let home = home_of(if versus { g.pick2 } else { g.pick });
+    let cursor = if versus { g.pick2 } else { g.pick };
+    let home = home_of(cursor);
     draw_place(blip, home, ground - FLOOR_Y, g.now, Roar::QUIET);
+    let cols = ROSTER.div_ceil(2);
+    warm_stages(blip, &[home_of((cursor + 1) % ROSTER), home_of((cursor + ROSTER - 1) % ROSTER), home_of((cursor + cols) % ROSTER)]);
     blip.fill_rect(0.0, 0.0, WIN_W as f32, WIN_H as f32, BlipColor { r: 0.02, g: 0.02, b: 0.05, a: 0.48 });
     blip.fill_rect(0.0, 250.0, WIN_W as f32, WIN_H as f32 - 250.0, BlipColor { r: 0.03, g: 0.03, b: 0.06, a: 1.0 });
     stamp(blip, if versus { "CHOOSE YOUR FIGHTERS" } else { "CHOOSE YOUR FIGHTER" },

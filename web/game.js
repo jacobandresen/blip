@@ -78,7 +78,7 @@ miniquad_add_plugin({ register_plugin: register_plugin });
 document.addEventListener('touchstart', function (e) { if (!onPageControl(e) && e.cancelable) e.preventDefault(); }, { passive: false });
 /** Whether an event is on something of the page's own, not the game's. */
 function onPageControl(e) {
-  return e.target.closest && e.target.closest('a, button, input, textarea, #need-coin-overlay, #net-card, #controls-card, #install-sheet, .swipe-hint');
+  return e.target.closest && e.target.closest('a, button, input, textarea, #need-coin-overlay, #net-card, #controls-card, #install-sheet, #blip-share-modal, .swipe-hint');
 }
 
 // The vendored runtime reports its failures with alert(), a dialog nobody

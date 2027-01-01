@@ -8,23 +8,26 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BLIP">
-  <title>Brawler – Fighting game, free online | BLIP Arcade</title>
+  <title>Brawler – Free 2-Player Online Retro Fighting Game | BLIP Arcade</title>
   <!-- page-info -->
-  <meta name="description" content="Brawler, a free fighting game in your browser and a tribute to Street Fighter II: ten fighters of its own, each with special moves, training and versus play.">
+  <meta name="description" content="Play Brawler, a free Street Fighter II-style browser fighting game: ten fighters with special moves, training, and 2-player online versus with a friend.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
   <link rel="canonical" href="https://jacobandresen.github.io/blip/brawler/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="BLIP Arcade">
-  <meta property="og:title" content="Brawler – Fighting game, free online | BLIP Arcade">
-  <meta property="og:description" content="Brawler, a free fighting game in your browser and a tribute to Street Fighter II: ten fighters of its own, each with special moves, training and versus play.">
+  <meta property="og:title" content="Brawler – Free 2-Player Online Retro Fighting Game | BLIP Arcade">
+  <meta property="og:description" content="Play Brawler, a free Street Fighter II-style browser fighting game: ten fighters with special moves, training, and 2-player online versus with a friend.">
   <meta property="og:url" content="https://jacobandresen.github.io/blip/brawler/">
   <meta property="og:image" content="https://jacobandresen.github.io/blip/brawler/share.jpg">
+  <meta property="og:image:alt" content="Brawler – Fighting game on BLIP Arcade">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Brawler – Fighting game, free online | BLIP Arcade">
-  <meta name="twitter:description" content="Brawler, a free fighting game in your browser and a tribute to Street Fighter II: ten fighters of its own, each with special moves, training and versus play.">
+  <meta name="twitter:title" content="Brawler – Free 2-Player Online Retro Fighting Game | BLIP Arcade">
+  <meta name="twitter:description" content="Play Brawler, a free Street Fighter II-style browser fighting game: ten fighters with special moves, training, and 2-player online versus with a friend.">
   <meta name="twitter:image" content="https://jacobandresen.github.io/blip/brawler/share.jpg">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Brawler","url":"https://jacobandresen.github.io/blip/brawler/","image":"https://jacobandresen.github.io/blip/brawler/share.jpg","description":"Brawler, a free fighting game in your browser and a tribute to Street Fighter II: ten fighters of its own, each with special moves, training and versus play.","genre":"Fighting game","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","playMode":["SinglePlayer","MultiPlayer"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":2},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
+  <meta name="twitter:image:alt" content="Brawler – Fighting game on BLIP Arcade">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Brawler","url":"https://jacobandresen.github.io/blip/brawler/","image":"https://jacobandresen.github.io/blip/brawler/share.jpg","screenshot":["https://jacobandresen.github.io/blip/brawler/screenshot.png","https://jacobandresen.github.io/blip/brawler/shot-1.png","https://jacobandresen.github.io/blip/brawler/shot-2.png","https://jacobandresen.github.io/blip/brawler/shot-3.png"],"description":"Play Brawler, a free Street Fighter II-style browser fighting game: ten fighters with special moves, training, and 2-player online versus with a friend.","genre":"Fighting game","keywords":"fighting game online, 2 player browser fighting game, street fighter tribute, retro arcade","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","isAccessibleForFree":true,"author":{"@type":"Person","name":"Jacob Andresen"},"playMode":["SinglePlayer","MultiPlayer"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":2},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"BLIP Arcade","item":"https://jacobandresen.github.io/blip/"},{"@type":"ListItem","position":2,"name":"Brawler","item":"https://jacobandresen.github.io/blip/brawler/"}]}</script>
   <!-- /page-info -->
   <!-- The game's own folder: saved to a home screen, it is its own app. -->
@@ -62,10 +65,11 @@
     var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
-  <script src="../cabinet.js?v=128"></script>
-  <link rel="stylesheet" href="../blip.css?v=230">
+  <script src="../cabinet.js?v=129"></script>
+  <script src="../share.js" defer></script>
+  <link rel="stylesheet" href="../blip.css?v=231">
   <script src="../controller.js?v=5" defer></script>
-  <script src="../game.js?v=55" defer blocking="render"></script>
+  <script src="../game.js?v=56" defer blocking="render"></script>
   <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.4.0/dist/blip-net.js" defer></script>
   <script src="../friend.js?v=1" defer></script>
 </head>
@@ -73,9 +77,9 @@
   <!-- page-intro -->
   <header class="page-intro">
     <h1>Brawler: fighting game, free to play online</h1>
-    <p>Brawler, a free fighting game in your browser and a tribute to Street Fighter II: ten fighters of its own, each with special moves, training and versus play. It has its own name, rules and look.</p>
-    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, alone or with a friend on their own device. No download or sign-up. Controls: Move: ← → or A D; Punch: SPACE or F; Kick: Z or G.</p>
-    <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a>: <a href="../serpent/" tabindex="-1">Serpent</a> · <a href="../bouncer/" tabindex="-1">Bouncer</a> · <a href="../defender/" tabindex="-1">Defender</a> · <a href="../rally/" tabindex="-1">Rally</a> · <a href="../meteors/" tabindex="-1">Meteors</a> · <a href="../bubbler/" tabindex="-1">Bubbler</a> · <a href="../raider/" tabindex="-1">Raider</a> · <a href="../adder/" tabindex="-1">Adder</a> · <a href="../warlock/" tabindex="-1">Warlock</a> · <a href="../kubo/" tabindex="-1">Kubo</a> · <a href="../coast/" tabindex="-1">Coast</a> · <a href="../orbit/" tabindex="-1">Orbit</a></nav>
+    <p>Play Brawler, a free Street Fighter II-style browser fighting game: ten fighters with special moves, training, and 2-player online versus with a friend. A free, non-commercial fan tribute to Street Fighter II with its own name, rules and look.</p>
+    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, solo against CHILL, SHARP or WICKED AI, or 2-player versus with a friend on two devices via a 4-letter lobby code or offline Blip-Beep sound pairing. No ads, download or sign-up. Controls: Move: ← → or A D; Punch: SPACE or F; Kick: Z or G.</p>
+    <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a> · <a href="../games/brawler/" tabindex="-1">Brawler guide</a> · <a href="../martial-arts/" tabindex="-1">Martial Arts of Brawler</a> · <a href="../games/" tabindex="-1">All 13 games</a> · <a href="../ai/" tabindex="-1">How the AI works</a>: <a href="../serpent/" tabindex="-1">Serpent (Snake game)</a> · <a href="../bouncer/" tabindex="-1">Bouncer (Brick breaker)</a> · <a href="../defender/" tabindex="-1">Defender (Space shooter)</a> · <a href="../rally/" tabindex="-1">Rally (Tennis game)</a> · <a href="../meteors/" tabindex="-1">Meteors (Space rock shooter)</a> · <a href="../bubbler/" tabindex="-1">Bubbler (Bubble platformer)</a> · <a href="../raider/" tabindex="-1">Raider (Shoot 'em up)</a> · <a href="../adder/" tabindex="-1">Adder (Multiplayer snake arena)</a> · <a href="../warlock/" tabindex="-1">Warlock (Maze shooter)</a> · <a href="../kubo/" tabindex="-1">Kubo (Cube-hopping game)</a> · <a href="../coast/" tabindex="-1">Coast (Road-trip racing game)</a> · <a href="../orbit/" tabindex="-1">Orbit (Tube shooter)</a></nav>
   </header>
   <!-- /page-intro -->
 

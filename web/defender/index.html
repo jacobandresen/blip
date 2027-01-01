@@ -8,23 +8,26 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BLIP">
-  <title>Defender – Space shooter, free online | BLIP Arcade</title>
+  <title>Defender – Free Online Space Invaders-Style Shooter | BLIP Arcade</title>
   <!-- page-info -->
-  <meta name="description" content="Defender, a free space shooter and a tribute to Space Invaders: hold the line under crumbling shields against divers, death-ray saucers and motherships.">
+  <meta name="description" content="Play Defender, a free Space Invaders-style browser shooter: hold the line under crumbling shields against divers, death-ray saucers and motherships.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
   <link rel="canonical" href="https://jacobandresen.github.io/blip/defender/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="BLIP Arcade">
-  <meta property="og:title" content="Defender – Space shooter, free online | BLIP Arcade">
-  <meta property="og:description" content="Defender, a free space shooter and a tribute to Space Invaders: hold the line under crumbling shields against divers, death-ray saucers and motherships.">
+  <meta property="og:title" content="Defender – Free Online Space Invaders-Style Shooter | BLIP Arcade">
+  <meta property="og:description" content="Play Defender, a free Space Invaders-style browser shooter: hold the line under crumbling shields against divers, death-ray saucers and motherships.">
   <meta property="og:url" content="https://jacobandresen.github.io/blip/defender/">
   <meta property="og:image" content="https://jacobandresen.github.io/blip/defender/share.jpg">
+  <meta property="og:image:alt" content="Defender – Space shooter on BLIP Arcade">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Defender – Space shooter, free online | BLIP Arcade">
-  <meta name="twitter:description" content="Defender, a free space shooter and a tribute to Space Invaders: hold the line under crumbling shields against divers, death-ray saucers and motherships.">
+  <meta name="twitter:title" content="Defender – Free Online Space Invaders-Style Shooter | BLIP Arcade">
+  <meta name="twitter:description" content="Play Defender, a free Space Invaders-style browser shooter: hold the line under crumbling shields against divers, death-ray saucers and motherships.">
   <meta name="twitter:image" content="https://jacobandresen.github.io/blip/defender/share.jpg">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Defender","url":"https://jacobandresen.github.io/blip/defender/","image":"https://jacobandresen.github.io/blip/defender/share.jpg","description":"Defender, a free space shooter and a tribute to Space Invaders: hold the line under crumbling shields against divers, death-ray saucers and motherships.","genre":"Space shooter","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","playMode":"SinglePlayer","numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":1},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
+  <meta name="twitter:image:alt" content="Defender – Space shooter on BLIP Arcade">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Defender","url":"https://jacobandresen.github.io/blip/defender/","image":"https://jacobandresen.github.io/blip/defender/share.jpg","screenshot":["https://jacobandresen.github.io/blip/defender/screenshot.png","https://jacobandresen.github.io/blip/defender/shot-1.png","https://jacobandresen.github.io/blip/defender/shot-2.png","https://jacobandresen.github.io/blip/defender/shot-3.png"],"description":"Play Defender, a free Space Invaders-style browser shooter: hold the line under crumbling shields against divers, death-ray saucers and motherships.","genre":"Space shooter","keywords":"space invaders style game, free online space shooter, retro arcade browser game","inLanguage":"en","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","isAccessibleForFree":true,"author":{"@type":"Person","name":"Jacob Andresen"},"playMode":"SinglePlayer","numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":1},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"isPartOf":{"@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"BLIP Arcade","item":"https://jacobandresen.github.io/blip/"},{"@type":"ListItem","position":2,"name":"Defender","item":"https://jacobandresen.github.io/blip/defender/"}]}</script>
   <!-- /page-info -->
   <!-- The game's own folder: saved to a home screen, it is its own app. -->
@@ -62,10 +65,11 @@
     var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
-  <script src="../cabinet.js?v=128"></script>
-  <link rel="stylesheet" href="../blip.css?v=230">
+  <script src="../cabinet.js?v=129"></script>
+  <script src="../share.js" defer></script>
+  <link rel="stylesheet" href="../blip.css?v=231">
   <script src="../controller.js?v=5" defer></script>
-  <script src="../game.js?v=55" defer blocking="render"></script>
+  <script src="../game.js?v=56" defer blocking="render"></script>
   <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.4.0/dist/blip-net.js" defer></script>
   <script src="../friend.js?v=1" defer></script>
 </head>
@@ -73,9 +77,9 @@
   <!-- page-intro -->
   <header class="page-intro">
     <h1>Defender: space shooter, free to play online</h1>
-    <p>Defender, a free space shooter and a tribute to Space Invaders: hold the line under crumbling shields against divers, death-ray saucers and motherships. It has its own name, rules and look.</p>
-    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, for one player. No download or sign-up. Controls: Move: ← → or A D; Fire: SPACE.</p>
-    <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a>: <a href="../serpent/" tabindex="-1">Serpent</a> · <a href="../bouncer/" tabindex="-1">Bouncer</a> · <a href="../rally/" tabindex="-1">Rally</a> · <a href="../meteors/" tabindex="-1">Meteors</a> · <a href="../brawler/" tabindex="-1">Brawler</a> · <a href="../bubbler/" tabindex="-1">Bubbler</a> · <a href="../raider/" tabindex="-1">Raider</a> · <a href="../adder/" tabindex="-1">Adder</a> · <a href="../warlock/" tabindex="-1">Warlock</a> · <a href="../kubo/" tabindex="-1">Kubo</a> · <a href="../coast/" tabindex="-1">Coast</a> · <a href="../orbit/" tabindex="-1">Orbit</a></nav>
+    <p>Play Defender, a free Space Invaders-style browser shooter: hold the line under crumbling shields against divers, death-ray saucers and motherships. A free, non-commercial fan tribute to Space Invaders with its own name, rules and look.</p>
+    <p>Plays in any modern browser on a computer, tablet or phone, with a keyboard, a gamepad or touch, for one player with CHILL, SHARP and WICKED difficulty levels. No ads, download or sign-up. Controls: Move: ← → or A D; Fire: SPACE.</p>
+    <nav aria-label="More games"><a href="../" tabindex="-1">BLIP Arcade</a> · <a href="../games/defender/" tabindex="-1">Defender guide</a> · <a href="../games/" tabindex="-1">All 13 games</a> · <a href="../ai/" tabindex="-1">How the AI works</a>: <a href="../serpent/" tabindex="-1">Serpent (Snake game)</a> · <a href="../bouncer/" tabindex="-1">Bouncer (Brick breaker)</a> · <a href="../rally/" tabindex="-1">Rally (Tennis game)</a> · <a href="../meteors/" tabindex="-1">Meteors (Space rock shooter)</a> · <a href="../brawler/" tabindex="-1">Brawler (Fighting game)</a> · <a href="../bubbler/" tabindex="-1">Bubbler (Bubble platformer)</a> · <a href="../raider/" tabindex="-1">Raider (Shoot 'em up)</a> · <a href="../adder/" tabindex="-1">Adder (Multiplayer snake arena)</a> · <a href="../warlock/" tabindex="-1">Warlock (Maze shooter)</a> · <a href="../kubo/" tabindex="-1">Kubo (Cube-hopping game)</a> · <a href="../coast/" tabindex="-1">Coast (Road-trip racing game)</a> · <a href="../orbit/" tabindex="-1">Orbit (Tube shooter)</a></nav>
   </header>
   <!-- /page-intro -->
 
