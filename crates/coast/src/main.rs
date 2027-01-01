@@ -655,6 +655,7 @@ fn scene(g: &mut Game) {
             g.start_trip(0);
             g.road = Road::new(num("COAST_STAGE", 0.0) as usize);
             g.set(State::Play);
+            g.trip_t = CARD_SECS;
             for _ in 0..(num("COAST_SECS", 10.0) / STEP) as usize { let c = bot::autopilot(g); g.drive(c, STEP); }
             // COAST_NITRO: then a bottle fired and that many seconds of it, on a road cleared of traffic.
             if let Some(n) = std::env::var("COAST_NITRO").ok().and_then(|v| v.parse::<f32>().ok()) {
