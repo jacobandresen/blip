@@ -40,7 +40,7 @@ pub(super) fn fly_plane(g: &mut Game, dt: f32, sfx: &Sounds) {
             g.stall_spin = if rand_range_f32(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
         }
     }
-    g.scroll_k = if g.airspeed < 1.0 { 0.25 + 0.75 * g.airspeed } else { 1.0 + 0.5 * (g.airspeed - 1.0) };
+    g.scroll_k = if g.airspeed < 1.0 { 0.25 + 0.75 * g.airspeed } else { 1.0 + 1.5 * (g.airspeed - 1.0) };
     g.prop_angle = (g.prop_angle + blip::lerp(40.0, 7.0, glide(g)) * dt) % std::f32::consts::TAU;
 }
 

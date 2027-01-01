@@ -5,7 +5,7 @@ use super::*;
 
 /// Pixels of sea scrolled before the coast reaches the top of the screen
 /// (about 25 s at cruise).
-pub const COAST_DIST: f32 = 1800.0;
+pub const COAST_DIST: f32 = 3340.0;
 const BEACH: f32 = 12.0;
 /// How far above the waterline the shore's grass is whole: it hides where the fields end, wherever the coast winds.
 const SHORE_TOP: f32 = 36.0;
@@ -217,7 +217,7 @@ fn draw_batteries(blip: &Blip, g: &Game, cy: f32) {
         let (x, y) = battery_pos(cy, b);
         if y < -12.0 || y > WIN_H as f32 + 12.0 { continue; }
         if b.hp <= 0 {
-            for (r, dark) in [(15.0, 0.12), (8.0, 0.03)] { blip.fill_soft_circle(x, y, r, BlipColor::new(dark, dark * 0.9, dark * 0.8, 0.9)); }
+            draw_crater(blip, x, y);
             continue;
         }
         draw_flak_pit(blip, x, y, &b.gun);

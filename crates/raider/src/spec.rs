@@ -20,6 +20,8 @@ struct Sky {
     came: (f64, f64),
     share: [f64; 2],
     largest: usize,
+    /// Of ten attacks that came, those in formation.
+    formed: f64,
     /// How near two planes of a flight came to each other, a share of the sky.
     near: f64,
     /// How far from the middle of the plane the next thing that hits it is.
@@ -37,7 +39,7 @@ impl Sky {
     fn new() -> Self {
         let mut s = Self {
             g: Game::new(), sfx: Sounds { shoot: vec![Default::default(); 5], ..Sounds::default() }, from: 0.0, took: 0.0, hits: 0,
-            came: (f64::MAX, 0.0), share: [0.0; 2], largest: 0, near: 0.0, aside: 0.0, chain: 0, fallen: 0.1, rested: NEVER,
+            came: (f64::MAX, 0.0), share: [0.0; 2], largest: 0, formed: 0.0, near: 0.0, aside: 0.0, chain: 0, fallen: 0.1, rested: NEVER,
             flak: (0.0, 0.0), whole: false,
         };
         s.g.start_game();
@@ -75,9 +77,9 @@ impl Sky {
     }
 
     /// Does an ace, alone in the middle of the sky, roll out of the way of a burst?
-    fn burst_at_ace(&mut self) -> bool {
+    fn burst_at_ace(&mut self, tail: bool) -> bool {
         self.clear();
-        let i = self.put(EnemyKind::Ace, (SKY / 2.0, 200.0), false);
+        let i = self.put(EnemyKind::Ace, (SKY / 2.0, 200.0), tail);
         self.g.enemies[i].jink_cd = ACE_JINK_REST - self.rested;
         self.g.bullets[0] = Round { x: SKY / 2.0, y: 260.0, vx: 0.0, vy: BULLET_SPEED, r: 2.0, active: true };
         move_enemies(&mut self.g, 0.001, false, &self.sfx);
@@ -157,14 +159,18 @@ impl Sky {
     }
 
     fn attacks(&mut self) {
-        for _ in 0..1500 {
+        const N: usize = 1500;
+        let mut formed = 0;
+        for _ in 0..N {
             self.g.spawn_timer.start(DT / 2.0);
-            send_waves(&mut self.g, DT, &self.sfx);
+            if self.g.spawn_timer.tick(DT) { next_attack(&mut self.g); }
             let wait = f64::from(self.g.spawn_timer.remaining());
             self.came = (self.came.0.min(wait), self.came.1.max(wait));
             for f in self.g.flights.iter().filter(|f| f.active) { self.largest = self.largest.max(f.members as usize); }
+            formed += usize::from(self.g.flights.iter().any(|f| f.active && f.members > 1));
             self.clear();
         }
+        self.formed = formed as f64 * 10.0 / N as f64;
     }
 
     /// How near two planes of one flight come to each other, over a hundred attacks flown to their end.
@@ -247,9 +253,17 @@ impl blip::spec::Rules for Sky {
             "planes in the chain" => self.chain = v as u8 - 1,
             "aside" => self.aside = v as f32 * SKY,
             "share of the fall gone" => self.fallen = v as f32,
-            "fighter coming" | "fighter leaving" => { let (x, y) = self.centre(); self.put(EnemyKind::Fighter, (x, y - v as f32 * SKY), fact.ends_with("leaving")); }
+            "fighter coming" | "fighter leaving" | "ace coming" | "ace leaving" => {
+                let (x, y) = self.centre();
+                let kind = if fact.starts_with("ace") { EnemyKind::Ace } else { EnemyKind::Fighter };
+                self.put(kind, (x, y - v as f32 * SKY), fact.ends_with("leaving"));
+            }
             "flak gun away" => { let (x, y) = self.centre(); self.flak = (x, y - v as f32 * SKY); }
             "enough planes are down" => g.wave_kills = g.wave_target,
+            "share of the planes down" => {
+                // the last of them is the named ace's cue: here they only keep coming
+                (g.duel, g.wave_kills) = (Duel::Waiting, (f64::from(g.wave_target) * v) as i32);
+            }
             "laser is charging" | "laser is charging at the plane" => {
                 self.giant();
                 let at = self.centre();
@@ -312,11 +326,11 @@ impl blip::spec::Rules for Sky {
             "many aces fall" => self.fall(EnemyKind::Ace),
             "many fighters fall" => self.fall(EnemyKind::Fighter),
             "it is ready to fire" => for e in &mut self.g.enemies { e.gun_t = 0.001; },
-            "many bursts at an ace" => {
+            "many bursts at an ace" | "many bursts at its tail" => {
                 const N: usize = 4000;
-                self.share[0] = (0..N).filter(|_| self.burst_at_ace()).count() as f64 * 10.0 / N as f64;
+                self.share[0] = (0..N).filter(|_| self.burst_at_ace(act.ends_with("tail"))).count() as f64 * 10.0 / N as f64;
             }
-            "ace rolls" => while !self.burst_at_ace() {},
+            "ace rolls" => while !self.burst_at_ace(false) {},
             "many attacks come" => self.attacks(),
             "many attacks fly past" => self.fly_attacks(),
             "many crates come" => self.many(|g, sfx| {
@@ -350,11 +364,13 @@ impl blip::spec::Rules for Sky {
             }
             "shoot small island" | "shoot middle island" | "shoot large island" => {
                 self.island(match act { "shoot small island" => 0, "shoot middle island" => 1, _ => 2 });
-                self.shoot(|g| g.islands[0].active.then(|| middle(g.islands[0].x, g.islands[0].y, ISLAND_SIZES[g.islands[0].size as usize])));
+                self.shoot(|g| g.islands[0].armed().then(|| middle(g.islands[0].x, g.islands[0].y, ISLAND_SIZES[g.islands[0].size as usize])));
             }
             "it fires" => fire_flak(&mut self.g, self.flak.0, self.flak.1, &self.sfx),
             "shoot the ace down" => self.shoot(|g| g.enemies.iter().find(|e| e.active).map(|e| middle(e.x, e.y, (ENEMY_W, ENEMY_H)))),
+            "shoot them all down" => for i in 0..MAX_ENEMIES { if self.g.enemies[i].active { shoot_down(&mut self.g, i, &self.sfx, false); } }
             "let it fly" => {}
+            "ace comes" => send_ace(&mut self.g),
             "giant comes" => start_boss(&mut self.g, &self.sfx),
             "shoot gun off" => self.shoot(|g| (g.boss.turrets[0].hp > 0).then(|| { let (x, y) = turret_pos(g, 0); (x, y - BULLET_H / 2.0) })),
             "shoot laser off" => self.shoot(|g| (g.boss.lasers[0].hp > 0).then(|| {
@@ -422,6 +438,9 @@ impl blip::spec::Rules for Sky {
             "it slid" => f64::from((pool_iter(&g.enemies).next()?.centre().0 / SKY - 0.5).abs()),
             "repairs left in a hundred" => self.share[1],
             "planes of a flight come within" => self.near,
+            "formations in ten" => self.formed,
+            "aces at once" => most_aces(g.sess.level) as f64,
+            "ace on the right" => yes(pool_iter(&g.enemies).next()?.centre().0 > SKY / 2.0),
             "largest formation" => self.largest as f64,
             "flak guns" => FLAK_GUNS[g.islands[0].size as usize].len() as f64,
             "hits it took" => self.hits as f64,

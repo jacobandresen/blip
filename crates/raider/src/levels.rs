@@ -83,9 +83,9 @@ pub const BOSS_SPECS: [BossSpec; 7] = [
 ];
 
 pub const MAX_LEVEL: i32 = BOSS_SPECS.len() as i32;
-// Planes downed before the boss. At 60 (+15 a level) the invulnerable bot reached each boss in 54-63 s; 100 (+25)
-// (measured 86-97 s) gives a level the length of a real sortie, with room for every kind of formation to show up.
-pub const WAVE_KILL_BASE: i32 = 100;
+// Planes downed before the boss, and how many more on each level.
+pub const WAVE_KILL_BASE: i32 = 30;
+pub const WAVE_KILL_MORE: i32 = 6;
 pub const FLIGHT_BONUS: i32 = 50;
 pub const MAX_LASERS: usize = 2;
 

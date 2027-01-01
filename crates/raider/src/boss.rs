@@ -128,7 +128,7 @@ pub(super) fn turret_radius(tier: usize) -> f32 { 5.6 + tier as f32 * 0.35 }
 pub(super) fn boss_round(g: &mut Game, x: f32, y: f32, angle: f32) {
     let (s, c) = angle.sin_cos();
     pool_spawn(&mut g.enemy_bullets, Bullet {
-        x, y, vx: s * ENEMY_BULLET_SPEED * 0.95, vy: c * ENEMY_BULLET_SPEED * 0.95, active: true,
+        x, y, vx: s * BOSS_ROUND_SPEED, vy: c * BOSS_ROUND_SPEED, active: true,
     });
 }
 

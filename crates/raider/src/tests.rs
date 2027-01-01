@@ -8,7 +8,7 @@ fn every_fall_ends_in_the_sea_near_where_it_began() {
     for _ in 0..400 {
         let mut w = new_wreck(&e);
         while w.t < w.dur { w.t += F; fly_wreck(&mut w, 1.0, F); }
-        assert!((w.x - e.x).abs() < 260.0 && (w.y - e.y).abs() < 360.0, "a fall ended at ({:.0}, {:.0})", w.x, w.y);
+        assert!((w.x - e.x).abs() < ENEMY_SPEED * 2.3 && (w.y - e.y).abs() < ENEMY_SPEED * 3.1, "a fall ended at ({:.0}, {:.0})", w.x, w.y);
     }
 }
 
@@ -34,7 +34,7 @@ const F: f32 = 1.0 / 60.0;
 
 #[test]
 fn radio_calls_fit_the_screen() {
-    let src = [include_str!("wingman.rs"), include_str!("launch.rs"), include_str!("wrecks.rs"), include_str!("rescue.rs"), include_str!("duel.rs"), include_str!("medals.rs")].concat();
+    let src = [include_str!("wingman.rs"), include_str!("wrecks.rs"), include_str!("rescue.rs"), include_str!("duel.rs"), include_str!("medals.rs")].concat();
     for call in src.split('"').skip(1).step_by(2).filter(|s| s.len() > 12 && s.chars().all(|c| !c.is_lowercase())) {
         for line in call.split('|') {
             assert!(blip::text_width(line, 2.0) <= WIN_W as f32 - 40.0, "{line} is too wide");

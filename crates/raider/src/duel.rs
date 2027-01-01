@@ -41,25 +41,24 @@ pub(super) fn wave_cleared(g: &mut Game, sfx: &Sounds) {
 /// Brings on the ace, from the side the player is not on.
 fn start_duel(g: &mut Game) {
     let x = WIN_W as f32 * if g.player_x < WIN_W as f32 / 2.0 { 0.7 } else { 0.3 };
-    let s = if x < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };
-    // at the player, a turn back, a climb, and round again
-    let half = std::f32::consts::PI * s;
-    let passes = [Leg::Pursue(2.2), Leg::Turn(half), Leg::Straight(1.0), Leg::Turn(-half)];
-    let Some(flight) = send(g, EnemyKind::Ace, &V[..1], (x, -40.0), 0.0, &passes) else { return };
+    let Some(flight) = send(g, EnemyKind::Ace, &V[..1], (x, -40.0), 0.0, &DOGFIGHT) else { return };
     g.flights[flight].duel = true;
     g.duel = Duel::On;
-    g.duel_hp = duel_full_hp(g.weapon_level);
+    let hp = duel_full_hp(g.weapon_level);
+    for e in g.enemies.iter_mut().filter(|e| e.active && e.flight == flight) { e.hp = hp; }
     g.duel_banner = DUEL_BANNER;
     g.wing.say("THAT'S NO ROOKIE.|HE'S GOOD");
     blip::bot::add("duels", 1.0);
 }
 
-/// A round on the duel ace: true while it holds together (a spark and smoke, the round spent).
-pub(super) fn duel_absorbs(g: &mut Game, ei: usize) -> bool {
-    if !g.flights[g.enemies[ei].flight].duel || g.duel_hp <= 1 { return false; }
-    g.duel_hp -= 1;
-    let (x, y) = (g.enemies[ei].x + ENEMY_W as f32 / 2.0, g.enemies[ei].y + ENEMY_H as f32 / 2.0);
-    g.spawn_explosion(x, y, 0.35, BlipColor::new(1.0, 0.9, 0.6, 1.0));
+/// A round on an ace: true while it holds together (a spark and smoke, the round spent).
+pub(super) fn holds_together(g: &mut Game, ei: usize) -> bool {
+    let e = g.enemies[ei];
+    let (x, y) = e.centre();
+    let left = e.hp - if by_the_tail(&e, target(g, x, y)) { TAIL_HITS } else { 1 };
+    if left <= 0 { return false; }
+    g.enemies[ei].hp = left;
+    g.spawn_explosion(x, y, SPARK, EXPLOSION_ORANGE);
     pool_spawn(&mut g.puffs, Puff { x, y, r: 2.5, grow: 14.0, ttl: 0.8, max_ttl: 0.8, fire: false, top: false, active: true });
     true
 }

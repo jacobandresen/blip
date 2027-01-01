@@ -80,8 +80,10 @@ pub(super) fn fire_flak(g: &mut Game, x: f32, y: f32, sfx: &Sounds) {
     let (dx, dy) = (px - x, py - y);
     let dist = (dx * dx + dy * dy).sqrt().max(1.0);
     if dist < FLAK_MIN_RANGE { return; }
-    // The pool is the cap on shells in the air: a full sky holds its fire.
-    if pool_spawn(&mut g.flak, FlakShell { x, y, vx: dx / dist * FLAK_SPEED, vy: dy / dist * FLAK_SPEED, left: dist, active: true }) {
+    // It leaves from the muzzle. The pool is the cap on shells in the air: a full sky holds its fire.
+    let (fx, fy) = (dx / dist, dy / dist);
+    if pool_spawn(&mut g.flak, FlakShell { x: x + fx * FLAK_BARREL, y: y + fy * FLAK_BARREL, vx: fx * FLAK_SPEED, vy: fy * FLAK_SPEED,
+        left: dist - FLAK_BARREL, active: true }) {
         play_sfx_volume(&sfx.turret_fire, 0.8);
     }
 }
@@ -94,11 +96,23 @@ pub(super) fn update_islands(g: &mut Game, dt: f32, sfx: &Sounds) {
         if !g.islands[ii].active || g.islands[ii].y < 0.0 { continue; } // still scrolling in
         for k in 0..FLAK_GUNS[g.islands[ii].size as usize].len() {
             let (x, y) = flak_gun_pos(&g.islands[ii], k);
+            if !g.islands[ii].armed() {
+                burn(g, x, y, dt);
+                continue;
+            }
             let gun = &mut g.islands[ii].guns[k];
             if !aim_flak_gun(gun, x, y, px, py, dt, FLAK_RELOAD) { continue; }
             fire_flak(g, x, y, sfx);
         }
     }
+}
+
+/// A gun knocked out burns: flames, and black smoke leaning away on the wind.
+fn burn(g: &mut Game, x: f32, y: f32, dt: f32) {
+    if rand_range_f32(0.0, 1.0) >= dt * 14.0 { return; }
+    let x = x + rand_range_f32(-3.0, 3.0);
+    pool_spawn(&mut g.puffs, Puff { x, y, r: 4.5, grow: -6.0, ttl: 0.4, max_ttl: 0.4, fire: true, top: false, active: true });
+    pool_spawn(&mut g.puffs, Puff { x: x + 3.0, y: y - 4.0, r: 4.0, grow: 15.0, ttl: 1.3, max_ttl: 1.3, fire: false, top: false, active: true });
 }
 
 /// Turn a flak gun on the player and count down its reload; true when it fires.
@@ -108,7 +122,7 @@ pub(super) fn aim_flak_gun(gun: &mut FlakGun, x: f32, y: f32, px: f32, py: f32, 
     gun.reload -= dt;
     if gun.reload > 0.0 { return false; }
     gun.reload = reload.0 + rand_range_f32(0.0, 1.0) * (reload.1 - reload.0);
-    gun.flash = 0.08;
+    gun.flash = FLAK_RECOIL;
     true
 }
 

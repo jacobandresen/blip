@@ -113,7 +113,7 @@ fn target_ahead(g: &Game) -> bool {
     g.boss.active
         || g.enemies.iter().any(|e| e.active && ahead(e.x + ENEMY_W as f32 / 2.0, e.y + ENEMY_H as f32 / 2.0))
         || g.boats.iter().any(|b| b.active && ahead(b.x + BOAT_W as f32 / 2.0, b.y))
-        || g.islands.iter().any(|i| i.active && ahead(i.x + ISLAND_SIZES[i.size as usize].0 as f32 / 2.0, i.y))
+        || g.islands.iter().any(|i| i.armed() && ahead(i.x + ISLAND_SIZES[i.size as usize].0 as f32 / 2.0, i.y))
         || !g.batteries.is_empty()
 }
 
@@ -215,6 +215,15 @@ fn goal(g: &Game) -> (f32, f32) {
             best(g.enemies.iter().filter(|e| e.active && e.y < cy - 40.0), |e| (e.x - cx).abs())
                 .map_or(WIN_W as f32 / 2.0, |e| e.x + ENEMY_W as f32 / 2.0)
         };
+    // An ace flying off up the sky: after it, close behind its tail.
+    let tail = best(g.enemies.iter().filter(|e| e.active && e.kind == EnemyKind::Ace && e.heading.cos() < -0.3 && e.y < cy), |e| (e.x - cx).abs());
+    if let Some(e) = tail { return (e.centre().0, e.centre().1 + TAIL_REACH * 0.7); }
+    // One coming: out of its line, on the side with more sky, to be beside it when it turns away.
+    let pass = best(g.enemies.iter().filter(|e| e.active && e.kind == EnemyKind::Ace && e.y > 20.0 && e.y < cy), |e| (e.centre().0 - cx).abs());
+    if let Some(e) = pass {
+        let x = e.centre().0;
+        return (x + if x < WIN_W as f32 / 2.0 { 70.0 } else { -70.0 }, WIN_H as f32 - 170.0);
+    }
     (aim_x, WIN_H as f32 - 150.0)
 }
 

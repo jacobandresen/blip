@@ -52,7 +52,7 @@ use boss::*;
 use draw::*;
 use airframe::{Airframe, Attitude};
 use levels::{
-    BossPattern, BOSS_GUNS, BOSS_LASERS, BOSS_SIZES, BOSS_SPECS, FLIGHT_BONUS, MAX_LASERS, MAX_LEVEL, WAVE_KILL_BASE,
+    BossPattern, BOSS_GUNS, BOSS_LASERS, BOSS_SIZES, BOSS_SPECS, FLIGHT_BONUS, MAX_LASERS, MAX_LEVEL, WAVE_KILL_BASE, WAVE_KILL_MORE,
 };
 
 // ---- layout -------------------------------------------------------------
@@ -84,9 +84,9 @@ const PLAYER_MAX_Y: f32 = (WIN_H - 98) as f32;
 // Five weapon tiers, one per power-up capsule caught: more guns, heavier
 // rounds and faster fire. weapon_guns() and weapon_cooldown() define them.
 const MAX_WEAPON_LEVEL: i32 = 5;
-const BULLET_SPEED: f32 = 420.0;
+const BULLET_SPEED: f32 = 720.0;
 const BULLET_H: f32 = 10.0;
-const MAX_PLAYER_BULLETS: usize = 112; // tier 5: 8 rounds every 0.11s, ~1.3s in flight
+const MAX_PLAYER_BULLETS: usize = 112; // tier 5: 8 rounds every 0.11s, ~0.7s in flight
 const MAX_CASINGS: usize = 24;
 
 // ---- enemies ------------------------------------------------------------
@@ -94,15 +94,19 @@ const MAX_CASINGS: usize = 24;
 const ENEMY_W: i32 = 62;
 const ENEMY_H: i32 = 52;
 const MAX_ENEMIES: usize = MAX_FLIGHTS * 5;
-const ENEMY_BULLET_SPEED: f32 = 205.0;
+/// A burst opened at half the sky (240 px) is there in a second: time to see it (0.25 s) and slide clear of it (0.2 s). At
+/// 280 a person was hit once for every dodge (close calls 0.50 in the fun report, 0.66 at 240).
+const ENEMY_BULLET_SPEED: f32 = 240.0;
+/// A giant's gunners throw many more rounds at once: slow enough to fly between.
+const BOSS_ROUND_SPEED: f32 = 195.0;
 const MAX_ENEMY_BULLETS: usize = 260;
 
 // ---- flight model ---------------------------------------------------------
 // A level turn: rate = g tan(bank) / v, so every turn is a circle of 72 px.
-const FLIGHT_G: f32 = 130.0;    // px/s^2: g at this game's scale and pace
-const ENEMY_SPEED: f32 = 115.0; // px/s
+const FLIGHT_G: f32 = 221.0;    // px/s^2: g at this game's scale and pace
+const ENEMY_SPEED: f32 = 150.0; // px/s
 const TURN_BANK: f32 = 0.95;    // ~54 degrees
-const ROLL_RATE: f32 = 2.4;     // rad/s
+const ROLL_RATE: f32 = 3.1;     // rad/s
 /// Formations in the air at once: more could not be told apart.
 const MAX_FLIGHTS: usize = 4;
 
@@ -124,23 +128,26 @@ const LAUNCH_START_END: f32 = 2.6;  // engine start
 const LAUNCH_SIGNAL_END: f32 = 4.4; // the run-up at full power and the launch officer's signal
 const LAUNCH_ROLL_END: f32 = 6.6;   // the catapult run
 const LAUNCH_DECK_POS: f32 = 0.62;  // where on the deck the plane is spotted (0 bow .. 1 stern)
-const LAUNCH_WAVE_AT: f32 = 7.4;
 const LAUNCH_END_Y: f32 = (WIN_H - 175) as f32;
 const LAUNCH_DECK_Y: f32 = WIN_H as f32 * 0.4; // on deck the camera leads, so the ship has room to fall behind
+/// Seconds of open sky after the take-off before the first plane comes.
+const FIRST_CONTACT: f32 = 6.0;
 const PROP_MAX_VOLUME: f32 = 0.9;
 
 // ---- power-up -----------------------------------------------------------
+/// How often a fallen ace leaves a gun (the named one always does): a dozen aces a level bring four.
+const ACE_GUN_CHANCE: f32 = 0.33;
 const MAX_POWERUPS: usize = 2;
 const POW_W: f32 = 14.0;
 const POW_H: f32 = 14.0;
 const POW_SPEED: f32 = 90.0;
 
 // ---- health -----------------------------------------------------------
-// A 5-point bar per life. A rare pickup (from regular fighters; the ace drops
-// a weapon tier instead) restores some of it.
+// A 5-point bar per life. A rare pickup (from formation fighters; aces drop
+// guns instead) restores some of it.
 const PLAYER_HEALTH_MAX: i32 = 5;
 const HEALTH_RESTORE: i32 = 2;
-const HEALTH_DROP_CHANCE: f32 = 0.06;
+const HEALTH_DROP_CHANCE: f32 = 0.15;
 const HEALTH_W: f32 = 14.0;
 const HEALTH_H: f32 = 14.0;
 const MAX_HEALTH_PICKUPS: usize = 1;
@@ -149,8 +156,8 @@ const MAX_HEALTH_PICKUPS: usize = 1;
 const HIT_GRACE: f32 = 1.15;
 
 // ---- background: sea, sky and boats --------------------------------------
-// Sea and boats share a scroll speed; clouds move between the sea and planes.
-const SEA_SCROLL_SPEED: f32 = 70.0;
+// Sea and boats share a scroll speed; the nearer a cloud is to the planes, the faster it goes by.
+const SEA_SCROLL_SPEED: f32 = 130.0;
 
 // ---- airspeed ---------------------------------------------------------
 // 1.0 is cruise; throttle adjusts airspeed, and below cruise the plane drifts down-screen.
@@ -176,8 +183,9 @@ const PLANE_SHADOW: f32 = 0.46;
 
 // At most one island appears every 24–42 seconds; size, health, score and guns scale together.
 // Sizes match `gfx::ISLAND_SIZES`; flak targets the player's position when fired.
-const ISLAND_SIZES: [(i32, i32); 3] = [(64, 44), (98, 68), (140, 96)];
-const ISLAND_HP: [i32; 3] = [26, 46, 74];
+const ISLAND_SIZES: [(i32, i32); 3] = [(92, 66), (128, 90), (170, 118)];
+// On screen for 4.5 s: what guns one, two and three steps up can do in half of that.
+const ISLAND_HP: [i32; 3] = [16, 28, 44];
 const ISLAND_SCORE: [i32; 3] = [150, 260, 420];
 const MAX_ISLANDS: usize = 1;
 const ISLAND_MIN_INTERVAL: f32 = 24.0;
@@ -191,6 +199,9 @@ const FLAK_GUNS: [&[(f32, f32)]; 3] = [
 ];
 const FLAK_RELOAD: (f32, f32) = (2.2, 3.2); // seconds between one gun's shots
 const FLAK_SPEED: f32 = 240.0;
+/// A flak cannon's barrel from its pivot (px), and the seconds its recoil and smoke last.
+const FLAK_BARREL: f32 = 17.0;
+const FLAK_RECOIL: f32 = 0.4;
 /// Flying clean pays: every STREAK_PER things destroyed without taking a hit add one to the score multiple, up to
 /// STREAK_MAX; any hit starts the count again. Dodging well is worth more than spraying.
 const STREAK_PER: i32 = 5;
@@ -263,10 +274,12 @@ struct Enemy {
     /// An ace's snap roll out of the line of fire: seconds left (signed by the side it breaks to), and the seconds
     /// before it can break again.
     jink: f32, jink_cd: f32,
+    /// Hits it still takes.
+    hp: i32,
 }
 
 const NO_ENEMY: Enemy = Enemy { x: 0.0, y: 0.0, heading: 0.0, bank: 0.0, active: false, kind: EnemyKind::Fighter, t: 0.0, flight: 0,
-    legs: [Leg::Straight(0.0); 4], leg: 0, flown: 0.0, gun_t: 0.0, burst: 0, burst_t: 0.0, jink: 0.0, jink_cd: 0.0 };
+    legs: [Leg::Straight(0.0); 4], leg: 0, flown: 0.0, gun_t: 0.0, burst: 0, burst_t: 0.0, jink: 0.0, jink_cd: 0.0, hp: 1 };
 
 impl Enemy {
     fn centre(&self) -> (f32, f32) { (self.x + ENEMY_W as f32 / 2.0, self.y + ENEMY_H as f32 / 2.0) }
@@ -327,7 +340,7 @@ struct Splash { x: f32, y: f32, t: f32, size: f32, active: bool }
 const DEAD_WRECK: Wreck = Wreck { x: 0.0, y: 0.0, heading: 0.0, t: 0.0, kind: EnemyKind::Fighter, puff_t: 0.0, active: false,
     turn: 0.0, spin: 0.0, dur: 1.0, chain: 0, roll: 0.0, pitch: 0.0 };
 const MAX_DEBRIS: usize = 48;
-const MAX_SPLASHES: usize = 10;
+const MAX_SPLASHES: usize = 24;
 const SPLASH_SECS: f32 = 2.4;
 
 /// Fire (short, bright, shrinking) or smoke (dark, growing, drifting with the sea).
@@ -361,6 +374,11 @@ struct Boat { x: f32, y: f32, active: bool, vx: f32, bob_phase: f32 }
 /// HP / SCORE / FLAK_GUNS.
 #[derive(Copy, Clone)]
 struct Island { x: f32, y: f32, size: u8, active: bool, hp: i32, guns: [FlakGun; 3] }
+
+impl Island {
+    /// Its guns still shoot; once they are knocked out it burns and drifts away with the sea.
+    fn armed(&self) -> bool { self.active && self.hp > 0 }
+}
 
 /// A flak cannon: its barrel follows the player; `reload` counts to the next shot.
 #[derive(Copy, Clone)]
@@ -465,7 +483,6 @@ struct Game {
     scroll_k: f32,      // the world's scroll, relative to cruise
     ship_y: f32,        // carrier position during the launch sequence
     launch_climb: f32,  // 0..1 progress up the launch climb — drives the plane's grow-in scale
-    launch_wave_up: bool, // opening wave already scrambled in for this launch
     weapon_level: i32,
     health: i32,
     bullets: [Round; MAX_PLAYER_BULLETS],
@@ -535,7 +552,6 @@ struct Game {
     rescued: u32, // pilots rescued this level
     lead_break: Break,
     duel: Duel,
-    duel_hp: i32,
     duel_banner: f32,
     pair_rest: f32,
     crate_t: f32,
@@ -550,14 +566,14 @@ struct Game {
 }
 
 fn wave_target_for(level: i32) -> i32 {
-    // the last level is the long flight in over the coast to the city: the bot downs 104 a minute there, 2.6 minutes
-    WAVE_KILL_BASE + (level - 1 + i32::from(level == MAX_LEVEL)) * 25
+    // the last level is the long flight in over the coast to the city
+    WAVE_KILL_BASE + (level - 1 + i32::from(level == MAX_LEVEL)) * WAVE_KILL_MORE
 }
 
-/// Seconds between flights arriving.
+/// Seconds between attacks.
 fn spawn_interval_range(level: i32) -> (f32, f32) {
     let l = (level - 1).min(6) as f32;
-    (1.5 - l * 0.08, 2.6 - l * 0.14)
+    (2.6 - l * 0.15, 4.0 - l * 0.22)
 }
 
 // ---- weapon tiers ---------------------------------------------------------
@@ -607,7 +623,10 @@ impl Game {
         let dead_health_pickup = HealthPickup { x: 0.0, y: 0.0, active: false };
 
         // Spread out, and the nearer they are the wider and the faster by.
-        let clouds = std::array::from_fn(|i| Cloud { x: [90.0, 400.0, 250.0, 30.0][i], y: i as f32 * 185.0 - 100.0, wide: [250.0, 190.0, 300.0, 220.0][i], speed: [92.0, 84.0, 98.0, 88.0][i] });
+        let clouds = std::array::from_fn(|i| {
+            let wide = [340.0, 170.0, 400.0, 230.0][i];
+            Cloud { x: [70.0, 400.0, 300.0, 60.0][i], y: i as f32 * 210.0 - 150.0, wide, speed: 165.0 + 0.18 * wide }
+        });
 
         Self {
             player_x: ((WIN_W - PLAYER_W) / 2) as f32,
@@ -622,7 +641,6 @@ impl Game {
             scroll_k: 1.0,
             ship_y: (WIN_H + CARRIER_H) as f32,
             launch_climb: 0.0,
-            launch_wave_up: false,
             weapon_level: 1,
             health: PLAYER_HEALTH_MAX,
             bullets: [Round { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, r: 0.0, active: false }; MAX_PLAYER_BULLETS],
@@ -689,7 +707,6 @@ impl Game {
             rescued: 0,
             lead_break: Break::IDLE,
             duel: Duel::Waiting,
-            duel_hp: 0,
             duel_banner: 0.0,
             pair_rest: 0.0,
             crate_t: 0.0,
@@ -785,7 +802,7 @@ impl Game {
         self.city_from = None;
         if self.wing.on { self.wing.health = PLAYER_HEALTH_MAX; self.wing.down_t = 0.0; self.wing.weapon = (self.wing.weapon - 1).max(1); }
         self.batteries = if self.sess.level == MAX_LEVEL { land::lay_batteries() } else { Vec::new() };
-        self.spawn_timer.start(1.0);
+        self.spawn_timer.start(FIRST_CONTACT);
         self.max_power_banner = Timer::default();
         self.boss_intro = Timer::default();
         if !self.boat_timer.active() { self.boat_timer.start(3.0); }
@@ -805,7 +822,7 @@ impl Game {
         self.scroll_k = 1.0;
         self.ship_y = (WIN_H - CARRIER_H / 2) as f32;
         self.launch_climb = 0.0;
-        self.launch_wave_up = false;
+        self.wing.radio_t = 0.0;
         self.launch_t = 0.0;
         self.carrier_scale = 1.0;
         self.ship_y = 0.0;
@@ -1007,13 +1024,21 @@ fn drift_pickups(g: &mut Game, dt: f32) -> ([bool; MAX_POWERUPS], [bool; MAX_HEA
 
 /// Between bosses: attacks at the level's pace, and the ace and the boss once enough planes are down.
 fn send_waves(g: &mut Game, dt: f32, sfx: &Sounds) {
+    // Nobody waits for the next attack in an empty sky (with the wait run out to its end, 28 % of the time had nothing to do).
+    if g.wave_kills > 0 && g.spawn_timer.remaining() > BREATHER && !g.enemies.iter().any(|e| e.active) { g.spawn_timer.start(BREATHER); }
     // the duel is one on one: no flights while it lasts
-    if g.duel != Duel::On && g.spawn_timer.tick(dt) {
-        send_attack(g);
-        let (mn, mx) = spawn_interval_range(g.sess.level);
-        g.spawn_timer.start(mn + rand_range_f32(0.0, 1.0) * (mx - mn));
-    }
+    if g.duel != Duel::On && g.spawn_timer.tick(dt) { next_attack(g); }
     if g.wave_kills >= g.wave_target { wave_cleared(g, sfx); }
+}
+
+/// Seconds between the last plane of an attack going down and the next attack.
+const BREATHER: f32 = 1.2;
+
+/// The next attack, and the wait until the one after it.
+fn next_attack(g: &mut Game) {
+    send_attack(g);
+    let (mn, mx) = spawn_interval_range(g.sess.level);
+    g.spawn_timer.start(mn + rand_range_f32(0.0, 1.0) * (mx - mn));
 }
 
 /// Whether anything struck the plane this frame: the aircraft, not its box (the fuselage and inner wings), swept
