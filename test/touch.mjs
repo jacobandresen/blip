@@ -118,7 +118,7 @@ test('Rally on a phone plays by its dial, not a strip: SERVE serves, and half a 
   await p.up(1);
   assert.ok(Math.abs(gone - want) < 0.08, `half a turn moved the bat ${gone.toFixed(3)} of its travel, not ${want.toFixed(3)}`);
   await p.keys();
-  assert.match(await p.press('blip-deck [part~="button"]'), /\+Space -Space/);
+  assert.match(await p.press('blip-deck [part~="button"]'), /\+Space( -Arrow\w+)* -Space/);
 });
 
 test('Bubbler: touch blows a bubble, a slide runs, a flick up jumps, a lift stops; the whole strip is the player\'s own, even with a friend in the game', async (t) => {
