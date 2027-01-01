@@ -37,7 +37,7 @@ pub(super) fn shoot_down_chain(g: &mut Game, ei: usize, sfx: &Sounds, flames: bo
         // so the bonus alone hardly told steady flying from spraying (skill 0.32).
         let bonus = FLIGHT_BONUS * f.members as i32 * g.sess.level * g.streak.multiple();
         g.sess.add_score(bonus);
-        g.fx.popup(ecx, ecy - 30.0, &format!("FLIGHT +{bonus}"), BLIP_YELLOW);
+        g.fx.popup(ecx, (ecy - 30.0).max(POPUP_TOP), &format!("FLIGHT +{bonus}"), BLIP_YELLOW);
         blip::bot::add("flights_down", 1.0);
     }
     if g.flights[e.flight].duel { duel_won(g, ecx, ecy); }
@@ -89,7 +89,7 @@ fn chain_reaction(g: &mut Game, x: f32, y: f32, chain: u8, sfx: &Sounds) {
     g.sess.add_score(pts);
     const CALLS: [&str; 6] = ["SPLASH TWO", "SPLASH THREE", "TRIPLE SPLASH", "SPLASH FOUR", "GOING BALLISTIC", "TARGET-RICH"];
     let call = CALLS[(chain as usize - 1).min(CALLS.len() - 1)];
-    g.fx.popup(x, y - 24.0, &format!("+{pts}"), BLIP_ORANGE);
+    g.fx.popup(x, (y - 24.0).max(POPUP_TOP), &format!("+{pts}"), BLIP_ORANGE);
     g.chain_best = g.chain_best.max(chain + 1);
     g.chain_banner = (call, 1.6);
     blip::bot::add("chain_links", 1.0);

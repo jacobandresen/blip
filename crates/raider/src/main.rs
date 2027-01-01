@@ -338,6 +338,8 @@ struct Puff { x: f32, y: f32, r: f32, grow: f32, ttl: f32, max_ttl: f32, fire: b
 const SPARK: f32 = 0.3;
 /// Standard fireball orange, the default for combat explosions.
 const EXPLOSION_ORANGE: BlipColor = BlipColor { r: 1.0, g: 0.6, b: 0.15, a: 1.0 };
+/// A popup starts no higher than this, or it would rise into the HUD.
+const POPUP_TOP: f32 = HUD_H as f32 + 34.0;
 const POPUP_GOLD: BlipColor = BlipColor { r: 1.0, g: 0.9, b: 0.45, a: 1.0 };
 
 #[derive(Copy, Clone)]
@@ -712,7 +714,7 @@ impl Game {
     /// The same for something better than a plane, shown where it was, at (`x`, `y`).
     fn score_at(&mut self, x: f32, y: f32, pts: i32) {
         let pts = self.score(pts);
-        self.fx.popup(x, y - 12.0, &format!("+{pts}"), POPUP_GOLD);
+        self.fx.popup(x, (y - 12.0).max(POPUP_TOP), &format!("+{pts}"), POPUP_GOLD);
     }
 
     fn spawn_explosion(&mut self, x: f32, y: f32, scale: f32, color: BlipColor) {
