@@ -317,10 +317,16 @@ pub fn load_png_smooth(bytes: &[u8]) -> Texture2D {
     tex
 }
 
+/// A browser (WebGL 1) draws a picture that shrinks smoothly, or repeats, black unless its sides are powers of two; a desktop draws it well.
+fn assert_shrinks(w: u32, h: u32) {
+    assert!(w.is_power_of_two() && h.is_power_of_two(), "a {w} x {h} picture would be black in a browser: its sides must be powers of two");
+}
+
 /// The same for a picture drawn much smaller than it is, as on a solid (`draw_solid`): its sides are powers of two.
 pub fn load_png_shrunk(bytes: &[u8]) -> Texture2D {
     use macroquad::miniquad::{FilterMode, MipmapFilterMode};
     let tex = load_png_smooth(bytes);
+    assert_shrinks(tex.width() as u32, tex.height() as u32);
     // SAFETY: the context lives as long as the window, and nothing else holds it here.
     let gl = unsafe { macroquad::window::get_internal_gl() }.quad_context;
     gl.texture_generate_mipmaps(tex.raw_miniquad_id());
@@ -331,6 +337,7 @@ pub fn load_png_shrunk(bytes: &[u8]) -> Texture2D {
 /// A smooth picture that goes on for ever: past one edge it begins again at the other. Its sides are powers of two.
 pub fn load_tile(w: u16, h: u16, rgba: &[u8]) -> Texture2D {
     use macroquad::miniquad::{FilterMode, MipmapFilterMode, TextureWrap};
+    assert_shrinks(w.into(), h.into());
     let tex = Texture2D::from_rgba8(w, h, rgba);
     let id = tex.raw_miniquad_id();
     // SAFETY: the context lives as long as the window, and nothing else holds it here.

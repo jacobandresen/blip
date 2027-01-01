@@ -129,7 +129,7 @@ export function tailor(assets) {
     bare.px = bare.px.slice();
     /** How far down a limb a point is, 0 to 1 and on: (point, bone). */
     const down = (p, b) => { const d = sub(end[b], at[b]); return dot(sub(p, at[b]), d) / dot(d, d); };
-    const me = { made, at, end, down, joints: made.joints, loose: [], layers: [], make: { worth: (v) => 1 + 7 * on(v.w, 'head') + 1.5 * on(v.w, 'hand') + (v.hair ? 8 : 0) + (v.inside ? 12 : 60) * features(sub(v.p, at.head)), dense: (v) => 1 + (v.front ? 5.8 : 1.2) * on(v.w, 'head') + 0.4 * on(v.w, 'hand'), budget: 2800, side: 576, ...make } };
+    const me = { made, at, end, down, joints: made.joints, loose: [], layers: [], make: { worth: (v) => 1 + 7 * on(v.w, 'head') + 1.5 * on(v.w, 'hand') + (v.hair ? 8 : 0) + (v.inside ? 12 : 60) * features(sub(v.p, at.head)), dense: (v) => 1 + (v.front ? 5.8 : 1.2) * on(v.w, 'head') + 0.4 * on(v.w, 'hand'), budget: 2800, side: 512, ...make } };
     /** Adds what is worn: a layer or several. */
     me.add = (...layers) => { me.layers.push(...layers.flat()); return layers[0]; };
     /** Clothes from a part, in `colour` if given. */
