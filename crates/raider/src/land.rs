@@ -183,6 +183,12 @@ fn draw_shore(blip: &Blip, g: &Game, cy: f32, d_low: f32) {
     }
 }
 
+/// Where the batteries stand on the screen, once the coast is in sight.
+pub fn guns(g: &Game) -> impl Iterator<Item = (f32, f32)> + '_ {
+    let coast = coast_y(g);
+    g.batteries.iter().filter_map(move |b| coast.map(|cy| battery_pos(cy, b)))
+}
+
 /// Each battery: sandbags round a gun pit, the barrel on the player; a
 /// blackened crater once it is knocked out.
 fn draw_batteries(blip: &Blip, g: &Game, cy: f32) {

@@ -74,11 +74,16 @@ pub(super) fn draw_boats(blip: &Blip, g: &Game, art: &Art) {
     }
 }
 
-/// Clouds below the planes, their shadows on the water a little off to the lower right.
+/// Clouds below the planes, their shadows on the water a little off to the lower right. One over an island or a battery
+/// thins out: the guns are always in sight.
 pub(super) fn draw_clouds(g: &Game, art: &Art) {
+    let island = |i: &Island| { let (w, h) = ISLAND_SIZES[i.size as usize]; (i.x + w as f32 / 2.0, i.y + h as f32 / 2.0) };
+    let guns: Vec<(f32, f32)> = pool_iter(&g.islands).map(island).chain(land::guns(g)).collect();
     for (dx, dy, col) in [(PLANE_SHADOW_DX, PLANE_SHADOW_DY, BlipColor::new(0.0, 0.05, 0.14, 0.42)), (0.0, 0.0, BLIP_WHITE)] {
         for (k, c) in g.clouds.iter().enumerate() {
             let size = vec2(c.wide, c.wide * 0.73);
+            let off = guns.iter().map(|(x, y)| ((x - c.x) / size.x).hypot((y - c.y) / size.y)).fold(f32::INFINITY, f32::min);
+            let col = with_alpha(col, col.a * ((off - 0.25) * 3.0).clamp(0.35, 1.0));
             draw_texture_ex(&art.clouds[k % 3], c.x - size.x / 2.0 + dx, c.y - size.y / 2.0 + dy, col, DrawTextureParams { dest_size: Some(size), ..Default::default() });
         }
     }
