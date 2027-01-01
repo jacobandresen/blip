@@ -793,13 +793,7 @@ pub(super) fn draw_turret(blip: &Blip, g: &Game, k: usize) {
     let t = &g.boss.turrets[k];
     let r = turret_radius(g.boss.tier);
     let (x, y) = turret_pos(g, k);
-    blip.fill_circle(x + 1.0, y + 1.5, r + 1.2, BlipColor::new(0.0, 0.0, 0.0, 0.35));
-    blip.fill_circle(x, y, r + 1.2, BlipColor::new(0.08, 0.08, 0.09, 1.0));
-    blip.fill_circle(x, y, r + 0.4, BlipColor::new(0.52, 0.55, 0.58, 1.0));
-    if t.hp <= 0 {
-        blip.fill_circle(x, y, r * 0.8, BlipColor::new(0.08, 0.07, 0.06, 1.0));
-        return;
-    }
+    if t.hp <= 0 { return draw_mount(blip, x, y, r, None); }
     let (s, c) = t.angle.sin_cos();
     let (ox, oy) = (c * 1.9, -s * 1.9);
     let len = r * 2.6;
@@ -818,14 +812,12 @@ pub(super) fn draw_turret(blip: &Blip, g: &Game, k: usize) {
     }
     for side in [-1.0f32, 1.0] {
         let (bx, by) = (x + ox * side, y + oy * side);
-        blip.draw_line_ex(bx, by, bx + s * len, by + c * len, 2.0, BlipColor::new(0.06, 0.06, 0.07, 1.0));
+        blip.draw_line_ex(bx, by, bx + s * len, by + c * len, 1.7, BlipColor::new(0.06, 0.06, 0.07, 1.0));
     }
     if t.flash > 0.0 {
         blip.fill_glow_circle(x + s * (len + 2.0), y + c * (len + 2.0), 3.0, BlipColor::new(1.0, 0.85, 0.45, 1.0));
     }
-    blip.fill_circle(x, y, r * 0.78, BlipColor::new(0.36, 0.42, 0.34, 1.0));
-    blip.fill_circle(x - s * 1.5, y - c * 1.5, r * 0.5, BlipColor::new(0.55, 0.68, 0.72, 0.9));
-    blip.fill_circle(x - r * 0.25, y - r * 0.3, r * 0.18, BlipColor::new(0.95, 1.0, 1.0, 0.8));
+    draw_mount(blip, x, y, r, Some(BlipColor::new(0.50, 0.66, 0.74, 1.0)));
     if reloading {
         // the drum going on: an amber ring filling round the turret
         let done = 1.0 - t.reload_t / RELOAD_SECS;
@@ -839,6 +831,18 @@ pub(super) fn draw_turret(blip: &Blip, g: &Game, k: usize) {
     }
 }
 
+/// What a giant's gun or laser turns in: an ink ring, the ring of its mount and a dome of `glass` lit from the upper left;
+/// knocked out, a hole with soot about it.
+fn draw_mount(blip: &Blip, x: f32, y: f32, r: f32, glass: Option<BlipColor>) {
+    blip.fill_soft_circle(x + r * 0.2, y + r * 0.35, r * 1.8, BlipColor::new(0.0, 0.0, 0.0, if glass.is_some() { 0.5 } else { 0.9 }));
+    blip.fill_circle(x, y, r + 1.0, BLIP_INK);
+    blip.fill_circle(x, y, r, BlipColor::new(0.34, 0.38, 0.28, 1.0));
+    let Some(glass) = glass else { return blip.fill_circle(x, y, r * 0.8, BlipColor::new(0.05, 0.04, 0.04, 1.0)) };
+    blip.fill_circle(x, y, r * 0.8, shade(glass, 0.4));
+    blip.fill_soft_circle(x - r * 0.14, y - r * 0.16, r * 0.8, glass);
+    blip.fill_soft_circle(x - r * 0.3, y - r * 0.34, r * 0.36, BLIP_WHITE);
+}
+
 /// A laser turret: a bigger dark dome with a single heavy emitter. While it
 /// charges, a thin line shows exactly where the beam will go, pulsing
 /// faster as it nears firing; the beam itself is a white core in red glow.
@@ -846,13 +850,7 @@ pub(super) fn draw_laser(blip: &Blip, g: &Game, i: usize) {
     let l = &g.boss.lasers[i];
     let r = laser_radius(g.boss.tier);
     let (x, y) = mount_pos(g, l.fx, l.fy);
-    blip.fill_circle(x + 1.0, y + 1.5, r + 1.2, BlipColor::new(0.0, 0.0, 0.0, 0.35));
-    blip.fill_circle(x, y, r + 1.2, BlipColor::new(0.08, 0.08, 0.09, 1.0));
-    blip.fill_circle(x, y, r + 0.4, BlipColor::new(0.45, 0.2, 0.2, 1.0));
-    if l.hp <= 0 {
-        blip.fill_circle(x, y, r * 0.8, BlipColor::new(0.08, 0.07, 0.06, 1.0));
-        return;
-    }
+    if l.hp <= 0 { return draw_mount(blip, x, y, r, None); }
     let (s, c) = l.angle.sin_cos();
     let len = r * 2.4;
     let (mx, my) = (x + s * len, y + c * len);
@@ -875,9 +873,7 @@ pub(super) fn draw_laser(blip: &Blip, g: &Game, i: usize) {
         LaserPhase::Cooling => {}
     }
     blip.draw_line_ex(x, y, mx, my, 4.0, BlipColor::new(0.06, 0.06, 0.07, 1.0));
-    blip.fill_circle(x, y, r * 0.75, BlipColor::new(0.22, 0.1, 0.1, 1.0));
-    let glow = if l.phase == LaserPhase::Cooling { 0.35 } else { 1.0 };
-    blip.fill_circle(x, y, r * 0.35, BlipColor::new(1.0, 0.25, 0.2, glow));
+    draw_mount(blip, x, y, r, Some(BlipColor::new(if l.phase == LaserPhase::Cooling { 0.5 } else { 1.0 }, 0.22, 0.18, 1.0)));
 }
 
 /// The enemies' rounds, drawn after explosions and score popups so nothing hides a danger (a kill's "+300" and its

@@ -192,7 +192,7 @@ pub(super) fn update_turrets(g: &mut Game, dt: f32) {
             t.smoke_t -= dt;
             if t.smoke_t <= 0.0 {
                 t.smoke_t = 0.12;
-                pool_spawn(&mut g.puffs, Puff { x, y, r: 2.5, grow: 12.0, ttl: 0.8, max_ttl: 0.8, fire: false, top: false, active: true });
+                pool_spawn(&mut g.puffs, Puff { x, y, r: 4.0, grow: 9.0, ttl: 0.9, max_ttl: 0.9, fire: false, top: false, active: true });
             }
             continue;
         }
