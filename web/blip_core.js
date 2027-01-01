@@ -114,7 +114,7 @@ function blipSetControls(choice) {
 // platform runs/blows/jumps, action steers by dragging and has holdable actions.
 // `legend` is the control list printed on the cabinet's screen in the arcade.
 // `capLabel` is printed on the panel by a one-button game's caps (default FIRE; a two-button game labels its `buttons`).
-// `medals`: the scores that win bronze, silver and gold (bots measured 2026-12-19 over 3 minutes: bronze just past random
+// `medals`: the scores that win bronze, silver and gold (bots measured 2026-12-19, Bubbler's 2027-01-01, over 3 minutes: bronze just past random
 // play, silver a good game, gold two to three times that).
 // `net: true` offers the game for two devices (friend.js, lobby.html).
 // `controls` is the key legend a PC sees after the first coin: [label, keys, alternative keys]; `hint` labels the touch strip; `mouseHint` labels a touchscreen laptop's mouse controls.
@@ -141,7 +141,7 @@ var BLIP_GAMES = {
   // A tribute to Bubble Bobble. Two caps: bubble (fire) and jump; up
   // jumps too. Like Brawler, player one is WASD so the arrows are player
   // two's, who drops in with their own bubble or jump.
-  bubbler:            { name: 'BUBBLER', shape: 1.04, medals: [10000, 30000, 80000], sticker: 'かわいい', legend: 'RUN · BUBBLE · JUMP', accent: '120, 210, 255', net: true, touchControls: [['RUN',['SLIDE']],['BUBBLE',['TAP']],['JUMP',['FLICK UP']]], controls: [['RUN',['←','→'],['A','D']],['BUBBLE',['SPACE'],['F']],['JUMP',['↑'],['W']]],
+  bubbler:            { name: 'BUBBLER', shape: 1.04, medals: [35000, 100000, 250000], sticker: 'かわいい', legend: 'RUN · BUBBLE · JUMP', accent: '120, 210, 255', net: true, touchControls: [['RUN',['SLIDE']],['BUBBLE',['TAP']],['JUMP',['FLICK UP']]], controls: [['RUN',['←','→'],['A','D']],['BUBBLE',['SPACE'],['F']],['JUMP',['↑'],['W']]],
                          touch: { kind: 'platform', hint: 'Touch to bubble &middot; slide to run &middot; swipe up to jump',
                                   mouseHint: 'Drag to run &middot; click to bubble &middot; drag up to jump' },
                          buttons: [{ key: 'f', code: 'KeyF', label: 'BUBBLE' },

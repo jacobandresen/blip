@@ -181,7 +181,7 @@ function topbar(root, here) {
     <div class="topbar-in">
       <a class="logo" href="${root}index.html" aria-label="${SITE_NAME} home"><img src="${root}blip-logo.svg" alt="${SITE_NAME}"></a>
       <nav class="nav-right" aria-label="Primary">
-        <button type="button" class="nav-share" data-open-share aria-label="Share on X, Reddit, Bluesky or Mastodon">${sh}<i>SHARE</i><span><b>Pass the Coin!</b>Share on X, Reddit, Bluesky or Mastodon.</span></button>
+        <button type="button" class="nav-share" data-open-share aria-label="Share on Facebook, Bluesky or Mastodon">${sh}<i>SHARE</i><span><b>Pass the Coin!</b>Share on Facebook, Bluesky or Mastodon.</span></button>
         <a class="${cls('ai')}" href="${root}ai/index.html">AI</a>
         <a class="nav-link hide-sm" href="${root}lobby.html">LOBBY</a>
         <a class="nav-gh" href="https://github.com/jacobandresen/blip" target="_blank" rel="noopener" aria-label="Blip on GitHub">${gh}<i>GitHub</i></a>
@@ -209,12 +209,8 @@ function touchCtrlHtml(g) {
 }
 
 function shareBox({ kicker, heading, pitch, url, shareText }) {
-  const encUrl = encodeURIComponent(url);
-  const encText = encodeURIComponent(shareText);
-  const xHref = `https://x.com/intent/tweet?text=${encText}&url=${encUrl}`;
-  const redditHref = `https://www.reddit.com/submit?url=${encUrl}&title=${encText}`;
+  const facebookHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
   const bskyHref = `https://bsky.app/intent/compose?text=${encodeURIComponent(`${shareText} ${url}`)}`;
-  const mailHref = `mailto:?subject=${encodeURIComponent(heading)}&body=${encodeURIComponent(`${shareText}\n\n${url}`)}`;
   return `    <section class="share-box" aria-label="Share with friends">
       <span class="panel-kicker">${kicker}</span>
       <h2>${esc(heading)}</h2>
@@ -222,11 +218,9 @@ function shareBox({ kicker, heading, pitch, url, shareText }) {
       <div class="share-row">
         <button type="button" class="share-btn primary" data-open-share>Pass the Coin (Share)&hellip;</button>
         <button type="button" class="share-btn" data-copy="${esc(url)}">Copy Link</button>
-        <a class="share-btn" href="${xHref}" target="_blank" rel="noopener">X &nearr;</a>
-        <a class="share-btn" href="${redditHref}" target="_blank" rel="noopener">Reddit &nearr;</a>
+        <a class="share-btn" href="${facebookHref}" target="_blank" rel="noopener">Facebook &nearr;</a>
         <a class="share-btn" href="${bskyHref}" target="_blank" rel="noopener">Bluesky &nearr;</a>
         <button type="button" class="share-btn" data-open-share="mastodon">Mastodon &nearr;</button>
-        <a class="share-btn" href="${mailHref}">Email</a>
         <span class="share-status" role="status" aria-live="polite"></span>
       </div>
     </section>`;

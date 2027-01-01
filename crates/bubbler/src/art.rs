@@ -75,7 +75,7 @@ impl Art {
             blip::web::Controls::Pad => 1,
             blip::web::Controls::Touch => 2,
         };
-        blip.draw_texture(&self.title_info[mode], 0.0, 400.0, 624.0, 92.0);
+        blip.draw_texture(&self.title_info[mode], 0.0, 400.0, 624.0, 112.0);
         blip.draw_texture_tinted(&self.title_start[mode], 0.0, 359.0, 624.0, 40.0, BlipColor::new(1.0, 1.0, 1.0, glow));
     }
 

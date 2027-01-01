@@ -1,5 +1,5 @@
-//! The machine's high-score table, as an arcade cabinet of the 1980s keeps it: five names on the title screen between
-//! demonstrations, house scores to beat on a new machine, and three initials to enter with the stick after a good game.
+//! The machine's high-score table, as an arcade cabinet of the 1980s keeps it: five names, house scores to beat on a new
+//! machine, and three initials to enter with the stick after a good game.
 //! [`crate::web::report_score`] puts a score forward and `Blip::next_frame` does the rest, so a game with medals (whose
 //! scores set the house's) has the table without any code of its own. Kept by the page, on this device; none in a match.
 
@@ -21,8 +21,7 @@ const LETTERS: &[u8; 28] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ. ";
 const HOUSE: [&[u8; 3]; ROWS] = [b"ZAP", b"ACE", b"JOY", b"MAX", b"BIT"];
 /// Each row's place and colour, best first.
 const PLACES: [(&str, Color); ROWS] = [("1ST", BLIP_GOLD), ("2ND", BLIP_HEART), ("3RD", BLIP_PLUM), ("4TH", BLIP_SEA), ("5TH", BLIP_LEAF)];
-/// Seconds of title before the table comes up, and how long it stays.
-const TITLE_SECS: f32 = 12.0;
+/// Seconds the table stays once the initials are in.
 const TABLE_SECS: f32 = 7.0;
 /// The game-over screen is seen this long before the initials are asked for; shorter than any game's wait before a press
 /// starts again (the shortest is Brawler's 1.2).
@@ -148,12 +147,11 @@ impl Entry {
     }
 }
 
-/// The table as `Blip` holds it: read from the page when first asked for, and the title's clock.
+/// The table as `Blip` holds it: read from the page when first asked for.
 #[derive(Default)]
 pub(crate) struct Keeper {
     table: std::cell::OnceCell<Option<Table>>,
-    /// Seconds the title has stood untouched, and since it was last drawn.
-    title: std::cell::Cell<f32>,
+    /// Seconds since the title was last drawn.
     unseen: std::cell::Cell<f32>,
     /// Seconds since a game ended with a score for the table.
     over: f32,
@@ -190,11 +188,11 @@ fn read() -> Press {
 }
 
 impl Blip {
-    /// This frame drew the title: left alone, it gives way to the high-score table and back. `draw_start_prompt` says so
-    /// for a game; one that prints its own prompt calls it.
+    /// This frame drew the title, so a score put forward has had its game-over screen. `draw_start_prompt` says so for a
+    /// game; one that prints its own prompt calls it.
     pub fn on_title(&self) { self.board.unseen.set(0.0); }
 
-    /// The table's share of a frame, over the finished picture: the title's turn, and the initials after a game.
+    /// The table's share of a frame, over the finished picture: the initials after a game.
     pub(crate) async fn keep_board(&mut self) {
         if self.screenshot_mode || crate::net::active() || crate::bot::active() { return; }
         let dt = self.delta_time;
@@ -207,14 +205,6 @@ impl Blip {
             REPORTED.store(-1, Ordering::Relaxed);
             self.board.over = 0.0;
             if let Some(at) = self.board.table().and_then(|t| t.place(score)) { self.enter(at, score).await; }
-            return;
-        }
-        if !on_title || any_key_pressed() || crate::web::touch_fraction(0).is_some_and(|t| t.2) { return self.board.title.set(0.0); }
-        let t = (self.board.title.get() + dt) % (TITLE_SECS + TABLE_SECS);
-        self.board.title.set(t);
-        if let (true, Some(table)) = (t > TITLE_SECS, self.board.table()) {
-            self.draw_table(table, None, t - TITLE_SECS);
-            if crate::blink(1.6) { self.draw_centered(crate::web::controls().pick("PRESS START", "TAP TO START", "TAP TO START"), self.board_foot(), 2.0, BLIP_WHITE); }
         }
     }
 
@@ -249,10 +239,7 @@ impl Blip {
         }
         // The picture this frame still has to show: `present` left the canvas empty.
         if let Some(table) = self.board.table() { self.draw_table(table, Some(at), t); }
-        self.board.title.set(0.0);
     }
-
-    fn board_foot(&self) -> f32 { (self.height as f32 * 0.84).round() }
 
     /// The dark the table and the initials are drawn on, a frame of cream round it.
     fn draw_board_back(&self) {

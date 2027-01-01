@@ -1,5 +1,5 @@
 //! How well whoever plays against you thinks: three levels of AI, one choice for a whole game. The stick turns it on a title
-//! and on the screen a game ends on ([`Blip::draw_ai_choice`]), and the page's Play card has it too.
+//! and on the screen a game ends on ([`Blip::draw_ai_choice`]), and a press on a name there chooses it.
 
 use std::cell::Cell;
 
@@ -75,6 +75,7 @@ impl Blip {
         x += width("AI") + GAP;
         for (level, name) in LEVELS {
             self.draw_text_outlined(name, x, y, 2.0, if level == ai_level() { BLIP_GOLD } else { shade(BLIP_CREAM, 0.7) }, BLIP_BLACK);
+            if level == AiLevel::Sharp { crate::web::ai_row(y + 7.0, x - GAP / 2.0, x + width(name) + GAP / 2.0); }
             x += width(name) + GAP;
         }
     }

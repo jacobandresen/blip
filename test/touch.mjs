@@ -78,7 +78,7 @@ test('Rally on a phone plays by its dial, not a strip: SERVE serves, and half a 
   assert.equal(await p.has('data-touch'), false);
   assert.ok(await page.locator('blip-deck [part~="dial"]').isVisible());
   assert.equal(await page.locator('#touch-strip').isVisible(), false);
-  assert.deepEqual(await page.evaluate(() => BLIP_GAMES.rally.touchControls), [['MOVE YOUR BAT', ['SPIN THE DIAL']], ['SERVE', ['TAP']]], 'the How to play card says so');
+  assert.deepEqual(await page.evaluate(() => BLIP_GAMES.rally.touchControls), [['MOVE YOUR BAT', ['SPIN THE DIAL']], ['SERVE', ['TAP']]], 'the guide says so');
 
   const box = await page.locator('blip-deck [part~="dial"]').boundingBox();
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2, R = box.width * 0.62;   // on the ring, off the knob
@@ -157,60 +157,44 @@ test('fullscreen stays on the game while a finger is held down, and returns to t
   await arrivedAt(p.page, (url) => !url.pathname.includes('defender'), { timeout: 10000 });
 });
 
-test('on a PC a click on the coin wall inserts a coin and leaves the game focused', async (t) => {
+test('on a PC a click on the title starts the game and leaves it focused', async (t) => {
   const { page, origin } = await openPage(t, { viewport: DESKTOP });
   await page.goto(`${origin}/meteors/index.html`);
   await gameReady(page);
-  await page.waitForTimeout(1500);
-  assert.equal(await page.evaluate(() => document.getElementById('need-coin-overlay').classList.contains('visible')), true);
-  await page.mouse.click(640, 300);
-  await page.waitForFunction(() => !document.getElementById('need-coin-overlay').classList.contains('visible'));
+  await page.waitForTimeout(500);
+  await page.mouse.click(640, 200);
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-in-play'));
   assert.equal(await page.evaluate(() => document.activeElement.id), 'glcanvas');
 });
 
-test('the level of AI is chosen on the Play card, or by the stick on the title', async (t) => {
-  const { page, origin } = await openPage(t, { viewport: PHONE, hasTouch: true, isMobile: true });
-  const chosen = () => page.evaluate(() => [window.blipAiLevel, document.querySelector('#need-coin-overlay [aria-pressed="true"]').textContent]);
+for (const [who, size] of [['a finger', PHONE], ['a mouse', DESKTOP]]) test(`the level of AI is chosen on the title, by ${who} or by the stick`, async (t) => {
+  const touch = size === PHONE, { page, origin } = await openPage(t, { viewport: size, hasTouch: touch, isMobile: touch });
   await page.goto(`${origin}/bouncer/index.html`);
-  assert.deepEqual(await chosen(), [1, 'SHARP']);
-  await page.locator('#need-coin-overlay [data-ai="2"]').tap();
-  assert.deepEqual(await chosen(), [2, 'WICKED']);
-  assert.equal(await page.evaluate(() => document.getElementById('need-coin-overlay').classList.contains('visible')), true, 'choosing is not playing');
-  await page.evaluate(() => document.getElementById('insert-coin-btn').click());
   await gameReady(page);
+  await page.waitForFunction(() => window.blipAiRow.at);
+  const at = await page.evaluate(() => {
+    const row = blipAiRow.at, pic = blipPicture, r = document.getElementById('glcanvas').getBoundingClientRect(), k = Math.min(r.width / pic.w, r.height / pic.h);
+    return { y: r.top + (r.height - pic.h * k) / 2 + row.y * k, right: r.left + (r.width - pic.w * k) / 2 + (row.right + 20) * k,
+      middle: r.left + (r.width - pic.w * k) / 2 + (row.left + row.right) / 2 * k };
+  });
+  await (touch ? page.touchscreen.tap(at.right, at.y) : page.mouse.click(at.right, at.y));
+  await page.waitForFunction(() => window.blipAiLevel === 2);
   await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-in-play')), false, 'choosing is not playing');
   await page.keyboard.press('ArrowLeft', { delay: 100 });
   await page.waitForFunction(() => window.blipAiLevel === 1);
-  assert.equal(await page.evaluate(() => getCoins()), 1, 'nor is the stick');
+  await (touch ? page.touchscreen.tap(at.middle, at.y) : page.mouse.click(at.middle, at.y));
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-in-play'), null, { timeout: 3000 }); // the one chosen starts
 });
 
-test('someone new on a phone: Play is the one big button, and one tap starts a game for one', async (t) => {
-  const { page, origin } = await openPage(t, { viewport: PHONE, hasTouch: true, isMobile: true });
-  await page.goto(`${origin}/bubbler/index.html`);
-  assert.ok(!await page.locator('.friend-tab').isVisible(), 'a friend can come later');
-  const [play, friend] = await Promise.all(['.nco-play', '.nco-net'].map((s) => page.locator(s).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))));
-  assert.ok(play > 2 * friend, `Play stands out: ${play} px against ${friend} px`);
-  await page.locator('.nco-play').tap(); // the game may still be loading
-  await page.waitForFunction(() => document.documentElement.hasAttribute('data-in-play'));
-  assert.equal(await page.evaluate(() => getCoins()), 0, 'one tap, one coin');
-  assert.ok(!await page.locator('#net-card').isVisible());
-});
-
-test('the end of a game stays in view; starting again without a credit brings up the coin wall', async (t) => {
+test('the end of a game stays in view, and starting again needs no coin', async (t) => {
   const { page, origin } = await openPage(t, { viewport: DESKTOP });
   await page.goto(`${origin}/serpent/index.html`);
   await gameReady(page);
-  const wall = () => page.evaluate(() => document.getElementById('need-coin-overlay').classList.contains('visible'));
-  await page.evaluate(() => document.getElementById('insert-coin-btn').click());
-  await page.waitForFunction(() => !document.getElementById('need-coin-overlay').classList.contains('visible'));
-  // The credit goes on a game, which ends: won or lost, its last screen shows.
   assert.equal(await page.evaluate(() => window.blipSpendCoin()), 1);
   await page.evaluate(() => window.blipGameOver(120));
-  await page.waitForTimeout(300);
-  assert.equal(await wall(), false, 'the game-over screen is not covered');
-  // Start again: no credit, so the wall asks for one.
-  assert.equal(await page.evaluate(() => window.blipSpendCoin()), 0);
-  assert.equal(await wall(), true, 'starting again without a credit warns');
+  assert.equal(await page.evaluate(() => window.blipSpendCoin()), 1);
+  assert.equal(await page.evaluate(() => getCoins()), 0);
 });
 
 test("today's game is the same for everyone, is won with its bronze medal, and counts the days in a row", async (t) => {
@@ -231,7 +215,8 @@ test("today's game is the same for everyone, is won with its bronze medal, and c
   await page.goto(`${origin}/index.html`);
   assert.equal(await page.getAttribute('.card-focused', 'data-machine'), first.slug);
   await page.goto(`${origin}/${first.slug}/index.html`);
-  assert.match(await page.textContent('.nco-msg'), /^TODAY'S GAME: SCORE [\d,]+ TO WIN THE DAY$/);
+  await gameReady(page);
+  assert.match(await page.textContent('.today-note'), /^Today's game: score [\d,]+ to win the day$/);
   await page.evaluate((score) => window.blipGameOver(score), first.goal);
   assert.equal(await page.textContent('.today-note'), "★ Today's game won!");
   await day('2026-12-22T12:00:00', '/home.html');
@@ -248,7 +233,7 @@ test("a friend's dare shows the score to beat, stays out of this device's best, 
   const { page, origin } = await openPage(t, { viewport: DESKTOP });
   await page.goto(`${origin}/serpent/index.html?beat=300`);
   await gameReady(page);
-  assert.equal(await page.textContent('.nco-msg'), 'CAN YOU BEAT 300?');
+  assert.equal(await page.textContent('.today-note'), 'Can you beat 300?');
   assert.equal(await page.evaluate(() => window.blipGoal(3)), 300);
   assert.equal(await page.evaluate(() => window.blipHighScore()), 0, 'a best belongs to one device: a dare never sets it');
   const medals = await page.evaluate(() => [0, 1, 2].map((i) => window.blipGoal(i)));
@@ -272,12 +257,11 @@ test("a friend's dare shows the score to beat, stays out of this device's best, 
   await page.waitForFunction(() => window.__copied);
   assert.match(await page.evaluate(() => window.__copied), /^🥈 I scored 2,500 in Serpent, today's game on BLIP, and have won 3 days in a row\. Can you beat it\? http/);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'glcanvas', 'the keys go back to the game');
-  // The next game takes the button away: with a credit left, and out of credits once the coin it waits for is in.
+  // The next game takes the button away, with a credit or none.
   for (const credits of [1, 0]) {
     await page.evaluate((n) => { sessionStorage.setItem('blip-coins', n); window.blipGameOver(120); }, credits);
     assert.equal(await page.isVisible('.dare-tab'), true);
-    assert.equal(await page.evaluate(() => window.blipSpendCoin()), credits, 'the game starts, or waits for a coin');
-    if (!credits) await page.evaluate(() => document.getElementById('insert-coin-btn').click());
+    assert.equal(await page.evaluate(() => window.blipSpendCoin()), 1, 'the game starts');
     assert.equal(await page.isVisible('.dare-tab'), false, `${credits} credits`);
   }
   await page.evaluate(() => { window.blipGameOver(120); window.blipSetMode(2); });
@@ -290,53 +274,3 @@ test("a friend's dare shows the score to beat, stays out of this device's best, 
     return goals;
   }), [0, 0, 0, 0]);
 });
-
-/** Resolves once the controls card has stopped sliding. */
-async function cardSettled(page) {
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  await page.waitForFunction(() => document.getElementById('controls-card').getAnimations().length === 0);
-}
-
-for (const [label, size] of [['a PC', DESKTOP], ['a phone', PHONE]]) {
-  test(`on ${label} the controls card stays away until its button is pressed, then shows every control`, async (t) => {
-    const { page, origin } = size === PHONE ? await openPhone(t, size) : await openPage(t, { viewport: size });
-    const failures = [];
-    const out = () => page.evaluate(() => document.documentElement.hasAttribute('data-card'));
-    await page.route('**/*.wasm', () => {});          // the card belongs to the shell; no game needs to run
-    for (const slug of GAME_SLUGS) {
-      await page.goto(`${origin}/${slug}/index.html`);
-      await page.waitForSelector('#card-button');
-      if (await out() || await page.isVisible('#controls-card')) failures.push(`${slug}: the card is out before it is asked for`);
-      await page.evaluate(() => {
-        window.__whirrs = [];
-        const original = window.playControlsCard;
-        window.playControlsCard = (out) => { window.__whirrs.push(out); original(out); };
-      });
-      await page.click('#card-button');
-      await cardSettled(page);
-      const card = await page.evaluate((viewport) => {
-        const box = document.getElementById('controls-card').getBoundingClientRect();
-        return {
-          labels: document.querySelectorAll('#controls-card .pc-label').length,
-          inside: box.left >= 0 && box.right <= viewport.width && box.top >= 0 && box.bottom <= viewport.height,
-          focus: document.activeElement.id,
-        };
-      }, size);
-      if (!card.labels) failures.push(`${slug}: no controls on the card`);
-      if (!card.inside) failures.push(`${slug}: the card leaves the screen`);
-      if (card.focus !== 'glcanvas') failures.push(`${slug}: the game lost the keyboard`);
-      if (slug !== GAME_SLUGS[0]) continue;           // how it goes away is the shell's, the same in every game
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(300);
-      assert.equal(await page.evaluate(() => window.__whirrs.join()), 'true,false', 'the arm whirs once out and once back');
-      assert.equal(await out(), false, 'Escape puts the card away');
-      await page.click('#card-button');
-      await cardSettled(page);
-      await page.mouse.click(size.width / 2, size.height / 2);
-      await page.waitForTimeout(300);
-      assert.equal(await out(), false, 'a click outside puts the card away');
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-    }
-    assert.deepEqual(failures, []);
-  });
-}

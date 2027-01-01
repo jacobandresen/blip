@@ -338,8 +338,8 @@ pub(super) fn draw_title(blip: &Blip, field: &Texture2D, wood: &Texture2D) {
     // SERPENT is sz=6 (42px tall) — clear its bottom by a real margin.
     let by = web::controls();
     blip.draw_start_prompt((WIN_H / 2) as f32);
-    blip.draw_message(by.pick("ARROW KEYS OR WASD", "STEER WITH THE PAD", "SWIPE TO STEER"), (WIN_W / 2) as f32,
-        (WIN_H * 2 / 3 + 7) as f32, 2.0, BLIP_CREAM, 1.0);
+    blip.draw_how_to(&["EAT TO GROW AND HIT NOTHING", by.pick("ARROWS OR WASD STEER", "THE STICK STEERS", "SWIPE TO STEER")],
+        (WIN_H * 2 / 3 - 16) as f32);
     draw_title_snake(blip, blip::now());
     // the snake and the mouse run in under the trees at the sides
     blip.draw_texture(wood, 0.0, HUD_H as f32, wood.width(), wood.height());

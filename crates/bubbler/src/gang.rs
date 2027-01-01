@@ -134,7 +134,7 @@ pub(super) fn field(tiles: &[[Tile; COLS]; ROWS], water: &[[bool; COLS]; ROWS]) 
 pub(super) fn ways_out(g: &Game, spot: Cell, not: Option<Step>) -> Vec<Cell> {
     let mut dirs = [(Step::Left, g.gang.escapes[0]), (Step::Right, g.gang.escapes[1]), (Step::Up, g.gang.escapes[2])];
     // On CHILL keep the default order (so CHILL still drops the jump when truncated to 2).
-    if blip::ai_level() != blip::AiLevel::Chill { dirs.sort_by(|a, b| b.1.cmp(&a.1)); }
+    if blip::ai_level() != blip::AiLevel::Chill { dirs.sort_by_key(|b| std::cmp::Reverse(b.1)); }
     dirs.into_iter().map(|(way, _)| way).filter(|&way| Some(way) != not).filter_map(|way| {
         let reach = if way == Step::Up { 1..=3 } else { REACH..=REACH + 3 };
         reach.filter_map(|n| g.field.out(spot, way, n)).find(|&at| floor(&g.tiles, at))

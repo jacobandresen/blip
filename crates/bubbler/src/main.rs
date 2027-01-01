@@ -68,6 +68,10 @@ const E_H: f32 = 20.0;
 /// a catch; a thrown shot reaches this far (px) beyond the dragon's sprite. 5 x 6 (was 3.5 x 5) for small players:
 /// at a child's 400 ms reaction all four test runs lasted 90 s into round 2, where two had ended in round 1.
 const CONTACT_INSET: (f32, f32) = (5.0, 6.0);
+/// Catches popped within RUN_SECS of each other pay up to RUN_MAX times as much. Measured over 24 seeds: fun 0.57 to 0.61 and
+/// skill 0.18 to 0.28, with no more deaths; 6 s gave 0.60 and 0.27, and only three times as much 0.59 and 0.24.
+const RUN_SECS: f32 = 8.0;
+const RUN_MAX: i32 = 5;
 const SHOT_REACH: (f32, f32) = (3.0, 2.0);
 const LIVES: i32 = 5;
 /// How long a continue is offered when every dragon is out of hearts.
@@ -550,6 +554,8 @@ struct Stats {
 struct Game {
     stats: Stats,
     letters: letters::Letters,
+    /// Each dragon's run of quick pops, and the seconds left to add to it.
+    run: [(blip::Streak, f32); 2],
     chain: (i32, f32), // the last multi-catch and how long its banner has left
     state: State,
     round: usize,
@@ -626,6 +632,7 @@ impl Game {
         let (a, b, _) = level_spawns(0);
         let mut g = Self {
             stats: Stats::default(),
+            run: [(blip::Streak::new(1, RUN_MAX), 0.0); 2],
             chain: (0, 0.0),
             letters: letters::Letters::default(),
             state: State::Title,
@@ -731,6 +738,7 @@ impl Game {
             self.p[i].alive = false;
         }
         self.run_best = 0;
+        for (run, _) in &mut self.run { run.miss(); }
         self.letters = letters::Letters::default();
         self.two_up = two;
         web::set_players(if two { 1 } else { 2 });
@@ -952,6 +960,7 @@ impl Game {
 blip::sounds!(Sounds {
     blow, pop, trap, kill = "defeated", fruit, jump, lose = "lost", bounce, sparkle, huff, hop,
     cuddle, giggle, grr, moan, whisper, whistle,
+    quick: [blip::BlipSound; 4] = [blip::sound!("quick2"), blip::sound!("quick3"), blip::sound!("quick4"), blip::sound!("quick5")],
     round = "jingle_round", clear = "jingle_clear", hurry = "jingle_hurry", over = "jingle_over", won = "jingle_won"
 });
 
@@ -974,8 +983,7 @@ fn update_fx(g: &mut Game, dt: f32) {
     }
     g.hearts.retain(|h| h.t < HEART_SECS);
     g.shake = (g.shake - dt).max(0.0);
-    g.chain.1 = (g.chain.1 - dt).max(0.0);
-}
+    g.chain.1 = (g.chain.1 - dt).max(0.0);}
 
 fn players_left(g: &Game) -> bool {
     g.p.iter().any(|p| p.joined && (p.lives > 0 || p.dead_t > 0.0))
@@ -983,6 +991,10 @@ fn players_left(g: &Game) -> bool {
 
 fn update_play(g: &mut Game, dt: f32, inp: [Input; 2], sfx: &Sounds) {
     g.round_t += dt;
+    for (run, left) in &mut g.run {
+        *left -= dt;
+        if *left <= 0.0 { run.miss(); }
+    }
     if !g.hurry && g.round_t >= hurry_at(g.round) { hurry_up(g, sfx); }
     let player_starts = std::array::from_fn(|i| (g.p[i].cx(), g.p[i].cy()));
     let enemy_starts: Vec<(f32, f32)> = g.enemies.iter().map(|e| (e.x + E_W / 2.0, e.y + E_H / 2.0)).collect();
@@ -1150,7 +1162,7 @@ fn update_screen(g: &mut Game, dt: f32, inp: [Input; 2], p2_start: bool, sfx: &S
                 web::spend_coin();
             }
         }
-        State::Intro => update_intro(g, dt, sfx),
+        State::Intro => update_intro(g, dt, inp, sfx),
         State::Play => {
             if !g.p[1].joined && p2_start { g.join_player_two(); }
             if play { update_play(g, dt, inp, sfx); }
@@ -1187,10 +1199,12 @@ fn back_to_title(g: &mut Game) {
 }
 
 /// A round's opening: the gang pops into place, then play.
-fn update_intro(g: &mut Game, dt: f32, sfx: &Sounds) {
+/// Whoever runs or jumps at once is let in at once.
+fn update_intro(g: &mut Game, dt: f32, inp: [Input; 2], sfx: &Sounds) {
     if g.state_t < dt * 1.5 { play_sfx(&sfx.round); }
     for e in &mut g.enemies { e.pop_in = (g.state_t / 1.2).min(0.999); }
-    if g.state_t > 1.8 {
+    let eager = g.state_t > 0.4 && inp.iter().any(|i| i.left || i.right || i.jump);
+    if g.state_t > 1.8 || eager {
         g.state = State::Play;
         g.state_t = 0.0;
         for e in &mut g.enemies { e.pop_in = 1.0; }

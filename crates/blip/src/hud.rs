@@ -164,15 +164,25 @@ impl Blip {
         else { self.draw_hi(lo + (avail - head_w) / 2.0, ty, hi); }
     }
 
-    /// The title screen's start prompt, the same in every game: PRESS START (a keyboard's Space and the deck's red
-    /// button are labelled START; "PRESS START TO START" said it twice) or TAP TO START, white at size 3, outlined so
-    /// it reads over artwork too. Under it, the level of AI.
+    /// How to play, in a few short lines in a box whose top is at `y`: the goal, then what the player holds does. Every
+    /// title has one.
+    pub fn draw_how_to(&self, lines: &[&str], y: f32) {
+        let widest = lines.iter().map(|l| crate::text_width(l, 2.0)).fold(0.0, f32::max);
+        let w = widest + 32.0;
+        self.draw_panel((self.width as f32 - w) / 2.0, y, w, 20.0 * lines.len() as f32 + 18.0, 1.0);
+        for (i, line) in lines.iter().enumerate() { self.draw_centered(line, y + 12.0 + 20.0 * i as f32, 2.0, BLIP_CREAM); }
+    }
+
+    /// The title screen's start prompt, the same in every game, white at size 3, outlined so it reads over artwork too.
+    /// Under it, the level of AI.
     pub fn draw_start_prompt(&self, y: f32) {
         self.on_title();
+        // A dark plate: the words read over a bright meadow or a sunny sky too.
+        self.fill_rect(self.width as f32 / 2.0 - 190.0, y - 8.0, 380.0, 64.0, with_alpha(BLIP_INK, 0.55));
         self.draw_ai_choice(y + 34.0);
         // It blinks, as a cabinet waiting for a coin does: lit two thirds of each 1.2 s, so it is read at a glance.
         if crate::now() % 1.2 > 0.8 { return; }
-        let prompt = crate::web::controls().pick("PRESS START", "TAP TO START", "TAP TO START");
+        let prompt = crate::web::controls().pick("PRESS SPACE TO START", "TAP TO START", "TAP TO START");
         self.draw_centered_outlined(prompt, self.width as f32 / 2.0, y, 3.0, BLIP_WHITE, BLIP_BLACK);
     }
 
@@ -209,7 +219,7 @@ impl Blip {
         self.draw_centered(&format!("SCORE {score}"), h / 2.0, 3.0, BLIP_WHITE);
         self.draw_best(score, hi, h / 2.0 + 28.0, best);
         if ready {
-            let again = crate::web::controls().pick("PRESS START", "TAP TO PLAY", "TAP TO PLAY");
+            let again = crate::web::controls().pick("PRESS SPACE", "TAP TO PLAY", "TAP TO PLAY");
             self.draw_centered(again, Self::game_over_prompt_y(h), 3.0, prompt);
             self.draw_ai_choice(Self::game_over_prompt_y(h) + 57.0); // under the panel
         }

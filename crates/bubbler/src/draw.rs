@@ -712,6 +712,8 @@ pub(super) fn draw_world(blip: &Blip, art: &art::Art, g: &Game) {
             draw_ellipse(p.cx() + ox, p.y + P_H + oy + 1.0, 12.5, 3.8, 0.0, rgba(0.08, 0.02, 0.14, 0.36));
         }
         art.player(blip, p.cx() + ox, p.y + P_H + oy + bob, i, TOY_SCALE, p.face, squash, p.blink < 0.0);
+        let times = g.run[i].0.multiple();
+        if times > 1 && p.dead_t <= 0.0 { draw_run(blip, p, (ox, oy + bob), times, g.run[i].1); }
         if p.hat && p.dead_t <= 0.0 {
             let up = 33.0 * TOY_SCALE * squash.powf(0.7);
             art.hat(p.cx() + ox, p.y + P_H + oy + bob - up, TOY_SCALE, p.face, 0.0, 1.0);
@@ -949,6 +951,16 @@ pub(super) fn cosy(blip: &Blip, text: &str, y: f32, sz: f32, c: (u8, u8, u8), po
     blip.draw_text(text, cx - w / 2.0 + s * 0.5, top, s, col(c, a));
 }
 
+/// A dragon on a run of quick pops: cheeks rosier with every step, and over its head what the next pop is multiplied by,
+/// blinking when the run is about to end.
+fn draw_run(blip: &Blip, p: &Player, (ox, oy): (f32, f32), times: i32, left: f32) {
+    let (x, foot) = (p.cx() + ox, p.y + P_H + oy);
+    for dx in [-6.0, 8.0] { draw_ellipse(x + dx * p.face * TOY_SCALE, foot - 16.0 * TOY_SCALE, 3.2 * TOY_SCALE, 2.2 * TOY_SCALE, 0.0, col((255, 70, 130), 0.16 * times as f32)); }
+    if left < 2.0 && !blip::blink_at(left, 8.0) { return; }
+    let text = format!("X{times}");
+    soft(blip, &text, (x - text_w(&text, 2.0) / 2.0).round(), (foot - 64.0 * TOY_SCALE).round().max(HUD + 4.0), 2.0, if times == RUN_MAX { PEACH } else { CREAM }, 1.0);
+}
+
 /// Plain text with the soft plum shadow, left-aligned (HUD, small print).
 pub(super) fn soft(blip: &Blip, text: &str, x: f32, y: f32, sz: f32, c: (u8, u8, u8), a: f32) {
     blip.draw_text(text, x + sz * 0.5, y + sz * 0.5, sz, col(PLUM, 0.9 * a));
@@ -1014,7 +1026,7 @@ pub(super) fn draw_title(blip: &Blip, art: &art::Art, hi: i32) {
     blip.draw_ai_choice(405.0);
     if hi > 0 {
         let h = format!("HI {hi}");
-        soft(blip, &h, (WIN_W as f32 - text_w(&h, 2.0)) / 2.0, 428.0 + DY, 2.0, PEACH, 1.0);
+        soft(blip, &h, (WIN_W as f32 - text_w(&h, 2.0)) / 2.0, 444.0 + DY, 2.0, PEACH, 1.0);
     }
 }
 

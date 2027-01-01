@@ -78,6 +78,7 @@ pub(super) fn stage_scene(g: &mut Game, scene: &str) {
         }
         "chain" => {
             g.chain = (3, 1.0);
+            for (k, (run, left)) in g.run.iter_mut().enumerate() { for _ in 0..5 - 2 * k { run.hit(); } *left = RUN_SECS; }
         }
         "solo" => {
             g.p[1].joined = false;

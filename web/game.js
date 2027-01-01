@@ -58,6 +58,7 @@ register_plugin = function (importObject) {
         return root.hasAttribute('data-has-touch') ? 1 : 0;
     };
     importObject.env.blip_ai_level = function () { return window.blipAiLevel; };
+    importObject.env.blip_ai_row = function (y, left, right) { window.blipAiRow(y, left, right); };
     importObject.env.blip_keep_ai_level = function (level) { window.blipKeepAiLevel(level); };
     importObject.env.blip_haptic = function () {
         if (typeof window.blipHaptic === 'function') window.blipHaptic();
@@ -78,7 +79,7 @@ miniquad_add_plugin({ register_plugin: register_plugin });
 document.addEventListener('touchstart', function (e) { if (!onPageControl(e) && e.cancelable) e.preventDefault(); }, { passive: false });
 /** Whether an event is on something of the page's own, not the game's. */
 function onPageControl(e) {
-  return e.target.closest && e.target.closest('a, button, input, textarea, #need-coin-overlay, #net-card, #controls-card, #install-sheet, #blip-share-modal, .swipe-hint');
+  return e.target.closest && e.target.closest('a, button, input, textarea, #net-card, #controls-card, #install-sheet, #blip-share-modal, .swipe-hint');
 }
 
 // The vendored runtime reports its failures with alert(), a dialog nobody
@@ -120,7 +121,6 @@ var loader    = document.getElementById('loader');
 var barInner  = document.getElementById('bar-inner');
 var statusEl  = document.getElementById('status');
 var canvas    = document.getElementById('glcanvas');
-var overlay   = document.getElementById('need-coin-overlay');
 // Launched from the home screen or the game's own icon: no coins at all.
 var FREE_PLAY = blipFreePlay();
 
@@ -192,7 +192,7 @@ function returnToCabinet(event) {
   // Play with a friend, where nobody misses it (hidden in a match: blip.css).
   if (game.net) {
     var tab = Object.assign(document.createElement('a'), { className: 'friend-tab', href: '?friend=1' });
-    tab.innerHTML = '<svg viewBox="0 0 10 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 0h2v2H1zM0 2h4v4H0zM7 0h2v2H7zM6 2h4v4H6z"/></svg><span>Play with a friend</span>';
+    tab.innerHTML = '<svg viewBox="0 0 10 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 0h2v2H1zM0 2h4v4H0zM7 0h2v2H7zM6 2h4v4H6z"/></svg><span>Play a friend</span>';
     tab.setAttribute('aria-label', 'Play with a friend');
     tab.addEventListener('click', function (e) { if (window.BlipNet) { e.preventDefault(); BlipNet.playWithFriend(game.slug); } });
     document.body.appendChild(tab);
@@ -251,7 +251,7 @@ function rememberGame(game) {
 // Control detents use vibration where supported, otherwise a 40 ms sub-bass pulse.
 var HAS_TOUCH = blipHasTouch();
 function feedbackTick() {
-  if (!HAS_TOUCH || overlay.classList.contains('visible')) return;
+  if (!HAS_TOUCH) return;
   if (navigator.vibrate) {
     try { if (navigator.vibrate(7)) return; } catch (e) {}
   }
@@ -270,25 +270,19 @@ function feedbackTick() {
     osc.start(t); osc.stop(t + 0.055);
   } catch (e) {}
 }
-// Called from WASM when play starts (from the title or a game-over
-// restart), once more per second player. Out of coins, the debt is
-// kept and the coins that go in next pay it before the game goes on.
-var coinsOwed = 0;
+// Called from WASM when play starts (from the title or a game-over restart). Every game is free: with no credit in the
+// machine the coin drops by itself.
 window.blipSpendCoin = function () {
-  if (FREE_PLAY) return inPlay(true);
-  var n = getCoins();
-  if (n <= 0) {
-    coinsOwed++;
-    overlay.classList.add('visible');
-    return 0;
+  if (!FREE_PLAY) {
+    var n = getCoins();
+    if (n > 0) { saveCoins(n - 1); updateCoinsHud(); } else playCoinInsert();
   }
-  saveCoins(n - 1);
-  updateCoinsHud();
   return inPlay(true);
 };
 // Play with a friend sits on the top bar, right of the game's title (just its two-player mark where the words do not
-// fit before the bar's next control). A phone held upright has no room there: it sits on the deck's top edge, over the buttons. Without a top bar (fullscreen) it keeps off the picture: the band above it or a
-// margin beside it; in play with no room anywhere it steps aside till the game ends.
+// fit before the bar's next control, as on a phone: cabinet.js fitName leaves it room). Without a top bar (fullscreen) it
+// keeps off the picture: the band above it or a margin beside it; in play with no room anywhere it steps aside till the
+// game ends.
 function inPlay(on) {
   var was = document.documentElement.hasAttribute('data-in-play');
   document.documentElement.toggleAttribute('data-in-play', on);
@@ -301,31 +295,18 @@ function placeFriend() {
   var tab = document.querySelector('.friend-tab'), root = document.documentElement;
   if (!tab || !canvas) return;
   tab.style.left = tab.style.right = tab.style.top = '';
-  tab.classList.remove('docked', 'in-bar', 'mini', 'on-deck');
+  tab.classList.remove('docked', 'in-bar', 'mini');
   root.removeAttribute('data-friend-off');
   var play = root.hasAttribute('data-in-play'), gap = 4;
-  var deck = blipPhone() && !blipLandscape() && !root.hasAttribute('data-touch') && document.querySelector('blip-deck');
-  var panel = deck && deck.shadowRoot && deck.shadowRoot.querySelector('[part~="panel"]'), edge = panel && panel.getBoundingClientRect();
-  if (edge && edge.height) {
-    tab.classList.add('on-deck');
-    tab.style.left = 'auto'; tab.style.right = (innerWidth - edge.right + 12) + 'px'; tab.style.top = (edge.top - tab.offsetHeight / 2) + 'px';
-    return;
-  }
   var bar = document.getElementById('marquee-bar'), title = bar && (bar.querySelector('.machine-marquee-name') || bar.querySelector('#marquee-name'));
   var tb = title && title.getBoundingClientRect();
   if (tb && tb.width && getComputedStyle(bar).display !== 'none' && getComputedStyle(bar).visibility !== 'hidden') {
     tab.classList.add('in-bar');
-    // The nearest control right of the title on the bar's line (a help button): the pill ends before it.
-    var limit = innerWidth - 8;
-    Array.prototype.forEach.call(document.querySelectorAll('body *'), function (el) {
-      if (el === tab || tab.contains(el) || el.contains(title) || title.contains(el)) return;
-      var r = el.getBoundingClientRect();
-      if (r.width && r.height && r.left >= tb.right - 1 && r.left < limit && r.top < tb.bottom && r.bottom > tb.top) limit = r.left;
-    });
+    var limit = blipBarEnd(tb.right - 1);
     for (var mini = 0; mini < 2; mini++) {
       tab.classList.toggle('mini', !!mini);
-      var jw = tab.offsetWidth, jh = tab.offsetHeight, x = tb.right + 14;
-      if (x + jw <= limit - 8) {
+      var jw = tab.offsetWidth, jh = tab.offsetHeight, x = tb.right + (mini ? 8 : 14);
+      if (x + jw <= limit - (mini ? 2 : 8)) {
         tab.style.left = x + 'px'; tab.style.right = 'auto';
         tab.style.top = (tb.top + tb.height / 2 - jh / 2) + 'px';
         return;
@@ -369,11 +350,14 @@ window.blipGameOver = function (score) {
 };
 
 // A friend's dare: a link to the game that carries the score to beat (?beat=12340). The HUD and the end screen show it
-// (blip_goal), and so does the coin wall.
+// (blip_goal), and so does a note on the title.
 var DARE = GAME && GAME.medals ? Math.min(parseInt((/^\d{1,9}$/.exec(new URLSearchParams(location.search).get('beat') || '') || ['0'])[0], 10), 999999999) : 0;
-if (DARE) overlay.querySelector('.nco-msg').textContent = 'CAN YOU BEAT ' + DARE.toLocaleString('en') + '?';
-else if (GAME && blipToday().slug === GAME.slug && !blipToday().won)
-  overlay.querySelector('.nco-msg').textContent = "TODAY'S GAME: SCORE " + blipToday().goal.toLocaleString('en') + ' TO WIN THE DAY';
+function titleNote() {
+  var today = blipToday();
+  if (!GAME || !gameIsReady() || document.documentElement.hasAttribute('data-in-play')) return;
+  showNote(DARE ? 'Can you beat ' + DARE.toLocaleString('en') + '?'
+    : today.slug === GAME.slug && !today.won ? "Today's game: score " + today.goal.toLocaleString('en') + ' to win the day' : '', true);
+}
 // The medals' scores (0 to 2) and the dare (3); 0 in a match, whose score is not one player's.
 window.blipGoal = function (which) {
   if (!GAME || !GAME.medals || window.blipNetMatch) return 0;
@@ -410,28 +394,34 @@ function sendDare() {
   if (HAS_TOUCH && navigator.share) navigator.share({ title: name + ' on BLIP', text: text, url: url }).catch(function () {});
   else if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + url).then(function () { say('Link copied!'); }, function () { say('Could not copy'); });
 }
-// Today's game won: a word on the picture's top until the next game.
-var todayNote = null;
-function wonToday(row) {
-  if (!row) return;
-  todayNote = Object.assign(document.createElement('div'), { className: 'today-note', textContent: "\u2605 Today's game won!" + (row > 1 ? ' ' + row + ' days in a row' : '') });
-  todayNote.setAttribute('role', 'status');
-  document.body.appendChild(todayNote);
+// A word on the picture's top: on the title what there is to win, and after a game that today's is won.
+var note = null;
+function showNote(words, onTitle) {
+  if (note) note.remove();
+  note = null;
+  if (!words || !GAME || window.blipNetMatch) return;
+  note = Object.assign(document.createElement('div'), { className: 'today-note', textContent: words });
+  note.setAttribute('role', 'status');
+  note.toggleAttribute('data-title', !!onTitle);
+  document.body.appendChild(note);
   placeDare();
+}
+function wonToday(row) {
+  showNote(row ? "\u2605 Today's game won!" + (row > 1 ? ' ' + row + ' days in a row' : '') : '');
 }
 // The end screen is gone, for the title or the next game: so is what stood on it.
 function endOver() {
   if (dareTab) dareTab.hidden = true;
-  if (todayNote) { todayNote.remove(); todayNote = null; }
+  showNote('');
 }
 // Below the end screen's box, inside the picture.
 function placeDare() {
-  if (!dareTab || dareTab.hidden) return;
   var cr = canvas.getBoundingClientRect(), pic = window.blipPicture;
-  var h = pic && pic.w ? Math.min(cr.height, cr.width * pic.h / pic.w) : cr.height;
-  dareTab.style.left = (cr.left + cr.width / 2) + 'px';
-  dareTab.style.top = (cr.top + (cr.height + h) / 2 - h * 0.11) + 'px';
-  if (todayNote) { todayNote.style.left = dareTab.style.left; todayNote.style.top = (cr.top + (cr.height - h) / 2 + h * 0.13) + 'px'; }
+  var h = pic && pic.w ? Math.min(cr.height, cr.width * pic.h / pic.w) : cr.height, band = (cr.height - h) / 2;
+  function put(el, y) { if (el) { el.style.left = (cr.left + cr.width / 2) + 'px'; el.style.top = (cr.top + y) + 'px'; } }
+  put(dareTab, band + h * 0.89);
+  // The title's own words stay clear: its note is in the dark above the picture, or at the picture's foot.
+  put(note, note && note.hasAttribute('data-title') ? (band >= 34 ? band / 2 : band + h - 18) : band + h * 0.13);
 }
 window.addEventListener('resize', function () { requestAnimationFrame(placeDare); });
 window.addEventListener('blip-picture', function () { requestAnimationFrame(placeDare); });
@@ -485,17 +475,10 @@ window.blipSetMode = function () {};
   };
 }());
 
-// A coin in: it pays off anything owed first, and the wall only lifts
-// once nothing is.
 function coinIn() {
-  var n = getCoins() + 1;
-  var waiting = coinsOwed > 0;
-  if (waiting) { coinsOwed--; n--; }
-  saveCoins(n);
+  saveCoins(getCoins() + 1);
   updateCoinsHud();
   playCoinInsert();
-  if (coinsOwed <= 0) overlay.classList.remove('visible');
-  if (waiting && !coinsOwed) inPlay(true); // the game that waited goes on: the last one's dare is over
 }
 
 document.getElementById('insert-coin-btn').addEventListener('click', function () {
@@ -505,37 +488,10 @@ document.getElementById('insert-coin-btn').addEventListener('click', function ()
   else coinIn();
 });
 
-// The level of AI, 0 to 2 (blip::AiLevel): the Play card's row, the How to play card's and the game's own are one choice.
+// The level of AI, 0 to 2 (blip::AiLevel), chosen in the game.
 window.blipAiLevel = 1;
-function aiRow(look) {
-  return '<div class="' + look + '" role="group" aria-label="Level of AI">AI' + ['CHILL', 'SHARP', 'WICKED'].map(function (name, i) {
-    return '<button type="button" data-ai="' + i + '" aria-pressed="' + (i === window.blipAiLevel) + '">' + name + '</button>';
-  }).join('') + '</div>';
-}
-window.blipKeepAiLevel = function (level) {
-  window.blipAiLevel = level;
-  document.querySelectorAll('[data-ai]').forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.ai === level); });
-};
-document.addEventListener('click', function (e) {
-  if (e.target.closest && e.target.closest('[data-ai]')) window.blipKeepAiLevel(+e.target.closest('[data-ai]').dataset.ai);
-}, true);
-overlay.querySelector('.nco-play').insertAdjacentHTML('afterend', aiRow('nco-ai'));
+window.blipKeepAiLevel = function (level) { window.blipAiLevel = level; };
 
-// One press on the wall, on Play or anywhere, puts the coin in and starts a game for one. A game waiting for its coin
-// goes on by itself; one still loading starts when it is ready.
-var playWanted = false;
-overlay.addEventListener('click', function (e) {
-  if (e.target.closest && e.target.closest('a')) {   // Play with a friend is not a coin
-    if (window.BlipNet && GAME) { e.preventDefault(); BlipNet.playWithFriend(GAME.slug); }
-    return;
-  }
-  if (!e.isTrusted || returningToCabinet || !overlay.classList.contains('visible') || e.target.closest('.nco-ai')) return;
-  var waiting = coinsOwed > 0;
-  if (getCoins() < MAX_COINS) coinIn();
-  try { canvas.focus(); } catch (err) {}
-  if (waiting || overlay.classList.contains('visible')) return;
-  if (gameIsReady()) setTimeout(pressStart, 60); else playWanted = true;
-});
 function gameIsReady() { return document.documentElement.hasAttribute('data-game-ready'); }
 // One press, past the title: a game with a fighter select opens on it, so the player picks their own.
 function pressStart() {
@@ -544,73 +500,57 @@ function pressStart() {
   setTimeout(function(){canvas.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true,cancelable:true,key:' ',code:'Space'}));},80);
 }
 
-// The controls card (cabinet.js builds it): this game's keys and touch choices.
+// A press on the picture starts the game that waits on its title or its last screen; on the row of AI levels
+// (blip::Blip::draw_ai_choice) it chooses another one. On the one chosen already it starts the game like anywhere
+// else: the row can be the middle of the picture, where a thumb goes.
+window.blipAiRow = function (y, left, right) { window.blipAiRow.at = { y: y, left: left, right: right, seen: performance.now() }; };
+function chooseAi(e) {
+  var row = window.blipAiRow.at, pic = window.blipPicture, p = e.touches ? e.changedTouches[0] : e;
+  if (e.target !== canvas || !row || !pic || performance.now() - row.seen > 300) return;
+  var cr = canvas.getBoundingClientRect(), k = Math.min(cr.width / pic.w, cr.height / pic.h);
+  var x = (p.clientX - cr.left - (cr.width - pic.w * k) / 2) / k, y = (p.clientY - cr.top - (cr.height - pic.h * k) / 2) / k;
+  if (Math.abs(y - row.y) * k > 18) return;
+  var level = x < row.left ? 0 : x > row.right ? 2 : 1, now = performance.now();
+  // A finger's choice comes twice, as a pointer and as a touch.
+  if (level !== (window.blipAiLevel ?? 1)) chooseAi.chose = now;
+  else if (!(now - chooseAi.chose < 400)) return;
+  e.stopImmediatePropagation();
+  if (e.cancelable) e.preventDefault();
+  canvas.focus({ preventScroll: true });
+  window.blipKeepAiLevel(level);
+}
+window.addEventListener('pointerdown', chooseAi, true);
+window.addEventListener('touchstart', chooseAi, { capture: true, passive: false });
+if (!HAS_TOUCH) canvas.addEventListener('pointerdown', function () {
+  if (gameIsReady() && !document.documentElement.hasAttribute('data-in-play')) pressStart();
+});
+
+// The controls card (cabinet.js builds it): a game opened as an app on a touch screen is played by touch, stick or pad.
 var cardApi = (function () {
-  var noTouch = !document.documentElement.hasAttribute('data-has-touch');
-  if (!GAME) return null;
-  var appStyle = document.documentElement.hasAttribute('data-appstyle');
-  var exitLabel = blipAppMode() ? 'BACK TO THE TITLE' : appStyle ? 'HOME' : 'ANOTHER GAME';
-  function cardLegend(noExit) {
-    var touch = !noTouch && blipControls() === 'touch';
-    var list = (noTouch ? GAME.controls : GAME.touchControls).slice();
-    // Rally's dial is its own control: nothing to name after a stick or a pad.
-    if (!noTouch && !touch && GAME.slug !== 'rally') {
-      var drive = blipControls() === 'stick' ? 'JOYSTICK' : 'D-PAD';
-      var second = GAME.buttons && GAME.buttons[1] && GAME.buttons[1].label;
-      list = list.map(function (row) {
-        return [row[0], row[1].map(function (key) {
-          if (/^(SWIPE|DRAG|SLIDE)$/.test(key)) return drive;
-          if (key === 'FLICK UP' || (second && key.indexOf('TOUCH ' + second) === 0)) return 'BLUE BUTTON';
-          return /^(TAP|HOLD|TOUCH .*)$/.test(key) ? 'RED BUTTON' : key;
-        })];
-      });
-    }
-    // A game in its own app has no Home to tap, only Escape or Backspace back to its title.
-    if (!noExit && (noTouch || !blipAppMode())) list.push([exitLabel, noTouch ? ['ESC'] : [appStyle ? 'TAP ‹ HOME' : 'TAP BLIP LOGO'], noTouch ? ['BACKSPACE'] : null]);
-    return legendHtml(list);
-  }
-  var canChoose = !noTouch && FREE_PLAY && GAME.slug !== 'rally';
-  var choices = canChoose ? '<div class="cc-control-options" role="group" aria-label="Control style">' +
+  var root = document.documentElement, install = !blipStandalone();
+  if (!GAME || !HAS_TOUCH || !root.hasAttribute('data-appstyle') || (GAME.slug === 'rally' && !install)) return null;
+  var choices = GAME.slug === 'rally' ? '' : '<div class="cc-control-options" role="group" aria-label="Control style">' +
     [['touch', 'TOUCH'], ['stick', 'JOYSTICK'], ['pad', 'D-PAD']].map(function (entry) {
       return '<button type="button" data-control-choice="' + entry[0] + '" aria-pressed="' + (blipControls() === entry[0]) + '">' + entry[1] + '</button>';
-    }).join('') + '</div>' : '';
-  var install = blipStandalone() ? '' : '<button type="button" id="cc-install">' +
-    (appStyle ? 'Add to Home Screen' : 'ADD ' + GAME.name + ' TO HOME SCREEN') + '</button>';
-  // Play with a friend where the card covers the pill (blip.css).
-  var friend = GAME.net ? '<button type="button" id="cc-friend">Play with a friend</button>' : '';
-  install = install || friend ? '<p class="cc-install">' + friend + install + '</p>' : '';
-  if (appStyle) install = '<button type="button" class="cc-play">Play</button>' + aiRow('cc-control-options') + install;
+    }).join('') + '</div>';
   var api = blipControlsCard({
-    label: 'HOW TO PLAY', name: GAME.name, html: choices + '<div class="pc-legend">' + cardLegend() + '</div>' + install,
+    label: 'CONTROLS', name: GAME.name,
+    html: choices + (install ? '<p class="cc-install"><button type="button" id="cc-install">Add to Home Screen</button></p>' : ''),
+    // The card covers the game, which waits.
     after: function (open) {
-      // On a phone the card covers the game: it waits (an arcade's own machine, unattended, plays on to its attract).
-      var root = document.documentElement;
-      if (!open || root.hasAttribute('data-appstyle') || blipPhone() && root.hasAttribute('data-in-play') && !root.hasAttribute('data-net')) window.blipPause(open);
+      window.blipPause(open);
       try { canvas.focus({ preventScroll: true }); } catch (e) {}
     }
   });
-  if (canChoose) {
-    var card = document.getElementById('controls-card');
-    Array.prototype.forEach.call(card.querySelectorAll('[data-control-choice]'), function (button) {
-      button.addEventListener('click', function (e) {
-        e.stopPropagation();
-        blipSetControls(button.dataset.controlChoice);
-        card.querySelector('.pc-legend').innerHTML = cardLegend();
-        wallLegend();
-        Array.prototype.forEach.call(card.querySelectorAll('[data-control-choice]'), function (item) {
-          item.setAttribute('aria-pressed', String(item === button));
-        });
-        fillCanvas();
-      });
-    });
-  }
-  // The coin wall teaches the same keys before the first coin.
-  function wallLegend() {
-    var wall = document.querySelector('#need-coin-overlay .nco-legend');
-    if (wall) wall.innerHTML = cardLegend(true);
-  }
-  wallLegend();
-  window.addEventListener('blip-controls-changed', wallLegend);
+  var card = document.getElementById('controls-card');
+  card.addEventListener('click', function (e) {
+    var button = e.target.closest('[data-control-choice]');
+    if (!button) return;
+    e.stopImmediatePropagation();
+    blipSetControls(button.dataset.controlChoice);
+    card.querySelectorAll('[data-control-choice]').forEach(function (item) { item.setAttribute('aria-pressed', String(item === button)); });
+    fillCanvas();
+  }, true);
   return api;
 }());
 
@@ -661,41 +601,10 @@ function showInstallSheet() {
   if (go.hidden) close.focus();
 }
 document.addEventListener('click', function (e) {
-  if (e.target.closest && e.target.closest('#cc-install')) showInstallSheet();
-  if (e.target.closest && e.target.closest('#cc-friend') && window.BlipNet && BlipNet.playWithFriend) {
-    if (cardApi) cardApi.set(false);
-    BlipNet.playWithFriend(GAME.slug);
-  }
+  if (e.target.closest && e.target.closest('#cc-install, #bs-install')) showInstallSheet();
 });
 
 if (new URLSearchParams(location.search).has('install')) showInstallSheet();
-
-// ---- App mode: the first time, how to play ---- The game's first frame
-// comes up under its controls card, paused; Play, any key or a tap on the card
-// starts a game for one, Escape shows the title. Once per game (blip-seen-<slug>).
-function introduceControls() {
-  var root = document.documentElement;
-  if (!cardApi || !GAME || !root.hasAttribute('data-appstyle')) return;
-  if (root.hasAttribute('data-net') || document.getElementById('net-card')) return;
-  var key = 'blip-seen-' + GAME.slug;
-  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) { return; }
-  root.setAttribute('data-intro', '');
-  new MutationObserver(function (list, obs) {
-    if (!root.hasAttribute('data-card')) { root.removeAttribute('data-intro'); obs.disconnect(); }
-  }).observe(root, { attributes: true, attributeFilter: ['data-card'] });
-  cardApi.set(true);
-  document.getElementById('controls-card').addEventListener('click', function (e) {
-    if (root.hasAttribute('data-intro') && !e.target.closest('#cc-friend')) setTimeout(pressStart, 60);
-  }, true); // before the card's own listener puts it away
-  function onKey(e) {
-    window.removeEventListener('keydown', onKey, true);
-    if (!root.hasAttribute('data-card')) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    cardApi.set(false);
-    if (e.key !== 'Escape') setTimeout(pressStart, 60);
-  }
-  window.addEventListener('keydown', onKey, true);
-}
 
 // A hidden app is a paused one: no music from a tab in the background.
 document.addEventListener('visibilitychange', function () {
@@ -728,28 +637,6 @@ function phoneHint(name, html) {
   return document.querySelector('.' + name)
     || document.body.appendChild(Object.assign(document.createElement('div'), { className: 'phone-hint ' + name, innerHTML: html }));
 }
-
-// Mirror the overlay onto <body> (body.need-coin lights the coin button).
-// When it closes, a coin just went in: give focus back to the canvas so the
-// title screen answers the keyboard.
-var overlayWasVisible = overlay.classList.contains('visible');
-new MutationObserver(function () {
-  var vis = overlay.classList.contains('visible');
-  document.body.classList.toggle('need-coin', vis);
-  placeFriend();
-  if (vis) {
-    if (window.BlipController) window.BlipController.releaseAll();
-    if (window.blipReleaseTouch) window.blipReleaseTouch();
-  }
-  if (overlayWasVisible && !vis && canvas) {
-    try { canvas.focus(); } catch (e) {}
-  }
-  overlayWasVisible = vis;
-}).observe(overlay, { attributes: true, attributeFilter: ['class'] });
-
-// No credits on arrival (fresh session, deep link): the coin wall is up, and
-// it blocks injectKey() until a coin goes in.
-if (!FREE_PLAY && getCoins() <= 0) overlay.classList.add('visible');
 
 // ---- Canvas sizing ----
 // The kiosk bar is position:fixed;bottom:0. We leave PAD px on each side
@@ -901,7 +788,7 @@ function fillCanvas() {
     w = frame.width - screenInset * 2;
     h = frame.height - screenInset * 2;
   }
-  document.querySelectorAll('.cabinet-glass, #need-coin-overlay, #net-card, #launch-frame').forEach(function(surface) {
+  document.querySelectorAll('.cabinet-glass, #net-card, #launch-frame').forEach(function(surface) {
     surface.style.left = gl + 'px'; surface.style.top = screenTop + 'px';
     surface.style.width = w + 'px'; surface.style.height = h + 'px';
   });
@@ -1011,6 +898,9 @@ var launchFrame = (function () {
     launch = JSON.parse(sessionStorage.getItem('blip-cabinet-launch') || 'null');
     sessionStorage.removeItem('blip-cabinet-launch');
   } catch (e) {}
+  // A page that waits for a friend before its game can load shows a picture of it meanwhile.
+  var query = new URLSearchParams(location.search);
+  if (!launch && GAME && (query.has('friend') || query.has('seat'))) launch = { slug: GAME.slug, at: Date.now(), art: 'shot-1.png' };
   if (!launch || !GAME || launch.slug !== GAME.slug || !(Date.now() - launch.at < 15000) || typeof launch.art !== 'string') return null;
   var art;
   if(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(launch.art))art=launch.art;
@@ -1106,7 +996,6 @@ function hideLoader() {
     loader.style.display = 'none';
     fillCanvas();
     dropLaunchFrame();
-    introduceControls();
     canvas.focus();
   }
 }
@@ -1132,12 +1021,7 @@ window.blipCanvasReady=function(){
   fillCanvas();
   requestAnimationFrame(function(){requestAnimationFrame(function(){
     document.documentElement.setAttribute('data-game-ready','');hideLoader();
-    // A machine started in the arcade waits on its title for the player's own Fire; Play on this page is that Fire.
-    function play() {
-      if(document.hidden) document.addEventListener('visibilitychange',play,{once:true});
-      else if(getCoins()>0) pressStart();
-    }
-    if(playWanted&&!blipAppMode()) setTimeout(play,180);
+    titleNote();
   });});
 };
 
@@ -1176,19 +1060,12 @@ var isRally = window.location.pathname.indexOf('/rally/') !== -1;
   }, true);
 }());
 
-// Block the real keyboard from reaching the game while the coin wall is up.
-// Not the high-score prompt's: its Enter and Escape are for the name field.
-// Fire, Enter and 5 insert a coin at the wall; controls never add credit during play.
+// 5 is the coin door's key; Enter starts a game that waits, as Space does.
 window.addEventListener('keydown', function (e) {
-  // Keys for Play, Play with a friend and its choice are for those buttons: no coin, and not the game's.
-  if (e.target && e.target.closest && e.target.closest('.friend-tab, #net-card, #need-coin-overlay')) return;
-  var wall = overlay.classList.contains('visible');
-  var coinKey = e.key === '5' || (wall && (e.key === ' ' || e.key === 'Enter'));
-  var muteKey = e.key === 'm' || e.key === 'M';
-  var leaveKey = e.key === 'Escape' || e.key === 'Backspace';
-  // isTrusted: the deck and a gamepad send synthetic keys, gated elsewhere.
-  if (coinKey && !e.repeat && e.isTrusted && getCoins() < MAX_COINS) { coinIn(); if (wall && e.key === ' ' && !gameIsReady()) playWanted = true; }
-  if (wall && !coinKey && !muteKey && !leaveKey) e.stopImmediatePropagation();
+  // isTrusted: the deck and a gamepad send synthetic keys.
+  if (e.repeat || !e.isTrusted || onPageControl(e)) return;
+  if (e.key === '5' && getCoins() < MAX_COINS) coinIn();
+  if (e.key === 'Enter' && gameIsReady() && !document.documentElement.hasAttribute('data-in-play')) pressStart();
 }, true);
 
 (function () {
@@ -1200,7 +1077,6 @@ window.addEventListener('keydown', function (e) {
   var twoUp = !isRally;
   var root = document.documentElement;
 
-  function coinGated() { return overlay.classList.contains('visible'); }
   function dispatch(spec, type) {
     canvas.dispatchEvent(new KeyboardEvent(type, {
       bubbles: true, cancelable: true, key: spec.key, code: spec.code
@@ -1208,9 +1084,8 @@ window.addEventListener('keydown', function (e) {
   }
   // START taps the primary action — the title screen's "PRESS START", the
   // serve, the launch. SELECT leaves for the arcade's game grid (the trip
-  // the BLIP logo makes) and is allowed even off the coin wall.
+  // the BLIP logo makes).
   function tapPrimary() {
-    if(coinGated())return;
     // Held for a few frames: Brawler samples the key, and a press that is
     // down and up inside one frame never happened.
     dispatch(primary, 'keydown');
@@ -1242,7 +1117,6 @@ window.addEventListener('keydown', function (e) {
     canvas: canvas,
     buttons: buttonSpecs,
     keys: (game && game.keys) || null,
-    gate: coinGated,
     feedback: feedbackTick,
     click: blipDeckClick,
     onInput: reflectInput,
@@ -1310,12 +1184,10 @@ window.addEventListener('keydown', function (e) {
 
     // 0 = nothing, 1 = a PC's pointer hovering, 2 = pressed.
     window.blipTouchDown = function (slot) {
-      if (coinGated()) return 0;
       var t = slot ? null : pad;
       return t ? (t.pressed ? 2 : 1) : 0;
     };
     window.blipTouchPos = function (slot, axis) {
-      if (coinGated()) return 0;
       var t = slot ? null : pad;
       return t ? (axis ? t.y : t.x) : 0;
     };
@@ -1339,10 +1211,9 @@ window.addEventListener('keydown', function (e) {
     function setFire(down) {
       if (down === fireHeld) return;
       fireHeld = down;
-      if (!down || !coinGated()) dispatch(primary, down ? 'keydown' : 'keyup');
+      dispatch(primary, down ? 'keydown' : 'keyup');
     }
     function tapKey(spec) {
-      if (coinGated()) return;
       dispatch(spec, 'keydown');
       dispatch(spec, 'keyup');
     }
@@ -1475,7 +1346,7 @@ window.addEventListener('keydown', function (e) {
       if (!steer && !Object.keys(actionFingers).length) strip.classList.remove('held');
     }
     function actionDown(e) {
-      if (kind !== 'action' || blipControls() !== 'touch' || onPageControl(e) || coinGated()) return false;
+      if (kind !== 'action' || blipControls() !== 'touch' || onPageControl(e)) return false;
       var zone = e.target.closest && e.target.closest('.ts-action');
       if (zone) {
         var button = Number(zone.dataset.button);
@@ -1531,7 +1402,7 @@ window.addEventListener('keydown', function (e) {
 
     window.addEventListener('pointerdown', function (e) {
       if (kind !== 'platform') return;
-      if (blipControls() !== 'touch' || onPageControl(e) || coinGated()) return;
+      if (blipControls() !== 'touch' || onPageControl(e)) return;
       e.preventDefault();
       platDown(e);
     }, { passive: false });
@@ -1544,7 +1415,7 @@ window.addEventListener('keydown', function (e) {
       if (kind === 'platform' || kind === 'action') return;
       var on = blipControls() === 'touch';
       if (!on && !(kind === 'swipe' && e.target === canvas && e.pointerType !== 'mouse')) return;
-      if (onPageControl(e) || coinGated()) return;
+      if (onPageControl(e)) return;
       e.preventDefault();
       rect = surfaceRect(e);
       if (kind === 'swipe') {
@@ -1572,7 +1443,7 @@ window.addEventListener('keydown', function (e) {
         // Kubo hops on diagonals: a flick snaps to the nearest one and taps both its keys at once. Each flick is a hop.
         if (touchSpec.diagonal) {
           var keys = [dy > 0 ? 'down' : 'up', dx > 0 ? 'right' : 'left'];
-          if (keys.join('-') === swipe.dir || coinGated()) return;
+          if (keys.join('-') === swipe.dir) return;
           swipe.dir = keys.join('-');
           var spec = function (k) { var c = 'Arrow' + k.charAt(0).toUpperCase() + k.slice(1); return { key: c, code: c }; };
           keys.forEach(function (k) { dispatch(spec(k), 'keydown'); });
@@ -1592,7 +1463,7 @@ window.addEventListener('keydown', function (e) {
       }
       if (e.pointerType === 'mouse' && kind === 'drag') {
         var held = !!(pad && pad.mouse && pad.pressed);
-        if (blipControls() !== 'touch' || coinGated() || (!held && !onSurface(e))) { dropMouse(); return; }
+        if (blipControls() !== 'touch' || (!held && !onSurface(e))) { dropMouse(); return; }
         if (!held) rect = surfaceRect(e);
         showThumb(placeMouse(e, held));
         return;
@@ -1650,9 +1521,10 @@ window.addEventListener('keydown', function (e) {
 
   // ---- Rally: the deck's dial steers the bat ----
   // A tap on the picture starts the game that waits for it, and serves in Rally. (The strip and a swipe game's picture
-  // read their own taps.)
+  // read their own taps, but where the deck's buttons are touched (kind action) only those do.)
   if (blipHasTouch()) canvas.addEventListener('touchstart', function () {
-    if (blipControls() === 'touch' || (game && game.touch && game.touch.kind === 'swipe') || coinGated()) return;
+    var kind = game && game.touch && game.touch.kind;
+    if (kind === 'swipe' || (blipControls() === 'touch' && kind !== 'action')) return;
     if (isRally || !root.hasAttribute('data-in-play')) pressStart();
   }, { passive: true });
   if (isRally) {

@@ -422,13 +422,14 @@ fn draw_title(blip: &Blip) {
     blip.draw_logo("RALLY", (WIN_W / 2) as f32, cy - 40.0, 5.0, BLIP_GOLD);
     // Moving a paddle (dial or keys) picks the mode; there is no menu.
     blip.draw_centered("MOVE YOUR PADDLE TO PLAY", cy + 14.0, 2.0, BLIP_WHITE);
-    if !blip::net::active() { blip.draw_ai_choice(cy + 48.0); }
+    blip.draw_centered(web::controls().pick("W S OR UP DOWN   FIRST TO 7", "SPIN THE DIAL   FIRST TO 7", "SPIN THE DIAL   FIRST TO 7"), cy + 36.0, 2.0, BLIP_WHITE);
+    if !blip::net::active() { blip.draw_ai_choice(cy + 66.0); }
 }
 
 fn draw_serve(blip: &Blip, g: &Game) {
     draw_field(blip, g);
     draw_ball(blip, g.ball_x, g.ball_y, 0.0, 0.0);
-    let prompt = web::controls().pick("PRESS START", "TAP TO SERVE", "TAP TO SERVE");
+    let prompt = web::controls().pick("PRESS SPACE", "TAP TO SERVE", "TAP TO SERVE");
     blip.draw_centered(prompt, PLAY_T + PLAY_H * 0.5 + 54.0, 2.0, BLIP_GRAY);
 }
 

@@ -151,7 +151,7 @@ impl Mix {
         let (from, to, t) = g.road.look(car.seg());
         let wet = |l: &Look| if l.water != 0 { 1.0 } else { 0.0 };
         let sea = wet(from) + (wet(to) - wet(from)) * t;
-        if matches!(g.state, State::Radio | State::Results) { self.surf.stop(); } else { self.surf.set_late(0, &sfx.surf, 0.22 * sea); }
+        if g.state == State::Results { self.surf.stop(); } else { self.surf.set_late(0, &sfx.surf, 0.22 * sea); }
         // The nearest car of the traffic, ahead or behind, its pitch raised as it closes in and lowered as it falls
         // away (the Doppler shift), and the air torn past as one goes by close alongside.
         let nearest = g.cars.iter().enumerate().min_by(|a, b| (a.1.z - car.z).abs().total_cmp(&(b.1.z - car.z).abs()));
@@ -190,7 +190,7 @@ impl Mix {
             self.gull_t = 5.0 + h(3) * 7.0;
         }
         // Static as the dial turns between stations.
-        if g.state == State::Radio && g.radio != self.radio { play_sfx_volume(&sfx.radio_static, 0.35); }
+        if g.state == State::Count && g.radio != self.radio { play_sfx_volume(&sfx.radio_static, 0.35); }
         self.radio = g.radio;
     }
 }

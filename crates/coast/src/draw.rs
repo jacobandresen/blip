@@ -83,7 +83,6 @@ pub fn over(blip: &Blip, g: &Game, art: &Art) {
     tunnel(blip, g);
     match g.state {
         State::Title => title(blip),
-        State::Radio => radio(blip, g),
         State::Results => results(blip, g),
         _ => hud(blip, g, art),
     }
@@ -1223,8 +1222,11 @@ fn hud(blip: &Blip, g: &Game, art: &Art) {
     let secs = g.time.ceil() as i32;
     let warn = g.time < WARN_SECS && g.state == State::Play;
     let col = if warn && blip::blink(4.0) { BLIP_RED } else if warn { BLIP_WHITE } else { BLIP_GOLD };
-    blip.draw_centered_outlined("TIME", w / 2.0, 36.0, 2.0, BLIP_CREAM, BLIP_INK);
-    blip.draw_centered_outlined(&secs.to_string(), w / 2.0, 62.0, 5.0, col, BLIP_INK);
+    // Not on top of the start line's word: the clock comes up once the car is under it.
+    if g.state != State::Count && (g.leg > 0 || g.trip_t >= 1.0) {
+        blip.draw_centered_outlined("TIME", w / 2.0, 36.0, 2.0, BLIP_CREAM, BLIP_INK);
+        blip.draw_centered_outlined(&secs.to_string(), w / 2.0, 62.0, 5.0, col, BLIP_INK);
+    }
     // What is next, and how far.
     let (at, what) = g.target();
     let km = ((at as f32 * SEG - g.car.z).max(0.0) * METRES / 1000.0 * 10.0).ceil() / 10.0;
@@ -1292,6 +1294,8 @@ fn overlays(blip: &Blip, g: &Game, art: &Art) {
                 blip.fill_circle(w / 2.0 - 40.0 + k as f32 * 40.0, 196.0, 14.0, if on { BLIP_RED } else { rgb([70, 50, 60]) });
             }
             blip.draw_message(g.stage().name, w / 2.0, 260.0, 3.0, BLIP_CREAM, 1.0);
+            // The wheel is free until GO: it turns the radio's dial.
+            blip.draw_message(&format!("RADIO < {} >", STATIONS[g.radio]), w / 2.0, 304.0, 2.0, BLIP_GOLD, 1.0);
         }
         State::Play if g.state_t < 1.0 && g.leg == 0 && g.trip_t < 1.0 => {
             blip.draw_logo("GO!", w / 2.0, 120.0, 8.0, rgb([110, 220, 140]));
@@ -1380,8 +1384,14 @@ fn route_map(blip: &Blip, g: &Game, x: f32, y: f32, step: f32) {
 fn title(blip: &Blip) {
     blip.draw_attract_bar();
     blip.draw_logo("COAST", SCREEN_W / 2.0, 70.0, 9.0, rgb([255, 176, 96]));
-    blip.draw_centered_outlined("A SUMMER ROAD TRIP", SCREEN_W / 2.0, 158.0, 2.0, BLIP_CREAM, BLIP_INK);
-    blip.draw_start_prompt(SCREEN_H - 120.0);
+    blip.draw_logo("A SUMMER ROAD TRIP", SCREEN_W / 2.0, 156.0, 2.0, BLIP_CREAM);
+    // One box in the sky, clear of the car: what to press, and how to play.
+    let w = SCREEN_W;
+    blip.draw_panel(52.0, 186.0, w - 104.0, 118.0, 0.9);
+    blip.draw_start_prompt(198.0);
+    blip.draw_centered("REACH EACH CHECKPOINT BEFORE TIME RUNS OUT", 258.0, 2.0, BLIP_GOLD);
+    blip.draw_centered(web::controls().pick("< > STEER  UP GAS  DOWN BRAKE  SPACE NITRO", "STICK STEERS   RED NITRO   BLUE BRAKE",
+        "DRAG TO STEER   TAP NITRO OR BRAKE"), 280.0, 2.0, BLIP_CREAM);
 }
 
 /// A song's name as it comes on the radio, under the stage's: a quaver and the title, fading in and out over four
@@ -1397,38 +1407,6 @@ pub fn on_air(blip: &Blip, file: &str, age: f32) {
     blip.fill_rect(x + 14.0, y + 6.0, 1.5, 12.0, gold);
     blip.fill_rect(x + 14.0, y + 6.0, 5.0, 2.0, gold);
     blip.draw_text(&title, x + 26.0, y + 7.0, 2.0, with_alpha(BLIP_CREAM, a));
-}
-
-fn radio(blip: &Blip, g: &Game) {
-    let w = SCREEN_W;
-    blip.draw_attract_bar();
-    blip.draw_panel(90.0, 80.0, w - 180.0, 240.0, 1.0);
-    blip.draw_logo("RADIO", w / 2.0, 100.0, 5.0, rgb([255, 176, 96]));
-    blip.draw_centered("PICK A STATION", 146.0, 2.0, BLIP_CREAM);
-    // The dial: the stations, the needle on the one picked.
-    let (x0, x1, y) = (130.0, w - 130.0, 210.0);
-    blip.fill_rect(x0, y - 2.0, x1 - x0, 4.0, BLIP_CREAM);
-    for (k, name) in STATIONS.iter().enumerate() {
-        let x = x0 + (x1 - x0) * (k as f32 + 0.5) / STATIONS.len() as f32;
-        let on = k == g.radio;
-        blip.fill_rect(x - 1.0, y - 8.0, 2.0, 16.0, BLIP_CREAM);
-        let words: Vec<&str> = name.split(' ').collect();
-        for (r, word) in words.iter().enumerate() {
-            let tw = blip::text_width(word, 2.0);
-            blip.draw_text(word, (x - tw / 2.0).round(), y + 20.0 + r as f32 * 18.0, 2.0, if on { BLIP_GOLD } else { rgb([150, 140, 160]) });
-        }
-        if on {
-            blip.fill_rect(x - 2.0, y - 22.0, 4.0, 30.0, BLIP_RED);
-            for b in 0..5 {
-                let bh = 4.0 + ((blip::now() * 7.0 + b as f32 * 1.3).sin() * 0.5 + 0.5) * 12.0;
-                blip.fill_rect(x - 14.0 + b as f32 * 6.0, y - 30.0 - bh, 4.0, bh, BLIP_GOLD);
-            }
-        }
-    }
-    let how = web::controls().pick("< > TUNE   FIRE TO GO", "< > TUNE   FIRE TO GO", "SWIPE TO TUNE   NITRO TO GO");
-    blip.draw_centered(how, 290.0, 2.0, BLIP_WHITE);
-    let left = (RADIO_SECS - g.state_t).ceil().max(0.0) as i32;
-    blip.draw_text(&format!("{left}"), w - 104.0 - blip::text_width(&format!("{left}"), 3.0), 92.0, 3.0, BLIP_CREAM);
 }
 
 fn results(blip: &Blip, g: &Game) {
@@ -1460,7 +1438,7 @@ fn results(blip: &Blip, g: &Game) {
     else if hi > 0 { blip.draw_centered(&format!("BEST {hi}"), 304.0, 2.0, blend(BLIP_CREAM, BLIP_INK, 0.35)); }
     blip.draw_medals(g.sess.score, 328.0);
     if !g.over_wait.active() {
-        let again = web::controls().pick("PRESS START", "TAP TO PLAY", "TAP TO PLAY");
+        let again = web::controls().pick("PRESS SPACE", "TAP TO PLAY", "TAP TO PLAY");
         blip.draw_centered(again, h - 92.0, 3.0, BLIP_WHITE);
     }
 }

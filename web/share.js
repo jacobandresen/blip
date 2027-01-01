@@ -1,6 +1,6 @@
 /* Prominent arcade Share modal ("PASS THE COIN!"): inspired by the Play with a friend flow (friend.js).
  * Works on the 3D arcade, every playable game page, and every docs page — zero trackers, zero external SDKs.
- * Offers X, Reddit, Bluesky, and Mastodon (with quick instance picker), plus Copy Link, Reroll taglines, and native Share.
+ * Offers Facebook, Bluesky, and Mastodon (with quick instance picker), plus Copy Link, Reroll taglines, and native Share.
  */
 (function () {
 'use strict';
@@ -133,8 +133,8 @@ function ensureStyles() {
     '.bs-net svg{width:18px;height:18px;fill:currentColor;flex:none}',
     '.bs-net:hover,.bs-net:focus-visible{transform:translateY(-3px) scale(1.04) rotate(0deg)!important;outline:3px solid #fac43c;outline-offset:2px}',
     '.bs-net:active{transform:translateY(3px)!important;box-shadow:0 1px 0 #221a2e}',
-    '.bs-xcom{background:#181b28;color:#faf0d4;transform:rotate(-1.6deg)}',
-    '.bs-reddit{background:#ff5722;color:#221a2e;transform:rotate(1.6deg)}',
+    '.bs-net:last-child:nth-child(odd){grid-column:1/-1}',
+    '.bs-fb{background:#1877f2;color:#ffffff;transform:rotate(1.2deg)}',
     '.bs-bsky{background:#1185fe;color:#ffffff;transform:rotate(-1.3deg)}',
     '.bs-masto{background:#6364ff;color:#ffffff;transform:rotate(1.4deg)}',
     '.bs-masto-box{margin-top:12px;padding:12px 14px;border:3px solid #221a2e;border-radius:12px;background:#1e1a3a;text-align:left;display:none}',
@@ -156,14 +156,13 @@ function ensureStyles() {
     '.bs-act:hover,.bs-act:focus-visible{transform:translateY(-2px) scale(1.04);outline:3px solid #ff3d9a;outline-offset:2px}',
     '.bs-act:active{transform:translateY(2px);box-shadow:0 1px 0 #221a2e}',
     '.bs-status{min-height:18px;margin-top:12px;font-size:9px;line-height:1.5;color:#68be4c}',
-    '@media (max-width:480px){.bs-grid{grid-template-columns:1fr}.bs-panel{padding:20px 16px 18px}}'
+    '@media (max-width:480px){.bs-quote{min-height:58px}.bs-grid{grid-template-columns:1fr}.bs-panel{padding:20px 16px 18px}}'
   ].join('\n');
   document.head.appendChild(st);
 }
 
 var SVG = {
-  x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>',
-  reddit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5.8 11.33c.02.16.03.32.03.49 0 2.49-2.9 4.51-6.47 4.51-3.57 0-6.47-2.02-6.47-4.51 0-.17.01-.33.04-.49a1.48 1.48 0 0 1-.66-1.23c0-.83.67-1.5 1.5-1.5.4 0 .77.16 1.04.42 1.02-.73 2.42-1.2 3.98-1.25l.75-3.54a.37.37 0 0 1 .44-.29l2.49.53a1.07 1.07 0 1 1-.16.74l-2.16-.46-.65 3.09c1.52.06 2.89.53 3.9 1.25.27-.26.64-.42 1.04-.42.83 0 1.5.67 1.5 1.5 0 .51-.26.96-.64 1.16zM9.25 13a1.08 1.08 0 1 0 0 2.16 1.08 1.08 0 0 0 0-2.16zm5.5 0a1.08 1.08 0 1 0 0 2.16 1.08 1.08 0 0 0 0-2.16zm-5.22 3.22c-.14-.14-.14-.38 0-.52.14-.14.38-.14.52 0 .64.64 1.44.91 2.45.91s1.81-.27 2.45-.91c.14-.14.38-.14.52 0 .14.14.14.38 0 .52-.8.8-1.78 1.13-2.97 1.13s-2.17-.33-2.97-1.13z"/></svg>',
+  fb: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.6 22v-8.2h2.8l.5-3.4h-3.3V8.2c0-1 .5-1.9 1.9-1.9h1.6V3.4S15.800 3.100 14.400 3.100c-2.900 0-4.800 1.800-4.800 4.900v2.400H6.400v3.400h3.200V22z"/></svg>',
   bsky: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 3.8C7.9 5.8 10.8 9.9 12 12.2c1.2-2.3 4.1-6.4 6.8-8.4 1.9-1.4 4.9-2.5 4.9 1 0 .7-.4 5.9-.6 6.8-.8 3-3.9 3.8-6.6 3.3 4.7.8 5.9 3.5 3.3 6.2-4.9 5-7.1-1.3-7.6-2.9-.1-.3-.2-.5-.2-.5s-.1.2-.2.5c-.5 1.6-2.7 7.9-7.6 2.9-2.6-2.7-1.4-5.4 3.3-6.2-2.7.5-5.8-.3-6.6-3.3C.7 10.7.3 5.5.3 4.8c0-3.5 3-2.4 4.9-1z"/></svg>',
   masto: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.3 14.1c-.3 1.5-2.6 3.1-5.2 3.4-1.4.2-2.7.3-4.1.3-2.3-.1-4.1-.5-4.1-.5 0 .2 0 .4.1.6.3 2.2 2.2 2.3 4 2.4 1.8.1 3.4-.4 3.4-.4l.1 1.6s-1.3.7-3.5.8c-1.3.1-2.8 0-4.6-.5-3.9-1-4.6-5.2-4.7-9.4V9.3c0-4.7 3.1-6.1 3.1-6.1C7.3 2.5 9.6 2.2 12 2.2h.1c2.4 0 4.7.3 6.3 1 0 0 3.1 1.4 3.1 6.1 0 0 .1 3.5-.2 4.8zM18 9.6c0-1.1-.3-2-.8-2.6-.6-.6-1.4-.9-2.3-.9-1.1 0-1.9.4-2.4 1.2l-.5.9-.5-.9c-.5-.8-1.3-1.2-2.4-1.2-.9 0-1.7.3-2.3.9-.6.6-.8 1.5-.8 2.6v5.3h2.1V9.8c0-1.1.5-1.6 1.4-1.6 1 0 1.5.7 1.5 2v2.8h2.1v-2.8c0-1.3.5-2 1.5-2 .9 0 1.4.5 1.4 1.6v5.1H18V9.6z"/></svg>'
 };
@@ -213,8 +212,7 @@ function buildModal() {
       '</div>' +
       '<button type="button" class="bs-native-hero" id="bs-native" hidden>\ud83d\udcf1 SHARE VIA PHONE / APPS&hellip;</button>' +
       '<div class="bs-grid">' +
-        '<button type="button" class="bs-net bs-xcom" data-share-net="x">' + SVG.x + '<span>X</span></button>' +
-        '<button type="button" class="bs-net bs-reddit" data-share-net="reddit">' + SVG.reddit + '<span>Reddit</span></button>' +
+        '<button type="button" class="bs-net bs-fb" data-share-net="facebook">' + SVG.fb + '<span>Facebook</span></button>' +
         '<button type="button" class="bs-net bs-bsky" data-share-net="bsky">' + SVG.bsky + '<span>Bluesky</span></button>' +
         '<button type="button" class="bs-net bs-masto" data-share-net="mastodon">' + SVG.masto + '<span>Mastodon</span></button>' +
       '</div>' +
@@ -228,6 +226,7 @@ function buildModal() {
       '</div>' +
       '<div class="bs-foot">' +
         '<button type="button" class="bs-act" id="bs-copy">COPY LINK</button>' +
+        (document.querySelector(':root.game-page[data-has-touch]') && !blipStandalone() ? '<button type="button" class="bs-act alt" id="bs-install">ADD TO HOME SCREEN</button>' : '') +
       '</div>' +
       '<div class="bs-status" id="bs-status" role="status" aria-live="polite"></div>' +
     '</div>';
@@ -264,8 +263,8 @@ function buildModal() {
         return;
       }
       var href = '';
-      if (net === 'x') href = 'https://x.com/intent/tweet?text=' + encodeURIComponent(p.text) + '&url=' + encodeURIComponent(p.url);
-      else if (net === 'reddit') href = 'https://www.reddit.com/submit?url=' + encodeURIComponent(p.url) + '&title=' + encodeURIComponent(p.text);
+      // Facebook takes the link alone, and shows the page's own picture and title.
+      if (net === 'facebook') href = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(p.url);
       else if (net === 'bsky') href = 'https://bsky.app/intent/compose?text=' + encodeURIComponent(p.text + ' ' + p.url);
       if (href) {
         window.open(href, '_blank', 'noopener,noreferrer');

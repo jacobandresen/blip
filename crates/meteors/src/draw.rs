@@ -420,9 +420,7 @@ pub(super) fn draw_title(blip: &Blip, art: &[Texture2D; 3]) {
     blip.draw_start_prompt((WIN_H / 2) as f32);
     let l1 = by.pick("ARROWS/WASD ROTATE+THRUST", "STICK TURNS   UP THRUSTS", "DRAG TURNS   UP THRUSTS");
     let l2 = by.pick("SPACE FIRE  ·  Z HYPERSPACE", "BUTTONS FIRE AND HYPERSPACE", "BUTTONS FIRE AND HYPERSPACE");
-    blip.draw_panel(WIN_W as f32 * 0.12, (WIN_H * 2 / 3) as f32 - 14.0, WIN_W as f32 * 0.76, 66.0, 1.0);
-    blip.draw_centered(l1, (WIN_H * 2 / 3) as f32, 2.0, BLIP_CREAM);
-    blip.draw_centered(l2, (WIN_H * 2 / 3) as f32 + 24.0, 2.0, BLIP_CREAM);
+    blip.draw_how_to(&["BREAK EVERY ROCK", l1, l2], (WIN_H * 2 / 3) as f32 - 24.0);
     let t = blip::now();
     blip.draw_texture_cell(&art[0], 0, 1, 0, 1, 72.0, 558.0, 96.0, 96.0, t * 0.16);
     blip.draw_texture_cell(&art[1], 0, 1, 0, 1, 528.0, 572.0, 64.0, 64.0, -t * 0.22);

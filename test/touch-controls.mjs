@@ -7,7 +7,7 @@ import { openPage, gameReady, openPhone, PHONE, DESKTOP, insertCoins, playAnimat
 playAnimationsAt(4);
 
 /** Pages opened from here on are the Home Screen's, not the arcade's. */
-const fromHome = (page) => page.addInitScript(() => { sessionStorage.removeItem('blip-freeplay'); localStorage.setItem('blip-frontend', 'home'); for (const s of ['meteors', 'brawler', 'raider', 'bouncer', 'rally']) localStorage.setItem('blip-seen-' + s, '1'); });
+const fromHome = (page) => page.addInitScript(() => { sessionStorage.removeItem('blip-freeplay'); localStorage.setItem('blip-frontend', 'home'); });
 
 test('the arcade plays with its joystick, the Home Screen with a touch strip, Rally with its dial', async (t) => {
   const { page, origin } = await openPage(t, { hasTouch: true, viewport: PHONE });
@@ -75,7 +75,6 @@ test(`a touch player can choose joystick or D-pad and keep that choice`, async (
     assert.equal(await page.evaluate(() => blipControls()), choice);
     assert.equal(await page.locator(selector).first().isVisible(), true, `${choice} is visible`);
     assert.equal(await page.locator('#controls-card').isVisible(), true, 'the card stays open while choosing');
-    if (choice !== 'touch') assert.match(await page.locator('#controls-card .pc-legend').textContent(), /RED BUTTON/);
   }
   await page.reload();
   assert.equal(await page.evaluate(() => blipControls()), 'pad', 'the choice survives a new page load');

@@ -860,7 +860,7 @@ impl<const N: usize> Tune<N> {
             // Single gentle pole for bright dance sparkle without harshness.
             let a = 1.0 - (-2.0 * PI * self.cutoff / SR).exp();
             let mut y = 0.0f32;
-            for s in buf.iter_mut() {
+            for s in &mut buf {
                 y += a * (*s - y);
                 *s = y;
             }
@@ -1251,6 +1251,12 @@ fn pop() -> Vec<f32> {
         |ph, t, _| (2.0 * PI * ph).sin() * (-t / 0.025).exp() + rng.noise() * (-t / 0.008).exp() * 0.6)
 }
 
+/// A run of quick pops grows, to its `step`: two glockenspiel notes, higher each time.
+fn quick(step: usize) -> Vec<u8> {
+    let note = [76, 79, 84, 88][step];
+    cosy::sfx(&cosy::run(&[note, note + 7], 0.07, cosy::Voice::Glock, 0.4))
+}
+
 /// Rising glassy pings, for extra points.
 fn sparkle() -> Vec<f32> {
     sweep(0.4, |_, k| midi_hz(84 + (k * 6.0) as i32 * 3), |ph, t, _| (2.0 * PI * ph).sin() * (-(t % (0.4 / 6.0)) / 0.05).exp() * 0.5)
@@ -1287,6 +1293,11 @@ pub fn sounds() -> Vec<Asset> {
         ("moan", cosy::sfx(&moan())),
         ("whisper", cosy::sfx(&whisper())),
         ("whistle", cosy::sfx(&whistle())),
+        // a run of quick pops: one note higher for each step
+        ("quick2", quick(0)),
+        ("quick3", quick(1)),
+        ("quick4", quick(2)),
+        ("quick5", quick(3)),
         ("jingle_round", cosy::jingle(&[72, 76, 79, 84, H, 79, 84, H], 0.09)),
         ("jingle_clear", cosy::jingle(&[79, 84, 88, 91, H, 88, 91, 96, H, H], 0.085)),
         ("jingle_hurry", cosy::jingle(&[84, 83, 84, 83, 84, 83, 84, 83, 91, H], 0.06)),

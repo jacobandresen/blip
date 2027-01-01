@@ -236,14 +236,14 @@ pub(crate) fn draw_banner(blip: &Blip, g: &Game) {
             let beaten = g.survival.map_or(String::new(), |n| format!("{n} BEATEN   "));
             let s = format!("{beaten}SCORE {}", g.sess.score);
             stamp(blip, &s, cy + 50.0, 2.0, BLIP_WHITE);
-            if !g.phase.active() { blip.draw_centered(web::controls().pick("PRESS START", "PRESS PUNCH", "PRESS PUNCH"), cy + 86.0, 2.0, blip::BLIP_GOLD); }
+            if !g.phase.active() { blip.draw_centered(web::controls().pick("PRESS SPACE", "PRESS PUNCH", "PRESS PUNCH"), cy + 86.0, 2.0, blip::BLIP_GOLD); }
         }
         State::Won => {
             blip.draw_medals(g.sess.run_best(), cy - 62.0);
             stamp(blip, "CHAMPION", cy, 5.0, blip::BLIP_GOLD);
             let s = format!("SCORE {}", g.sess.score);
             stamp(blip, &s, cy + 50.0, 2.0, BLIP_WHITE);
-            if !g.phase.active() { blip.draw_centered(web::controls().pick("PRESS START", "PRESS PUNCH", "PRESS PUNCH"), cy + 86.0, 2.0, blip::BLIP_GOLD); }
+            if !g.phase.active() { blip.draw_centered(web::controls().pick("PRESS SPACE", "PRESS PUNCH", "PRESS PUNCH"), cy + 86.0, 2.0, blip::BLIP_GOLD); }
         }
         _ => {}
     }

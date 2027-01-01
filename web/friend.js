@@ -344,9 +344,9 @@ function playWithFriend(slug) {
     card.remove();
     if (new URLSearchParams(location.search).has('friend')) history.replaceState(null, '', pageUrl(location.pathname, {}));
   });
-  // On the screen, where game.js placed the coin wall (it places both again on a resize).
-  var wall = document.getElementById('need-coin-overlay');
-  if (wall) ['left', 'top', 'width', 'height'].forEach(function (k) { card.style[k] = wall.style[k]; });
+  // On the screen, where game.js placed the glass (it places both again on a resize).
+  var glass = document.querySelector('.cabinet-glass');
+  if (glass) ['left', 'top', 'width', 'height'].forEach(function (k) { card.style[k] = glass.style[k]; });
   document.body.appendChild(card);
   (card.querySelector('.net-code-host') || card.querySelector('.net-act')).focus();
 }
@@ -946,20 +946,12 @@ function seatCoins(match) {
   };
   var mode = root.blipSetMode;
   if (mode) root.blipSetMode = function () { return mode.call(root, 0); };
-  if (match.seat === 2) {
-    var wall = document.getElementById('need-coin-overlay');
-    if (wall) {
-      var hide = function () { if (wall.classList.contains('visible')) wall.classList.remove('visible'); };
-      new MutationObserver(hide).observe(wall, { attributes: true, attributeFilter: ['class'] });
-      hide();
-    }
-  }
 }
 
 Object.assign(BlipNet, { playWithFriend: playWithFriend, WORDS: WORDS, BEEP_WORDS: BEEP_WORDS, CODE_WORDS: CODE_WORDS, WIFI_HELP: WIFI_HELP, codeError: codeError });
 if (typeof document !== 'undefined' && document.documentElement && document.documentElement.classList.contains('game-page')) {
   root.blipNetMatch = pageMatch();
-  // Come by Play with a friend on the arcade (or the coin wall): the choice is up at once.
+  // Come by Play with a friend on the arcade: the choice is up at once.
   if (!root.blipNetMatch && !document.getElementById('net-card') && new URLSearchParams(location.search).has('friend') && typeof blipGameFromPath === 'function') {
     var friendGame = blipGameFromPath(location.pathname);
     if (friendGame) playWithFriend(friendGame.slug);

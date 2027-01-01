@@ -56,22 +56,23 @@ fn title_text(image: &mut Image, text: &str, y: i32, color: [u8; 4]) {
     image.text(text, x, y, 2, color);
 }
 
+const GOAL: &str = "BUBBLE THE MONSTERS THEN POP THEM";
+
 fn title_info(mode: usize) -> Vec<u8> {
-    let mut image = Image::new(624, 92);
+    let mut image = Image::new(624, 112);
     let hints = [
         ["MOVE A D   JUMP W   BUBBLE F", "HOLD JUMP TO RIDE BUBBLES"],
         ["STICK MOVES   BUTTONS BUBBLE AND JUMP", "HOLD JUMP TO RIDE BUBBLES"],
         ["TOUCH TO BUBBLE   SLIDE TO RUN", "SWIPE UP TO JUMP"],
     ][mode];
-    title_panel(&mut image, 30.0, hints[0].len() as f32 * 12.0 + 34.0, 54.0);
-    title_text(&mut image, hints[0], 40, [255, 244, 222, 242]);
-    title_text(&mut image, hints[1], 60, [255, 244, 222, 242]);
+    title_panel(&mut image, 30.0, hints[0].len().max(GOAL.len()) as f32 * 12.0 + 34.0, 74.0);
+    for (i, line) in [GOAL, hints[0], hints[1]].into_iter().enumerate() { title_text(&mut image, line, 40 + 20 * i as i32, [255, 244, 222, 242]); }
     image.encode_png()
 }
 
 fn title_start(mode: usize) -> Vec<u8> {
     let mut image = Image::new(624, 40);
-    let text = ["PRESS START", "TAP TO START", "TOUCH TO START"][mode];
+    let text = ["PRESS SPACE TO START", "TAP TO START", "TOUCH TO START"][mode];
     title_panel(&mut image, 4.0, text.len() as f32 * 12.0 + 24.0, 32.0);
     title_text(&mut image, text, 13, [170, 240, 190, 255]);
     image.encode_png()
@@ -517,7 +518,7 @@ mod tests {
             } else if path.contains("TITLE_LETTER_") {
                 (68, 74)
             } else if path.contains("TITLE_INFO_") {
-                (624, 92)
+                (624, 112)
             } else if path.contains("TITLE_START_") {
                 (624, 40)
             } else if path.contains("TITLE_SKY") {

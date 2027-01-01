@@ -17,7 +17,6 @@ async function shell(t, viewport = DESKTOP, hasTouch = false) {
   return { page, open, at: (path) => arrivedAt(page, `${origin}/${path}`) };
 }
 
-const wall = (page) => page.evaluate(() => document.getElementById('need-coin-overlay').classList.contains('visible'));
 const coins = (page) => page.evaluate(() => getCoins());
 const focused = (page, title) => page.waitForFunction((title) =>
   document.querySelector('.card-focused .card-title').textContent === title, title);
@@ -114,10 +113,10 @@ test('each machine wears its own marquee and starts from its own controls', asyn
   assert.ok([0, 1].includes(await coins(page)), 'the inserted credit reaches the game or starts play');
 });
 
-test('a phone shows a game its title upright and not sideways', async (t) => {
+test('a phone shows a game its title upright and sideways', async (t) => {
   const { page, open } = await shell(t, { width: 390, height: 844 }, true);
   await open('defender/index.html');
-  for (const [width, height, visibility] of [[390, 844, 'visible'], [320, 700, 'visible'], [844, 390, 'hidden']]) {
+  for (const [width, height, visibility] of [[390, 844, 'visible'], [320, 700, 'visible'], [844, 390, 'visible']]) {
     await page.setViewportSize({ width, height });
     await page.waitForFunction((visibility) => getComputedStyle(document.querySelector('#marquee-name')).visibility === visibility, visibility);
   }
@@ -203,19 +202,16 @@ test('a loud moment is rounded off at the page\'s way out, not cut', async (t) =
   assert.ok(peaks[1] > 0.95 && peaks[1] < 1 && peaks[2] <= 1.001, `over the top comes out at ${peaks.slice(1)}`);
 });
 
-test('a PC arrives on a wall that says what to press; coins need no mouse: fire at the wall, 5 at any time', async (t) => {
+test('a game opens on its title, with nothing over it; fire starts it with no coin put in, and 5 puts one in at any time', async (t) => {
   const { page, open, at } = await shell(t);
   await open('meteors/index.html');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'glcanvas', 'the game does not have focus');
-  assert.equal(await wall(page), true, 'no coin wall on arrival with no credit');
-  const says = (selector) => page.evaluate((selector) => [...document.querySelectorAll('#need-coin-overlay ' + selector)]
-    .filter((s) => s.offsetParent).map((s) => s.textContent).join(), selector);
-  assert.equal(await says('.nco-play'), 'Play');
-  assert.match(await says('.nco-how span'), /press Space/);
-  assert.equal(await says('.nco-legend .pc-label'), 'TURN,THRUST,FIRE,HYPERSPACE'); // the keys, before the first coin
-  await page.keyboard.press(' ');
-  await page.waitForFunction(() => !document.getElementById('need-coin-overlay').classList.contains('visible'));
-  assert.equal(await coins(page), 0, 'fire at the wall did not pay the owed start');
+  assert.equal(await page.locator('#card-button, #controls-card').count(), 0, 'how to play is on the title, not a card');
+  assert.equal(await page.evaluate(() => { const r = document.getElementById('glcanvas').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).id; }), 'glcanvas');
+  await page.waitForTimeout(500);
+  await page.keyboard.press(' ', { delay: 100 });
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-in-play'));
+  assert.equal(await coins(page), 0);
   await page.keyboard.press('5');
   assert.equal(await coins(page), 1);
 

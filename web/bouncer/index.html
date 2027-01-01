@@ -56,7 +56,7 @@
   </script>
   <style>:root[data-launching] body{visibility:hidden}</style>
   <script src="../howler.min.js"></script>
-  <script src="../blip_core.js?v=42"></script>
+  <script src="../blip_core.js?v=43"></script>
   <script>(function () {
     var g = blipGameFromPath(location.pathname);
     if (!g) return;
@@ -65,13 +65,13 @@
     var name = g.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
     document.querySelector('meta[name=apple-mobile-web-app-title]').content = name;
   }());</script>
-  <script src="../cabinet.js?v=129"></script>
+  <script src="../cabinet.js?v=130"></script>
   <script src="../share.js" defer></script>
-  <link rel="stylesheet" href="../blip.css?v=232">
-  <script src="../controller.js?v=5" defer></script>
-  <script src="../game.js?v=56" defer blocking="render"></script>
+  <link rel="stylesheet" href="../blip.css?v=233">
+  <script src="../controller.js?v=6" defer></script>
+  <script src="../game.js?v=57" defer blocking="render"></script>
   <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-net@v1.4.0/dist/blip-net.js" defer></script>
-  <script src="../friend.js?v=1" defer></script>
+  <script src="../friend.js?v=2" defer></script>
 </head>
 <body class="cabinet-page">
   <!-- page-intro -->
@@ -102,16 +102,6 @@
   </div>
   <script>blipBuildDeck();</script>
   <script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.2.0/dist/blip-deck.js"></script>
-
-  <div id="need-coin-overlay">
-    <div class="nco-panel blip-box">
-      <div class="nco-msg">HOW TO PLAY</div>
-      <div class="pc-legend nco-legend"></div>
-      <button type="button" class="nco-play">Play</button>
-      <div class="nco-sub nco-how"><span class="nco-pc">or press Space · free · just you</span><span class="nco-touch">Free · just you</span></div>
-      <a class="nco-net" href="?friend=1">or play with a friend</a>
-    </div>
-  </div>
 
   <!-- #marquee-bar (per-game backlit name sign) is injected by game.js -->
   <span class="machine-speaker" aria-hidden="true"></span>

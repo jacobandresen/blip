@@ -12,9 +12,8 @@ pub(crate) const SHADOW_BEATEN: i32 = 20000;
 /// How long the result of a match stays up: long enough to read what the
 /// winner has to say.
 pub(crate) const MATCH_END: f32 = 3.6;
-/// How long the title is left alone before the attract mode starts: after the high-score table has had its turn (12 s of
-/// title, 7 of table: blip's `board`).
-pub(crate) const ATTRACT_AFTER: f32 = 20.0;
+/// How long the title is left alone before the attract mode starts: time to read it.
+pub(crate) const ATTRACT_AFTER: f32 = 10.0;
 pub(crate) const GRAVITY: f32 = 1500.0;
 /// How long a knocked-down body is in the air by default, seconds.
 pub(crate) const FALL: f32 = 0.34;

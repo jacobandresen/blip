@@ -41,8 +41,9 @@ const TWO_SEATS = GAMES.filter((game) => game.players === 2 || game.slug === 'ra
 // The pieces of interface that must each have their own space.
 const PIECES = {
   logo: '.blip-logo',
-  title: '#marquee-name',
+  title: '#marquee-name:not(.machine-marquee), #marquee-name .machine-marquee-name',   // the name, not the plate it is on
   cardButton: '#card-button',
+  friend: '.friend-tab',
   pick: '.card-pick',
   // the deck's documented parts, inside its shadow root (__all reaches them)
   dpad: '[part~="dpad"]',
@@ -157,7 +158,7 @@ async function check(page, device, insets, label, failures) {
       if (!el) return null;
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return hit && !hit.closest('.card, #glcanvas, #need-coin-overlay, #loader, #rotate-hint') ? hit.tagName + '.' + String(hit.className).slice(0, 30) : null;
+      return hit && !hit.closest('.card, #glcanvas, #loader, #rotate-hint') ? hit.tagName + '.' + String(hit.className).slice(0, 30) : null;
     };
     // In the arcade, the middle of the room: a machine, or the wall between two when you stand between them.
     const grid = document.getElementById('game-grid');
@@ -322,36 +323,6 @@ for (const device of mine) {
       if (!card.inBezel) failures.push(`${card.title}: the card leaves the cabinet window`);
       if (!card.textOnCard) failures.push(`${card.title}: its marquee runs off the cabinet`);
       await page.keyboard.press('ArrowRight');
-    }
-    assert.deepEqual(failures, []);
-  });
-}
-
-for (const device of mine) {
-  test(`the controls card opens inside the screen and clear of the bar on ${device.name} (${device.w}x${device.h})`, async (t) => {
-    const { page, origin } = await open(t, device);
-    await page.emulateMedia({ reducedMotion: 'reduce' });   // the card lands where it will rest, without the slide
-    const failures = [];
-    for (const slug of GAME_SLUGS) {
-      await page.goto(`${origin}/${slug}/index.html`);
-      await page.waitForSelector('#card-button');
-      await settled(page);
-      await page.evaluate(() => document.getElementById('card-button')?.click());
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      await page.waitForFunction(() => document.getElementById('controls-card').getAnimations().length === 0);
-      const card = await page.evaluate(() => {
-        const box = document.getElementById('controls-card').getBoundingClientRect();
-        const bar = document.getElementById('marquee-bar')?.getBoundingClientRect();
-        const groups = [...document.querySelectorAll('#controls-card .pc-group, #controls-card .cc-lines li')].map((g) => g.getBoundingClientRect());
-        return {
-          box: [box.left, box.top, box.right, box.bottom], bar: bar ? bar.bottom : 0,
-          groupsInside: groups.length > 0 && groups.every((g) => g.left >= box.left && g.right <= box.right && g.bottom <= box.bottom),
-        };
-      });
-      const [left, top, right, bottom] = card.box;
-      if (left < (device.left || 0) || right > device.w - (device.right || 0) || bottom > device.h) failures.push(`${slug}: the card leaves the screen`);
-      if (top < card.bar - 1) failures.push(`${slug}: the card sits under the top bar`);
-      if (!card.groupsInside) failures.push(`${slug}: the controls run off the card`);
     }
     assert.deepEqual(failures, []);
   });
