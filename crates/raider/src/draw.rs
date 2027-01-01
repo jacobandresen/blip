@@ -567,14 +567,13 @@ pub(super) fn draw_over(blip: &Blip, g: &Game) {
     if g.max_power_banner.active() {
         let flash = ((g.max_power_banner.remaining() * 14.0) as i32 % 2) == 0;
         let color = if flash { weapon_tier_color(MAX_WEAPON_LEVEL) } else { BLIP_WHITE };
-        blip.draw_centered("MAXIMUM POWER", (WIN_H / 2 - 12) as f32, 4.0, color);
+        blip.draw_logo("MAXIMUM POWER", (WIN_W / 2) as f32, (WIN_H / 2 - 12) as f32, 3.0, color);
     }
 
     if g.boss_intro.active() {
         let flash = ((g.boss_intro.remaining() * 10.0) as i32 % 2) == 0;
         let color = if flash { BLIP_RED } else { BLIP_WHITE };
-        blip.draw_centered("WARNING", (WIN_H / 2 - 40) as f32, 3.0, color);
-        blip.draw_centered("GIANT AHEAD", (WIN_H / 2 - 16) as f32, 3.0, color);
+        blip.draw_logo("GIANT AHEAD", (WIN_W / 2) as f32, (WIN_H / 2 - 30) as f32, 4.0, color);
     }
 }
 
