@@ -671,72 +671,70 @@ fn ripples() -> Vec<u8> {
 // along the boundaries, a winding lane and a few farmsteads.
 
 fn farm_tile() -> Vec<u8> {
-    let (w, h) = (SEA_TILE_W, SEA_TILE_H);
-    let mut img = Image::new(w as u32, h as u32);
+    // baked at two pixels to one of the tile's
+    const FINE: i32 = 2;
+    let (w, h) = (SEA_TILE_W as f32, SEA_TILE_H as f32);
+    let (pw, ph) = (SEA_TILE_W * FINE, SEA_TILE_H * FINE);
+    let mut img = Image::new(pw as u32, ph as u32);
     // field centres on a jittered 6 x 7 grid, repeating across the tile
     let (gx, gy) = (6, 7);
     let pts: Vec<(f32, f32)> = (0..gx * gy).map(|k| {
         let (i, j) = (k % gx, k / gx);
-        let jx = blip::math::hash(i, j, 0xFA41) * 0.8 + 0.1;
-        let jy = blip::math::hash(i, j, 0xFA42) * 0.8 + 0.1;
-        ((i as f32 + jx) * w as f32 / gx as f32, (j as f32 + jy) * h as f32 / gy as f32)
+        let jitter = |salt: u32| blip::math::hash(i, j, salt) * 0.8 + 0.1;
+        ((i as f32 + jitter(0xFA41)) * w / gx as f32, (j as f32 + jitter(0xFA42)) * h / gy as f32)
     }).collect();
     let wrap = |d: f32, size: f32| { let d = d.abs() % size; d.min(size - d) };
+    // a lane winds down the tile; it repeats, so it joins itself
+    let lane = |y: f32| { let t = y / h * std::f32::consts::TAU; w * 0.62 + t.sin() * 26.0 + (2.0 * t).sin() * 10.0 };
     // crops: base colour (r, g, b), row strength
     const CROPS: [((f32, f32, f32), f32); 6] = [
         ((150.0, 140.0, 72.0), 0.25), ((92.0, 118.0, 52.0), 0.15), ((112.0, 88.0, 60.0), 0.35),
         ((78.0, 104.0, 48.0), 0.0), ((128.0, 132.0, 70.0), 0.2), ((96.0, 110.0, 58.0), 0.1),
     ];
-    for y in 0..h {
-        for x in 0..w {
-            let (fx, fy) = (x as f32, y as f32);
+    let mut put = |x: i32, y: i32, c: (f32, f32, f32)| img.set(x.rem_euclid(pw), y.rem_euclid(ph), c.0.clamp(0.0, 255.0) as u8, c.1.clamp(0.0, 255.0) as u8, c.2.clamp(0.0, 255.0) as u8);
+    for y in 0..ph {
+        for x in 0..pw {
+            let (fx, fy) = ((x as f32 + 0.5) / FINE as f32, (y as f32 + 0.5) / FINE as f32);
             // nearest and second-nearest centre, with wrap-around
             let (mut d1, mut d2, mut best) = (f32::MAX, f32::MAX, 0usize);
             for (k, &(px, py)) in pts.iter().enumerate() {
-                let (dx, dy) = (wrap(fx - px, w as f32), wrap(fy - py, h as f32));
+                let (dx, dy) = (wrap(fx - px, w), wrap(fy - py, h));
                 // a squared-off distance: fields are mostly rectangles, as land is divided and ploughed
                 let d = dx.max(dy * 1.15) + 0.25 * dx.min(dy);
                 if d < d1 { d2 = d1; d1 = d; best = k; } else if d < d2 { d2 = d; }
             }
-            let edge = d2 - d1; // distance to the boundary, roughly
+            let leaves = |x: f32, y: f32| pfbm(x.rem_euclid(w), y.rem_euclid(h), 60, 0xFA46, 2);
+            let here = leaves(fx, fy);
+            let edge = d2 - d1 + (here - 0.5) * 3.0; // distance to the boundary, roughly: no hedge is cut straight
             let (crop, rows) = CROPS[(blip::math::hash(best as i32, 3, 0xFA43) * CROPS.len() as f32) as usize % CROPS.len()];
             let ang = blip::math::hash(best as i32, 5, 0xFA44) * PI;
             let stripe = ((fx * ang.cos() + fy * ang.sin()) * 1.4).sin();
-            let n = pfbm(fx, fy, 16, 0xFA45, 3) - 0.5;
-            let mut c = (crop.0 * (1.0 + stripe * rows * 0.2 + n * 0.25), crop.1 * (1.0 + stripe * rows * 0.15 + n * 0.25),
-                crop.2 * (1.0 + stripe * rows * 0.1 + n * 0.2));
-            if edge < 2.2 {
-                // a hedgerow, with trees standing in it here and there
-                let tree = pfbm(fx, fy, 40, 0xFA46, 2) > 0.55;
-                c = if tree { (36.0, 58.0, 30.0) } else { (58.0, 80.0, 40.0) };
-            } else if edge < 3.6 {
-                // the hedge's shadow on the field side away from the sun
-                c = (c.0 * 0.78, c.1 * 0.78, c.2 * 0.8);
+            let n = pfbm(fx, fy, 16, 0xFA45, 4) - 0.5;
+            let mut c = (crop.0 * (1.0 + stripe * rows * 0.2 + n * 0.3), crop.1 * (1.0 + stripe * rows * 0.15 + n * 0.3),
+                crop.2 * (1.0 + stripe * rows * 0.1 + n * 0.24));
+            let off = wrap(fx - lane(fy), w);
+            if off < 2.4 {
+                c = if off < 1.6 { (176.0 + n * 40.0, 166.0 + n * 40.0, 140.0 + n * 40.0) } else { (120.0, 112.0, 92.0) };
+            } else if edge < 2.2 {
+                // a hedgerow, its crowns lit from the upper left
+                let lit = 1.0 + 5.0 * (here - leaves(fx - 1.2, fy - 1.2)).clamp(-0.12, 0.14);
+                c = (48.0 * lit, 72.0 * lit, 35.0 * lit);
+            } else if edge < 3.8 {
+                // the hedge's shadow
+                c = (c.0 * 0.76, c.1 * 0.76, c.2 * 0.8);
             }
-            img.set(x, y, c.0.clamp(0.0, 255.0) as u8, c.1.clamp(0.0, 255.0) as u8, c.2.clamp(0.0, 255.0) as u8);
+            put(x, y, c);
         }
     }
-    // a lane winding down the tile (repeats, so it joins itself), and farmsteads beside it
-    for y in 0..h {
-        let t = y as f32 / h as f32 * std::f32::consts::TAU;
-        let cx = w as f32 * 0.62 + t.sin() * 26.0 + (2.0 * t).sin() * 10.0;
-        for dx in -2..=2 {
-            let x = (cx as i32 + dx).rem_euclid(w);
-            let c = if dx.abs() == 2 { (120, 112, 92) } else { (176, 166, 140) };
-            img.set(x, y, c.0, c.1, c.2);
-        }
-    }
-    for (k, &(fy, side)) in [(0.2f32, 1.0f32), (0.55, -1.0), (0.85, 1.0)].iter().enumerate() {
-        let t = fy * std::f32::consts::TAU;
-        let cx = w as f32 * 0.62 + t.sin() * 26.0 + (2.0 * t).sin() * 10.0 + side * 14.0;
-        let cy = fy * h as f32;
-        for (bx, by, bw, bh, roof) in [(0.0, 0.0, 9.0, 6.0, (150u8, 80u8, 60u8)), (-6.0, 8.0, 6.0, 4.0, (110, 104, 98))] {
-            let (x0, y0) = ((cx + bx) as i32, (cy + by + k as f32) as i32);
-            for yy in 0..bh as i32 + 2 { for xx in 0..bw as i32 + 2 { let (x, y) = ((x0 + xx + 1).rem_euclid(w), (y0 + yy + 1).rem_euclid(h)); img.set(x, y, 40, 46, 32); } }
-            for yy in 0..bh as i32 { for xx in 0..bw as i32 {
-                let (x, y) = ((x0 + xx).rem_euclid(w), (y0 + yy).rem_euclid(h));
-                let lit = if yy < bh as i32 / 2 { 1.0 } else { 0.8 };
-                img.set(x, y, (roof.0 as f32 * lit) as u8, (roof.1 as f32 * lit) as u8, (roof.2 as f32 * lit) as u8);
+    // farmsteads beside the lane: a tiled house and a grey shed, gabled, with their shadows
+    for (k, (fy, side)) in [(0.2f32, 1.0f32), (0.55, -1.0), (0.85, 1.0)].into_iter().enumerate() {
+        let (cx, cy) = (lane(fy * h) + side * 14.0, fy * h + k as f32);
+        for (bx, by, bw, bh, roof) in [(0.0, 0.0, 9, 6, (150.0, 80.0, 60.0)), (-6.0, 8.0, 6, 4, (110.0, 104.0, 98.0))] {
+            let (x0, y0, bw, bh) = (((cx + bx) * FINE as f32) as i32, ((cy + by) * FINE as f32) as i32, bw * FINE, bh * FINE);
+            for yy in 2..bh + 3 { for xx in 2..bw + 3 { put(x0 + xx, y0 + yy, (38.0, 46.0, 30.0)); } }
+            for yy in 0..bh { for xx in 0..bw {
+                let lit = if yy < bh / 2 { 1.05 } else { 0.78 } + 0.05 * (xx % 2) as f32;
+                put(x0 + xx, y0 + yy, (roof.0 * lit, roof.1 * lit, roof.2 * lit));
             } }
         }
     }
