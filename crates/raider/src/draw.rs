@@ -92,21 +92,16 @@ pub(super) fn draw_clouds(g: &Game, art: &Art) {
 /// Islands, part of the sea/sky scenery layer (drawn after the clouds, before
 /// the aerial combat) — plus a slim HP bar, same idiom as the boss's, once
 /// one has taken a hit.
-pub(super) fn draw_islands(blip: &Blip, g: &Game, island_tex: &[Texture2D; 3]) {
+pub(super) fn draw_islands(blip: &Blip, g: &Game, art: &Art) {
     for isl in pool_iter(&g.islands) {
         let (w, h) = ISLAND_SIZES[isl.size as usize];
-        // Shallow turquoise coral shelf halo + breathing surf rings around the island shore.
-        let t = blip::now() + isl.x * 0.01;
-        let (cx, cy) = (isl.x + w as f32 / 2.0, isl.y + h as f32 / 2.0);
-        blip.fill_ellipse(cx, cy, w as f32 * 0.60, h as f32 * 0.60, 0.0, BlipColor::new(0.24, 0.72, 0.78, 0.26));
-        blip.fill_ellipse(cx, cy, w as f32 * 0.54, h as f32 * 0.54, 0.0, BlipColor::new(0.36, 0.82, 0.84, 0.30));
-        for k in 0..2 {
-            let p = (t * 0.8 + k as f32 * 0.5).fract();
-            let grow = 1.0 + 0.12 * p;
-            blip.draw_ellipse(cx, cy, w as f32 * 0.42 * grow, h as f32 * 0.42 * grow, 0.0, 1.2,
-                BlipColor { r: 0.88, g: 0.96, b: 1.0, a: 0.22 * (1.0 - p) });
+        // The reef: turquoise shallows paling toward the shore, the swell washing in and out over them.
+        let swell = 0.02 * (blip::now() * 1.3).sin();
+        for (reach, col) in [(1.62, BlipColor::new(0.16, 0.60, 0.72, 0.55)), (1.34, BlipColor::new(0.42, 0.90, 0.88, 0.60))] {
+            let size = vec2(w as f32, h as f32) * (reach + swell);
+            draw_texture_ex(&art.billow, isl.x + (w as f32 - size.x) / 2.0, isl.y + (h as f32 - size.y) / 2.0, col, DrawTextureParams { dest_size: Some(size), ..Default::default() });
         }
-        blip.draw_texture(&island_tex[isl.size as usize], isl.x, isl.y, w as f32, h as f32);
+        blip.draw_texture(&art.islands[isl.size as usize], isl.x, isl.y, w as f32, h as f32);
         for k in 0..FLAK_GUNS[isl.size as usize].len() {
             draw_flak_gun(blip, isl, k);
         }
@@ -356,12 +351,12 @@ pub(super) fn draw_launch(blip: &Blip, g: &Game, art: &Art) {
 pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
     let Art {
         player, enemies, bosses, powerup: pow_tex, health: health_tex,
-        islands: island_tex, farm, city, ..
+        farm, city, ..
     } = art;
     draw_sea(blip, art, g.sea_scroll);
     land::draw_land(blip, g, farm, city);
     draw_boats(blip, g, art);
-    draw_islands(blip, g, island_tex);
+    draw_islands(blip, g, art);
     draw_splashes(g, art);
     draw_clouds(g, art);
 
