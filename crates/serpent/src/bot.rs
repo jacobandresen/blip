@@ -3,7 +3,7 @@
 //! turn into a pocket smaller than the snake. One tap per turn, like a player.
 
 use super::*;
-use blip::grid::{self, Map, Step};
+use blip::grid::{self, Field, Step};
 use blip::bot::{Goal::*, Pad, Playthrough};
 
 /// What the bot must show it can do in Serpent.
@@ -63,19 +63,34 @@ pub fn drive(g: &Game) {
 fn choose_way(g: &Game) -> Option<Step> {
     let head = cell(g.snake_at(0));
     let back = step(g.cur_dir).back();
-    let reach = |to: grid::Cell| Map::new((COLS, ROWS), &[to], |at| is_open(g, at));
-    let room = |s: Step| { let at = s.from(head); if is_open(g, at) { reach(at).reached() } else { 0 } };
+    // Build the grid once per decision and reuse a single Map across all target and pocket floods.
+    let field = Field::new((COLS, ROWS), |at| is_open(g, at), |_, _| true);
+    let mut scratch = field.map(&[]);
+    let mut room_cache = [None; 4];
+    let mut room = |s: Step| -> usize {
+        let idx = s as usize;
+        if let Some(n) = room_cache[idx] { return n; }
+        let at = s.from(head);
+        let n = if is_open(g, at) { scratch.refill(&[at]); scratch.reached() } else { 0 };
+        room_cache[idx] = Some(n);
+        n
+    };
     let ways = || Step::ALL.into_iter().filter(|s| *s != back);
     // The way to a cell and its steps, never into a pocket the snake will not fit in.
-    let way = |to: Cell| {
-        let map = reach(cell(to));
-        ways().filter_map(|s| Some((s, map.steps(s.from(head))? + 1))).filter(|(s, _)| room(*s) > g.snake_len).min_by_key(|(_, n)| *n)
+    let mut way = |to: Cell| -> Option<(Step, usize)> {
+        let goal = cell(to);
+        let map = field.map(&[goal]);
+        let mut best: Option<(Step, usize)> = None;
+        for s in ways() {
+            let Some(n) = map.steps(s.from(head)).map(|n| n + 1) else { continue };
+            if room(s) > g.snake_len && best.is_none_or(|(_, bn)| n < bn) { best = Some((s, n)); }
+        }
+        best
     };
     let secs_per_step = g.move_interval() / 1000.0;
-    let in_time = |to: Cell, ttl: f32| way(to).filter(|(_, n)| *n as f32 * secs_per_step < ttl);
-    let bonus = g.bonus_active().then(|| in_time(g.bonus, g.bonus_ttl)).flatten();
-    let shears = g.shears_active().then(|| in_time(g.shears, g.shears_ttl)).flatten();
-    bonus.or(shears).or_else(|| way(g.food)).map(|(s, _)| s).or_else(|| ways().max_by_key(|s| room(*s)))
+    let bonus = g.bonus_active().then(|| way(g.bonus).filter(|(_, n)| *n as f32 * secs_per_step < g.bonus_ttl)).flatten();
+    let shears = g.shears_active().then(|| way(g.shears).filter(|(_, n)| *n as f32 * secs_per_step < g.shears_ttl)).flatten();
+    bonus.or(shears).or_else(|| way(g.food)).map(|(s, _)| s).or_else(|| ways().max_by_key(|&s| room(s)))
 }
 
 /// Inside the field and free of body and obstacles. The tail cell frees up

@@ -69,6 +69,10 @@ pub(super) fn pop_chain(g: &mut Game, start: usize, by: usize, sfx: &Sounds) {
         letters::let_go(g, chain_at.0, sfx);
         g.chain = (kills as i32, 1.2);
         g.shake = 0.25 + 0.08 * kills as f32;
+        // Seeing a friend popped rallies the remaining plushies into a new plan sooner.
+        if g.gang.plan.is_none() && blip::ai_level() != blip::AiLevel::Chill {
+            g.gang.rest = g.gang.rest.min(blip::ai_level().pick(9.0, 1.8, 0.8));
+        }
         play_sfx(&sfx.sparkle);
     }
 }

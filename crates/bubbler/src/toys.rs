@@ -140,11 +140,11 @@ pub(super) fn move_toys(g: &mut Game, dt: f32, sfx: &Sounds) -> bool {
             continue;
         }
         spring(&mut e, dt);
-        hopped |= dodge(g, &mut e, blip::ai_level().pick(f32::INFINITY, 6.0, 3.0));
+        hopped |= dodge(g, &mut e, blip::ai_level().pick(f32::INFINITY, 4.2, 2.0));
         hopped |= match e.kind {
             Kind::Walker => walk(g, &mut e, dt, fast, target),
             Kind::Hopper => hop(g, &mut e, dt, fast, target),
-            Kind::Ghost => { float(&mut e, dt, fast); false }
+            Kind::Ghost => { float(&mut e, dt, fast, target); false }
             Kind::Clever => clever(g, &mut e, dt, fast),
         };
         throw(g, &mut e, dt, fast, target);
@@ -172,10 +172,24 @@ pub(super) fn step_body(g: &Game, e: &mut Enemy, dt: f32) -> bool {
     hit.wall
 }
 
-/// A walker strolls its platform, slides on slippery slopes, now and then turns back at an edge, and hops up toward a
-/// player above it; whether it crouched to hop.
+/// A walker strolls its platform, slides on slippery slopes, turns at edges based on where the dragon is, hops up
+/// toward a player above it, guards nearby sweets, and when angry or the last survivor hunts via the gang pathfinder;
+/// whether it crouched to hop.
 pub(super) fn walk(g: &Game, e: &mut Enemy, dt: f32, fast: f32, target: Option<(f32, f32)>) -> bool {
     let mut hopped = false;
+    // Angry walkers (or the lone survivor after friends were popped) actively hunt the dragon on SHARP/WICKED.
+    let lone_survivor = g.stats.kills > 0
+        && g.enemies.iter().filter(|o| o.active && o.pop_in >= 1.0).count() == 1
+        && !g.bubbles.iter().any(|b| b.active && b.trapped.is_some());
+    if (e.angry || lone_survivor) && e.windup <= 0.0 && blip::ai_level() != blip::AiLevel::Chill {
+        if lone_survivor { e.glint = e.glint.max(0.45); }
+        let stood = e.crouch <= 0.0;
+        if gang::chase(g, e, 58.0 * fast, dt) {
+            hopped |= stood && e.crouch > 0.0;
+            if step_body(g, e, dt) { e.dir = -e.dir; }
+            return hopped;
+        }
+    }
     if e.on_ground && e.crouch <= 0.0 {
         if e.slope != 0.0 {
             let target_vx = if e.windup > 0.0 { 0.0 } else { e.dir * 52.0 * fast + e.slope * SLOPE_SLIDE * 0.9 };
@@ -183,20 +197,43 @@ pub(super) fn walk(g: &Game, e: &mut Enemy, dt: f32, fast: f32, target: Option<(
         } else {
             e.vx = if e.windup > 0.0 { 0.0 } else { e.dir * 58.0 * fast };
         }
+        // Greedy toy: passing a sweet on the same floor while the dragon approaches, turn to guard it.
+        if (g.round >= 1 || blip::ai_level() == blip::AiLevel::Wicked) && blip::ai_level() != blip::AiLevel::Chill && e.edge_cd <= 0.0 {
+            if let Some((px, _)) = target.filter(|&(_, py)| (py - e.y).abs() < 36.0) {
+                let near_sweet = g.fruits.iter().any(|f| f.active && f.on_ground && (f.x - e.x).abs() < 36.0 && (f.y - e.y).abs() < 24.0);
+                if near_sweet && (px - e.x) * e.dir < 0.0 && (px - e.x).abs() < 150.0 {
+                    e.dir = if px > e.x { 1.0 } else { -1.0 };
+                    e.edge_cd = 0.7;
+                }
+            }
+        }
         e.edge_cd -= dt;
         let ahead = if e.dir > 0.0 { e.x + E_W + 2.0 } else { e.x - 2.0 };
         if e.slope == 0.0 && e.edge_cd <= 0.0 && !g.floor_at(ahead, ahead + 1.0, e.y + E_H) {
             e.edge_cd = 0.6;
-            if blip::rand_range_f32(0.0, 1.0) < 0.55 {
+            // From round 2 (or round 1 on WICKED), drop down when the dragon is below and turn back when behind.
+            let fierce = g.round >= 1 || blip::ai_level() == blip::AiLevel::Wicked;
+            let turn_p = if !fierce {
+                0.55
+            } else {
+                match target {
+                    Some((_, py)) if py > e.y + 24.0 => blip::ai_level().pick(0.55, 0.38, 0.15),
+                    Some((px, _)) if (px - e.x) * e.dir < 0.0 => blip::ai_level().pick(0.55, 0.8, 0.92),
+                    _ => 0.55,
+                }
+            };
+            if blip::rand_range_f32(0.0, 1.0) < turn_p {
                 e.dir = -e.dir;
                 e.vx = -e.vx;
             }
         }
         e.jump_cd -= dt;
         if e.jump_cd <= 0.0 {
-            e.jump_cd = blip::rand_range_f32(1.0, 2.4) / fast;
+            let fierce = g.round >= 1 || blip::ai_level() == blip::AiLevel::Wicked;
+            e.jump_cd = if fierce { blip::rand_range_f32(0.85, 2.0) } else { blip::rand_range_f32(1.0, 2.4) } / fast;
             if let Some((px, py)) = target {
-                if py < e.y - 30.0 && (px - e.x).abs() < 150.0 && blip::rand_range_f32(0.0, 1.0) < 0.7 {
+                if py < e.y - 26.0 && (px - e.x).abs() < 180.0 && blip::rand_range_f32(0.0, 1.0) < if fierce { blip::ai_level().pick(0.6, 0.85, 0.94) } else { 0.7 } {
+                    if fierce && blip::ai_level() != blip::AiLevel::Chill { e.dir = if px > e.x { 1.0 } else { -1.0 }; }
                     e.crouch = JUMP_TELL;
                     hopped = true;
                     e.leap = (e.dir * 58.0 * fast, -JUMP_V);
@@ -221,7 +258,9 @@ pub(super) fn hop(g: &Game, e: &mut Enemy, dt: f32, fast: f32, target: Option<(f
         }
         e.jump_cd -= dt;
         if e.jump_cd <= 0.0 {
-            e.jump_cd = blip::rand_range_f32(0.6, 1.3) / fast;
+            let fierce = g.round >= 1 || blip::ai_level() == blip::AiLevel::Wicked;
+            let (lo, hi) = if fierce { blip::ai_level().pick((0.65, 1.35), (0.48, 1.0), (0.32, 0.7)) } else { (0.6, 1.3) };
+            e.jump_cd = blip::rand_range_f32(lo, hi) / fast;
             let toward = target.map_or(e.dir, |(px, _)| if px > e.x { 1.0 } else { -1.0 });
             e.dir = if blip::rand_range_f32(0.0, 1.0) < blip::ai_level().pick(0.5, 0.75, 0.95) { toward } else { -toward };
             let high = target.is_some_and(|(_, py)| py < e.y - 20.0) || blip::rand_range_f32(0.0, 1.0) < 0.3;
@@ -244,13 +283,17 @@ pub(super) fn dodge(g: &Game, e: &mut Enemy, rest: f32) -> bool {
     if e.dodge_cd > 0.0 || e.pop_in < 1.0 || !e.on_ground || e.crouch > 0.0 || !(clever || rest.is_finite()) { return false; }
     let (ex, ey) = (e.x + E_W * 0.5, e.y + E_H * 0.5);
     let sees = if clever { 38.0..105.0 } else { 60.0..105.0 };
-    let coming = g.bubbles.iter().any(|b| b.active && b.phase == Phase::Shoot && b.trapped.is_none()
+    let coming = g.bubbles.iter().find(|b| b.active && b.phase == Phase::Shoot && b.trapped.is_none()
         && (b.y - ey).abs() < 22.0 && (ex - b.x) * b.vx > 0.0 && sees.contains(&(ex - b.x).abs()));
-    if coming {
-        (e.crouch, e.leap) = (JUMP_TELL * 0.65, (e.dir * 58.0 * monster_pace(g.round), -JUMP_V * 0.85));
-        (e.dodge_cd, e.glint) = if clever { (rest.min(4.6), 1.0) } else { (rest, e.glint) };
+    if let Some(b) = coming {
+        // On WICKED, leap toward the blower to close distance; on SHARP/CHILL keep current heading so dodges stay fair.
+        let leap_dir = if blip::ai_level() == blip::AiLevel::Wicked { -b.vx.signum() } else { e.dir };
+        e.dir = leap_dir;
+        (e.crouch, e.leap) = (JUMP_TELL * 0.65, (leap_dir * 58.0 * monster_pace(g.round), -JUMP_V * 0.85));
+        (e.dodge_cd, e.glint) = if clever { (rest.min(3.2), 1.0) } else { (rest, e.glint) };
+        return true;
     }
-    coming
+    false
 }
 
 /// The clever one hops over a pin trap in its way, and finds its way to the dragon; whether it crouched to jump.
@@ -271,13 +314,31 @@ pub(super) fn clever(g: &Game, e: &mut Enemy, dt: f32, fast: f32) -> bool {
     jumps
 }
 
-/// A ghost floats on the slant, bobbing, and bounces off the walls, floor and ceiling.
-pub(super) fn float(e: &mut Enemy, dt: f32, fast: f32) {
+/// A ghost floats on the slant, bobbing, and bounces off the walls, floor and ceiling. On SHARP/WICKED it gradually
+/// steers its vertical drift toward the nearest dragon (and turns horizontally when bouncing) while keeping its exact pace.
+pub(super) fn float(e: &mut Enemy, dt: f32, fast: f32, target: Option<(f32, f32)>) {
     let sp = 62.0 * fast;
     let sx = if e.vx.abs() < 1.0 { e.dir } else { e.vx.signum() };
     let sy = if e.vy.abs() < 1.0 { 1.0 } else { e.vy.signum() };
     e.vx = sx * sp;
-    e.vy = sy * sp * 0.8;
+    let mut want_vy = sy * sp * 0.8;
+    if let Some((px, py)) = target {
+        let track = blip::ai_level().pick(0.0, if e.angry { 0.85 } else { 0.22 }, if e.angry { 1.0 } else { 0.65 });
+        if track > 0.0 {
+            let dy = py - (e.y + E_H * 0.5);
+            if dy.abs() > 14.0 {
+                let toward_y = dy.signum() * sp * 0.8;
+                want_vy += (toward_y - want_vy) * track;
+            }
+            // If drifting away past the far side of the dragon, curve back when angry or on WICKED.
+            let dx = px - (e.x + E_W * 0.5);
+            if dx * sx < 0.0 && dx.abs() > 150.0 && (e.angry || blip::ai_level() == blip::AiLevel::Wicked) {
+                e.vx = dx.signum() * sp;
+            }
+        }
+    }
+    e.vy = want_vy;
+    e.dir = e.vx.signum();
     e.x += e.vx * dt;
     e.y += e.vy * dt + (e.t * 3.0).sin() * 12.0 * dt;
     let (x_max, y_max) = (WIN_W as f32 - TILE - E_W, WIN_H as f32 - TILE - E_H);
@@ -302,13 +363,15 @@ pub(super) fn throw(g: &mut Game, e: &mut Enemy, dt: f32, fast: f32, target: Opt
     if e.kind == Kind::Walker && g.round >= ROCKS_FROM && e.on_ground && e.slope == 0.0 && (py - ey).abs() < 14.0 && (px - ex).abs() < 300.0 {
         e.dir = if px > ex { 1.0 } else { -1.0 };
         e.windup = ROCK_WINDUP;
-        e.shot_cd = blip::rand_range_f32(2.2, 4.0) / fast;
+        let (lo, hi) = blip::ai_level().pick((2.4, 4.2), (1.6, 2.8), (1.2, 2.1));
+        e.shot_cd = blip::rand_range_f32(lo, hi) / fast;
     } else if e.kind == Kind::Ghost && g.round >= SPARKS_FROM && e.angry {
         let (dx, dy) = (px - ex, py - ey);
         let d = dx.hypot(dy).max(1.0);
         g.shots.push(shot(ex, ey, dx / d * SPARK_V, dy / d * SPARK_V, true));
-        e.shot_cd = blip::rand_range_f32(3.0, 5.0) / fast;
+        let (lo, hi) = blip::ai_level().pick((3.2, 5.2), (2.1, 3.4), (1.6, 2.6));
+        e.shot_cd = blip::rand_range_f32(lo, hi) / fast;
     } else {
-        e.shot_cd = 0.4;
+        e.shot_cd = blip::ai_level().pick(0.4, 0.08, 0.05);
     }
 }

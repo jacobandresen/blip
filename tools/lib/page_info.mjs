@@ -152,7 +152,7 @@ const GUIDE = {
       'Hand-drawn multi-platform stages with currents, ledges, and playful secrets.',
       'Built for solo runs or 2-player co-op with a friend on a second device.',
     ],
-    aiNote: 'Plush monsters use blip-ai side-view platform navigation (walking, leaping gaps, climbing ledges) plus coordinated hunting (ai_share) so they flank you instead of piling onto one spot.',
+    aiNote: 'Plush monsters use blip-ai side-view platform navigation (walking, leaping gaps, climbing ledges), coordinated flanking (ai_share), and escape-habit learning (ai_notice) so they cut off your favourite exit instead of piling onto one spot.',
     related: ['kubo', 'warlock', 'orbit'],
   },
   raider: {
@@ -552,7 +552,7 @@ const AI_DEEP = {
     bot: 'Brawler\'s playtest bot fights full 10-rung arcade ladders through real stick/punch/kick inputs, verifying in CI that smart blocking, spacing, and combos beat button-mashing and every fighter stays balanced.',
   },
   bubbler: {
-    engine: 'Bubbler\'s plush monsters use blip-ai\'s gravity-aware platform navigation (ai_floors, ai_floor_to, ai_ledge) to walk, drop through trapdoors, leap gaps, and jump up onto ledges — combined with ai_share so multiple monsters split across flanking spots instead of clumping.',
+    engine: 'Bubbler\'s plush monsters use blip-ai\'s gravity-aware platform navigation (ai_floors, ai_floor_to, ai_ledge) to walk, drop through trapdoors, leap gaps, and jump up onto ledges — combined with ai_share to split across flanking posts, ai_notice to cover your favourite escape route first, and active pathfinding pursuit when angry.',
     tiers: 'CHILL eases monster speed and flanking aggression; SHARP plays the classic co-op bubble-chain pace; WICKED tightens coordinated pincers and leap timing while keeping bubble-trap windows fair.',
     bot: 'Bubbler\'s playtest bot navigates multi-platform levels via real run/jump/bubble inputs, verifying that chain-popping bubbles for sweets beats random play and every level is completable.',
   },

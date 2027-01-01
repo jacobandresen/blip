@@ -80,26 +80,52 @@ impl Rollout {
 
     /// The cost of following `path` (the bot's centre every `dt`, starting one step from now) among `movers`.
     pub fn risk(&self, path: &[(f32, f32)], movers: &[Mover]) -> f32 {
-        let n = path.len().max(1) as f32;
+        self.risk_along(path.len(), |k| path[k], movers)
+    }
+
+    /// Zero-allocation version of [`Rollout::risk`]: evaluates `steps` points generated on the fly by `pos(k)` (`0..steps`),
+    /// where step `k` is at time `(k + 1) * self.dt`.
+    pub fn risk_along(&self, steps: usize, mut pos: impl FnMut(usize) -> (f32, f32), movers: &[Mover]) -> f32 {
+        if steps == 0 || movers.is_empty() { return 0.0; }
+        let n = steps as f32;
+        let r = self.halo_reach.max(1.0);
+        let inv_r2 = 1.0 / (r * r);
         let mut cost = 0.0;
-        for (k, &(px, py)) in path.iter().enumerate() {
+        for k in 0..steps {
+            let (px, py) = pos(k);
             let t = (k + 1) as f32 * self.dt;
             let soon = 1.0 - self.fade * k as f32 / n;
             for m in movers {
                 let Some((x, y)) = m.at(t) else { continue };
-                cost += m.weight * soon * self.contact(x - px, y - py, m);
+                cost += m.weight * soon * self.contact(x - px, y - py, m, inv_r2);
             }
         }
         cost
     }
 
-    /// How much one mover at offset (`ex`, `ey`) from the bot touches it: `hit` inside, a halo outside.
-    fn contact(&self, ex: f32, ey: f32, m: &Mover) -> f32 {
+    /// How much one mover at offset (`ex`, `ey`) from the bot touches it: `hit` inside, a Gaussian halo outside.
+    #[inline]
+    fn contact(&self, ex: f32, ey: f32, m: &Mover, inv_r2: f32) -> f32 {
         let (rx, ry) = (m.hw + self.me.0 + self.margin, m.hh + self.me.1 + self.margin);
         let (ox, oy) = ((ex.abs() - rx).max(0.0), (ey.abs() - ry).max(0.0));
         if ox == 0.0 && oy == 0.0 { return self.hit; }
-        let r = self.halo_reach.max(1.0);
-        self.halo * (-(ox * ox + oy * oy) / (r * r)).exp()
+        let d2 = (ox * ox + oy * oy) * inv_r2;
+        // Beyond 4 sigma (e^-16 < 1.2e-7) the halo is negligible; skip exp().
+        if d2 > 16.0 { return 0.0; }
+        self.halo * (-d2).exp()
+    }
+}
+
+/// Fills `buf` with a 1D glide path (reusing its allocation): from `at` toward `to` at up to `speed` per second,
+/// `steps` points `dt` apart, while the other axis runs at `along` per second from `y`.
+pub fn glide_into(buf: &mut Vec<(f32, f32)>, at: f32, to: f32, speed: f32, y: f32, along: f32, dt: f32, steps: usize) {
+    buf.clear();
+    buf.reserve(steps);
+    let mut x = at;
+    let step_x = speed * dt;
+    for k in 1..=steps {
+        x += (to - x).clamp(-step_x, step_x);
+        buf.push((x, y + along * dt * k as f32));
     }
 }
 
@@ -107,11 +133,9 @@ impl Rollout {
 /// the other axis runs on at `along` per second from `y`. Good enough for a bot that steers left and right while it
 /// keeps moving along the other.
 pub fn glide(at: f32, to: f32, speed: f32, y: f32, along: f32, dt: f32, steps: usize) -> Vec<(f32, f32)> {
-    let mut x = at;
-    (1..=steps).map(|k| {
-        x += (to - x).clamp(-speed * dt, speed * dt);
-        (x, y + along * dt * k as f32)
-    }).collect()
+    let mut buf = Vec::with_capacity(steps);
+    glide_into(&mut buf, at, to, speed, y, along, dt, steps);
+    buf
 }
 
 #[cfg(test)]
