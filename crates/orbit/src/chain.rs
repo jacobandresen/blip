@@ -108,7 +108,7 @@ pub fn crowd(g: &Game) -> f32 { (ships(g) as f32 / 16.0).min(1.0) }
 pub enum Part {
     /// A wave's first bar, before the drop: the acid and the hats.
     Build,
-    /// In play: the ships in the air, and the run of whole swirls (its multiple, 1 to 4).
+    /// In play: the ships in the air, and the run of whole swirls (its multiple; 4 is as hot as it gets).
     Drive { ships: usize, run: i32 },
     /// After a chain's end: everything.
     Lift,

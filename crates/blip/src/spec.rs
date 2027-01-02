@@ -49,7 +49,7 @@ type Own = [(String, String)];
 struct Spec { rules: Vec<Rule>, key: Vec<(char, String)>, heads: Vec<(String, String)>, shares: Vec<(String, Vec<(String, String)>)> }
 
 /// The release of [blip-spec](https://github.com/jacobandresen/blip-spec) the games keep.
-const VERSION: &str = "v2.3.0";
+const VERSION: &str = "v2.4.0";
 
 /// The text of one of blip-spec's files: from the directory `BLIP_SPEC` names, or else from the release, fetched with git
 /// into `target/` the first time.

@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// Animate engine start, signal, deck run and climb; the opening wave holds fire until the launch ends.
+/// Animate engine start, signal, deck run and climb; alone in the sky.
 pub(super) fn update_launch(g: &mut Game, dt: f32, sfx: &Sounds) {
     g.launch_t += dt;
     let t = g.launch_t;
@@ -37,20 +37,6 @@ pub(super) fn update_launch(g: &mut Game, dt: f32, sfx: &Sounds) {
         g.player_bank += (target_bank - g.player_bank) * (dt * 9.0).min(1.0);
     }
 
-    // The radio over the take-off; a level in three the lead asks for a fly-by and the tower says no.
-    let calls: [(f32, &'static str); 3] = [(LAUNCH_START_END + 0.3, "GAUGES GREEN. SALUTE."), (LAUNCH_SIGNAL_END - 0.6, "CAT ONE, YOU'RE CLEARED. GO!"), (LAUNCH_ROLL_END + 0.6, if g.sess.level % 3 == 1 { "TOWER, REQUESTING A FLY-BY" } else { "AIRBORNE. GEAR UP" })];
-    for (at, line) in calls {
-        if t - dt < at && t >= at { g.wing.say(line); }
-    }
-    if t - dt < LAUNCH_WAVE_AT - 0.2 && t >= LAUNCH_WAVE_AT - 0.2 && g.sess.level % 3 == 1 {
-        g.wing.say("NEGATIVE, GHOST RIDER.|THE PATTERN IS FULL");
-    }
-    g.wing.radio_t = (g.wing.radio_t - dt).max(0.0);
-    if !g.launch_wave_up && t >= LAUNCH_WAVE_AT {
-        send_formation(g, Path::Dive, 5);
-        g.launch_wave_up = true;
-    }
-    if g.launch_wave_up { move_enemies(g, dt, false, sfx); }
     // The wingman takes off beside the lead, in the slot.
     if g.wing.on { place_in_slot(g); }
 
@@ -59,7 +45,6 @@ pub(super) fn update_launch(g: &mut Game, dt: f32, sfx: &Sounds) {
         g.scroll_k = 1.0;
         g.launch_climb = 1.0;
         g.respawn_grace.start(0.4);
-        g.spawn_timer.start(1.5);
         g.state = State::Play;
         #[cfg(not(target_arch = "wasm32"))]
         playtest_setup(g);

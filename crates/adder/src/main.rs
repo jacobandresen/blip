@@ -213,7 +213,7 @@ async fn run_game(mut blip: Blip) {
         match g.state {
             State::Title => draw_title(&blip, &g, &pit),
             State::Play => blip.shaken(&g.shake, || draw_play(&blip, &g, &pit)),
-            State::Over => draw_over(&blip, &g),
+            State::Over => draw_over(&blip, &g, &pit),
         }
         g.shake.tick(dt);
 
@@ -364,7 +364,8 @@ fn draw_title(blip: &Blip, g: &Game, pit: &Texture2D) {
     blip.draw_centered("DIM GAPS ARE PASSABLE", 486.0, 2.0, HOLE);
 }
 
-fn draw_over(blip: &Blip, g: &Game) {
+fn draw_over(blip: &Blip, g: &Game, pit: &Texture2D) {
+    draw_world(blip, &g.world, pit);
     blip.draw_game_over(g.world.score_of(0), web::high_score(), BLIP_RED, arena::seat_colour(0), HOLE,
         !g.timer.active());
     let length = g.world.snakes.first().map_or(0, |s| s.len_s);

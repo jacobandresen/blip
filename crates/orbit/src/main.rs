@@ -36,7 +36,9 @@ pub const KINDS: usize = 4;
 const LIVES: i32 = 3;
 const EXTRA_LIFE: (i32, i32) = (20_000, 50_000);
 /// A whole swirl raises the multiple on every hit; one that gets through, or a lost ship, ends the run.
-const STREAK_MAX: i32 = 4;
+/// Up to 8: at 4 a steady pilot, who takes eleven in a row, had all of it after a third of them (skill 0.38 in the fun
+/// report, 0.44 at 8).
+const STREAK_MAX: i32 = 8;
 /// The jump between waves, before the first swirl.
 pub const JUMP_SECS: f32 = 2.0;
 const ARRIVE_SECS: f32 = 3.2;

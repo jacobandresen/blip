@@ -41,7 +41,7 @@ pub fn update(g: &mut Game, dt: f32, sfx: &Sounds) {
     g.ships[i].charge = 1.0;
     let (x, y) = xy(s.a, s.d);
     // The run may have ended while it fell: it still pays as the first.
-    g.award(STAR_PTS * (g.streak.count / EVERY).clamp(1, STREAK_MAX), x, y);
+    g.award(STAR_PTS * (g.streak.count / EVERY).clamp(1, 4), x, y);
     g.fx.burst(x, y, 24, 170.0, BLIP_GOLD);
     g.fx.ring(x, y, 60.0, 0.4, BLIP_CREAM);
     play_sfx(&sfx.life);

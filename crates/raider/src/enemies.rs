@@ -1,5 +1,6 @@
-//! Enemy aircraft: a formation comes into sight, flies one of four paths, and is gone. Every plane flies its own copy
-//! of the path, so a formation keeps its shape, and where it goes shows from the moment it appears.
+//! Enemy aircraft. An ace comes alone and stays to fight: at the player, a break turn, a climb, and round again. A
+//! formation flies one of four paths and is gone; every plane flies its own copy of the path, so it keeps its shape, and
+//! where it goes shows from the moment it appears. A level begins with aces and ends in formations.
 
 use super::*;
 
@@ -31,7 +32,7 @@ pub(super) fn send(g: &mut Game, kind: EnemyKind, places: &[(f32, f32)], (x, y):
         if let Leg::Straight(secs) = &mut plan[0] { *secs += behind / ENEMY_SPEED; }
         pool_spawn(&mut g.enemies, Enemy {
             x: x - cos * right - sin * behind - ENEMY_W as f32 / 2.0, y: y + sin * right - cos * behind - ENEMY_H as f32 / 2.0,
-            heading, legs: plan, kind, flight, gun_t: rand_range_f32(1.1, 2.6), active: true, ..NO_ENEMY
+            heading, legs: plan, kind, flight, hp: if kind == EnemyKind::Ace { ACE_HP + ACE_HP_PER_TIER * (g.weapon_level - 1) } else { 1 }, gun_t: rand_range_f32(1.1, 2.6), active: true, ..NO_ENEMY
         });
     }
     Some(flight)
@@ -47,7 +48,7 @@ fn from_above(margin: f32) -> ((f32, f32), f32) {
 pub(super) fn send_formation(g: &mut Game, path: Path, n: usize) {
     use std::f32::consts::{PI, TAU};
     let (from, side) = from_above(if matches!(path, Path::Dive) { 40.0 + 62.0 * (n / 2) as f32 } else { 90.0 });
-    let down = Leg::Straight(rand_range_f32(1.9, 2.7));
+    let down = Leg::Straight(rand_range_f32(1.45, 2.05));
     match path {
         Path::Dive => {
             let aim = (g.player_x + PLAYER_W as f32 / 2.0 - from.0).atan2(g.player_y - from.1);
@@ -62,22 +63,58 @@ pub(super) fn send_formation(g: &mut Game, path: Path, n: usize) {
     }
 }
 
-/// An ace, alone: it comes at the player, turns back and is away.
-fn send_ace(g: &mut Game) {
-    let (from, side) = from_above(80.0);
-    send(g, EnemyKind::Ace, &V[..1], from, 0.0, &[Leg::Pursue(3.0), Leg::Turn(side * std::f32::consts::PI)]);
+/// Hits an ace takes from the smallest guns, and how many more for each step up: head on, more than one pass of good aim.
+const ACE_HP: i32 = 8;
+const ACE_HP_PER_TIER: i32 = 4;
+/// An ace flying off up the sky with the guns this close behind it (px) is caught by the tail: it sees nothing coming, and
+/// pays this many times as much, and each round counts for TAIL_HITS. Shot head on from afar, as good a way until then,
+/// nobody had to leave the middle of the sky (variety 0.45 in the fun report).
+pub(super) const TAIL_REACH: f32 = 190.0;
+pub(super) const TAIL_HITS: i32 = 4;
+pub(super) const TAIL_PAYS: i32 = 10;
+pub(super) fn by_the_tail(e: &Enemy, (px, py): (f32, f32)) -> bool {
+    let (x, y) = e.centre();
+    e.kind == EnemyKind::Ace && e.heading.cos() < -0.5 && y < py && (px - x).hypot(py - y) < TAIL_REACH
 }
 
-/// The next attack: one formation, larger on the second and third level, or now and then an ace.
+/// Seconds an ace stays to fight before it flies off.
+const DOGFIGHT_SECS: f32 = 14.0;
+/// An ace's rounds of the fight: at the player, a break turn, a climb, and a turn back in.
+pub(super) const DOGFIGHT: [Leg; 4] = [Leg::Pursue(1.9), Leg::Turn(std::f32::consts::PI), Leg::Straight(1.1), Leg::Turn(-std::f32::consts::PI)];
+
+/// An ace, alone, on the side of the sky the player is not on: the fight is never where one already is.
+pub(super) fn send_ace(g: &mut Game) {
+    let (mid, from_edge) = (WIN_W as f32 / 2.0, rand_range_f32(50.0, 150.0));
+    let x = if g.player_x + PLAYER_W as f32 / 2.0 < mid { WIN_W as f32 - from_edge } else { from_edge };
+    send(g, EnemyKind::Ace, &V[..1], (x, -40.0), 0.0, &DOGFIGHT);
+}
+
+/// Aces that fight at once.
+pub(super) fn most_aces(level: i32) -> usize { 1 + level as usize / 3 }
+
+/// Flying down or up, a turn carries it aside: always toward the wider side, so that the fight stays on the screen.
+fn break_inward(e: &mut Enemy) {
+    let Some(Leg::Turn(by)) = e.legs.get(e.leg).copied() else { return };
+    if e.flown > 0.0 { return; }
+    let side = if e.centre().0 < WIN_W as f32 / 2.0 { 1.0 } else { -1.0 };
+    e.legs[e.leg] = Leg::Turn(by.abs() * side * if e.heading.cos() > 0.0 { 1.0 } else { -1.0 });
+}
+
+/// The next attack: an ace, if there is room for one in the fight, or a formation, larger on the second and third level.
+/// The nearer the end of the level, the more of them are formations.
 pub(super) fn send_attack(g: &mut Game) {
+    let share = (g.wave_kills as f32 / g.wave_target as f32).min(1.0);
+    if rand_range_f32(0.0, 1.0) >= 0.1 + 0.9 * share {
+        if g.enemies.iter().filter(|e| e.active && e.kind == EnemyKind::Ace).count() < most_aces(g.sess.level) { send_ace(g); }
+        return;
+    }
     let largest = (g.sess.level as u32 + 2).min(V.len() as u32);
     let n = (3 + rand() % (largest - 2)) as usize;
-    match rand() % 20 {
+    match rand() % 16 {
         0..=5 => send_formation(g, Path::Dive, n),
         6..=10 => send_formation(g, Path::Cross, n),
         11..=13 => send_formation(g, Path::Turn, n),
-        14..=16 => send_formation(g, Path::Loop, n),
-        _ => send_ace(g),
+        _ => send_formation(g, Path::Loop, n),
     }
 }
 
@@ -141,7 +178,7 @@ fn dodge(e: &mut Enemy, rounds: &[Round], dt: f32) {
         return;
     }
     e.jink_cd = (e.jink_cd - dt).max(0.0);
-    if e.jink_cd > 0.0 { return; }
+    if e.jink_cd > 0.0 || e.heading.cos() < 0.0 { return; }
     let threat = rounds.iter().filter(|b| b.active).find_map(|b| {
         let s = (b.y - cy) / b.vy.max(1.0); // seconds until the round is level with it
         let x = b.x + b.vx * s;
@@ -164,10 +201,13 @@ pub(super) fn move_enemies(g: &mut Game, dt: f32, allow_fire: bool, sfx: &Sounds
         let e = &mut g.enemies[i];
         if !e.active { continue; }
         if e.kind == EnemyKind::Ace { dodge(e, &g.bullets, dt); }
-        let dueling = g.flights[e.flight].duel && e.t < DUEL_SECS;
-        if dueling { e.leg %= e.legs.len(); }
+        let stays = e.kind == EnemyKind::Ace && e.t < if g.flights[e.flight].duel { DUEL_SECS } else { DOGFIGHT_SECS };
+        if stays {
+            e.leg %= e.legs.len();
+            break_inward(e);
+        }
         fly(e, dt, player);
-        if !dueling && gone(e) { e.active = false; continue; }
+        if !stays && gone(e) { e.active = false; continue; }
         let at = e.centre();
         if allow_fire { fire_guns(g, i, at, target(g, at.0, at.1), dt, sfx); }
     }

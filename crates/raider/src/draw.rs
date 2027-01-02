@@ -27,7 +27,7 @@ pub(super) fn draw_sea(blip: &Blip, art: &Art, scroll: f32) {
         let sun = (1.0 - (x - sx).hypot(y - sy) / 230.0).max(0.0);
         let lit = (t * (0.8 + of(1)) + of(2) * std::f32::consts::TAU).sin().max(0.0).powi(3) * (0.4 + 0.6 * sun.sqrt());
         let half = 1.0 + 3.0 * of(3) * (1.0 - sun);
-        blip.draw_line_ex(x - half, y, x + half, y + half * 0.3, 1.0, BlipColor::new(0.94, 0.98, 1.0, lit));
+        blip.draw_line_ex(x - half, y, x + half * 0.4, y + 2.0 + half * 1.6, 1.0, BlipColor::new(0.94, 0.98, 1.0, lit));
     }
 }
 
@@ -103,10 +103,10 @@ pub(super) fn draw_islands(blip: &Blip, g: &Game, art: &Art) {
         }
         blip.draw_texture(&art.islands[isl.size as usize], isl.x, isl.y, w as f32, h as f32);
         for k in 0..FLAK_GUNS[isl.size as usize].len() {
-            draw_flak_gun(blip, isl, k);
+            if isl.armed() { draw_flak_gun(blip, isl, k); } else { let (x, y) = flak_gun_pos(isl, k); draw_crater(blip, x, y); }
         }
         let max_hp = ISLAND_HP[isl.size as usize];
-        if isl.hp < max_hp {
+        if isl.armed() && isl.hp < max_hp {
             let frac = (isl.hp as f32 / max_hp as f32).clamp(0.0, 1.0);
             blip.draw_rect(isl.x, isl.y - 6.0, w as f32, 3.0, BLIP_GRAY);
             blip.fill_rect(isl.x, isl.y - 6.0, w as f32 * frac, 3.0, BLIP_RED);
@@ -114,28 +114,59 @@ pub(super) fn draw_islands(blip: &Blip, g: &Game, art: &Art) {
     }
 }
 
-/// A flak emplacement: a ring of sandbags round a dark gun, its long barrel
-/// on the player.
+/// What is left of a gun: a blackened crater.
+pub(super) fn draw_crater(blip: &Blip, x: f32, y: f32) {
+    for (r, dark) in [(17.0, 0.12), (9.0, 0.03)] { blip.fill_soft_circle(x, y, r, BlipColor::new(dark, dark * 0.9, dark * 0.8, 0.9)); }
+}
+
+/// A flak emplacement on an island.
 pub(super) fn draw_flak_gun(blip: &Blip, isl: &Island, k: usize) {
     let (x, y) = flak_gun_pos(isl, k);
     draw_flak_pit(blip, x, y, &isl.guns[k]);
 }
 
-/// A flak gun in its pit at (`x`, `y`), wherever it stands.
+/// A heavy flak cannon in its pit at (`x`, `y`), wherever it stands: a ring of sandbags, the gun on its five-legged
+/// mount, the crew round it, and the long barrel on the player. It leaps back as it fires, in a flash and brown smoke.
 pub(super) fn draw_flak_pit(blip: &Blip, x: f32, y: f32, gun: &FlakGun) {
-    blip.fill_circle(x + 1.0, y + 1.5, 8.5, BlipColor::new(0.0, 0.0, 0.0, 0.3));
-    for b in 0..10 {
-        let a = b as f32 / 10.0 * std::f32::consts::TAU;
-        let shade = if b % 2 == 0 { 0.62 } else { 0.54 };
-        blip.fill_circle(x + a.cos() * 6.5, y + a.sin() * 6.5, 2.6, BlipColor::new(shade, shade * 0.88, shade * 0.6, 1.0));
+    use std::f32::consts::TAU;
+    let steel = |k: f32| BlipColor::new(0.27 * k, 0.30 * k, 0.27 * k, 1.0);
+    blip.fill_circle(x + 1.5, y + 2.0, 13.0, BlipColor::new(0.0, 0.0, 0.0, 0.28));
+    for (r, lit) in [(11.5, 0.50), (10.5, 0.64)] {
+        for b in 0..16 {
+            let a = (b as f32 + if r > 11.0 { 0.5 } else { 0.0 }) / 16.0 * TAU;
+            let k = lit * if (a.cos() + a.sin()) < 0.0 { 1.12 } else { 0.92 };
+            blip.fill_circle(x + a.cos() * r, y + a.sin() * r, 2.2, BlipColor::new(k, k * 0.88, k * 0.62, 1.0));
+        }
     }
-    blip.fill_circle(x, y, 4.5, BlipColor::new(0.2, 0.22, 0.18, 1.0));
+    blip.fill_circle(x, y, 9.0, BlipColor::new(0.30, 0.25, 0.18, 1.0));
+    for leg in 0..5 {
+        let (s, c) = (leg as f32 / 5.0 * TAU).sin_cos();
+        blip.draw_line_ex(x, y, x + s * 7.5, y + c * 7.5, 1.4, steel(0.6));
+    }
     let (s, c) = gun.angle.sin_cos();
-    blip.draw_line_ex(x, y, x + s * 11.0, y + c * 11.0, 2.4, BlipColor::new(0.08, 0.08, 0.09, 1.0));
-    blip.fill_circle(x, y, 2.4, BlipColor::new(0.32, 0.34, 0.3, 1.0));
-    // the flash as it fires
-    if gun.flash > 0.0 {
-        blip.fill_glow_circle(x + s * 13.0, y + c * 13.0, 3.0, BlipColor::new(1.0, 0.85, 0.45, 1.0));
+    for (along, aside) in [(-5.5, 3.5), (-6.5, -2.5), (-1.0, 6.0)] {
+        let (cx, cy) = (x + s * along + c * aside, y + c * along - s * aside);
+        blip.fill_circle(cx, cy, 1.7, BlipColor::new(0.50, 0.45, 0.28, 1.0));
+        blip.fill_circle(cx - 0.3, cy - 0.3, 0.9, BlipColor::new(0.72, 0.60, 0.42, 1.0));
+    }
+    // the barrel runs back in its cradle and out again
+    let fired = (gun.flash / FLAK_RECOIL).clamp(0.0, 1.0);
+    let back = 5.0 * fired * fired;
+    let at = |d: f32| (x + s * d, y + c * d);
+    let ((bx, by), (mx, my), (tx, ty)) = (at(-5.0 - back), at(FLAK_BARREL * 0.45 - back), at(FLAK_BARREL - back));
+    blip.draw_line_ex(bx + 1.5, by + 2.0, tx + 1.5, ty + 2.0, 2.4, BlipColor::new(0.0, 0.0, 0.0, 0.35));
+    blip.fill_circle(x, y, 4.0, steel(0.75));
+    blip.draw_line_ex(bx, by, mx, my, 4.4, steel(0.55));
+    blip.draw_line_ex(mx, my, tx, ty, 2.8, steel(0.55));
+    blip.draw_line_ex(bx - 0.5, by - 0.5, tx - 0.5, ty - 0.5, 1.2, steel(1.35));
+    if fired > 0.0 {
+        let (sx, sy) = at(FLAK_BARREL + 4.0 + 7.0 * (1.0 - fired));
+        blip.fill_soft_circle(sx, sy, 9.0 + 9.0 * (1.0 - fired), BlipColor::new(0.62, 0.42, 0.26, 0.75 * fired));
+    }
+    if fired > 0.75 {
+        let (fx, fy) = at(FLAK_BARREL + 9.0);
+        blip.draw_line_ex(tx, ty, fx, fy, 4.0, BlipColor::new(1.0, 0.78, 0.35, 1.0));
+        blip.fill_glow_circle(tx + s * 3.0, ty + c * 3.0, 4.5, BlipColor::new(1.0, 0.85, 0.5, 1.0));
     }
 }
 
@@ -159,22 +190,30 @@ pub(super) fn draw_flak_bursts(blip: &Blip, g: &Game, art: &Art) {
             blip.fill_soft_circle(b.x, b.y, r * 1.3 * (1.0 - k), BlipColor::new(1.0, 0.62, 0.25, 1.0));
         } else {
             let k = (b.t - FLAK_LETHAL) / FLAK_SMOKE;
-            let r = FLAK_BURST_R * (1.0 + 0.5 * k);
-            billow(art, b.x, b.y, r * 1.35, BlipColor::new(0.24, 0.23, 0.23, 0.85 * (1.0 - k)));
+            // ragged: a few dark puffs parting, one trailing below
+            for (n, (dx, dy, r)) in [(-0.35, -0.2, 0.62), (0.4, -0.35, 0.5), (0.15, 0.3, 0.68), (-0.1, 0.95, 0.36)].into_iter().enumerate() {
+                let (wide, dark) = (FLAK_BURST_R * (1.0 + 0.5 * k), 0.10 + 0.05 * n as f32);
+                let flip = if (b.x as i32) % 2 == 0 { 1.0 } else { -1.0 };
+                billow(art, b.x + dx * flip * wide, b.y + dy * wide, r * wide * 1.3, BlipColor::new(dark, dark, dark * 1.05, 0.9 * (1.0 - k)));
+            }
         }
     }
 }
 
-/// A round in flight: a slug laid along its velocity, a dark jacket with a
-/// lighter tip, and a faint streak of its motion. No tracers.
-pub(super) fn draw_slug(blip: &Blip, x: f32, y: f32, vx: f32, vy: f32, len: f32, wid: f32, body: BlipColor) {
+/// A tracer with its nose at (`x`, `y`): a burning streak `len` long along its flight, white-hot in front and fading to
+/// `glow` behind, in a haze of its own light.
+pub(super) fn draw_tracer(blip: &Blip, (x, y): (f32, f32), (vx, vy): (f32, f32), len: f32, wid: f32, glow: BlipColor) {
     let v = vx.hypot(vy).max(1.0);
-    let (dx, dy) = (vx / v, vy / v);
-    let (tx, ty) = (x - dx * len, y - dy * len);
-    blip.draw_line_ex(tx - dx * len, ty - dy * len, tx, ty, wid * 0.6, BlipColor::new(body.r, body.g, body.b, 0.18));
-    blip.draw_line_ex(tx, ty, x, y, wid + 1.2, BlipColor::new(0.05, 0.05, 0.06, 0.8));
-    blip.draw_line_ex(tx, ty, x, y, wid, body);
-    blip.fill_circle(x, y, wid * 0.45, BlipColor::new(1.0, 0.92, 0.7, 1.0));
+    let at = |d: f32| (x - vx / v * d * len, y - vy / v * d * len);
+    let part = |from: f32, to: f32, wid: f32, col: BlipColor| {
+        let ((ax, ay), (bx, by)) = (at(from), at(to));
+        blip.draw_line_ex(ax, ay, bx, by, wid, col);
+    };
+    part(0.0, 0.7, wid * 2.8, with_alpha(glow, 0.25));
+    part(0.6, 1.0, wid * 0.6, with_alpha(glow, 0.45));
+    part(0.3, 0.7, wid * 0.9, with_alpha(glow, 0.85));
+    part(0.0, 0.4, wid * 1.3, glow);
+    part(0.0, 0.32, wid * 0.7, BlipColor::new(1.0, 0.95, 0.72, 1.0));
 }
 
 /// Vapour off both wingtips of a player's plane whose box is at (`x`, `y`), streaming straight back.
@@ -218,8 +257,8 @@ fn draw_duel_ace(blip: &Blip, g: &Game, e: &Enemy) {
     let w = blip::text_width(name, 2.0);
     blip.draw_text(name, (cx - w / 2.0).clamp(2.0, WIN_W as f32 - w - 2.0), e.y - 24.0, 2.0, BLIP_CREAM);
     // the tier may have changed since it came in: never more than full
-    let full = duel_full_hp(g.weapon_level).max(g.duel_hp) as f32;
-    let k = (g.duel_hp as f32 / full).clamp(0.0, 1.0);
+    let full = duel_full_hp(g.weapon_level).max(e.hp) as f32;
+    let k = (e.hp as f32 / full).clamp(0.0, 1.0);
     blip.fill_rect(cx - 16.0, e.y - 7.0, 32.0, 3.0, BlipColor::new(0.0, 0.0, 0.0, 0.6));
     blip.fill_rect(cx - 16.0, e.y - 7.0, 32.0 * k, 3.0, BLIP_RED);
 }
@@ -240,6 +279,12 @@ fn draw_enemy(blip: &Blip, planes: &[Airframe; 2], e: &Enemy) {
     draw_vortices(blip, e);
     let (x, y) = e.centre();
     planes[e.kind as usize].draw(blip, x, y, 1.0, Attitude::heading(e.heading, e.lean(), 0.0), BLIP_WHITE);
+    if e.burst > 0 && e.burst_t > 0.03 {
+        let (fx, fy) = (e.heading.sin(), e.heading.cos());
+        for side in [-15.0f32, 15.0] {
+            blip.fill_glow_circle(x - fy * side + fx * 15.0, y + fx * side + fy * 15.0, 3.0, BlipColor::new(1.0, 0.8, 0.4, 1.0));
+        }
+    }
 }
 
 fn draw_enemy_shadow(planes: &[Airframe; 2], e: &Enemy) {
@@ -251,7 +296,7 @@ fn draw_enemy_shadow(planes: &[Airframe; 2], e: &Enemy) {
 const PARKED: f32 = 0.62;
 
 pub(super) fn draw_launch(blip: &Blip, g: &Game, art: &Art) {
-    let Art { player, enemies, carrier: carrier_tex, farm, city, .. } = art;
+    let Art { player, carrier: carrier_tex, farm, city, .. } = art;
     draw_sea(blip, art, g.sea_scroll);
     land::draw_land(blip, g, farm, city);
     draw_boats(blip, g, art);
@@ -310,10 +355,6 @@ pub(super) fn draw_launch(blip: &Blip, g: &Game, art: &Art) {
 
     // clouds only once there is height under the plane
     if g.launch_climb > 0.05 { draw_clouds(g, art); }
-
-    // the opening wave, streaming in from the top while the player climbs
-    for e in pool_iter(&g.enemies) { draw_enemy_shadow(enemies, e); }
-    for e in pool_iter(&g.enemies) { draw_enemy(blip, enemies, e); }
 
     // the plane: its shadow under it on the deck, falling behind as it climbs
     let climb = g.launch_climb;
@@ -443,23 +484,15 @@ pub(super) fn draw_play(blip: &Blip, g: &Game, art: &Art) {
         blip.fill_rect(g.boss.x, g.boss.y - 8.0, bw * frac, 4.0, BLIP_RED);
     }
 
-    // Everyone's rounds are slugs: the enemies' (draw_enemy_rounds, on top of everything), brass from the player's guns.
+    // The player's rounds: every third a tracer, the rest a grey flicker between them.
     draw_flak_bursts(blip, g, art);
-    let brass = BlipColor::new(0.82, 0.64, 0.28, 1.0);
-    let copper = BlipColor::new(0.72, 0.38, 0.20, 1.0);
-    let glint = BlipColor::new(1.0, 0.93, 0.72, 0.9);
-    for b in pool_iter(&g.bullets) {
-        let v = b.vx.hypot(b.vy).max(1.0);
-        let (dx, dy) = (b.vx / v, -b.vy / v); // unit, nose-ward
-        let (px, py) = (-dy, dx);
-        let (len, wid) = (b.r * 3.4, b.r * 1.15);
-        let (nx, ny) = (b.x, b.y);
-        let (tx, ty) = (nx - dx * len, ny - dy * len);
-        let (sx, sy) = (nx - dx * len * 0.35, ny - dy * len * 0.35); // where the ogive starts
-        blip.draw_line_ex(tx, ty, sx, sy, wid, brass);
-        blip.fill_triangle((sx + px * wid / 2.0, sy + py * wid / 2.0), (sx - px * wid / 2.0, sy - py * wid / 2.0), (nx, ny), copper);
-        blip.draw_line_ex(tx + px * wid * 0.22, ty + py * wid * 0.22,
-            sx + px * wid * 0.22, sy + py * wid * 0.22, (wid * 0.28).max(0.6), glint);
+    for (i, b) in g.bullets.iter().enumerate().filter(|(_, b)| b.active) {
+        if i % 3 == 0 {
+            draw_tracer(blip, (b.x, b.y), (b.vx, -b.vy), 20.0 + 2.0 * b.r, b.r * 0.9, BlipColor::new(1.0, 0.62, 0.16, 1.0));
+        } else {
+            let v = b.vx.hypot(b.vy);
+            blip.draw_line_ex(b.x, b.y, b.x - b.vx / v * 11.0, b.y + b.vy / v * 11.0, b.r * 0.55, BlipColor::new(0.95, 0.92, 0.82, 0.55));
+        }
     }
     // Spent brass, tumbling off the wings.
     for c in pool_iter(&g.casings) {
@@ -872,13 +905,13 @@ pub(super) fn draw_laser(blip: &Blip, g: &Game, i: usize) {
 }
 
 /// The enemies' rounds, drawn after explosions and score popups so nothing hides a danger (a kill's "+300" and its
-/// blast sat over the rounds coming at the plane): steel for the fighters' and gunners', heavier flak shells.
+/// blast sat over the rounds coming at the plane): every one a red tracer, flak shells heavier.
 pub(super) fn draw_enemy_rounds(blip: &Blip, g: &Game) {
     for b in pool_iter(&g.enemy_bullets) {
-        draw_slug(blip, b.x, b.y, b.vx, b.vy, 6.0, 2.2, BlipColor::new(0.78, 0.74, 0.66, 1.0));
+        draw_tracer(blip, (b.x, b.y), (b.vx, b.vy), 17.0, 2.6, BlipColor::new(1.0, 0.24, 0.10, 1.0));
     }
     for s in pool_iter(&g.flak) {
-        draw_slug(blip, s.x, s.y, s.vx, s.vy, 8.0, 3.2, BlipColor::new(0.62, 0.58, 0.5, 1.0));
+        draw_tracer(blip, (s.x, s.y), (s.vx, s.vy), 13.0, 4.0, BlipColor::new(0.95, 0.42, 0.14, 1.0));
     }
 }
 
@@ -941,7 +974,7 @@ pub(super) fn draw_title(blip: &Blip, g: &Game, art: &Art) {
     blip.draw_start_prompt(330.0);
     blip.draw_how_to(&[
         web::controls().pick("ARROWS STEER  SPACE FIRE  G BREAK", "STICK STEERS  RED FIRE  BLUE BREAK", "DRAG STEERS  TAP FIRE OR BREAK"),
-        "UP THROTTLE  DOWN SLOW", "TOO SLOW AND YOU STALL"], 390.0);
+        "UP THROTTLE  TOO SLOW STALLS", "GET ON A RED ACE'S TAIL"], 390.0);
 }
 
 pub(super) fn draw_win(blip: &Blip, level: i32) {

@@ -20,7 +20,7 @@ const CARRIER_H: i32 = 760;
 const BOAT_W: i32 = 34;
 const BOAT_H: i32 = 16;
 // Must match crates/raider/src/main.rs's ISLAND_SIZES.
-const ISLAND_SIZES: [(i32, i32); 3] = [(64, 44), (98, 68), (140, 96)];
+const ISLAND_SIZES: [(i32, i32); 3] = [(92, 66), (128, 90), (170, 118)];
 
 // Four-times supersampled pictures.
 
@@ -447,59 +447,52 @@ fn boat() -> Vec<u8> {
 /// How big a cloud's picture is, near its size in the fine canvas.
 const CLOUD: (i32, i32) = (320, 232);
 
-/// A cumulus seen from over it: a heap of round puffs, on each of them smaller ones, soft at the rim, lit by the sun up and
-/// to the left; the hollows between them and the side away from it are blue-grey.
+/// Fair-weather cloud from over it: a few big heaps with torn scraps strung out round them, along the wind. Its edges come
+/// apart into the blue, its tops are almost burnt out by the sun up and to the left, and the far side is a cool grey.
 fn cloud(seed: u32) -> Vec<u8> {
     let (w, h) = CLOUD;
     let r = |k: i32, part: u32| blip::math::hash(k, part as i32, seed);
-    // Puffs as (x, y, radius, height of the middle): seven along the cloud, and on their upper halves two sizes smaller.
-    let mut puffs: Vec<(f32, f32, f32, f32)> = (0..7).map(|k| {
-        let along = (k as f32 - 3.0) / 3.0;
-        let size = 52.0 - 24.0 * along.abs() + 8.0 * r(k, 1);
-        (w as f32 * (0.5 + 0.29 * along), h as f32 * (0.5 + 0.34 * (r(k, 2) - 0.5) * (1.3 - along.abs())), size, 0.0)
+    let lean = 0.5 * (r(0, 9) - 0.5);
+    // Heaps as (x, y, radius): four large in the middle, then scraps, the farther out the smaller.
+    let heaps: Vec<(f32, f32, f32)> = (0..34).map(|k| {
+        let big = k < 4;
+        let (along, aside) = if big { ((k as f32 - 1.5) * 0.24 + 0.1 * (r(k, 1) - 0.5), 0.34 * (r(k, 2) - 0.5)) }
+            else { (2.0 * r(k, 1) - 1.0, (r(k, 2) + r(k, 3) - 1.0) * 0.85) };
+        let size = if big { 42.0 + 26.0 * r(k, 4) } else { (8.0 + 24.0 * r(k, 4).powi(2)) * (1.25 - along.abs()) };
+        (w as f32 * (0.5 + 0.40 * along), h as f32 * (0.5 + 0.40 * (aside + along * lean)), size)
     }).collect();
-    for (part, from, n, share) in [(10, 0..7, 60, 0.48), (20, 7..67, 420, 0.5)] {
-        for k in 0..n {
-            let on = puffs[from.start + (r(k, part) * from.len() as f32) as usize % from.len()];
-            let (turn, out) = (r(k, part + 1) * std::f32::consts::TAU, r(k, part + 2).sqrt() * 0.98);
-            let size = on.2 * share * (0.65 + 0.6 * r(k, part + 3));
-            puffs.push((on.0 + turn.cos() * on.2 * out, on.1 + turn.sin() * on.2 * out, size, on.3 + on.2 * (1.0 - out * out).sqrt() * 0.86));
-        }
-    }
+    let noise = |x: f32, y: f32, scale: f32, part: u32, octaves: u32| fbm((x * 0.8 - y * 0.6) * scale, (x * 0.6 + y * 0.8) * scale, seed ^ part, octaves) - 0.5;
+    // round bulges with creases between them, smaller ones on the larger
+    let bulge = |x: f32, y: f32| (0..4).map(|o| {
+        let k = 2.0f32.powi(o);
+        (0.62 - 3.4 * noise(x + 37.0 * k, y, 0.034 * k, 0x60 + o as u32, 1).abs()) / k
+    }).sum::<f32>() / 1.9;
     let at = |x: i32, y: i32| (y.clamp(0, h - 1) * w + x.clamp(0, w - 1)) as usize;
-    // Their round outlines are bent by noise: no puff is a ball.
-    let bend: Vec<(f32, f32)> = (0..w * h).map(|i| {
+    // How thick it is: the heaps, bent and bitten into by noise, nothing at the picture's edge.
+    let thick: Vec<f32> = (0..w * h).map(|i| {
         let (x, y) = ((i % w) as f32, (i / w) as f32);
-        let by = |s: u32| 9.0 * (fbm(x * 0.06, y * 0.06, seed ^ s, 3) - 0.5);
-        (x + by(0x51), y + by(0x52))
+        let (bx, by) = (x + 46.0 * noise(x, y, 0.022, 0x51, 4), y + 46.0 * noise(x, y, 0.022, 0x52, 4));
+        let heap = heaps.iter().map(|&(hx, hy, size)| (1.0 - ((bx - hx).powi(2) + (by - hy).powi(2)) / (size * size)) * (size / 50.0).min(1.0).sqrt())
+            .fold(-1.0, f32::max);
+        let rim = (x.min(w as f32 - 1.0 - x).min(y).min(h as f32 - 1.0 - y) / 16.0).min(1.0);
+        heap - 0.12 + 0.62 * bulge(bx, by) + 0.35 * noise(x, y, 0.09, 0x53, 3) - (1.0 - rim)
     }).collect();
-    let top: Vec<f32> = bend.iter().map(|&(x, y)| puffs.iter().map(|&(px, py, size, up)| {
-        let d = size * size - (x - px).powi(2) - (y - py).powi(2);
-        if d > 0.0 { up + d.sqrt() } else { 0.0 }
-    }).fold(0.0, f32::max)).collect();
-    let soft = |from: &[f32], by: i32| {
-        let pass = |from: &[f32], (dx, dy): (i32, i32)| -> Vec<f32> {
-            (0..w * h).map(|i| (-by..=by).map(|k| from[at(i % w + dx * k, i / w + dy * k)]).sum::<f32>() / (2 * by + 1) as f32).collect()
-        };
-        pass(&pass(&pass(&pass(from, (1, 0)), (0, 1)), (1, 0)), (0, 1))
-    };
-    let there: Vec<f32> = top.iter().map(|&t| if t > 0.0 { 1.0 } else { 0.0 }).collect();
-    let (rim, haze) = (soft(&there, 5), soft(&there, 14));
-    let (skin, mound, hill) = (soft(&top, 2), soft(&top, 6), soft(&top, 18));
+    let up: Vec<f32> = (0..w * h).map(|i| {
+        let (x, y) = ((i % w) as f32, (i / w) as f32);
+        34.0 * thick[i as usize].max(0.0).sqrt() + 22.0 * bulge(x, y)
+    }).collect();
     let mut img = Image::new(w as u32, h as u32);
     for y in 0..h {
         for x in 0..w {
             let i = at(x, y);
-            let wisp = fbm(x as f32 * 0.05, y as f32 * 0.05, seed, 4);
-            let a = blip::math::smoothstep01((rim[i] * 1.45 - 0.95 * wisp).clamp(0.0, 1.0)).max(haze[i] * (wisp * 2.6 - 0.65).clamp(0.0, 0.9));
+            let whole = blip::math::smoothstep01(((thick[i] + 0.02) / 0.55).clamp(0.0, 1.0));
+            let veil = ((thick[i] + 0.38) * 0.55).clamp(0.0, 0.22);
+            let a = whole.max(veil);
             if a <= 0.01 { continue; }
-            // The light on each puff, on each heap of them and on the whole; and the hollows.
-            let facing = |t: &[f32], d: i32, steep: f32| ((t[at(x + d, y + d)] - t[at(x - d, y - d)]) / d as f32 * steep).clamp(-1.0, 1.0);
-            let light = 0.63 + 0.15 * facing(&skin, 1, 0.5) + 0.17 * facing(&mound, 4, 0.6) + 0.17 * facing(&hill, 10, 0.8)
-                + 0.018 * (skin[i] - mound[i]).clamp(-14.0, 8.0);
-            let light = light.clamp(0.0, 1.0);
-            let [r, g, b] = [(112.0, 143.0), (136.0, 118.0), (176.0, 74.0)].map(|(dark, more)| (dark + more * light) as u8);
-            img.set_rgba(x, y, r, g, b, (a * 240.0) as u8);
+            let facing = |d: i32, steep: f32| ((up[at(x + d, y + d)] - up[at(x - d, y - d)]) / d as f32 * steep).clamp(-1.0, 1.0);
+            let light = (0.74 + 0.20 * facing(3, 0.5) + 0.34 * facing(11, 0.55)).clamp(0.0, 1.0);
+            let [r, g, b] = [(140.0, 115.0), (160.0, 92.0), (194.0, 48.0)].map(|(dark, more)| (dark + more * light) as u8);
+            img.set_rgba(x, y, r, g, b, (a * 244.0) as u8);
         }
     }
     img.encode_png_256()
@@ -535,7 +528,7 @@ const ISLAND_PITS: [&[(f32, f32)]; 3] = [
 ];
 
 /// A Pacific island from the air: turquoise shallows over the reef fading into the deep, a line of surf, a pale
-/// beach, and jungle canopy (tree crowns lit from the upper left, darker in the gullies), with concrete gun pits.
+/// beach, and jungle canopy (tree crowns lit from the upper left, darker in the gullies), with earth cleared for the gun pits and tracks between them.
 fn island_sprite(size: usize, seed: u32) -> Vec<u8> {
     let (w, h) = (ISLAND_SIZES[size].0 * ISLAND_RES, ISLAND_SIZES[size].1 * ISLAND_RES);
     let mut img = Image::new(w as u32, h as u32);
@@ -548,6 +541,13 @@ fn island_sprite(size: usize, seed: u32) -> Vec<u8> {
     };
     let canopy = |x: f32, y: f32| fbm(x * 0.32, y * 0.32, seed ^ 0xC0FE, 3) * 0.6
         + fbm(x * 0.07, y * 0.07, seed ^ 0xBEEF, 3) * 0.4;
+    let pits: Vec<(f32, f32)> = ISLAND_PITS[size].iter().map(|&(px, py)| (px * w as f32, py * h as f32)).collect();
+    let pit_near = |x: f32, y: f32| pits.iter().map(|p| (x - p.0).hypot(y - p.1)).fold(f32::MAX, f32::min);
+    let track_near = |x: f32, y: f32| pits.iter().skip(1).map(|p| {
+        let (dx, dy) = (p.0 - pits[0].0, p.1 - pits[0].1);
+        let k = (((x - pits[0].0) * dx + (y - pits[0].1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+        (x - pits[0].0 - dx * k).hypot(y - pits[0].1 - dy * k)
+    }).fold(f32::MAX, f32::min);
     for y in 0..h {
         for x in 0..w {
             let (fx, fy) = (x as f32, y as f32);
@@ -568,7 +568,15 @@ fn island_sprite(size: usize, seed: u32) -> Vec<u8> {
                 let (gx, gy) = (canopy(fx + 1.0, fy) - canopy(fx - 1.0, fy), canopy(fx, fy + 1.0) - canopy(fx, fy - 1.0));
                 let lit = ((-gx - gy) * 9.0).clamp(-1.0, 1.0);
                 let inland = ((l - 0.30) * 3.0).min(1.0);
-                let (r, g, b) = (28.0 + 22.0 * c + 18.0 * lit, 66.0 + 40.0 * c + 30.0 * lit - 8.0 * inland, 26.0 + 14.0 * c + 10.0 * lit);
+                let palms = (40.0 + 34.0 * c + 24.0 * lit, 62.0 + 40.0 * c + 28.0 * lit - 8.0 * inland, 26.0 + 12.0 * c + 10.0 * lit);
+                // bare earth round the guns and, between them, the tracks worn by their crews
+                let n = fbm(fx * 0.18, fy * 0.18, seed ^ 0xD127, 3);
+                let bare = ((18.0 * ISLAND_RES as f32 * (0.55 + 0.9 * n) - pit_near(fx, fy)) * 0.25).clamp(0.0, 1.0);
+                let worn = (2.6 - track_near(fx, fy) / ISLAND_RES as f32 + (n - 0.5) * 2.0).clamp(0.0, 1.0);
+                let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
+                let earth = (138.0 + 46.0 * n, 102.0 + 40.0 * n, 62.0 + 30.0 * n);
+                let sand = (204.0 - n * 24.0, 178.0 - n * 24.0, 128.0 - n * 20.0);
+                let (r, g, b) = (mix(mix(palms.0, earth.0, bare), sand.0, worn), mix(mix(palms.1, earth.1, bare), sand.1, worn), mix(mix(palms.2, earth.2, bare), sand.2, worn));
                 img.set(x, y, r.clamp(0.0, 255.0) as u8, g.clamp(0.0, 255.0) as u8, b.clamp(0.0, 255.0) as u8);
             }
         }
@@ -863,9 +871,9 @@ pub fn generate() -> Vec<Asset> {
         ("farm", painted(farm_tile())),
         ("city", painted(city_tile())),
         ("billow", billow()),
-        ("cloud_1", cloud(23)),
-        ("cloud_2", cloud(19)),
-        ("cloud_3", cloud(25)),
+        ("cloud_1", cloud(64)),
+        ("cloud_2", cloud(42)),
+        ("cloud_3", cloud(57)),
         ("island_small", painted(island_sprite(0, 0x9A17_1DE0))),
         ("island_medium", painted(island_sprite(1, 0x9A17_2DE0))),
         ("island_large", painted(island_sprite(2, 0x9A17_3DE0))),

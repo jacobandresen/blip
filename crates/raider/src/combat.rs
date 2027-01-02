@@ -37,7 +37,7 @@ fn hit_planes(g: &mut Game, sfx: &Sounds, bi: usize, start: (f32, f32)) -> bool 
     let round = g.bullets[bi];
     let met = |e: &Enemy| e.active && round_hits_rect(start, &round, e.x, e.y, ENEMY_W as f32, ENEMY_H as f32);
     let Some(ei) = g.enemies.iter().position(met) else { return false };
-    if !duel_absorbs(g, ei) { shoot_down(g, ei, sfx, rand_range_f32(0.0, 1.0) < FLAMES_CHANCE); }
+    if !holds_together(g, ei) { shoot_down(g, ei, sfx, rand_range_f32(0.0, 1.0) < FLAMES_CHANCE); }
     true
 }
 
@@ -50,6 +50,7 @@ pub(super) fn hit_boats(g: &mut Game, sfx: &Sounds, bi: usize, start: (f32, f32)
         g.bullets[bi].active = false;
         g.boats[boi].active = false;
         blip::bot::add("boats", 1.0);
+        spouts(g, boat_x + BOAT_W as f32 / 2.0, boat_y + BOAT_H as f32 / 2.0);
         g.spawn_explosion(boat_x + BOAT_W as f32 / 2.0, boat_y + BOAT_H as f32 / 2.0, 1.3, EXPLOSION_ORANGE);
         g.score_at(boat_x + BOAT_W as f32 / 2.0, boat_y, 40 * g.sess.level);
         play_take(&sfx.enemy_explode, 1.0);
@@ -57,11 +58,19 @@ pub(super) fn hit_boats(g: &mut Game, sfx: &Sounds, bi: usize, start: (f32, f32)
     }
 }
 
+/// The rounds of a burst that went into the sea round a target: small white spouts.
+fn spouts(g: &mut Game, x: f32, y: f32) {
+    for _ in 0..3 {
+        let at = (x + rand_range_f32(-30.0, 30.0), y + rand_range_f32(-22.0, 22.0));
+        pool_spawn(&mut g.splashes, Splash { x: at.0, y: at.1, t: 0.0, size: 0.3, active: true });
+    }
+}
+
 /// Islands take several hits before the turret goes down — unlike the boats, this one shoots back, so knocking it
 /// out is worth a lot more.
 pub(super) fn hit_islands(g: &mut Game, sfx: &Sounds, bi: usize, start: (f32, f32), (bx, by): (f32, f32)) {
     for isi in 0..MAX_ISLANDS {
-        if !g.islands[isi].active { continue; }
+        if !g.islands[isi].armed() { continue; }
         let (iw, ih) = ISLAND_SIZES[g.islands[isi].size as usize];
         let (ix, iy) = (g.islands[isi].x, g.islands[isi].y);
         if !round_hits_rect(start, &g.bullets[bi], ix, iy, iw as f32, ih as f32) { continue; }
@@ -69,10 +78,12 @@ pub(super) fn hit_islands(g: &mut Game, sfx: &Sounds, bi: usize, start: (f32, f3
         g.islands[isi].hp -= 1;
         g.spawn_explosion(bx, by, SPARK, EXPLOSION_ORANGE);
         if g.islands[isi].hp <= 0 {
-            g.islands[isi].active = false;
             blip::bot::add("islands", 1.0);
             let (cx, cy) = (ix + iw as f32 / 2.0, iy + ih as f32 / 2.0);
-            g.spawn_explosion(cx, cy, 1.9, EXPLOSION_ORANGE);
+            for k in 0..FLAK_GUNS[g.islands[isi].size as usize].len() {
+                let (x, y) = flak_gun_pos(&g.islands[isi], k);
+                g.spawn_explosion(x, y, 1.5, EXPLOSION_ORANGE);
+            }
             g.score_at(cx, cy, ISLAND_SCORE[g.islands[isi].size as usize]);
             play_take(&sfx.boss_explode, 1.0);
         } else {

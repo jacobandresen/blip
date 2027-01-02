@@ -26,8 +26,15 @@ pub(super) fn shoot_down_chain(g: &mut Game, ei: usize, sfx: &Sounds, flames: bo
         play_take(&sfx.enemy_explode, 1.0);
     }
     throw_debris(g, &e, 2 + chain as usize * 2);
-    let pts = if e.kind == EnemyKind::Ace { 50 } else { 20 };
-    g.score(pts * g.sess.level);
+    if by_the_tail(&e, target(g, ecx, ecy)) {
+        // Worth a whole step of the multiple: a minute has too few planes to build it on kills alone.
+        g.streak.count += STREAK_PER - 1;
+        let pts = g.score(50 * TAIL_PAYS * g.sess.level);
+        g.fx.popup(ecx, (ecy - 30.0).max(POPUP_TOP), &format!("ON HIS TAIL +{pts}"), BLIP_GOLD);
+        blip::bot::add("tails", 1.0);
+    } else {
+        g.score(if e.kind == EnemyKind::Ace { 50 } else { 20 } * g.sess.level);
+    }
     g.wave_kills += 1;
     // The whole flight shot down, none got away.
     let f = &mut g.flights[e.flight];
@@ -40,9 +47,10 @@ pub(super) fn shoot_down_chain(g: &mut Game, ei: usize, sfx: &Sounds, flames: bo
         g.fx.popup(ecx, (ecy - 30.0).max(POPUP_TOP), &format!("FLIGHT +{bonus}"), BLIP_YELLOW);
         blip::bot::add("flights_down", 1.0);
     }
-    if g.flights[e.flight].duel { duel_won(g, ecx, ecy); }
-    if e.kind == EnemyKind::Ace {
-        blip::bot::add("aces_down", 1.0);
+    let named = g.flights[e.flight].duel;
+    if named { duel_won(g, ecx, ecy); }
+    if e.kind == EnemyKind::Ace { blip::bot::add("aces_down", 1.0); }
+    if named || (e.kind == EnemyKind::Ace && rand_range_f32(0.0, 1.0) < ACE_GUN_CHANCE) {
         pool_spawn(&mut g.powerups, Powerup { x: e.x, y: e.y, active: true });
     } else if rand_range_f32(0.0, 1.0) < HEALTH_DROP_CHANCE {
         pool_spawn(&mut g.health_pickups, HealthPickup { x: e.x, y: e.y, active: true });
