@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+  <meta name="google" content="notranslate">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BLIP">
+  <title>BLIP Arcade – 13 Free Retro Browser Games (Solo &amp; 2-Player)</title>
+  <!-- page-info -->
+  <meta name="description" content="Play 13 free retro arcade games in your browser with no download: snake, brick breaker, shooters, a 2-player fighter, racing, co-op classics and more.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <link rel="canonical" href="https://jacobandresen.github.io/blip/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BLIP Arcade">
+  <meta property="og:title" content="BLIP Arcade – 13 Free Retro Browser Games (Solo &amp; 2-Player)">
+  <meta property="og:description" content="Play 13 free retro arcade games in your browser with no download: snake, brick breaker, shooters, a 2-player fighter, racing, co-op classics and more.">
+  <meta property="og:url" content="https://jacobandresen.github.io/blip/">
+  <meta property="og:image" content="https://jacobandresen.github.io/blip/share.jpg">
+  <meta property="og:image:alt" content="BLIP Arcade – 13 free retro browser games">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="BLIP Arcade – 13 Free Retro Browser Games (Solo &amp; 2-Player)">
+  <meta name="twitter:description" content="Play 13 free retro arcade games in your browser with no download: snake, brick breaker, shooters, a 2-player fighter, racing, co-op classics and more.">
+  <meta name="twitter:image" content="https://jacobandresen.github.io/blip/share.jpg">
+  <meta name="twitter:image:alt" content="BLIP Arcade – 13 free retro browser games">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"BLIP Arcade","url":"https://jacobandresen.github.io/blip/","description":"Play 13 free retro arcade games in your browser with no download: snake, brick breaker, shooters, a 2-player fighter, racing, co-op classics and more.","inLanguage":"en","author":{"@type":"Person","name":"Jacob Andresen"},"keywords":"free retro arcade games, browser games no download, 2 player online browser games, co-op arcade games, play with a friend on two phones"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"ItemList","name":"Games in the BLIP Arcade","itemListElement":[{"@type":"ListItem","position":1,"url":"https://jacobandresen.github.io/blip/serpent/","name":"Serpent"},{"@type":"ListItem","position":2,"url":"https://jacobandresen.github.io/blip/bouncer/","name":"Bouncer"},{"@type":"ListItem","position":3,"url":"https://jacobandresen.github.io/blip/defender/","name":"Defender"},{"@type":"ListItem","position":4,"url":"https://jacobandresen.github.io/blip/rally/","name":"Rally"},{"@type":"ListItem","position":5,"url":"https://jacobandresen.github.io/blip/meteors/","name":"Meteors"},{"@type":"ListItem","position":6,"url":"https://jacobandresen.github.io/blip/brawler/","name":"Brawler"},{"@type":"ListItem","position":7,"url":"https://jacobandresen.github.io/blip/bubbler/","name":"Bubbler"},{"@type":"ListItem","position":8,"url":"https://jacobandresen.github.io/blip/raider/","name":"Raider"},{"@type":"ListItem","position":9,"url":"https://jacobandresen.github.io/blip/adder/","name":"Adder"},{"@type":"ListItem","position":10,"url":"https://jacobandresen.github.io/blip/warlock/","name":"Warlock"},{"@type":"ListItem","position":11,"url":"https://jacobandresen.github.io/blip/kubo/","name":"Kubo"},{"@type":"ListItem","position":12,"url":"https://jacobandresen.github.io/blip/coast/","name":"Coast"},{"@type":"ListItem","position":13,"url":"https://jacobandresen.github.io/blip/orbit/","name":"Orbit"}]}</script>
+  <!-- /page-info -->
+  <style>
+    html { background:#100d0b; }
+    :root[data-cabinet-arranging] body { opacity:0; pointer-events:none; }
+    /* Back from a machine, its parts move back into the aisle: the room is shown as it is laid out. */
+    :root[data-cabinet-arranging][data-machine-return] body { opacity:1; }
+  </style>
+  <script>
+    // Every visit starts in the arcade, whatever was open last; the Home
+    // Screen and BLIP are a switch away. A game's BLIP badge comes back here.
+    try { localStorage.setItem('blip-frontend', 'cabinet'); } catch (e) {}
+    try { sessionStorage.setItem('blip-freeplay', '0'); } catch (e) {}   // this session plays the cabinet's way
+    document.documentElement.setAttribute('data-cabinet-arranging', '');
+  </script>
+  <!-- The first frame waits for the whole page to be parsed: a machine coming back from its game is named by the
+       page's script before that frame is shown and captured. -->
+  <link rel="expect" href="#arcade-parsed" blocking="render">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/x-icon" href="favicon.ico?v=5">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=5">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=5">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
+  <link rel="stylesheet" href="blip.css?v=233">
+  <link rel="stylesheet" href="arcade.css?v=41">
+  <!-- Match the shared cabinet controls before first paint. -->
+  <script>
+    if (('ontouchstart' in window) || navigator.maxTouchPoints > 0)
+      document.documentElement.setAttribute('data-has-touch', '');
+
+    try {
+      var departure = JSON.parse(sessionStorage.getItem('blip-cabinet-return') || 'null');
+      sessionStorage.removeItem('blip-cabinet-return');
+      if (departure && Date.now() - departure.at < 15000 && /^[a-z_]+$/.test(departure.slug)) {
+        // A browser that carries the machine across pages steps back from it (blipMachineReturn); otherwise the
+        // aisle rolls back in over the game's last frame.
+        if (departure.native && 'onpagereveal' in window) {
+          window.blipMachineReturn = departure;
+          document.documentElement.setAttribute('data-machine-return', '');
+        }
+        else {
+          window.blipCabinetReturn = departure;
+          document.documentElement.setAttribute('data-cabinet-return', '');
+        }
+      }
+    } catch (e) {}
+
+    try {
+      if (localStorage.getItem('blip-fullscreen') === '1')
+        document.documentElement.setAttribute('data-fullscreen', '');
+    } catch (e) {}
+  </script>
+</head>
+<body class="cabinet-page">
+  <!-- page-intro -->
+  <header class="page-intro">
+    <h1>BLIP Arcade: thirteen free retro arcade games in your browser</h1>
+    <p>Play 13 free retro arcade games in your browser with no download: snake, brick breaker, shooters, a 2-player fighter, racing, co-op classics and more. Walk the aisle, insert a coin and play; every game is a non-commercial fan tribute with its own name, rules and look. <a href="games/" tabindex="-1">Browse all 13 games and controls</a> · <a href="ai/" tabindex="-1">How the AI works</a>.</p>
+    <ul>
+      <li><a href="serpent/" tabindex="-1">Serpent (Snake game)</a>: Play Serpent, a free retro snake game in your browser with no download: eat to grow, chase a golden mouse, and dodge your own tail as obstacles arrive. (<a href="games/serpent/" tabindex="-1">guide</a>)</li>
+      <li><a href="bouncer/" tabindex="-1">Bouncer (Brick breaker)</a>: Play Bouncer, a free brick breaker tribute to Breakout in your browser: dash the paddle, split the ball with power-ups, and smash exploding bricks. (<a href="games/bouncer/" tabindex="-1">guide</a>)</li>
+      <li><a href="defender/" tabindex="-1">Defender (Space shooter)</a>: Play Defender, a free Space Invaders-style browser shooter: hold the line under crumbling shields against divers, death-ray saucers and motherships. (<a href="games/defender/" tabindex="-1">guide</a>)</li>
+      <li><a href="rally/" tabindex="-1">Rally (Tennis game)</a>: Play Rally, a free 2-player Pong-style tennis game in your browser: two bats, one ball, first to seven. Play the computer or a friend on two devices. (<a href="games/rally/" tabindex="-1">guide</a>)</li>
+      <li><a href="meteors/" tabindex="-1">Meteors (Space rock shooter)</a>: Play Meteors, a free Asteroids-style space rock shooter in your browser: coast and spin, split rocks, collect crystals, outgun saucers and hyperspace. (<a href="games/meteors/" tabindex="-1">guide</a>)</li>
+      <li><a href="brawler/" tabindex="-1">Brawler (Fighting game)</a>: Play Brawler, a free Street Fighter II-style browser fighting game: ten fighters with special moves, training, and 2-player online versus with a friend. (<a href="games/brawler/" tabindex="-1">guide</a>)</li>
+      <li><a href="bubbler/" tabindex="-1">Bubbler (Bubble platformer)</a>: Play Bubbler, a free Bubble Bobble-style platformer in your browser: trap plush monsters in bubbles and pop them for sweets, solo or 2-player co-op. (<a href="games/bubbler/" tabindex="-1">guide</a>)</li>
+      <li><a href="raider/" tabindex="-1">Raider (Shoot 'em up)</a>: Play Raider, a free 1942-style vertical shoot 'em up in your browser: launch from the carrier over sea and islands, solo or 2-player co-op wingmen. (<a href="games/raider/" tabindex="-1">guide</a>)</li>
+      <li><a href="adder/" tabindex="-1">Adder (Multiplayer snake arena)</a>: Play Adder, a free 2-player snake arena tribute to Amiga Viper in your browser: steer freely, thread trail gaps and be the last one moving. No download. (<a href="games/adder/" tabindex="-1">guide</a>)</li>
+      <li><a href="warlock/" tabindex="-1">Warlock (Maze shooter)</a>: Play Warlock, a free Wizard of Wor-style maze shooter in your browser: clear a candlelit tower of monsters and invisible wraiths, solo or 2-player co-op. (<a href="games/warlock/" tabindex="-1">guide</a>)</li>
+      <li><a href="kubo/" tabindex="-1">Kubo (Cube-hopping game)</a>: Play Kubo, a free Q*bert-style cube-hopping game in your browser: light every pyramid cube, dodge dice and shadows, ride balloons, solo or 2-player co-op. (<a href="games/kubo/" tabindex="-1">guide</a>)</li>
+      <li><a href="coast/" tabindex="-1">Coast (Road-trip racing game)</a>: Play Coast, a free OutRun-style road-trip racing game in your browser: race the clock along a sunny coast in a roadster and choose your route at forks. (<a href="games/coast/" tabindex="-1">guide</a>)</li>
+      <li><a href="orbit/" tabindex="-1">Orbit (Tube shooter)</a>: Play Orbit, a free Gyruss-style tube shooter in your browser: fly the rim of a star tunnel, chain swirls to a live techno beat, solo or 2-player co-op. (<a href="games/orbit/" tabindex="-1">guide</a>)</li>
+    </ul>
+  </header>
+  <!-- /page-intro -->
+
+  <a class="blip-logo" href="index.html" aria-label="BLIP — cabinet"><img class="blip-logo-mark" src="blip-logo.svg" alt=""></a>
+  <button type="button" class="home-switch" id="home-switch-btn" aria-label="Switch to the home screen" title="Home screen"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="4" height="4" rx="1.2"/><rect x="7" y="1" width="4" height="4" rx="1.2"/><rect x="1" y="7" width="4" height="4" rx="1.2"/><rect x="7" y="7" width="4" height="4" rx="1.2"/></svg></button>
+  <button type="button" class="mute-switch" id="mute-btn" aria-label="Mute arcade sound" aria-pressed="false" title="Sound on (M)"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5.2H4.7L7.8 2.6V11.4L4.7 8.8H2Z"/><path class="mute-waves" d="M9.7 4.7a3.2 3.2 0 0 1 0 4.6M11.3 3.2a5.2 5.2 0 0 1 0 7.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path class="mute-slash" d="M9.6 5L13 9M13 5L9.6 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+  <a id="docs-link" href="games/index.html" aria-label="Documentation, games and AI guide"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.2A1.2 1.2 0 0 1 3.2 2h3.3C7.3 2 8 2.6 8 3.4 8 2.6 8.7 2 9.5 2h3.3A1.2 1.2 0 0 1 14 3.2v9.1c0 .6-.5 1.1-1.1 1.1H9.6c-.7 0-1.2.3-1.6.8-.4-.5-.9-.8-1.6-.8H3.1c-.6 0-1.1-.5-1.1-1.1V3.2zm1.5.3v8.4h2.9c.4 0 .8.1 1.1.3V3.8c0-.2-.2-.3-.5-.3H3.5zm9 0H9c-.3 0-.5.1-.5.3v8.4c.3-.2.7-.3 1.1-.3h2.9V3.5z"/></svg><i>DOCS</i><span><b>Explore the Arcade Guide!</b>Controls, pro tips, screenshots, arcade origins, and how BLIP&rsquo;s AI works.</span></a>
+  <div class="top-marquee-bar"></div>
+  <!-- Coin slot: top-right corner of the cabinet panel, mirroring the
+       BLIP ARCADE logo at top-left. -->
+  <button id="kiosk-insert-btn"></button>
+
+
+  <header></header>
+
+  <div class="divider"></div>
+
+  <div class="screen-bezel" id="screen-bezel">
+    <div class="jukebox-game-screen"><div class="cabinet-glass" aria-hidden="true"></div></div>
+    <div class="jukebox-front" id="jukebox-front">
+  <div class="game-grid" id="game-grid" aria-label="Arcade machines. Use the left and right arrows to walk between games.">
+
+    <article class="card card-rally" data-game-url="rally/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="high" class="card-shot" src="rally/screenshot.png" alt="Rally gameplay">
+      </div>
+      <div class="card-title">RALLY</div>
+    </article>
+
+    <article class="card card-bouncer" data-game-url="bouncer/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="high" class="card-shot" src="bouncer/screenshot.png?v=42" alt="Bouncer gameplay">
+      </div>
+      <div class="card-title">BOUNCER</div>
+    </article>
+
+    <article class="card card-galactic" data-game-url="defender/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="low" class="card-shot" src="defender/screenshot.png?v=42" alt="Defender gameplay">
+      </div>
+      <div class="card-title">DEFENDER</div>
+    </article>
+
+    <article class="card card-bubbler" data-game-url="bubbler/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="low" class="card-shot" src="bubbler/screenshot.png?v=42" alt="Bubbler gameplay">
+      </div>
+      <div class="card-title">BUBBLER</div>
+    </article>
+
+    <article class="card card-sky-raider" data-game-url="raider/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="low" class="card-shot" src="raider/screenshot.png?v=42" alt="Raider gameplay">
+      </div>
+      <div class="card-title">RAIDER</div>
+    </article>
+    <article class="card card-meteors" data-game-url="meteors/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="low" class="card-shot" src="meteors/screenshot.png?v=42" alt="Meteors gameplay">
+      </div>
+      <div class="card-title">METEORS</div>
+    </article>
+
+    <article class="card card-serpent" data-game-url="serpent/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="low" class="card-shot" src="serpent/screenshot.png?v=42" alt="Serpent gameplay">
+      </div>
+      <div class="card-title">SERPENT</div>
+    </article>
+
+    <article class="card card-brawler" data-game-url="brawler/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="low" class="card-shot" src="brawler/card.png?v=43" alt="Brawler: a high kick, over the sign">
+      </div>
+      <div class="card-title">BRAWLER</div>
+    </article>
+
+    <article class="card card-adder" data-game-url="adder/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="low" class="card-shot" src="adder/screenshot.png" alt="Adder gameplay">
+      </div>
+      <div class="card-title">ADDER</div>
+    </article>
+
+    <article class="card card-warlock" data-game-url="warlock/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="low" class="card-shot" src="warlock/card.png?v=43" alt="Warlock: the hooded sorcerer in his arch, a young wizard raising his staff">
+      </div>
+      <div class="card-title">WARLOCK</div>
+    </article>
+
+    <article class="card card-kubo" data-game-url="kubo/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="low" class="card-shot" src="kubo/screenshot.png" alt="Kubo: a round little hero hopping over a pyramid of cubes, lighting them gold, a die bouncing down from the top">
+      </div>
+      <div class="card-title">KUBO</div>
+    </article>
+
+    <article class="card card-coast" data-game-url="coast/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="low" class="card-shot" src="coast/screenshot.png" alt="Coast: an open-top roadster with a driver and a dog on a sunny seaside road, sailing boats on the water">
+      </div>
+      <div class="card-title">COAST</div>
+    </article>
+
+    <article class="card card-orbit" data-game-url="orbit/index.html">
+      <div class="card-shot-wrap">
+        <img fetchpriority="high" class="card-shot" src="orbit/screenshot.png" alt="Orbit: a small ship on the rim of a tunnel of stars, firing in at two swirls of enemy ships winding out of the middle">
+      </div>
+      <div class="card-title">ORBIT</div>
+    </article>
+
+  </div>
+    </div>
+  </div>
+
+  <!-- The landing page's controls let the player walk the aisle and start a machine. -->
+  <script src="howler.min.js"></script>
+  <script src="blip_core.js?v=43"></script>
+  <script src="cabinet.js?v=130"></script>
+  <script src="aisle.js?v=6"></script>
+  <script src="room.js?v=11"></script>
+  <script src="arcade.js?v=30"></script>
+<i id="arcade-parsed" hidden></i>
+</body>
+</html>
